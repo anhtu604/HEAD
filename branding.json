@@ -1,0 +1,11 @@
+{
+  "appName": "HEAD",
+  "tagline": "HIV Epidemic Analytics Dashboard · Dashboard giám sát HIV",
+  "productName": {
+    "HEAD": "HEAD",
+    "TINH": "HEAD - TINH",
+    "VIEN": "HEAD - VIEN"
+  },
+  "artifactName": "HEAD_${version}.exe",
+  "legacyArtifactName": "HEAD_${variant}_${version}.exe"
+}

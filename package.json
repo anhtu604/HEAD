@@ -1,0 +1,44 @@
+{
+  "name": "head",
+  "version": "1.0.0",
+  "author": "Vương Đình Anh Tú",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:tinh": "node scripts/build.mjs --variant=tinh",
+    "build:vien": "node scripts/build.mjs --variant=vien",
+    "verify": "node scripts/verify.cjs",
+    "start": "npm run build && electron out/HEAD",
+    "start:tinh": "npm run build:tinh && electron out/TINH",
+    "start:vien": "npm run build:vien && electron out/VIEN",
+    "dist": "npm run build && node scripts/dist.cjs",
+    "dist:tinh": "npm run build:tinh && node scripts/dist.cjs tinh",
+    "dist:vien": "npm run build:vien && node scripts/dist.cjs vien",
+    "offline-check": "node scripts/offline-check.cjs",
+    "e2e": "node scripts/e2e.cjs",
+    "e2e:tinh": "node scripts/e2e.cjs --tier=TINH",
+    "e2e:vien": "node scripts/e2e.cjs --tier=VIEN"
+  },
+  "devDependencies": {
+    "electron": "^38.0.0",
+    "electron-builder": "^26.0.12",
+    "acorn": "^8.0.0"
+  },
+  "build": {
+    "appId": "vn.vadp.head",
+    "copyright": "© 2026 · Bản quyền thuộc Cục Phòng bệnh, với sự tham gia đóng góp của Viện Pasteur Thành phố Hồ Chí Minh, Viện Vệ sinh dịch tễ Trung ương, US.CDC",
+    "asar": true,
+    "publish": null,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
+    "win": {
+      "icon": "assets/icon.ico"
+    }
+  }
+}

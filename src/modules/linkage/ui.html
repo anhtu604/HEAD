@@ -1,0 +1,200 @@
+<div id="head-linkage" hidden>
+  <section class="lk-card lk-sources" aria-labelledby="lk-source-title">
+    <h2 id="lk-source-title">Nguồn dữ liệu</h2>
+    <div class="lk-fields">
+      <div><strong>HIV INFO</strong><p id="lk-hiv-status">Chưa phân tích dữ liệu HIV INFO.</p></div>
+      <div class="lk-source-picker lk-dropzone" id="lk-hmed-dropzone">
+        <strong>Danh sách điều trị HMED</strong>
+        <div class="lk-picker-btns">
+          <button id="lk-pick-hmed" type="button" aria-label="Chọn tệp HMED" aria-describedby="lk-hmed-status">Chọn tệp…</button>
+          <button id="lk-add-hmed" type="button" aria-label="Thêm file HMED" hidden>Thêm file HMED</button>
+        </div>
+        <input id="lk-hmed" type="file" accept=".xlsx,.xls,.xlsm,.xlsb" multiple hidden>
+        <input id="lk-hmed-add" type="file" accept=".xlsx,.xls,.xlsm,.xlsb" multiple hidden>
+        <small id="lk-hmed-status">Có thể chọn nhiều tệp hoặc kéo-thả tệp HMED vào đây.</small>
+      </div>
+      <div class="lk-source-picker" id="lk-a6-picker">
+        <strong>Sổ theo dõi tử vong A6</strong>
+        <button id="lk-pick-a6" type="button" aria-label="Chọn tệp Sổ A6" aria-describedby="lk-a6-status">Chọn tệp…</button>
+        <input id="lk-a6" type="file" accept=".xlsx,.xls,.xlsm,.xlsb" multiple hidden>
+        <small id="lk-a6-status">Có thể chọn nhiều tệp từ nhiều trạm và tháng.</small>
+      </div>
+      <label>Ngày chốt
+        <input id="lk-cutoff" type="date">
+        <small>Mặc định theo ngày khám mới nhất của HMED.</small>
+      </label>
+      <label id="lk-local-field" hidden>Tỉnh tham chiếu
+        <select id="lk-local"><option value="">Chưa chọn</option></select>
+      </label>
+    </div>
+    <div id="lk-hmed-files-panel" class="lk-hmed-files lk-dropzone" hidden>
+      <div class="lk-hmed-files-head">
+        <strong id="lk-hmed-files-summary"></strong>
+        <div class="lk-hmed-files-actions">
+          <button id="lk-add-hmed-inline" type="button">Thêm file HMED</button>
+          <button id="lk-clear-hmed" type="button">Gỡ tất cả</button>
+        </div>
+      </div>
+      <div id="lk-hmed-date-warn" class="lk-hmed-warn" role="alert" hidden></div>
+      <div id="lk-hmed-files-list" class="lk-hmed-files-list"></div>
+    </div>
+    <div id="lk-hmed-notices" class="lk-hmed-notices" role="status" aria-live="polite" hidden></div>
+    <div class="lk-actions">
+      <button class="lk-primary" id="lk-run" type="button" disabled>Tiến hành Ghép nối &amp; Đối soát 3 bên</button>
+      <button id="lk-clear-a6" type="button" disabled>Bỏ chọn A6</button>
+    </div>
+    <p class="lk-status" id="lk-status" role="status" aria-live="polite"></p>
+  </section>
+
+  <div id="lk-linkage">
+    <section class="lk-card lk-overview">
+      <h2>Ghép nối HIV INFO và OPC</h2>
+      <div id="lk-opc-kpis" class="lk-kpis"></div>
+      <div class="lk-actions">
+        <button type="button" data-lk-export="reconciliation" disabled>Xuất danh sách đối soát</button>
+        <button type="button" data-lk-export="warnings" disabled>Xuất ca chưa khớp &amp; cảnh báo</button>
+        <button type="button" data-lk-export="combined" disabled>Xuất bộ dữ liệu chung</button>
+      </div>
+    </section>
+
+    <div id="lk-results" hidden>
+      <section class="lk-card">
+        <h2>Việc cần làm ưu tiên</h2>
+        <div id="lk-priorities" class="lk-shortcuts"></div>
+      </section>
+
+      <div class="lk-columns">
+        <section class="lk-card">
+          <h2>Trạng thái quản lý OPC</h2>
+          <div id="lk-opc-states"></div>
+        </section>
+        <section class="lk-card">
+          <h2>Tầng ghép</h2>
+          <div id="lk-tiers"></div>
+          <p class="lk-note">Các cặp tầng 2–5 là nghi trùng. Rà soát trước khi cập nhật hồ sơ.</p>
+        </section>
+      </div>
+
+      <section class="lk-card">
+        <h2>Bộ dữ liệu chung</h2>
+        <div id="lk-combined"></div>
+        <p id="lk-connection" class="lk-note"></p>
+      </section>
+
+      <section class="lk-card" id="lk-cascade-section">
+        <h2>Chuỗi 95-95-95</h2>
+        <p class="lk-note">Tính đến ngày chốt, không theo kỳ.</p>
+        <div id="lk-cascade-source-bar" class="lk-fields lk-source-bar">
+          <label>Nguồn số đang điều trị ARV
+            <select id="lk-treatment-source">
+              <option value="linked">Bản ghi sau ghép HIV INFO – HMED</option>
+              <option value="tt05">Số báo cáo TT05 (Bảng 4)</option>
+            </select>
+            <small id="lk-source-reason" class="lk-source-reason" aria-live="polite"></small>
+          </label>
+          <label id="lk-tt05-period-field">Kỳ báo cáo TT05
+            <select id="lk-tt05-period"></select>
+            <small id="lk-tt05-period-note" class="lk-period-note" aria-live="polite"></small>
+          </label>
+        </div>
+        <div id="lk-cascade-filters" class="lk-fields">
+          <label>Địa bàn
+            <select id="lk-residence"><option value="current">Hiện tại</option><option value="permanent">Thường trú</option></select>
+          </label>
+          <label>Tỉnh/TP <select id="lk-province"></select></label>
+          <label>Xã/phường <select id="lk-commune"></select></label>
+          <label>Giới tính <select id="lk-sex"></select></label>
+          <label>Nhóm tuổi <select id="lk-age"></select></label>
+          <label>Ước tính số người nhiễm HIV còn sống
+            <input id="lk-estimate" type="number" min="1" step="1" placeholder="Tùy chọn">
+            <small>Nhập ước tính cho đúng phạm vi đang lọc.</small>
+          </label>
+        </div>
+        <p id="lk-cascade-source-banner" class="lk-cascade-source-banner"></p>
+        <div id="lk-cascade-alerts" class="lk-cascade-alerts" role="status" aria-live="polite" hidden></div>
+        <div id="lk-cascade-chart" class="lk-cascade-chart" aria-hidden="true"></div>
+        <div id="lk-cascade-defs" class="lk-cascade-defs"></div>
+        <div id="lk-cascade"></div>
+        <p id="lk-cascade-note" class="lk-note"></p>
+      </section>
+
+      <section id="lk-comparison-section" class="lk-card">
+        <h2>So sánh song song HIV INFO và OPC</h2>
+        <div id="lk-warnings" class="lk-shortcuts"></div>
+        <div class="lk-actions">
+          <label>Hiển thị <select id="lk-match-filter"></select></label>
+          <button id="lk-reset-comparison" type="button">Xóa lọc</button>
+        </div>
+        <div id="lk-comparison"></div>
+      </section>
+
+      <section id="lk-opc-death-section" class="lk-card" hidden>
+        <h2>Đối soát tử vong HIV INFO – OPC</h2>
+        <div id="lk-opc-death-kpis" class="lk-kpis"></div>
+        <div id="lk-opc-death-table"></div>
+      </section>
+
+      <section id="lk-mismatch-section" class="lk-card">
+        <h2>Lệch trạng thái HIV INFO và OPC</h2>
+        <div id="lk-mismatch"></div>
+      </section>
+
+      <section id="lk-unmatched-section" class="lk-card">
+        <h2>Chưa ghép được</h2>
+        <p class="lk-note" id="lk-unmatched-count"></p>
+        <div id="lk-unmatched"></div>
+      </section>
+    </div>
+
+    <section id="lk-identity-section" class="lk-card" hidden>
+      <h2>Rà soát CCCD/CMND OPC</h2>
+      <div id="lk-id-kpis" class="lk-kpis"></div>
+      <div id="lk-identities"></div>
+    </section>
+
+    <details class="lk-card">
+      <summary>Quy tắc áp dụng</summary>
+      <ul>
+        <li>Ghép theo họ tên chuẩn hóa, năm sinh và giới, lần lượt thêm giấy tờ, ngày XNKĐ, BHYT, địa bàn thường trú hoặc hiện tại/tạm trú. Các nhóm nhiều ứng viên được giữ để xác minh.</li>
+        <li>Thứ tự xếp trạng thái OPC là Tử vong &gt; Chuyển đi &gt; Thiếu ngày khám (khi không có tình trạng ra khỏi chương trình và thiếu cả ngày khám gần nhất lẫn ngày hẹn tái khám) &gt; Bỏ trị/Mất dấu &gt; Chuyển đến &gt; Đang điều trị; nhóm “Chưa có đợt điều trị” giữ nguyên. Mốc quá hẹn là trên 90 ngày tính đến ngày chốt. Nhóm “Thiếu ngày khám” không tính là đang điều trị và không tính là mất dấu. Danh sách quản lý hiện tại gồm Đang điều trị và Chuyển đến.</li>
+        <li id="lk-rule-a6-merge">Sổ A6 gộp dòng lặp theo họ tên, ngày sinh và ngày tử vong. Ca chưa ghép được vào hồ sơ HIV INFO hoặc HMED chỉ được tính tổng.</li>
+        <li id="lk-rule-death-priority">Ngày tử vong đề xuất ưu tiên Sổ A6, HMED rồi HIV INFO. Kiểm tra tình trạng sống còn và giấy tờ trước khi cập nhật hệ thống nguồn.</li>
+        <li>Đối chiếu giấy tờ OPC theo độ dài. Với CCCD 12 số, kiểm tra mã tỉnh, giới, thế kỷ và năm sinh.</li>
+      </ul>
+    </details>
+  </div>
+
+  <div id="lk-a6-panel" hidden>
+    <section class="lk-card lk-overview">
+      <h2>Đối soát tử vong ba nguồn</h2>
+      <div id="lk-death-kpis" class="lk-kpis"></div>
+      <button type="button" data-lk-export="deaths" disabled>Xuất đối soát tử vong A6</button>
+    </section>
+    <div id="lk-death-results" hidden>
+      <section class="lk-card">
+        <h2>Ma trận đối soát tử vong</h2>
+        <div id="lk-death-actions" class="lk-actions"></div>
+        <div id="lk-matrix"></div>
+        <p class="lk-note" id="lk-a6-notes"></p>
+      </section>
+      <section class="lk-card" id="lk-death-section">
+        <h2>Danh sách rà soát</h2>
+        <div class="lk-actions">
+          <label>Hiển thị <select id="lk-death-filter"></select></label>
+        </div>
+        <div id="lk-death-table"></div>
+        <p class="lk-note" id="lk-death-cascade-note">Đối soát tử vong A6 và HMED hiển thị để rà soát hồ sơ, không làm thay đổi mẫu số “người nhiễm HIV còn sống” của chuỗi 95-95-95 (chỉ loại tử vong theo HIV INFO).</p>
+      </section>
+    </div>
+  </div>
+  <dialog id="lk-export-confirm" aria-labelledby="lk-export-title">
+    <div>
+      <h2 id="lk-export-title">Xác nhận xuất Excel</h2>
+      <p>File chứa thông tin định danh – chỉ lưu trên máy được phép.</p>
+      <div class="lk-actions">
+        <button type="button" value="cancel" autofocus>Hủy</button>
+        <button class="lk-primary" type="button" value="save" id="lk-export-save">Tiếp tục xuất</button>
+      </div>
+    </div>
+  </dialog>
+</div>

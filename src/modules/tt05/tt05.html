@@ -1,0 +1,191 @@
+<div id="tt05Root" hidden>
+  <header class="tt05-top">
+    <div class="tt05-wrap">
+      <div class="tt05-titlebar">
+        <h1>Kết quả phòng, chống HIV/AIDS theo TT05</h1>
+        <span class="tt05-sub" id="tt05_scopeLabel"></span>
+      </div>
+      <div class="tt05-filters">
+        <div class="tt05-f"><label for="tt05_fNew">Tỉnh hiện tại</label><select id="tt05_fNew"></select></div>
+        <div class="tt05-f"><label for="tt05_fOld">Khu vực tỉnh cũ</label><select id="tt05_fOld"></select></div>
+        <div class="tt05-f"><span class="tt05-lbl">Xem theo</span><div class="tt05-seg" id="tt05_fView"><button type="button" data-v="q">Quý</button><button type="button" data-v="y">Năm</button></div></div>
+        <div class="tt05-f"><label for="tt05_fRng">Khoảng thời gian</label><select id="tt05_fRng" class="tt05-sel-rng">
+          <option value="4">4 quý gần nhất</option><option value="5">5 quý gần nhất</option><option value="8">8 quý gần nhất</option>
+          <option value="custom">Từ quý … đến quý …</option><option value="yq">Chọn theo Năm × Quý</option></select></div>
+        <div class="tt05-f" id="tt05_fRngC" hidden><span class="tt05-lbl">Từ – đến</span><div class="tt05-rng-pair"><select id="tt05_fFrom"></select><select id="tt05_fTo"></select></div></div>
+        <div class="tt05-f"><span class="tt05-lbl">Năm</span><div class="tt05-chips" id="tt05_fY"></div></div>
+        <div class="tt05-f"><span class="tt05-lbl">Quý</span><div class="tt05-chips" id="tt05_fQ"></div></div>
+        <div class="tt05-f tt05-actions">
+          <button class="tt05-btn primary" id="tt05_btnUpload" type="button" title="Nạp các file báo cáo QUÝ xuất từ phần mềm TT05 (sheet Bảng 1 – Bảng 9); có thể chọn nhiều file, nhiều quý" aria-label="Tải file Excel TT05">Tải file TT05</button>
+          <input type="file" id="tt05_fileUp" accept=".xlsx,.xls" multiple hidden>
+          <button class="tt05-btn export" id="tt05_btnPpt" type="button" title="Xuất các biểu đồ mục 1–9 ra file PowerPoint, mỗi biểu đồ một slide">⬇ Xuất file trình chiếu</button>
+          <button class="tt05-btn export" id="tt05_btnExcel" type="button" title="Xuất tổng hợp số liệu TT05 hiện có ra file Excel">⬇ Xuất Excel</button>
+          <button class="tt05-btn ghost" id="tt05_btnReset" type="button">Bỏ lọc</button>
+        </div>
+      </div>
+      <div class="tt05-uploadmsg" id="tt05_upMsg"></div>
+      <nav class="tt05-tabs" id="tt05_tabsNav" role="tablist">
+        <button class="tt05-tab on" role="tab" id="tt05_tabD" data-tt05-tab="dash" type="button" aria-selected="true">Dashboard</button>
+        <button class="tt05-tab" role="tab" id="tt05_tabK" data-tt05-tab="check" type="button" aria-selected="false">Kiểm tra, đối chiếu</button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="tt05-main tt05-wrap">
+    <div class="tt05-note" id="tt05_note"></div>
+    <div class="tt05-alerts" id="tt05_alerts" role="status"></div>
+
+    <section class="tt05-card tt05-empty" id="tt05_emptyState" hidden>
+      <h2 id="tt05_emptyTitle">Chưa có số liệu TT05</h2>
+      <p class="tt05-desc" id="tt05_emptyMsg">Chưa có số liệu TT05. Bấm ‘Tải file TT05’ để nạp các file báo cáo QUÝ xuất từ phần mềm TT05 (có thể chọn nhiều file, nhiều quý).</p>
+      <div class="tt05-empty-actions">
+        <button class="tt05-btn primary" id="tt05_btnUploadEmpty" type="button">Tải file TT05</button>
+      </div>
+    </section>
+
+    <div id="tt05_paneDash">
+      <div class="tt05-kpis" id="tt05_kpis"></div>
+
+      <section class="tt05-card" id="tt05_secCmp" hidden>
+        <h2 id="tt05_cmpTitle">So sánh theo vùng và cả nước</h2>
+        <p class="tt05-desc" id="tt05_cmpDesc"></p>
+        <div class="tt05-grid2">
+          <div class="tt05-chartbox">
+            <h3 id="tt05_cmpChart1Title">Quy mô dịch vụ chính</h3>
+            <div class="tt05-legend" id="tt05_lgCmp1"></div>
+            <div class="tt05-cv"><canvas id="tt05_cCmp1"></canvas></div>
+          </div>
+          <div class="tt05-chartbox">
+            <h3 id="tt05_cmpChart2Title">Các tỷ lệ chỉ tiêu (%)</h3>
+            <div class="tt05-legend" id="tt05_lgCmp2"></div>
+            <div class="tt05-cv"><canvas id="tt05_cCmp2"></canvas></div>
+          </div>
+        </div>
+        <div class="tt05-tbl tt05-mt14" id="tt05_tCmp"></div>
+      </section>
+
+      <section class="tt05-card" id="tt05_secGeo">
+        <h2 id="tt05_geoTitle">Bản đồ phân bố chỉ số</h2>
+        <p class="tt05-desc" id="tt05_geoDesc">Tô màu theo chỉ số đang chọn (đậm hơn = cao hơn) cho kỳ cuối cùng trong bộ lọc. Bấm vào một tỉnh để xem thông tin chi tiết. Ranh giới hành chính vẽ từ dữ liệu bản đồ nội bộ.</p>
+        <div class="tt05-f tt05-map-metric"><label for="tt05_fMapM">Chỉ số tô màu</label><select id="tt05_fMapM"></select></div>
+        <div class="tt05-geo">
+          <div><svg id="tt05_geoSvg" viewBox="0 0 520 520" role="img" aria-label="Bản đồ phân bố chỉ số TT05"></svg><div class="tt05-gleg" id="tt05_geoLeg"></div></div>
+          <div class="tt05-ginfo" id="tt05_geoInfo"></div>
+        </div>
+      </section>
+
+      <section class="tt05-card" id="tt05_sec1">
+        <h2>1. Hoạt động can thiệp giảm thiểu tác hại</h2>
+        <p class="tt05-desc">Số người được nhận dịch vụ theo nhóm đối tượng – <b>lũy tích từ đầu năm đến cuối quý báo cáo</b> (không phải số phát sinh riêng trong quý); cột xám là số ước tính nhóm nguy cơ cao (NCC).</p>
+        <div class="tt05-seg" id="tt05_b1svc"><button type="button" data-s="bkt" class="on">Nhận bơm kim tiêm</button><button type="button" data-s="bcs">Nhận bao cao su</button><button type="button" data-s="cbt">Nhận chất bôi trơn</button></div>
+        <div class="tt05-legend" id="tt05_lg1"></div>
+        <div class="tt05-cv tall"><canvas id="tt05_c1"></canvas></div>
+        <p class="tt05-meta" id="tt05_m1"></p>
+        <details><summary>Xem bảng số liệu</summary><div class="tt05-tbl" id="tt05_t1"></div></details>
+      </section>
+
+      <section class="tt05-card" id="tt05_sec2">
+        <h2>2. Tư vấn, xét nghiệm HIV</h2>
+        <p class="tt05-desc">Theo quý: số người được xét nghiệm HIV và số người có kết quả HIV (+); theo năm: số lượt người (tổng 4 quý). Chấm tròn là tỷ lệ dương tính theo trục phải.</p>
+        <div class="tt05-legend" id="tt05_lg2"></div>
+        <div class="tt05-cv tall"><canvas id="tt05_c2"></canvas></div>
+        <p class="tt05-meta" id="tt05_m2"></p>
+        <details><summary>Xem bảng số liệu</summary><div class="tt05-tbl" id="tt05_t2"></div></details>
+      </section>
+
+      <section class="tt05-card" id="tt05_sec3">
+        <h2>3. Điều trị nghiện các chất dạng thuốc phiện bằng Methadone</h2>
+        <p class="tt05-desc">Cột quay xuống là số bệnh nhân rời chương trình (bỏ trị); nhãn vẫn ghi số dương.</p>
+        <div class="tt05-legend" id="tt05_lg3"></div>
+        <div class="tt05-cv"><canvas id="tt05_c3"></canvas></div>
+        <p class="tt05-meta" id="tt05_m3"></p>
+        <details><summary>Xem bảng số liệu</summary><div class="tt05-tbl" id="tt05_t3"></div></details>
+      </section>
+
+      <section class="tt05-card" id="tt05_sec4">
+        <h2>4. Quản lý điều trị ARV</h2>
+        <p class="tt05-desc">Cột quay xuống là số bệnh nhân rời chương trình (chuyển đi, bỏ trị, tử vong); nhãn vẫn ghi số dương.</p>
+        <div class="tt05-chartbox"><h3>Quản lý điều trị ARV</h3><div class="tt05-legend" id="tt05_lg4"></div><div class="tt05-cv tall"><canvas id="tt05_c4"></canvas></div></div>
+        <div class="tt05-grid2 tt05-mt14">
+          <div class="tt05-chartbox"><h3>Tỷ lệ kết nối điều trị trong quý</h3><div class="tt05-legend" id="tt05_lg4c"></div><div class="tt05-cv"><canvas id="tt05_c4c"></canvas></div></div>
+          <div class="tt05-chartbox"><h3>Xét nghiệm tải lượng vi rút (TLVR)</h3><div class="tt05-legend" id="tt05_lg4v"></div><div class="tt05-cv"><canvas id="tt05_c4v"></canvas></div></div>
+        </div>
+        <p class="tt05-meta" id="tt05_m4"></p>
+        <details><summary>Xem bảng số liệu</summary><div class="tt05-tbl" id="tt05_t4"></div></details>
+      </section>
+
+      <section class="tt05-card" id="tt05_sec5">
+        <h2>5. Quản lý điều trị đồng nhiễm HIV và lao</h2>
+        <p class="tt05-desc">Cột là số bệnh nhân; chấm tròn là tỷ lệ (%) theo trục phải.</p>
+        <div class="tt05-grid3">
+          <div class="tt05-chartbox"><h3>Tỷ lệ điều trị lao tiềm ẩn trong quý</h3><div class="tt05-legend" id="tt05_lg5a"></div><div class="tt05-cv"><canvas id="tt05_c5a"></canvas></div></div>
+          <div class="tt05-chartbox"><h3>Bệnh nhân lao HIV (+) được điều trị ARV</h3><div class="tt05-legend" id="tt05_lg5b"></div><div class="tt05-cv"><canvas id="tt05_c5b"></canvas></div></div>
+          <div class="tt05-chartbox"><h3>Bệnh nhân ARV mắc lao được điều trị lao</h3><div class="tt05-legend" id="tt05_lg5c"></div><div class="tt05-cv"><canvas id="tt05_c5c"></canvas></div></div>
+        </div>
+        <p class="tt05-meta" id="tt05_m5"></p>
+        <details><summary>Xem bảng số liệu</summary><div class="tt05-tbl" id="tt05_t5"></div></details>
+      </section>
+
+      <section class="tt05-card" id="tt05_sec6">
+        <h2>6–7. Dự phòng lây truyền HIV từ mẹ sang con</h2>
+        <p class="tt05-desc">Phụ nữ mang thai (PNMT) nhiễm HIV được điều trị ARV và trẻ sinh ra từ mẹ nhiễm HIV; chấm tròn là tỷ lệ (%) theo trục phải.</p>
+        <div class="tt05-grid2">
+          <div class="tt05-chartbox"><h3>Phụ nữ mang thai</h3><div class="tt05-legend" id="tt05_lg6a"></div><div class="tt05-cv"><canvas id="tt05_c6a"></canvas></div></div>
+          <div class="tt05-chartbox"><h3>Trẻ sinh ra từ mẹ nhiễm HIV</h3><div class="tt05-legend" id="tt05_lg6b"></div><div class="tt05-cv"><canvas id="tt05_c6b"></canvas></div></div>
+        </div>
+        <p class="tt05-meta" id="tt05_m6"></p>
+        <details><summary>Xem bảng số liệu</summary><div class="tt05-tbl" id="tt05_t6"></div></details>
+      </section>
+
+      <section class="tt05-card" id="tt05_sec8">
+        <h2>8. Dự phòng trước phơi nhiễm HIV (PrEP)</h2>
+        <p class="tt05-desc">Theo quý: bỏ trị, chuyển đi = số điều trị ít nhất 1 lần trong quý − số đang điều trị cuối quý. Theo năm: mục 2 “ít nhất 1 lần” lấy quý IV, không phải số khách hàng duy nhất cả năm.</p>
+        <div class="tt05-legend" id="tt05_lg8"></div>
+        <div class="tt05-cv"><canvas id="tt05_c8"></canvas></div>
+        <p class="tt05-meta" id="tt05_m8"></p>
+        <details><summary>Xem bảng số liệu</summary><div class="tt05-tbl" id="tt05_t8"></div></details>
+      </section>
+
+      <section class="tt05-card" id="tt05_sec9">
+        <h2>9. Truyền thông phòng, chống HIV/AIDS</h2>
+        <div class="tt05-grid2">
+          <div class="tt05-chartbox"><h3>Số lượt truyền thông (các hình thức)</h3><div class="tt05-cv"><canvas id="tt05_c9a"></canvas></div></div>
+          <div class="tt05-chartbox"><h3>Số lượt người được truyền thông</h3><div class="tt05-cv"><canvas id="tt05_c9b"></canvas></div></div>
+        </div>
+        <p class="tt05-meta" id="tt05_m9"></p>
+        <details><summary>Xem bảng số liệu</summary><div class="tt05-tbl" id="tt05_t9"></div></details>
+      </section>
+    </div>
+
+    <div id="tt05_paneCheck" hidden>
+      <section class="tt05-card tt05-mt16" id="tt05_secK">
+        <h2>Kiểm tra, đối chiếu số liệu báo cáo TT05</h2>
+        <p class="tt05-desc" id="tt05_kDesc"></p>
+        <div class="tt05-tbl" id="tt05_tK"></div>
+        <h3 class="tt05-subh">Đối chiếu Bảng 1 – Bảng 2 – ước tính NCC theo nhóm đối tượng</h3>
+        <div class="tt05-tbl" id="tt05_tK2"></div>
+        <h3 class="tt05-subh" id="tt05_kUnitTitle">So sánh giữa các đơn vị</h3>
+        <div class="tt05-tbl" id="tt05_tK3"></div>
+        <h3 class="tt05-subh">Biến động bất thường so với các quý lân cận</h3>
+        <div class="tt05-tbl" id="tt05_tK4"></div>
+      </section>
+
+      <section class="tt05-card" id="tt05_secMap">
+        <h2>Bảng ánh xạ chỉ số và quy tắc tổng hợp năm</h2>
+        <p class="tt05-desc">Cấp báo cáo: tỉnh (Phụ lục 4 – báo cáo quý cấp tỉnh, TT05). Nhận diện chỉ số theo bảng + mục + tên chỉ số; cột nguồn là cột “Tổng” trong file xuất phần mềm. Quy tắc năm: <b>Tổng 4 quý</b>, <b>Quý IV</b>, <b>Quý I</b> (số đầu năm) hoặc <b>Chưa xác định quy tắc tổng hợp</b>.</p>
+        <div class="tt05-tbl" id="tt05_tMapMissing"></div>
+        <details><summary>Xem bảng ánh xạ đầy đủ (115 chỉ số)</summary><div class="tt05-tbl" id="tt05_tMap"></div></details>
+        <h3 class="tt05-subh">Điểm còn cần xác minh</h3>
+        <ul class="tt05-vlist" id="tt05_verify"></ul>
+      </section>
+
+      <section class="tt05-card" id="tt05_secM">
+        <h2>Danh mục kiểm tra tại đơn vị</h2>
+        <p class="tt05-desc">Các nội dung cần kiểm tra trực tiếp trên phần mềm, sổ sách và hồ sơ (không tính được từ file báo cáo). Đánh dấu được giữ trong phiên làm việc hiện tại.</p>
+        <div class="tt05-checklist" id="tt05_manual"></div>
+      </section>
+    </div>
+
+    <footer class="tt05-foot" id="tt05_foot"></footer>
+  </div>
+</div>

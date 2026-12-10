@@ -1,0 +1,15 @@
+{
+  "appId": "vn.vadp.head",
+  "directories": {
+    "app": "out/VIEN",
+    "output": "dist/VIEN"
+  },
+  "files": [
+    "dashboard.html",
+    "main.js",
+    "bien_ban_v29.html",
+    "preload.js",
+    "offline-lock.js",
+    "icon.png"
+  ]
+}

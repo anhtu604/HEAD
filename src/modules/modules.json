@@ -1,0 +1,124 @@
+[
+  {
+    "id": "tt05",
+    "js": [
+      "src/modules/tt05/tt05-meta.js",
+      "src/modules/tt05/tt05.js"
+    ],
+    "css": [
+      "src/modules/tt05/tt05.css"
+    ],
+    "html": [
+      {
+        "file": "src/modules/tt05/tt05-tab.html",
+        "marker": "<!--@mod:tabs-->"
+      },
+      {
+        "file": "src/modules/tt05/tt05.html",
+        "marker": "<!--@mod:panes-->"
+      }
+    ],
+    "variants": [
+      "HEAD",
+      "TINH",
+      "VIEN"
+    ]
+  },
+  {
+    "id": "linkage",
+    "js": [
+      "src/modules/linkage/engine.js",
+      "src/modules/linkage/ui.js"
+    ],
+    "css": [
+      "src/modules/linkage/ui.css"
+    ],
+    "html": [
+      {
+        "file": "src/modules/linkage/tabs.html",
+        "marker": "<!--@mod:tabs-->"
+      },
+      {
+        "file": "src/modules/linkage/ui.html",
+        "marker": "<!--@mod:panes-->"
+      }
+    ],
+    "variants": [
+      "HEAD",
+      "TINH",
+      "VIEN"
+    ]
+  },
+  {
+    "id": "hmed",
+    "js": [
+      "src/modules/hmed/hmed.js"
+    ],
+    "css": [
+      "src/modules/hmed/hmed.css"
+    ],
+    "html": [
+      {
+        "file": "src/modules/hmed/hmed-tab.html",
+        "marker": "<!--@mod:tabs-->"
+      },
+      {
+        "file": "src/modules/hmed/hmed.html",
+        "marker": "<!--@mod:panes-->"
+      }
+    ],
+    "variants": [
+      "HEAD",
+      "TINH",
+      "VIEN"
+    ]
+  },
+  {
+    "id": "report-core",
+    "js": [
+      "src/modules/report/nd30-core.js"
+    ],
+    "variants": [
+      "HEAD",
+      "TINH",
+      "VIEN"
+    ]
+  },
+  {
+    "id": "report-xa",
+    "js": [
+      "src/modules/report-xa/report-xa.js"
+    ],
+    "variants": [
+      "HEAD",
+      "TINH",
+      "VIEN"
+    ]
+  },
+  {
+    "id": "report-tier",
+    "js": [
+      "src/modules/report-tier/report-tier.js"
+    ],
+    "variants": [
+      "HEAD",
+      "TINH",
+      "VIEN"
+    ]
+  },
+  {
+    "id": "help",
+    "js": [
+      "src/modules/help/tips.js",
+      "src/modules/help/help.js"
+    ],
+    "css": [
+      "src/modules/help/help.css"
+    ],
+    "variants": [
+      "HEAD",
+      "TINH",
+      "VIEN"
+    ]
+  }
+]

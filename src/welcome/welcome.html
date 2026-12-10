@@ -1,0 +1,125 @@
+<div id="headWelcome" class="wlc-overlay" role="dialog" aria-modal="true" aria-labelledby="wlcTitle">
+  <div class="wlc-theme-bar">
+    <div id="wlcThemeSwitch" class="wlc-theme-switch" role="group" aria-label="Chế độ giao diện">
+      <button type="button" class="wlc-theme-opt" data-theme-mode="system" aria-pressed="false" title="Theo giao diện hệ thống Windows">Theo hệ thống</button>
+      <button type="button" class="wlc-theme-opt" data-theme-mode="light" aria-pressed="false" title="Giao diện sáng">Sáng</button>
+      <button type="button" class="wlc-theme-opt" data-theme-mode="dark" aria-pressed="false" title="Giao diện tối">Tối</button>
+    </div>
+  </div>
+  <div class="wlc-grid">
+    <main class="wlc-left">
+      <div class="wlc-kicker">HIV EPIDEMIC ANALYTICS DASHBOARD</div>
+      <div class="wlc-hero">
+        <h1 id="wlcTitle" class="wlc-wordmark">HEAD</h1>
+        <span class="wlc-ribbon" aria-hidden="true">__WELCOME_LOGO__</span>
+      </div>
+      <div class="wlc-rule" aria-hidden="true"></div>
+      <p class="wlc-tagline">Dashboard giám sát dịch HIV</p>
+
+      <section class="wlc-block" aria-labelledby="wlcTierHeading">
+        <div class="wlc-sec-head">
+          <span class="wlc-num">01</span>
+          <span id="wlcTierHeading" class="wlc-sec-label">CHỌN TUYẾN CÔNG TÁC</span>
+        </div>
+        <div id="wlcTierCards" class="wlc-tier-grid" role="group" aria-label="Chọn tuyến công tác">
+          <button type="button" class="wlc-tier-card" data-tier="XA" aria-pressed="false">
+            <span class="wlc-card-top">
+              <span class="wlc-card-code">XA</span>
+              <span class="wlc-card-dot" aria-hidden="true"></span>
+            </span>
+            <span class="wlc-card-title">Xã / Phường</span>
+            <span class="wlc-card-meta">Cơ sở · so với tỉnh</span>
+          </button>
+          <button type="button" class="wlc-tier-card" data-tier="TINH" aria-pressed="false">
+            <span class="wlc-card-top">
+              <span class="wlc-card-code">TINH</span>
+              <span class="wlc-card-dot" aria-hidden="true"></span>
+            </span>
+            <span class="wlc-card-title">Tỉnh / Thành phố</span>
+            <span class="wlc-card-meta">CDC tỉnh · so với vùng Viện phụ trách</span>
+          </button>
+          <button type="button" class="wlc-tier-card" data-tier="VIEN" aria-pressed="false">
+            <span class="wlc-card-top">
+              <span class="wlc-card-code">VIEN</span>
+              <span class="wlc-card-dot" aria-hidden="true"></span>
+            </span>
+            <span class="wlc-card-title">Viện khu vực</span>
+            <span class="wlc-card-meta">4 Viện · so với cả nước</span>
+          </button>
+          <button type="button" class="wlc-tier-card" data-tier="TW" aria-pressed="false">
+            <span class="wlc-card-top">
+              <span class="wlc-card-code">TW</span>
+              <span class="wlc-card-dot" aria-hidden="true"></span>
+            </span>
+            <span class="wlc-card-title">Trung ương</span>
+            <span class="wlc-card-meta">Toàn quốc · liên vùng</span>
+          </button>
+        </div>
+      </section>
+
+      <section id="wlcAreaSection" class="wlc-block wlc-area-block" aria-labelledby="wlcAreaHeading">
+        <div class="wlc-sec-head">
+          <span class="wlc-num">02</span>
+          <span id="wlcAreaHeading" class="wlc-sec-label">CHỌN ĐỊA BÀN</span>
+        </div>
+
+        <p id="wlcAreaHint" class="wlc-area-hint">Chọn một tuyến ở trên để xác định địa bàn làm việc</p>
+
+        <div id="wlcAreaFields" class="wlc-area-fields" hidden>
+          <label id="wlcProvinceField" class="wlc-field" for="wlcProvinceSelect" hidden>
+            <span class="wlc-field-label">TỈNH / THÀNH PHỐ</span>
+            <select id="wlcProvinceSelect" class="wlc-select">
+              <option value="">— Chọn tỉnh/thành phố —</option>
+            </select>
+          </label>
+
+          <label id="wlcCommuneField" class="wlc-field" for="wlcCommuneSelect" hidden>
+            <span class="wlc-field-label">XÃ / PHƯỜNG / ĐẶC KHU</span>
+            <select id="wlcCommuneSelect" class="wlc-select" disabled>
+              <option value="">— Chọn xã/phường —</option>
+            </select>
+          </label>
+
+          <label id="wlcInstituteField" class="wlc-field wlc-field-full" for="wlcInstituteSelect" hidden>
+            <span class="wlc-field-label">VIỆN KHU VỰC PHỤ TRÁCH</span>
+            <select id="wlcInstituteSelect" class="wlc-select">
+              <option value="">— Chọn Viện khu vực —</option>
+            </select>
+            <span id="wlcInstituteBasis" class="wlc-field-basis">Theo QĐ 1108/QĐ-BYT ngày 21/4/2026</span>
+          </label>
+
+          <div id="wlcNationalField" class="wlc-national-box wlc-field-full" hidden>
+            <span class="wlc-national-dot" aria-hidden="true"></span>
+            <span>TOÀN QUỐC&ensp;·&ensp;34 TỈNH/THÀNH PHỐ&ensp;·&ensp;4 VIỆN KHU VỰC</span>
+          </div>
+        </div>
+
+        <div id="wlcScopeNote" class="wlc-scope-note" aria-live="polite"></div>
+      </section>
+
+      <div class="wlc-actions">
+        <button type="button" id="wlcStartBtn" class="wlc-btn-primary" disabled>Bắt đầu — Chọn file HIV INFO</button>
+        <button type="button" id="wlcSkipBtn" class="wlc-link-skip">Vào dashboard</button>
+      </div>
+
+      <div class="wlc-offline">
+        <span class="wlc-dot" aria-hidden="true"></span>
+        <span>NGOẠI TUYẾN 100%&ensp;·&ensp;DỮ LIỆU KHÔNG RỜI KHỎI MÁY</span>
+      </div>
+    </main>
+
+    <aside class="wlc-right" aria-label="Bản đồ Việt Nam">
+      <div class="wlc-map-wrap">
+        <canvas id="wlcMapCanvas" role="img" aria-label="Bản đồ hành chính Việt Nam gồm quần đảo Hoàng Sa và quần đảo Trường Sa"></canvas>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="wlc-footer">
+    <span class="wlc-foot-left">© 2026 · Bản quyền thuộc Cục Phòng bệnh, với sự tham gia đóng góp của Viện Pasteur Thành phố Hồ Chí Minh, Viện Vệ sinh dịch tễ Trung ương, US.CDC</span>
+    <div class="wlc-foot-right">
+      <span class="wlc-foot-dev">Người phát triển: Vương Đình Anh Tú</span>
+      <span class="wlc-foot-meta">HEAD v__VERSION__&ensp;·&ensp;__VARIANT_LABEL__</span>
+    </div>
+  </footer>
+</div>

@@ -1,0 +1,212 @@
+<div id="hmedRoot" hidden>
+  <input id="hmedFileInput" type="file" accept=".xlsx,.xls,.xlsm,.xlsb" multiple hidden>
+
+  <div class="empty hmed-empty hmed-dropzone" id="hmedEmptyState">
+    <h2>Chưa có dữ liệu điều trị HMED</h2>
+    <p>Phân tích độc lập dữ liệu điều trị ARV từ phần mềm HMED (không yêu cầu nạp HIV INFO trước). Hỗ trợ nạp nhiều file xuất theo tài khoản tỉnh cũ, tự động gộp và khử trùng giữa các file trong bộ nhớ; màn hình chỉ hiển thị chỉ số tổng hợp, không hiển thị thông tin định danh hay Mã bệnh án.</p>
+    <ol>
+      <li>Bấm <b>Chọn tệp…</b> hoặc <b>kéo-thả nhiều file Excel HMED</b> vào khung này (có sheet <code>THONG_TIN_BENH_NHAN_</code> và tùy chọn <code>DOT_DIEU_TRI</code>, <code>LICH_SU_KHAM_</code>, <code>XET_NGHIEM_</code>, <code>DIEU_TRI_LAO_</code>).</li>
+      <li>Có thể bấm <b>Thêm file HMED</b> bất kỳ lúc nào để nạp bổ sung tỉnh/cơ sở khác hoặc <b>Gỡ</b> từng file mà không cần đọc lại các file còn lại.</li>
+      <li>Dùng bộ lọc theo cơ sở, tỉnh/xã thường trú, giới, nhóm tuổi, đối tượng và xuất báo cáo Excel hoặc slide PowerPoint.</li>
+    </ol>
+    <div class="hmed-empty-actions">
+      <button type="button" class="btn navy" id="hmedPickBtn" aria-label="Chọn tệp HMED">Chọn tệp…</button>
+    </div>
+    <div class="hmed-notices" id="hmedEmptyNotices" role="status" aria-live="polite" hidden></div>
+    <div class="hmed-msg" id="hmedEmptyMsg" role="status"></div>
+  </div>
+
+  <div id="hmedWorkspace" hidden>
+    <section class="card hmed-topbar">
+      <div class="hmed-topbar-left">
+        <div class="hmed-title-row">
+          <h2>Phân tích điều trị ARV — HMED</h2>
+          <span class="chip muted" id="hmedSourceInfo">Chưa có nguồn</span>
+        </div>
+        <div class="hmed-cutoff-row">
+          <span class="hmed-cutoff-badge">Ngày chốt số liệu: <b id="hmedCutoffVal">–</b></span>
+          <span class="hmed-cutoff-hint" id="hmedCutoffHint">(đổi tại khung Nguồn dữ liệu)</span>
+          <label class="hmed-cutoff-local" id="hmedCutoffLocalWrap" hidden>
+            Đổi nhanh: <input type="date" id="hmedCutoffLocalInput">
+          </label>
+        </div>
+      </div>
+      <div class="hmed-topbar-actions">
+        <button type="button" class="btn ghost sm" id="hmedLoadBtn" aria-label="Chọn hoặc đổi tệp HMED">Chọn tệp…</button>
+        <button type="button" class="btn ghost sm" id="hmedAddBtn" aria-label="Thêm file HMED">Thêm file HMED</button>
+        <button type="button" class="btn navy sm" id="hmedExportExcelBtn">Xuất Excel tổng hợp HMED</button>
+        <button type="button" class="btn navy sm" id="hmedExportPptBtn">Xuất slide HMED</button>
+      </div>
+      <div class="hmed-msg" id="hmedMsg" role="status"></div>
+    </section>
+
+    <section class="card hmed-files-panel hmed-dropzone" id="hmedFilesPanel" hidden>
+      <div class="hmed-files-head">
+        <div class="hmed-files-summary" id="hmedFilesSummary"></div>
+        <div class="hmed-files-actions">
+          <button type="button" class="btn ghost sm" id="hmedAddBtnInline">Thêm file HMED</button>
+          <button type="button" class="btn ghost sm hmed-btn-danger" id="hmedClearFilesBtn">Gỡ tất cả</button>
+        </div>
+      </div>
+      <div class="hmed-date-warn" id="hmedDateWarn" role="alert" hidden></div>
+      <div class="hmed-notices" id="hmedFileNotices" role="status" aria-live="polite" hidden></div>
+      <div class="hmed-files-table-wrap" id="hmedFilesList"></div>
+      <div class="hmed-drop-hint">Kéo-thả thêm tệp HMED (.xlsx) vào khung này để nạp bổ sung mà không mất các tệp đã nạp.</div>
+    </section>
+
+    <section class="filterPanel hmed-filter-panel" id="hmedFilterPanel">
+      <div class="fHead">
+        <b>Bộ lọc riêng — Phân tích HMED</b>
+        <span>
+          <button class="btn ghost sm" id="hmedResetBtn" type="button">Đặt lại bộ lọc</button>
+          <button class="btn ghost sm" id="hmedFilterToggleBtn" type="button">Thu gọn</button>
+        </span>
+      </div>
+      <div class="hmed-fgrid">
+        <div class="fItem"><label>Cơ sở điều trị (OPC)</label><div class="ms" id="hmed_fFacility"></div></div>
+        <div class="fItem"><label>Tỉnh thường trú</label><div class="ms" id="hmed_fProvince"></div></div>
+        <div class="fItem"><label>Xã/Phường thường trú</label><div class="ms" id="hmed_fCommune"></div></div>
+        <div class="fItem"><label>Giới tính</label><div class="ms" id="hmed_fSex"></div></div>
+        <div class="fItem"><label>Nhóm tuổi (tại ngày chốt)</label><div class="ms" id="hmed_fAge"></div></div>
+        <div class="fItem"><label>Nhóm đối tượng</label><div class="ms" id="hmed_fRisk"></div></div>
+      </div>
+      <div class="hmed-fperiod">
+        <div class="hmed-date-range">
+          <span class="fLabel">Khoảng thời gian bắt đầu điều trị ARV</span>
+          <div class="hmed-date-inputs">
+            <label>Từ ngày <input type="date" id="hmed_fArvFrom"></label>
+            <label>Đến ngày <input type="date" id="hmed_fArvTo"></label>
+          </div>
+        </div>
+        <div class="hmed-chips-wrap" id="hmedFilterChips"></div>
+      </div>
+      <p class="fNote">Mặc định hiển thị toàn bộ bệnh nhân (kể cả nhóm chưa có đợt ĐT). Khi chọn khoảng ngày bắt đầu ARV, bộ lọc áp dụng cho bệnh nhân có ngày bắt đầu ĐT trong khoảng đó và dùng làm kỳ tính chỉ số “Mới điều trị trong kỳ”.</p>
+    </section>
+
+    <div class="sectionTitle">Chỉ số tổng hợp điều trị HMED</div>
+    <div class="hmed-kpi-grid">
+      <div class="kpi hmed-kpi-total"><div class="k">Tổng BN</div><div class="kv tnum" id="hmedKpiTotal">–</div><div class="ksub" id="hmedKpiTotalSub"></div></div>
+      <div class="kpi hmed-kpi-active"><div class="k" title="Đang điều trị (không gồm nhóm chuyển đến đang điều trị)">Đang điều trị ⓘ</div><div class="kv tnum" id="hmedKpiActive">–</div><div class="ksub" id="hmedKpiActiveSub"></div></div>
+      <div class="kpi hmed-kpi-transin"><div class="k" title="Bệnh nhân chuyển tuyến/chuyển đến hiện đang quản lý điều trị tại cơ sở (tách riêng khỏi nhóm đang điều trị tại chỗ để tổng 7 trạng thái = Tổng BN)">Chuyển đến ⓘ</div><div class="kv tnum" id="hmedKpiTransIn">–</div><div class="ksub" id="hmedKpiTransInSub"></div></div>
+      <div class="kpi hmed-kpi-transout"><div class="k">Chuyển đi</div><div class="kv tnum" id="hmedKpiTransOut">–</div><div class="ksub" id="hmedKpiTransOutSub"></div></div>
+      <div class="kpi hmed-kpi-lost"><div class="k" title="Lý do kết thúc là Bỏ trị / Mất dấu hoặc quá hẹn tái khám > 90 ngày tính đến ngày chốt">Bỏ trị / Mất dấu ⓘ</div><div class="kv tnum" id="hmedKpiLost">–</div><div class="ksub" id="hmedKpiLostSub"></div></div>
+      <div class="kpi hmed-kpi-missing-visit"><div class="k" title="Có đợt điều trị và không có tình trạng ra khỏi chương trình nhưng thiếu cả ngày khám gần nhất lẫn ngày hẹn tái khám (không tính là đang điều trị và không tính là mất dấu)">Thiếu ngày khám ⓘ</div><div class="kv tnum" id="hmedKpiMissingVisit">–</div><div class="ksub" id="hmedKpiMissingVisitSub"></div></div>
+      <div class="kpi hmed-kpi-dead"><div class="k">Tử vong</div><div class="kv tnum" id="hmedKpiDead">–</div><div class="ksub" id="hmedKpiDeadSub"></div></div>
+      <div class="kpi hmed-kpi-noep"><div class="k">Chưa có đợt ĐT</div><div class="kv tnum" id="hmedKpiNoEp">–</div><div class="ksub" id="hmedKpiNoEpSub"></div></div>
+      <div class="kpi hmed-kpi-new"><div class="k" title="Bệnh nhân mới bắt đầu ARV trong khoảng ngày đang lọc (mặc định 12 tháng gần nhất tính đến ngày chốt)">Mới điều trị trong kỳ ⓘ</div><div class="kv tnum" id="hmedKpiNewPeriod">–</div><div class="ksub" id="hmedKpiNewPeriodSub"></div></div>
+      <div class="kpi hmed-kpi-vl"><div class="k" title="Tử số: BN đang quản lý (Đang điều trị + Chuyển đến) có kết quả XN TLVR với ngày XN trong 12 tháng đến ngày chốt. Mẫu số: Tổng BN đang quản lý.">% có XN TLVR (12 tháng) ⓘ</div><div class="kv tnum" id="hmedKpiVl12m">–</div><div class="ksub" id="hmedKpiVl12mSub"></div></div>
+      <div class="kpi hmed-kpi-vlsup"><div class="k" title="Tử số: BN đang quản lý có kết quả TLVR < 1.000 bản sao/mL hoặc Không phát hiện. Mẫu số: BN đang quản lý có kết quả TLVR đọc được.">% ức chế TLVR ⓘ</div><div class="kv tnum" id="hmedKpiVlSup">–</div><div class="ksub" id="hmedKpiVlSupSub"></div></div>
+    </div>
+
+    <div class="sectionTitle">Xu hướng và cơ cấu trạng thái điều trị</div>
+    <div class="g2">
+      <section class="card">
+        <div class="hmed-card-head">
+          <h3>Xu hướng BN mới bắt đầu ARV</h3>
+          <div class="hmed-seg" id="hmedTrendMode">
+            <button type="button" data-mode="quarter" class="on">Theo quý</button>
+            <button type="button" data-mode="year">Theo năm</button>
+          </div>
+        </div>
+        <div class="sub" id="hmedTrendSub">Bệnh nhân mới bắt đầu ARV (ngày bắt đầu ĐT ≤ ngày chốt).</div>
+        <div class="cbox"><canvas id="hmedChartTrend"></canvas></div>
+      </section>
+      <section class="card">
+        <h3>Cơ cấu 7 trạng thái điều trị</h3>
+        <div class="sub">Phân nhóm loại trừ lẫn nhau (tổng 7 nhóm = Tổng BN). Nhóm “Chuyển đến” là BN chuyển tuyến hiện đang điều trị; “Thiếu ngày khám” không tính đang điều trị và không tính mất dấu.</div>
+        <div class="cbox"><canvas id="hmedChartStatus"></canvas></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h3>Trạng thái điều trị theo cơ sở (OPC)</h3>
+      <div class="sub" id="hmedFacilitySub">Phân bố 7 trạng thái điều trị theo từng cơ sở.</div>
+      <div class="cbox" id="hmedFacilityBox"><canvas id="hmedChartFacility"></canvas></div>
+    </section>
+
+    <div class="sectionTitle">Đặc điểm quần thể bệnh nhân</div>
+    <div class="g2">
+      <section class="card">
+        <h3>Tháp tuổi – giới BN đang quản lý</h3>
+        <div class="sub" id="hmedPyramidSub">Tính trên BN đang quản lý (Đang điều trị + Chuyển đến), tuổi tại năm chốt số liệu.</div>
+        <div class="cbox"><canvas id="hmedChartPyramid"></canvas></div>
+      </section>
+      <section class="card">
+        <h3>Phân bố theo nhóm đối tượng</h3>
+        <div class="sub">Chuẩn hóa theo 16 nhóm đối tượng; một hồ sơ có thể thuộc nhiều nhóm.</div>
+        <div class="cbox tall"><canvas id="hmedChartRisk"></canvas></div>
+      </section>
+    </div>
+
+    <div class="sectionTitle">Giữ chân điều trị và tuân thủ lịch tái khám</div>
+    <div class="g2">
+      <section class="card">
+        <h3>Giữ chân điều trị 6 / 12 / 24 tháng theo nhóm bắt đầu (cohort)</h3>
+        <div class="sub" id="hmedRetentionDef">Định nghĩa: Tính trên “Bệnh nhân mới” đủ thời gian quan sát (ngày bắt đầu ARV + 6/12/24 tháng ≤ ngày chốt). Giữ chân = có lượt khám từ mốc trở đi trong đợt đầu hoặc kết thúc sau mốc; dừng = đợt đầu kết thúc ≤ mốc. Tỷ lệ = Giữ chân ÷ (Giữ chân + Dừng); hồ sơ thiếu bằng chứng tái khám xếp nhóm chưa xác định (không tính vào mẫu số tỷ lệ).</div>
+        <div class="hmed-ret-pills" id="hmedRetentionSummary"></div>
+        <div class="cbox"><canvas id="hmedChartRetention"></canvas></div>
+      </section>
+      <section class="card">
+        <h3>Quá hạn tái khám theo khoảng ngày</h3>
+        <div class="sub" id="hmedOverdueSub">BN có đợt điều trị, chưa ghi lý do kết thúc, có ngày hẹn trước ngày chốt và chưa ghi nhận lần khám sau ngày hẹn.</div>
+        <div class="cbox"><canvas id="hmedChartOverdue"></canvas></div>
+      </section>
+    </div>
+
+    <div class="sectionTitle">Tải lượng vi rút (TLVR) và quản lý đồng nhiễm lao</div>
+    <section class="card">
+      <h3>Xét nghiệm tải lượng vi rút (TLVR) theo năm</h3>
+      <div class="sub" id="hmedVlSub">Phân theo năm của kết quả TLVR gần nhất (≤ ngày chốt); hồ sơ chỉ có ô TLVR gần nhất không có ngày xét nghiệm xếp mục “Không rõ năm”.</div>
+      <div class="cbox"><canvas id="hmedChartVl"></canvas></div>
+    </section>
+
+    <div class="g2">
+      <section class="card">
+        <h3>Sàng lọc và điều trị lao</h3>
+        <div class="sub" id="hmedTbSub">Tổng hợp bằng chứng sàng lọc lao và điều trị bệnh lao từ sheet bệnh nhân, lịch sử khám và điều trị lao.</div>
+        <div class="cbox"><canvas id="hmedChartTb"></canvas></div>
+      </section>
+      <section class="card">
+        <h3>Điều trị lao tiềm ẩn (TPT)</h3>
+        <div class="sub" id="hmedLtbiSub">Hiển thị tự động khi dữ liệu HMED có thông tin dự phòng/điều trị lao tiềm ẩn (INH/3HP/TPT).</div>
+        <div class="hmed-ltbi-empty" id="hmedLtbiEmpty">Chưa có dữ liệu điều trị lao tiềm ẩn trong tệp HMED đã nạp. Khi tệp có cột hoặc sheet lao tiềm ẩn (TPT/INH/3HP), biểu đồ sẽ tự hiển thị.</div>
+        <div class="cbox" id="hmedLtbiBox" hidden><canvas id="hmedChartLtbi"></canvas></div>
+      </section>
+    </div>
+
+    <div class="sectionTitle">Phân bố địa bàn bệnh nhân đang điều trị</div>
+    <section class="card">
+      <h3>Phân bố BN đang điều trị theo tỉnh thường trú (trong tỉnh / ngoại tỉnh)</h3>
+      <div class="sub" id="hmedProvinceSub">So sánh tỉnh thường trú (quy đổi tương đương tỉnh trước và sau sáp nhập 2025) với tỉnh cơ sở điều trị.</div>
+      <div class="hmed-juris-bar" id="hmedJurisdictionSummary"></div>
+      <div class="cbox"><canvas id="hmedChartProvince"></canvas></div>
+    </section>
+
+    <div class="card mapCard">
+      <div class="hero mapHead">
+        <div>
+          <h2>Bản đồ xã/phường BN đang điều trị (HMED)</h2>
+          <p>Tô màu theo số bệnh nhân đang quản lý (Đang điều trị + Chuyển đến) có địa chỉ thường trú tại từng xã/phường. Ranh giới giải mã từ gói địa giới tích hợp.</p>
+        </div>
+        <div class="mapControls">
+          <label>Tỉnh hiển thị<select id="hmedMapProvinceSel"></select></label>
+        </div>
+      </div>
+      <svg id="hmedMapSvg" viewBox="0 0 1040 720" role="img" aria-label="Bản đồ xã phường bệnh nhân đang điều trị HMED"></svg>
+      <div id="hmedMapStatus" class="mapStatus">Đang chờ dữ liệu HMED để dựng bản đồ.</div>
+    </div>
+
+    <div class="sectionTitle">Chất lượng dữ liệu HMED</div>
+    <section class="card">
+      <div class="sub">Đánh giá cấu trúc dữ liệu trên tập đang lọc (không hiển thị thông tin định danh hay mã bệnh án). Kiểm tra CMND/CCCD sử dụng quy tắc <code>HEADLink.validateIdOpc</code>.</div>
+      <div class="hmed-qgrid" id="hmedQualityGrid"></div>
+      <div class="hmed-qextra" id="hmedQualityExtra"></div>
+    </section>
+
+    <div class="sectionTitle">Nhận định tự động (Dữ kiện &amp; câu hỏi rà soát)</div>
+    <section class="card">
+      <div class="sub">Tổng hợp tự động từ số liệu đang lọc dưới dạng dữ kiện định lượng kèm câu hỏi gợi mở rà soát nghiệp vụ — không suy đoán nguyên nhân.</div>
+      <div class="hmed-insights" id="hmedInsightsList"></div>
+    </section>
+  </div>
+</div>

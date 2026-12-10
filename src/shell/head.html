@@ -1,0 +1,197 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HIV Surveillance Dashboard v9.17.1 — HEAD</title><!--@feature:theme:start--><script>(function(){try{var m=localStorage.getItem("head.theme");var k=m==="light"||m==="dark"||m==="system"?m:"system";var t=k==="system"?(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):k;document.documentElement.setAttribute("data-theme",t);document.documentElement.setAttribute("data-theme-mode",k);document.documentElement.style.colorScheme=t;}catch(e){document.documentElement.setAttribute("data-theme","light");document.documentElement.setAttribute("data-theme-mode","system");document.documentElement.style.colorScheme="light";}})();</script><!--@feature:theme:end--><!--@css--></head><body><header class="appHeader">
+ <div class="brand"><div class="logo">HIV</div><div><h1>Dashboard giám sát HIV</h1><p id="appSubtitle">Bản hợp nhất · v9.17.1 · Hoạt động ngoại tuyến · Xử lý dữ liệu cục bộ</p></div></div>
+ <div class="hdrActions">
+  <input id="file" type="file" accept=".xlsx,.xls,.xlsm,.csv" hidden>
+  <button class="btn ghost" id="pickBtn" type="button">1. Chọn file HIV INFO</button>
+  <button class="btn navy" id="analyze" type="button" disabled>2. Phân tích dữ liệu</button>
+  <button class="btn ghost" id="embedBtn" type="button" disabled title="Xuất HTML chỉ chứa số tổng hợp để nhúng vào trang web">Xuất HTML</button>
+  <!--@feature:theme:start--><div class="themeSwitch" id="headThemeSwitch" role="group" aria-label="Chế độ giao diện"><button type="button" class="themeOpt" data-theme-mode="system" aria-pressed="false" title="Theo giao diện hệ thống Windows">Theo hệ thống</button><button type="button" class="themeOpt" data-theme-mode="light" aria-pressed="false" title="Giao diện sáng">Sáng</button><button type="button" class="themeOpt" data-theme-mode="dark" aria-pressed="false" title="Giao diện tối">Tối</button></div><!--@feature:theme:end-->
+ </div>
+</header>
+<div class="statusBar"><span id="status">Chưa chọn file.</span></div>
+<nav class="tabs" id="tabs">
+ <button class="tab active" data-tab="dash" type="button">TÌNH HÌNH DỊCH</button>
+ <button class="tab" data-tab="quality" type="button">CHẤT LƯỢNG DỮ LIỆU</button>
+ <button class="tab" data-tab="problem" type="button">VẤN ĐỀ</button>
+ <button class="tab" data-tab="report" type="button">BÁO CÁO</button><!--@mod:tabs-->
+ <div class="fSummary" id="fSummary"></div>
+</nav>
+<div class="wrap">
+ <div id="tierReanalyzeBanner" class="tierBanner tierBannerWarn" hidden>
+  <span id="tierReanalyzeText"></span>
+  <button class="btn navy sm" id="tierReanalyzeBtn" type="button">Phân tích lại ngay</button>
+ </div>
+ <section class="filterPanel" id="filterPanel" hidden>
+  <div class="fHead"><b>Bộ lọc chung — áp dụng cho tất cả các tab</b><span class="filterActions"><span id="filterPending" role="status" hidden>Có thay đổi bộ lọc chưa áp dụng</span><button class="btn sm" id="applyFilters" type="button" disabled>Áp dụng lọc</button><button class="btn ghost sm" id="reset" type="button">Xóa lọc</button><button class="btn ghost sm" id="fToggle" type="button">Thu gọn</button></span></div>
+  <div id="tierScopeBar" class="tierScopeBar" hidden></div>
+  <div id="tierScopeNotice" class="tierScopeNotice" hidden></div>
+  <div class="fGrid">
+   <div class="fItem"><label>Tỉnh/TP hiện tại</label><div class="ms" id="f_province"></div></div>
+   <div class="fItem"><label>Khu vực (tỉnh cũ)</label><div class="ms" id="f_region"></div></div>
+   <div class="fItem"><label>Xã/Phường hiện tại</label><div class="ms" id="f_communeKey"></div></div>
+   <div class="fItem"><label>Hiện trạng cư trú</label><div class="ms" id="f_residence"></div></div>
+   <div class="fItem"><label>Giới tính</label><div class="ms" id="f_sex"></div></div>
+   <div class="fItem"><label>Nhóm tuổi</label><div class="ms" id="f_age"></div></div>
+   <div class="fItem"><label>Đối tượng</label><div class="ms" id="f_risk"></div></div>
+  </div>
+  <details id="advancedFilters" class="fAdv" hidden>
+   <summary>Bộ lọc nâng cao <span class="chip muted"><span id="advancedFilterCount">0</span> đang bật</span></summary>
+   <div id="advancedFilterGrid" class="fGrid fAdvGrid"></div>
+   <p id="advancedLinkNote" class="fNote"></p>
+  </details>
+  <div class="fPeriod">
+   <div><div class="fLabel">Kỳ báo cáo — khoảng năm (theo năm phát hiện)</div>
+    <div class="rangeEnds"><span id="yMin"></span><span id="yMax"></span></div>
+    <div class="dualRange" id="yearRange"><div class="track"></div><div class="fill"></div><span class="val a"></span><span class="val b"></span><input type="range" step="1" class="ra"><input type="range" step="1" class="rb"></div>
+   </div>
+   <div><div class="fLabel">Kỳ báo cáo — khoảng tháng</div>
+    <div class="rangeEnds"><span>Tháng 1</span><span>Tháng 12</span></div>
+    <div class="dualRange" id="monthRange"><div class="track"></div><div class="fill"></div><span class="val a"></span><span class="val b"></span><input type="range" min="1" max="12" step="1" class="ra"><input type="range" min="1" max="12" step="1" class="rb"></div>
+     <label class="filterComparison" for="yearComparison">So sánh theo năm <select id="yearComparison"><option value="same">Cùng kỳ (theo tháng đã chọn)</option><option value="full">Cả năm (năm chốt chỉ đến tháng chốt)</option></select></label>
+   </div>
+  </div>
+  <p class="fNote">Danh sách Khu vực và Xã/Phường cập nhật ngay theo Tỉnh/TP. Nếu tháng bắt đầu lớn hơn tháng kết thúc, kỳ gồm các tháng ở cuối và đầu mỗi năm.</p>
+ </section>
+
+ <div class="empty" id="emptyState"><h2>Chưa có dữ liệu</h2><div>Dữ liệu HIV INFO chỉ được xử lý trong bộ nhớ máy này.</div><ol><li>Chọn <b>tuyến công tác và địa bàn</b> (nút <b>Đổi tuyến</b> ở góc phải nếu cần đổi).</li><li>Bấm <b>Chọn file HIV INFO</b> (.xlsx, .xls, .csv). Nếu file có cột <b>Phân loại ca (Ca chính/phụ)</b>, phần mềm tự động loại các dòng <b>Ca phụ</b> ngay khi nạp (trước khi gộp trùng).</li><li>Bấm <b>Phân tích dữ liệu</b> — mọi tab, phạm vi và ngưỡng cập nhật theo tuyến đã chọn.</li></ol></div>
+
+ <!-- ===================== DASHBOARD ===================== -->
+ <div class="view" id="view-dash">
+  <div class="card mapCard"><div class="hero mapHead">
+   <div><h2>Bản đồ chỉ số HIV theo xã/phường</h2><p>Tỉnh/TP, khu vực, xã/phường và quần thể lấy theo Bộ lọc chung. Xã/phường nằm ngoài bộ lọc địa bàn được tô gạch xám.</p></div>
+   <div class="mapControls">
+    <label>Chỉ số hiển thị<select id="mapMetric"></select></label>
+    <button id="outbreakBtn" type="button" class="btn danger" title="Cảnh báo dịch theo PHCR (dự thảo 01/12/2026): Đỏ khi X > TB(A,B,C) + 2SD và vượt TB ≥ minExcess; Vàng khi ca tháng T ≥ minMonthly">⚠ Cảnh báo dịch</button>
+   </div>
+  </div>
+  <div id="phcrParamsMap" class="phcrBoxWrap"></div>
+  <svg id="mapSvg" viewBox="0 0 1040 720" role="img" aria-label="Bản đồ chỉ số HIV theo xã phường"></svg><div id="mapStatus" class="mapStatus">Nạp và phân tích tệp HIV INFO để vẽ bản đồ.</div><div id="phcrMapSummary" class="phcrMapSummary" hidden></div></div>
+  <div class="sectionTitle">Tổng quan giám sát phát hiện <small class="filterCutoffNote">(tính đến ngày chốt, không theo kỳ)</small></div>
+  <div class="metricGrid">
+   <div class="metric"><div class="k" title="Lấy từ thời điểm sửa đổi tệp (file.lastModified) của file HIV INFO đã chọn; nếu không có thì lấy ngày hiện tại.">Thời gian xuất dữ liệu</div><div class="mv" id="exportDate">–</div></div>
+   <div class="metric"><div class="k">Thời gian chốt báo cáo</div><input id="cutoffInput" class="manualKpiInput dateIn" type="date" title="Mặc định là ngày XNKĐ cuối cùng trong file; có thể sửa"></div>
+   <div class="metric"><div class="k">Số ca chưa rà soát</div><input id="notReviewed" class="manualKpiInput" type="number" min="0" step="1" placeholder="Nhập số"></div>
+   <div class="metric"><div class="k">Số ca cần rà soát</div><input id="needReview" class="manualKpiInput" type="number" min="0" step="1" placeholder="Nhập số"></div>
+   <div class="metric"><div class="k">Số ca đã rà soát</div><input id="reviewedCases" class="manualKpiInput" type="number" min="0" step="1" placeholder="Nhập số"></div>
+   <div class="metric"><div class="k" title="Gộp trùng 3 bước: CCCD → CMND → Ngày XNKĐ">Số bản ghi trùng đã gộp ⓘ</div><div class="mv" id="duplicate">–</div></div>
+  </div>
+  <div class="card"><div class="audit"><b style="font-size:12px;margin-right:6px">Dữ liệu đã lọc trùng — gộp trùng 3 bước</b><span id="dupAudit"></span><span class="note">Loại dòng Ca phụ (nếu có cột Phân loại ca) trước khi gộp trùng. Họ tên + Giới + Năm sinh + CCCD → CMND → Ngày XNKĐ. Master giữ Ngày XNKĐ cũ nhất; bổ sung ô trống từ hồ sơ mới hơn.</span></div></div>
+  <div class="kpiGrid">
+   <div class="kpi total"><div class="k">Lũy tích</div><div class="kv" id="total">–</div><div class="ksub" data-life-date></div></div>
+   <div class="kpi alive"><div class="k">Còn sống</div><div class="kv" id="alive">–</div><div class="ksub" data-life-date></div></div>
+   <div class="kpi dead"><div class="k">Tử vong</div><div class="kv" id="dead">–</div><div class="ksub" data-life-date></div></div>
+   <div class="kpi wide"><div class="k nw">Tỷ số còn sống/tử vong</div><div class="kv" id="ratio">–</div><div class="ksub" data-life-date></div></div>
+   <div class="kpi art wide"><div class="k nw" title="Tử số: người còn sống đã bắt đầu ARV và chưa có sự kiện kết thúc tại mốc kỳ báo cáo. Mẫu số: người còn sống tại cùng mốc.">Tỷ lệ đang điều trị ARV ⓘ</div><div class="kv" id="artPct">–</div><div class="ksub" id="artSub"></div></div>
+   <div class="kpi pop wide"><div class="k nw" id="popK" title="Tử số: số người nhiễm HIV còn sống (dữ liệu đã lọc trùng, theo Bộ lọc chung). Mẫu số: dân số các Tỉnh/TP đang chọn trong bộ lọc — mặc định là dân số trung bình năm 2025 (Cục Thống kê, Niên giám thống kê 2025; làm tròn đến chục nghìn người), sửa được trong ô Dân số (lưu trên máy). Tỷ lệ = còn sống ÷ dân số × 100.000. Khi lọc theo khu vực, xã/phường, cư trú, giới, tuổi hoặc đối tượng, cần nhập dân số tương ứng.">Tỷ lệ nhiễm HIV/100.000 dân ⓘ</div><div class="kv" id="popRate">–</div><div class="ksub" id="popSub"></div><div class="popRow"><label>Dân số <input id="popInput" type="number" min="0" step="1000" inputmode="numeric"></label><button type="button" id="popReset" class="popBtn" title="Trở về dân số mặc định (Cục Thống kê 2025)">↺ Mặc định</button></div></div>
+   <div class="kpi"><div class="k">Số xã/phường</div><div class="kv" id="ncomm">–</div></div>
+   <div class="kpi wide"><div class="k">Chưa xác định địa bàn</div><div class="kv" id="unmapped">–</div></div>
+  </div>
+  <p id="lifeKpiNote" class="note" hidden></p>
+  <div class="g2">
+   <section class="card"><h3 id="kvpnTitle">Số HIV còn sống, tử vong: Tỉnh so với khu vực và cả nước</h3>
+    <div class="cmpInputs" id="cmpInputs">
+     <div class="inRow cmpRow" id="natInputs">
+      <span class="cmpLevel" id="natLevelLabel">Cả nước</span>
+      <label id="natAliveWrap"><span id="natAliveLabel">Còn sống</span><input id="natAlive" type="number" min="0" placeholder="Nhập số liệu"></label>
+      <label id="natDeadWrap"><span id="natDeadLabel">Tử vong</span><input id="natDead" type="number" min="0" placeholder="Nhập số liệu"></label>
+      <label id="natDateWrap"><span>Ngày tham chiếu</span><input id="natDate" type="date"></label>
+     </div>
+     <div class="inRow cmpRow" id="kvpnInputs">
+      <span class="cmpLevel" id="kvpnLevelLabel">Khu vực</span>
+      <label id="kvpnAliveWrap"><span id="kvpnAliveLabel">Còn sống</span><input id="kvpnAlive" type="number" min="0" value="151394"></label>
+      <label id="kvpnDeadWrap"><span id="kvpnDeadLabel">Tử vong</span><input id="kvpnDead" type="number" min="0" value="47977"></label>
+      <label id="kvpnDateWrap"><span>Ngày tham chiếu</span><input id="kvpnDate" type="date"></label>
+     </div>
+    </div>
+    <div class="cbox"><canvas id="kvpnChart"></canvas></div></section>
+   <section class="card"><h3>Số HIV lũy tích, còn sống và tử vong</h3><div class="cbox"><canvas id="overviewChart"></canvas></div></section>
+  </div>
+  <section class="card" id="instituteCompareCard" hidden>
+   <h3>So sánh 4 khu vực Viện (theo QĐ 1108/QĐ-BYT ngày 21/4/2026)</h3>
+   <div class="sub">Tổng hợp lũy tích, còn sống, tử vong theo 4 Viện phân công chỉ đạo tuyến (Điều 1 QĐ 1108/QĐ-BYT).</div>
+   <div class="cbox"><canvas id="instituteCompareChart"></canvas></div>
+   <div id="instituteCompareTable" class="tw" style="margin-top:12px"></div>
+  </section>
+  <div class="g2">
+   <section class="card"><h3 id="regionChartTitle">Phân bố người nhiễm theo khu vực tỉnh cũ</h3><div class="cbox tall"><canvas id="regionChart"></canvas></div></section>
+   <section class="card"><h3>Số HIV mới phát hiện và tử vong giữa hai năm cuối kỳ</h3><div class="cbox tall"><canvas id="periodCompare"></canvas></div></section>
+  </div>
+  <section class="card"><h3>Xu hướng số ca HIV mới phát hiện và tử vong</h3><div class="cbox"><canvas id="trend"></canvas></div></section>
+  <section class="card"><h3>Xu hướng số ca HIV mới phát hiện theo nhóm đối tượng</h3><div class="cbox"><canvas id="riskTrend"></canvas></div></section>
+   <section class="card"><h3>Ca mới và tử vong theo tháng</h3><p>Ca mới trong kỳ <strong id="newInPeriod">–</strong> · Tử vong trong kỳ <strong id="deadInPeriod">–</strong></p><div class="cbox"><canvas id="monthlyPeriod"></canvas></div></section>
+  <div class="g2">
+   <section class="card"><h3 id="topHighTitle">Xã, phường có số ca nhiễm cao nhất</h3><div class="sub" id="topHighSub" hidden></div><div class="cbox tall"><canvas id="topHigh"></canvas></div></section>
+   <section class="card"><h3 id="topLowTitle">Xã, phường có số ca nhiễm thấp nhất</h3><div class="sub" id="topLowSub" hidden></div><div class="cbox tall"><canvas id="topLow"></canvas></div></section>
+  </div>
+
+  <div class="sectionTitle">Đặc điểm ca nhiễm HIV mới phát hiện <span class="chip muted" id="periodChip"></span></div>
+  <section class="card"><h3 id="communeTrendTitle">Xu hướng số ca HIV mới phát hiện tại các xã, phường trọng điểm</h3><div class="cbox tall"><canvas id="communeTrend"></canvas></div></section>
+  <div class="g2">
+   <section class="card"><h3>Số HIV mới phát hiện theo giới tính</h3><div class="cbox"><canvas id="sexNew"></canvas></div></section>
+   <section class="card"><h3>Số HIV mới phát hiện theo nhóm tuổi</h3><div class="cbox"><canvas id="ageChart"></canvas></div></section>
+  </div>
+  <div class="g2">
+   <section class="card"><h3>Xu hướng số ca mới phát hiện theo nhóm đối tượng</h3><div class="cbox"><canvas id="riskTrend2"></canvas></div></section>
+   <section class="card"><h3>Số HIV mới phát hiện theo đường lây</h3><div class="cbox"><canvas id="routeChart"></canvas></div></section>
+  </div>
+  <section class="card"><h3>Số HIV mới phát hiện theo nhóm đối tượng</h3><div id="riskChart" class="treemap"></div></section>
+
+  <div class="sectionTitle">Đặc điểm ca nhiễm HIV còn sống <small class="filterCutoffNote">(tính đến ngày chốt, không theo kỳ)</small></div>
+  <div class="g2">
+   <section class="card"><h3>Phân bố ca nhiễm còn sống theo tuổi và giới tính</h3><div class="cbox"><canvas id="aliveAgeSex"></canvas></div></section>
+   <section class="card"><h3>Số HIV còn sống theo dân tộc</h3><div class="cbox"><canvas id="aliveEthnicity"></canvas></div></section>
+  </div>
+  <section class="card"><h3>Số HIV còn sống theo nhóm đối tượng</h3><div class="cbox tall"><canvas id="aliveRisk"></canvas></div></section>
+  <div class="sectionTitle">Đặc điểm ca nhiễm HIV tử vong</div>
+  <div class="g2">
+   <section class="card"><h3>Phân bố ca tử vong theo nhóm tuổi</h3><div class="cbox"><canvas id="deadAge"></canvas></div></section>
+   <section class="card"><h3>Phân bố ca tử vong theo nhóm đối tượng</h3><p class="filterPeriodNote">Tính đến ngày chốt, không theo kỳ</p><div class="cbox"><canvas id="deadRisk"></canvas></div></section>
+  </div>
+  <section class="card"><h3>Phân bố ca tử vong theo nguyên nhân tử vong</h3><p class="filterPeriodNote">Tính đến ngày chốt, không theo kỳ</p><div class="cbox"><canvas id="deadCause"></canvas></div></section>
+ </div>
+
+ <!-- ===================== QUALITY ===================== -->
+ <div class="view" id="view-quality">
+  <div class="card hero"><div><div class="eyebrow">Data quality</div><h2>Đánh giá chất lượng dữ liệu HIV INFO</h2></div><p>Các dòng <b>Ca phụ</b> (nếu có cột Phân loại ca) được loại bỏ ngay khi nạp, trước khi gộp trùng. Chỉ số tính trên dữ liệu thô HIV INFO sau khi loại ca phụ (trước khi gộp trùng) <b>đã áp dụng Bộ lọc chung</b> theo địa bàn và quần thể. Cascade XNNM tính trên ca mới sau lọc trùng. Chỉ số chỉ được tính khi nhận diện được trường tương ứng.</p></div>
+  <div class="card mapCard"><div class="hero mapHead">
+   <div><h2>Bản đồ cảnh báo chất lượng dữ liệu</h2><p>Tỷ lệ hồ sơ còn sống (dữ liệu thô) có vấn đề theo chỉ số chọn, tại ngày chốt; theo Bộ lọc chung. Màu là mức cảnh báo, không phải kết luận chất lượng chung.</p></div>
+   <div class="mapControls">
+    <label>Ngày chốt chất lượng<input id="qualityMapCutoff" type="date"></label>
+    <label>Chỉ số chất lượng<select id="qualityMapField"><option value="missId">Thiếu cả CCCD/CMND</option><option value="missRoute">Thiếu/không rõ hoặc không hợp lý đường lây</option><option value="resReview">HTCT cần rà soát</option><option value="flag">Có cờ lỗi logic hoặc trùng</option></select></label>
+   </div>
+  </div>
+  <svg id="qmapSvg" viewBox="0 0 1040 720" role="img" aria-label="Bản đồ cảnh báo chất lượng dữ liệu"></svg><div id="qmapStatus" class="mapStatus"></div></div>
+  <div id="qualityContent" style="display:flex;flex-direction:column;gap:16px"></div>
+ </div>
+
+ <!-- ===================== PROBLEMS ===================== -->
+ <div class="view" id="view-problem">
+  <div class="card hero"><div><div class="eyebrow">Surveillance review</div><h2>Vấn đề cần ưu tiên rà soát</h2></div><p>Cảnh báo tạo danh sách vấn đề từ dữ liệu theo Bộ lọc chung. “Đỏ/Vàng” là mức ưu tiên theo ngưỡng của tuyến đang chọn; tín hiệu không phải kết luận nguyên nhân.</p></div>
+  <div id="phcrParamsProblem" class="phcrBoxWrap"></div>
+  <div id="problemContent" style="display:flex;flex-direction:column;gap:16px"></div>
+ </div>
+
+ <!-- ===================== REPORT ===================== -->
+ <div class="view" id="view-report">
+  <div class="card"><div class="toolbar"><button type="button" class="btn navy" id="excelBtn">Xuất Excel</button><!--@feature:chart-excel:start--><button type="button" class="btn navy" id="chartExcelBtn">Xuất biểu đồ ra Excel</button><!--@feature:chart-excel:end--><button type="button" class="btn navy" id="pptBtn">Xuất file trình chiếu</button><button type="button" class="btn navy" id="minutesBtn">Tạo biên bản</button><button type="button" class="btn navy" id="qListExportBtn" title="Mỗi mục của tab Chất lượng dữ liệu là một sheet (danh sách hồ sơ lọc từ HIV INFO theo Bộ lọc chung). Không có trong file HTML xuất.">Xuất danh sách chất lượng dữ liệu</button><span class="note" id="reportTierNote">Các bảng dùng chung dữ liệu đã lọc trùng, cùng Bộ lọc chung và kỳ báo cáo với Dashboard. Biên bản hiện tại nhận dữ liệu trong bộ nhớ, không lưu ra tệp.</span></div></div>
+  <div id="reportTables" style="display:flex;flex-direction:column;gap:16px"></div>
+ </div><!--@mod:panes-->
+</div>
+
+<div class="modal" id="embedModal" role="dialog" aria-modal="true" aria-labelledby="embedTitle">
+ <div class="modalBox">
+  <h2 id="embedTitle">Xuất HTML</h2>
+  <div class="note">Xuất <b>số tổng hợp theo xã/phường</b> trong phạm vi Bộ lọc chung hiện tại. Người xem file HTML lọc được <b>đủ các bộ lọc như phần mềm: Tỉnh/TP, Khu vực, Xã/Phường, Hiện trạng cư trú, Giới tính, Nhóm tuổi, Đối tượng và kỳ báo cáo (khoảng năm + khoảng tháng)</b>. Số liệu lưu dạng ô tổng hợp theo xã × cư trú × giới × nhóm tuổi × đối tượng; ô nhỏ (1–2 ca) có thể nhận diện được ở xã ít ca — chỉ chia sẻ trong phạm vi được phép. Không chứa dữ liệu từng ca, họ tên, CCCD/CMND, BHYT; không cần thư viện ngoài.</div>
+  <div class="optGrid">
+   <label><input type="checkbox" id="eo_kpi" checked> 1. KPI tổng hợp</label>
+   <label><input type="checkbox" id="eo_map" checked> 2. Bản đồ theo xã/phường</label>
+   <label><input type="checkbox" id="eo_charts" checked> 3. Biểu đồ tình hình dịch</label>
+      <label><input type="checkbox" id="eo_quality"> 4. Chất lượng dữ liệu (như tab Chất lượng)</label>
+  </div>
+  <label class="note" style="display:block;margin-bottom:6px">Tiêu đề hiển thị<input id="eo_title" style="width:100%;padding:7px 9px;border:1px solid var(--line2);border-radius:7px;margin-top:4px" value="Tình hình dịch HIV"></label>
+  <textarea id="embedCode" readonly placeholder="Bấm “Tạo mã” để xem trước mã nhúng"></textarea>
+  <div id="embedInfo" class="note"></div>
+  <div class="mActions"><button class="btn ghost" type="button" id="embedClose">Đóng</button><button class="btn ghost" type="button" id="embedMake">Tạo mã</button><button class="btn ghost" type="button" id="embedCopy">Sao chép mã nhúng</button><button class="btn" type="button" id="embedSave">Tải file .html</button></div>
+ </div>
+</div>
+<!--@payload:pl_xlsx--><!--@payload:pl_chart--><!--@payload:pl_maprows--><!--@payload:pl_geo--><!--@payload:pl_pptx--><!--@app--></body></html>

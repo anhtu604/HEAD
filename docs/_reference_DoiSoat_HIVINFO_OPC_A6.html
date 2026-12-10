@@ -1,0 +1,1002 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đối soát HIV INFO – OPC – Sổ A6</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Lora:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --blue:#1F5EFF; --blue-2:#3D7BFF; --blue-ink:#123E9E; --sky:#EAF1FF; --sky-2:#F4F8FF;
+  --ink:#16213A; --muted:#61708A; --line:#E3E9F3; --bg:#F5F8FD; --card:#FFFFFF; --soft:#F1F5FC;
+  --ok:#14804A; --ok-bg:#E3F5EB; --warn:#B25E00; --warn-bg:#FFF2DF; --bad:#C4271B; --bad-bg:#FDECEA;
+  --info:#1F5EFF; --info-bg:#EAF1FF;
+  --shadow:0 1px 2px rgba(18,52,120,.05),0 6px 20px rgba(18,52,120,.07);
+  --r:18px;
+}
+:root[data-theme="dark"]{
+  --ink:#E7ECF6; --muted:#A3AFC4; --line:#2A3650; --bg:#0F1524; --card:#172036; --soft:#1C2740; --sky:#1B2C52; --sky-2:#172443;
+  --ok:#5DD39A; --ok-bg:#133527; --warn:#F2B45C; --warn-bg:#3A2B13; --bad:#FF8B80; --bad-bg:#3D1C1A; --info:#8DB3FF; --info-bg:#1B2C52; --blue-ink:#BFD3FF;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);
+}
+*{box-sizing:border-box}
+:root[data-theme="dark"] .hero{background:radial-gradient(1200px 300px at 80% -40%,#2B4FA8 0%,transparent 60%),linear-gradient(135deg,#0E2A6E 0%,#163C9C 55%,#1F4FC4 100%)}
+:root[data-theme="dark"] .promo{background:linear-gradient(140deg,#163C9C,#2B5FD9)}
+:root[data-theme="dark"] .promo .btn{background:#0F1524;color:#BFD3FF}
+:root[data-theme="dark"] .btn-blue{background:#3D7BFF}
+:root[data-theme="dark"] th.grp{background:#1F4FC4}
+:root[data-theme="dark"] .avatar{background:linear-gradient(135deg,#24407E,#3D7BFF);color:#fff}
+:root[data-theme="dark"] input[type=date]{color-scheme:dark}
+.theme{position:absolute;top:22px;right:28px;z-index:3;display:flex;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:999px;padding:3px;backdrop-filter:blur(6px)}
+.theme button{border:0;background:transparent;color:#fff;font-family:inherit;font-size:12.5px;font-weight:600;padding:6px 12px;border-radius:999px;cursor:pointer;display:flex;gap:6px;align-items:center}
+.theme button svg.i{width:15px;height:15px}
+.theme button.on{background:#fff;color:#1A4FE0}
+:root[data-theme="dark"] .theme button.on{background:#0F1524;color:#BFD3FF}
+.navtheme{display:flex;gap:6px;margin:18px 6px 0;padding:4px;background:var(--soft);border-radius:999px}
+.navtheme button{flex:1;border:0;background:transparent;color:var(--muted);font-family:inherit;font-size:12px;font-weight:600;padding:6px;border-radius:999px;cursor:pointer;display:flex;gap:5px;align-items:center;justify-content:center}
+.navtheme button.on{background:var(--card);color:var(--blue-ink);box-shadow:var(--shadow)}
+.navtheme svg.i{width:14px;height:14px}
+@media (max-width:900px){.navtheme{display:none}.theme{top:16px;right:16px}}
+html,body{margin:0}
+body{font-family:"Be Vietnam Pro",Aptos,"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.serif,main h1,.card h2{font-family:Lora,Georgia,serif}
+svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.app{display:grid;grid-template-columns:264px 1fr;min-height:100vh}
+/* Sidebar */
+nav.pane{background:var(--card);border-right:1px solid var(--line);padding:20px 14px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{display:flex;gap:11px;align-items:center;padding:0 8px 18px}
+.logo{width:38px;height:38px;border-radius:50%;background:conic-gradient(from 200deg,var(--blue),#7FB0FF,var(--blue));display:grid;place-items:center;flex:none}
+.logo::after{content:"";width:16px;height:16px;border-radius:50%;background:var(--card)}
+.brand b{display:block;font-size:15px;color:var(--ink)} .brand span{font-size:11.5px;color:var(--muted)}
+nav.pane .grp{font-size:10.5px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);padding:14px 10px 6px;font-weight:600}
+nav.pane a{display:flex;gap:10px;align-items:center;color:var(--ink);text-decoration:none;padding:9px 10px;font-size:13.5px;border-radius:12px;cursor:pointer;margin-bottom:2px}
+nav.pane a .t{flex:1}
+nav.pane a:hover{background:var(--soft)}
+nav.pane a svg{color:var(--muted)}
+nav.pane a.active{background:var(--sky);color:var(--blue-ink);font-weight:600}
+nav.pane a.active svg{color:var(--blue)}
+nav.pane a .n{font-size:11px;background:var(--soft);color:var(--muted);padding:1px 8px;border-radius:999px;font-weight:600}
+nav.pane a.active .n{background:var(--blue);color:#fff}
+main{padding:0 28px 60px;min-width:0}
+main > section > h1{font-size:26px;font-weight:600;margin:26px 0 4px;letter-spacing:-.2px}
+.sub{color:var(--muted);font-size:13.5px;margin-bottom:18px}
+/* Hero */
+.hero{margin:0 -28px;padding:30px 28px 86px;background:radial-gradient(1200px 300px at 80% -40%,#6EA2FF 0%,transparent 60%),linear-gradient(135deg,#1A4FE0 0%,#2F6BFF 55%,#4F8BFF 100%);color:#fff;border-radius:0 0 34px 34px;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;right:-60px;top:-80px;width:280px;height:280px;border-radius:50%;border:40px solid rgba(255,255,255,.08)}
+.hero .greet{font-size:13px;opacity:.85}
+.hero h1{font-family:Lora,Georgia,serif;font-size:30px;margin:2px 0 6px;font-weight:600;color:#fff}
+.hero .hs{font-size:13.5px;opacity:.88;max-width:640px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:-62px;position:relative;z-index:2}
+.tile{background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:16px;display:flex;gap:13px;align-items:flex-start;border:1px solid var(--line)}
+.tile.done{border-color:color-mix(in srgb,var(--blue) 45%,var(--line))}
+.ic{width:46px;height:46px;border-radius:14px;background:var(--sky);color:var(--blue);display:grid;place-items:center;flex:none}
+.ic svg.i{width:22px;height:22px}
+.tile b{display:block;font-size:14px}
+.tile .d{font-size:12px;color:var(--muted);margin:2px 0 8px}
+.tile small{display:block;font-size:11.5px;color:var(--blue-ink);margin-top:6px;word-break:break-all}
+.tile input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--blue-ink);border-radius:999px;padding:5px 13px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
+.pill:hover{border-color:var(--blue);background:var(--sky-2)}
+/* Cards */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin-bottom:16px;box-shadow:var(--shadow)}
+.card h2{font-size:17px;margin:0 0 12px;font-weight:600}
+.actionbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:16px}
+.actionbar label{font-size:12.5px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.actionbar input[type=date]{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-family:inherit;background:var(--card);color:var(--ink)}
+.btn{font-family:inherit;border:0;border-radius:999px;padding:11px 20px;font-weight:700;cursor:pointer;font-size:13.5px;display:inline-flex;gap:8px;align-items:center}
+.btn-navy,.btn-blue{background:var(--blue);color:#fff;box-shadow:0 4px 14px rgba(31,94,255,.28)}
+.btn-navy:hover,.btn-blue:hover{background:#174FE0}
+.btn-navy:disabled,.btn-blue:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+.btn-soft{background:var(--sky);color:var(--blue-ink)}
+.btn-soft:disabled{opacity:.45;cursor:not-allowed}
+.btn-line{background:var(--card);border:1px solid var(--line);color:var(--ink);font-weight:600;padding:6px 14px}
+.status{font-size:12.5px;color:var(--muted);flex-basis:100%}
+/* Guide + promo */
+.hgrid{display:grid;grid-template-columns:1.35fr 1fr;gap:16px;margin-top:18px}
+.guide{display:flex;gap:14px;align-items:flex-start}
+.avatar{width:52px;height:52px;border-radius:50%;background:linear-gradient(135deg,#CFE0FF,#8DB3FF);display:grid;place-items:center;color:var(--blue-ink);flex:none;border:3px solid var(--card);box-shadow:0 0 0 2px var(--sky)}
+.avatar svg.i{width:24px;height:24px}
+.eyebrow{font-size:11px;letter-spacing:.9px;text-transform:uppercase;color:var(--blue);font-weight:700;margin-bottom:4px}
+.guide p{margin:0;font-size:14px}
+.promo{border-radius:var(--r);padding:20px;background:linear-gradient(140deg,#1F5EFF,#5C93FF);color:#fff;position:relative;overflow:hidden;box-shadow:var(--shadow);margin-bottom:16px}
+.promo .k{font-size:13px;opacity:.9}
+.promo h3{font-family:Lora,Georgia,serif;font-size:22px;margin:4px 0 12px;font-weight:600}
+.promo .btn{background:#fff;color:var(--blue-ink);padding:8px 16px}
+.promo svg.heart{position:absolute;right:-14px;bottom:-22px;width:150px;height:150px;fill:rgba(255,255,255,.14);stroke:none}
+/* Focus list */
+.focus-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+.focus-h h2{margin:0}
+.focus-h span{font-size:12px;color:var(--muted)}
+.frow{display:flex;gap:14px;align-items:center;padding:12px 4px;border-top:1px solid var(--line);cursor:pointer;border-radius:10px}
+.frow:first-child{border-top:0}
+.frow:hover{background:var(--sky-2)}
+.frow .ic{width:38px;height:38px;border-radius:12px}
+.frow .ic svg.i{width:18px;height:18px}
+.frow .tx{flex:1}
+.frow .tx .eyebrow{color:var(--muted);margin:0}
+.frow .tx div{font-size:13.5px}
+.frow .cnt{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--blue-ink)}
+.frow .chev{color:var(--muted)}
+/* KPI */
+.kpi-title{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin:22px 0 10px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;box-shadow:var(--shadow)}
+.kpi .l{font-size:12px;color:var(--muted);font-weight:500}
+.kpi .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px;color:var(--ink);letter-spacing:-.3px}
+.kpi .s{font-size:11.5px;color:var(--muted)}
+.kpi.ok .v{color:var(--ok)} .kpi.bad .v{color:var(--bad)} .kpi.warn .v{color:var(--warn)} .kpi.info .v{color:var(--blue)}
+.badges{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.badge{text-align:left;border:1px solid var(--line);background:var(--card);border-radius:16px;padding:12px 14px;cursor:pointer;font-family:inherit;color:var(--ink);box-shadow:var(--shadow);transition:border-color .15s,transform .15s}
+.badge:hover{border-color:var(--blue);transform:translateY(-1px)}
+.badge.on{outline:2px solid var(--blue);background:var(--sky-2)}
+.badge b{font-size:22px;display:block;color:var(--bad);font-variant-numeric:tabular-nums}
+.badge span{font-size:12.5px;font-weight:600}
+.badge .note{font-weight:400}
+/* Tables */
+.tblwrap{overflow:auto;border:1px solid var(--line);border-radius:16px;max-height:68vh;background:var(--card);box-shadow:var(--shadow)}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:12.5px}
+td{max-width:280px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}
+th{position:sticky;top:0;background:var(--sky-2);font-weight:600;z-index:1;white-space:nowrap;color:var(--blue-ink)}
+th.grp{text-align:center;background:var(--blue);color:#fff;font-weight:600}
+thead tr:nth-child(2) th{top:33px}
+.card table th{position:static}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr:hover td{background:var(--sky-2)}
+.tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap;margin:1px 2px 1px 0}
+.t-ok{background:var(--ok-bg);color:var(--ok)} .t-bad{background:var(--bad-bg);color:var(--bad)} .t-warn{background:var(--warn-bg);color:var(--warn)} .t-info{background:var(--info-bg);color:var(--info)} .t-mut{background:var(--soft);color:var(--muted)}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.toolbar input[type=search],.toolbar select{padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-family:inherit;min-width:220px;font-size:13px}
+.toolbar input[type=search]{min-width:280px;padding-left:36px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2361708A' stroke-width='2' viewBox='0 0 24 24'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:13px center}
+.pager{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:12.5px;color:var(--muted)}
+.section{display:none}
+.section.active{display:block}
+.empty{color:var(--muted);padding:30px;text-align:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.note{font-size:12.5px;color:var(--muted)}
+.mx td,.mx th{font-size:12.5px}
+.mx a{color:var(--blue);font-weight:600}
+.bar{height:8px;background:var(--soft);border-radius:999px;overflow:hidden;min-width:80px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),#7FB0FF);border-radius:999px}
+ol.doc li,ul.doc li{margin-bottom:6px}
+.small{font-size:12px}
+.hide{display:none!important}
+@media (max-width:1000px){ .tiles,.hgrid{grid-template-columns:1fr} }
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  nav.pane{position:fixed;bottom:0;left:0;right:0;top:auto;height:auto;z-index:20;display:flex;overflow-x:auto;padding:6px;border-right:0;border-top:1px solid var(--line);box-shadow:0 -4px 20px rgba(18,52,120,.08)}
+  nav.pane .brand,nav.pane .grp{display:none}
+  nav.pane a{flex-direction:column;gap:2px;font-size:10.5px;white-space:nowrap;padding:6px 10px;margin:0;text-align:center}
+  nav.pane a .n{display:none}
+  main{padding:0 16px 90px}
+  .hero{margin:0 -16px;padding:24px 16px 80px}
+  .grid2{grid-template-columns:1fr}
+  .toolbar input[type=search],.toolbar select{min-width:0;width:100%}
+}
+</style>
+</head>
+<body>
+<div class="app">
+<nav class="pane" id="nav">
+  <div class="brand"><div class="logo"></div><div><b>Đối soát 3 nguồn</b><span>HIV INFO · OPC · Sổ A6 TT23</span></div></div>
+  <a data-sec="sec-home" class="active"><svg class="i" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span class="t">Trang chủ</span></a>
+  <div class="grp">HIV INFO ↔ OPC</div>
+  <a data-sec="sec-state"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="t">Tổng hợp trạng thái</span><span class="n" id="n-state">–</span></a>
+  <a data-sec="sec-cross"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg><span class="t">Đối soát chéo</span><span class="n" id="n-cross">–</span></a>
+  <a data-sec="sec-mismatch"><svg class="i" viewBox="0 0 24 24"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg><span class="t">Lệch trạng thái</span><span class="n" id="n-mis">–</span></a>
+  <a data-sec="sec-unmatched"><svg class="i" viewBox="0 0 24 24"><path d="M9 15l-2 2a3 3 0 0 1-4-4l3-3a3 3 0 0 1 4 0M15 9l2-2a3 3 0 0 1 4 4l-3 3a3 3 0 0 1-4 0M8 3v2M3 8h2M16 21v-2M21 16h-2"/></svg><span class="t">Chưa ghép được</span><span class="n" id="n-un">–</span></a>
+  <div class="grp">Tử vong</div>
+  <a data-sec="sec-death"><svg class="i" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-9-8.6C1.6 8.2 3.6 5 6.8 5c2 0 3.3 1 4.2 2.3C11.9 6 13.2 5 15.2 5c3.2 0 5.2 3.2 3.8 6.4C19 15.6 12 20 12 20z"/></svg><span class="t">Đối soát tử vong</span><span class="n" id="n-death">–</span></a>
+  <a data-sec="sec-a6"><svg class="i" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg><span class="t">Cần cập nhật HIV INFO</span><span class="n" id="n-a6">–</span></a>
+  <div class="grp">Định danh</div>
+  <a data-sec="sec-id"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.4 1.7-2 3-2s2.4.6 3 2M15 10h3M15 13h3"/></svg><span class="t">CCCD/CMND OPC</span><span class="n" id="n-id">–</span></a>
+  <div class="grp">Tài liệu</div>
+<div class="navtheme"><button data-theme-set="light"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Sáng</button><button data-theme-set="dark"><svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>Tối</button></div>
+  <a data-sec="sec-doc"><svg class="i" viewBox="0 0 24 24"><path d="M4 19a2 2 0 0 1 2-2h13V3H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 0 2 2h13v-4M9 7h6"/></svg><span class="t">Quy tắc áp dụng</span></a>
+</nav>
+
+<main>
+<!-- HOME -->
+<section class="section active" id="sec-home">
+  <div class="hero">
+    <div class="theme"><button data-theme-set="light"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Sáng</button><button data-theme-set="dark"><svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>Tối</button></div>
+    <div class="greet" id="greet">Xin chào</div>
+    <h1>Hôm nay cần đối soát gì?</h1>
+    <div class="hs">Ghép nối hồ sơ HIV INFO – HMED (OPC) – Sổ tử vong A6. Dữ liệu chỉ được xử lý trên trình duyệt của bạn, không gửi đi đâu.</div>
+  </div>
+  <div class="tiles">
+    <div class="tile" id="t-hiv"><div class="ic"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.3 3.4-5 6.5-5s5.7 1.7 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.3 3.5 5"/></svg></div><div><b>Dịch tễ ca bệnh</b><div class="d">HIV INFO – danh sách giám sát ca bệnh</div><label class="pill"><svg class="i" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Chọn tệp<input type="file" id="f-hiv" accept=".xlsx,.xls,.csv"></label><small id="i-hiv"></small></div></div>
+    <div class="tile" id="t-opc"><div class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M10.5 4.5a5 5 0 0 1 7 7l-6 6a5 5 0 0 1-7-7zM7.5 7.5l7 7"/></svg></div><div><b>Điều trị OPC (HMED)</b><div class="d">Chọn được nhiều file của nhiều OPC</div><label class="pill"><svg class="i" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Chọn tệp<input type="file" id="f-opc" accept=".xlsx,.xls" multiple></label><small id="i-opc"></small></div></div>
+    <div class="tile" id="t-a6"><div class="ic"><svg class="i" viewBox="0 0 24 24"><path d="M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2zM5 17a2 2 0 0 1 2-2h12M9 7h6M9 10h4"/></svg></div><div><b>Sổ tử vong A6 – TT23</b><div class="d">Sổ theo dõi tử vong của Trạm Y tế</div><label class="pill"><svg class="i" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Chọn tệp<input type="file" id="f-a6" accept=".xlsx,.xls" multiple></label><small id="i-a6"></small></div></div>
+  </div>
+  <div class="card actionbar">
+    <label>Ngày chốt (mất dấu &gt;90 ngày) <input type="date" id="refDate"></label>
+    <button class="btn btn-blue" id="btnRun" disabled><svg class="i" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>Tiến hành Ghép nối &amp; Đối soát 3 bên</button>
+    <button class="btn btn-soft" id="btnExp1" disabled><svg class="i" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>Xuất danh sách đối soát (6 sheet)</button>
+    <button class="btn btn-soft" id="btnExp2" disabled><svg class="i" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>Xuất ca chưa khớp &amp; Cảnh báo (6 sheet)</button>
+    <span class="status" id="status">Chọn tệp HIV INFO và tệp OPC – trang sẽ tự đọc và đối soát ngay khi đủ tệp.</span>
+  </div>
+
+  <div id="kpiArea" class="hide">
+    <div class="hgrid">
+      <div class="card guide"><div class="avatar"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.3-6 8-6s7 2 8 6"/></svg></div><div><div class="eyebrow">Tóm tắt từ trợ lý đối soát</div><p id="guideText"></p></div></div>
+      <div class="promo"><div class="k">Số ca tử vong cần xác minh giữa 3 nguồn</div><h3 id="promoN">–</h3><button class="btn" data-go="sec-death">Xem ma trận tử vong</button><svg class="heart" viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.5 1.1 4.3 2.4.8-1.3 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg></div>
+    </div>
+    <div class="card"><div class="focus-h"><h2>Việc cần làm ưu tiên</h2><span id="focusDate"></span></div><div id="focusList"></div></div>
+    <div class="kpi-title">Khối điều trị OPC</div>
+    <div class="kpis" id="kpiOPC"></div>
+    <div class="kpi-title">Khối tử vong 3 bên</div>
+    <div class="kpis" id="kpiDeath"></div>
+    <div class="kpi-title">Kết quả ghép nối HIV INFO ↔ OPC</div>
+    <div class="kpis" id="kpiMatch"></div>
+    <div class="kpi-title">Thẻ cảnh báo – bấm để lọc bảng đối soát</div>
+    <div class="badges" id="badgesHome"></div>
+  </div>
+</section>
+
+<section class="section" id="sec-state">
+  <h1>Tổng hợp trạng thái quản lý</h1>
+  <div class="sub">Phân loại 5 trạng thái từ dữ liệu OPC (mục 1.4), trên toàn bộ ca OPC và trên các ca đã ghép với HIV INFO.</div>
+  <div class="grid2">
+    <div class="card"><h2>Theo 5 trạng thái</h2><div id="stateTbl"></div></div>
+    <div class="card"><h2>Theo tầng ghép nối</h2><div id="tierTbl"></div></div>
+  </div>
+  <div class="card"><h2>Danh sách quản lý hiện tại (Đang điều trị + Chuyển đến)</h2><div id="tbl-current"></div></div>
+</section>
+
+<section class="section" id="sec-cross">
+  <h1>Bảng so sánh song song HIV INFO ↔ OPC</h1>
+  <div class="sub">Các ca đã ghép nối. Bấm thẻ cảnh báo để lọc nhanh.</div>
+  <div class="badges" id="badgesCross" style="margin-bottom:12px"></div>
+  <div id="tbl-cross"></div>
+</section>
+
+<section class="section" id="sec-mismatch">
+  <h1>Lệch trạng thái giữa OPC và HIV INFO</h1>
+  <div class="sub">HIV INFO ghi đang điều trị nhưng OPC báo bỏ trị/chuyển đi/tử vong, HIV INFO báo tử vong nhưng OPC còn điều trị, hoặc ngày ARV trước ngày khẳng định.</div>
+  <div id="tbl-mis"></div>
+</section>
+
+<section class="section" id="sec-unmatched">
+  <h1>Chưa ghép được</h1>
+  <div class="sub">Ca OPC không tìm thấy trên HIV INFO và ca HIV INFO không tìm thấy trên OPC.</div>
+  <div id="tbl-un"></div>
+</section>
+
+<section class="section" id="sec-death">
+  <h1>Đối soát tử vong 3 nguồn</h1>
+  <div class="sub">Ma trận tình huống TH1–TH6 (mục 3.1). Ngày tử vong chuẩn lấy theo thứ tự: Sổ A6 → OPC → HIV INFO.</div>
+  <div class="card"><h2>Ma trận đối soát</h2><div id="matrixTbl"></div></div>
+  <div id="tbl-death"></div>
+</section>
+
+<section class="section" id="sec-a6">
+  <h1>Cảnh báo cần cập nhật HIV INFO</h1>
+  <div class="sub">Ca tử vong trên Sổ A6 hoặc OPC, hoặc bỏ trị/mất dấu ở OPC, nhưng HIV INFO vẫn ghi “còn sống” (mục 2.2).</div>
+  <div id="tbl-a6"></div>
+  <div class="card" style="margin-top:16px"><h2>Ca trên Sổ A6 không thuộc danh sách người nhiễm HIV</h2><div class="note" id="a6NonHiv"></div></div>
+</section>
+
+<section class="section" id="sec-id">
+  <h1>Rà soát tính hợp lệ CCCD/CMND trên OPC</h1>
+  <div class="sub">Phân luồng 9 số (CMND cũ) / 12 số (CCCD) và kiểm tra cấu trúc CCCD theo mã tỉnh, mã thế kỷ–giới tính, năm sinh (Phần 5).</div>
+  <div class="badges" id="badgesId" style="margin-bottom:12px"></div>
+  <div id="tbl-id"></div>
+</section>
+
+<section class="section" id="sec-doc">
+  <h1>Quy tắc áp dụng</h1>
+  <div class="card">
+  <h2>Chuẩn hóa</h2>
+  <ul class="doc">
+    <li>Họ tên: bỏ khoảng trắng thừa, chữ thường; khóa ghép bỏ dấu và bỏ khoảng trắng.</li>
+    <li>CCCD/CMND/BHYT: chuyển về chuỗi, bỏ “.0”, dấu cách, gạch ngang, dấu chấm. Giá trị rỗng, “0”, toàn số 0, “chưa có”, “không rõ” coi như không có. Ô kiểu số bị mất số 0 đầu (11 chữ số / 8 chữ số) được bù lại thành 12 / 9 chữ số.</li>
+    <li>Năm sinh: dùng cột “Năm sinh” nếu hợp lệ (1900–năm hiện tại), nếu không thì tách từ “Ngày sinh” / “Ngày tháng năm sinh” (DD-MM-YYYY, DD/MM/YYYY, YYYY-MM-DD, ngày Excel, hoặc chỉ có năm).</li>
+    <li>Địa chỉ: bỏ tiền tố hành chính (Tỉnh, Thành phố, TP., Huyện, Quận, Thị xã, Xã, Phường, Thị trấn, Ấp, Khu phố), bỏ dấu, so ở cấp Tỉnh/TP và Xã/Phường (địa chỉ 2 cấp).</li>
+  </ul>
+  <h2>Ghép nối đa tầng (mỗi ca chỉ ghép 1–1, ca đã khớp ở tầng trên không tham gia tầng dưới)</h2>
+  <ol class="doc">
+    <li><b>Trùng hoàn toàn:</b> Họ tên + Năm sinh + Giới tính + CCCD/CMND (OPC) = Họ tên + Năm sinh + Giới tính + Số CCCD hoặc Số CMND (HIV INFO).</li>
+    <li><b>Nghi trùng – XNKĐ:</b> Họ tên + Năm sinh + Giới tính + Ngày XN khẳng định.</li>
+    <li><b>Nghi trùng – Thường trú:</b> Họ tên + Năm sinh + Giới tính + Tỉnh + Xã thường trú.</li>
+    <li><b>Nghi trùng – Tạm trú/Hiện tại:</b> Họ tên + Năm sinh + Giới tính + Tỉnh + Xã tạm trú (OPC) ↔ hiện tại (HIV INFO).</li>
+  </ol>
+  <p class="note">Khi một khóa trùng với nhiều bản ghi HIV INFO (tệp HIV INFO chưa lọc trùng), hệ thống ưu tiên bản ghi có Mã bệnh án OPC trùng, rồi cùng ngày XNKĐ, cùng số giấy tờ, cùng xã hiện tại, còn sống. Các bản ghi trùng còn lại được đánh dấu trong mục Chưa ghép được.</p>
+  <p class="note">Sổ A6 ghép với HIV INFO và với OPC theo cùng nguyên tắc: khóa chính là trùng hoàn toàn (CCCD trên cột ĐDCN), khóa phụ là Họ tên + Năm sinh + Giới tính + Xã/Phường (lấy từ “Đơn vị nhập” của sổ, so với xã thường trú hoặc hiện tại). Tầng cuối “Họ tên + Năm sinh + Giới tính” chỉ nhận khi có đúng 1 ứng viên và luôn được gắn nhãn cần xác minh.</p>
+  <h2>5 trạng thái quản lý (OPC)</h2>
+  <ul class="doc">
+    <li>Tử vong / Chuyển đi / Bỏ trị–Mất dấu: theo cột Lý do kết thúc điều trị.</li>
+    <li>Bỏ trị–Mất dấu cũng gồm ca chưa kết thúc nhưng quá hạn Ngày hẹn khám gần nhất &gt; 90 ngày so với ngày chốt, hoặc không có bất kỳ ngày khám/hẹn nào.</li>
+    <li>Chuyển đến: chưa kết thúc, còn hạn tái khám, Loại bệnh nhân = “Bệnh nhân chuyển tuyến”.</li>
+    <li>Đang điều trị: chưa kết thúc và còn hạn tái khám (không phải chuyển tuyến). Nhóm “đang quản lý” = Đang điều trị + Chuyển đến.</li>
+    <li>Ngoài 5 trạng thái: <b>Chưa có dữ liệu điều trị</b> – hồ sơ OPC không có đợt điều trị, lần khám hay lịch hẹn nào (chỉ có thông tin hành chính). Nhóm này được tách riêng để không làm tăng giả số bỏ trị.</li>
+  </ul>
+  <h2>Ghi chú</h2>
+  <ul class="doc">
+    <li>Nguyên nhân tử vong: mã ICD trong cột “Mã VN” / “Nguyên nhân chính” của Sổ A6 được ánh xạ sang danh mục mã HIV INFO: 1 AIDS (B20–B24) · 7 Lao (A15–A19) · 6 Viêm phổi (J12–J18) · 3 Sốc do ma túy quá liều (F11–F19, X40–X44) · 4 Tiêu chảy kéo dài · 13 Tự tử (X60–X84) · 14 Tai nạn (V, W, X00–X59) · 8 Khác – ghi rõ (bạo lực, bị giết) · 12 Bệnh khác (tim mạch, ung thư, đái tháo đường, thận, gan…) · 0 Không rõ. Các mã triệu chứng (2, 5, 9, 10, 11) không suy ra được từ Sổ A6. Mã được đề xuất bổ sung khi HIV INFO để trống, và gắn cờ “Lệch nguyên nhân” khi HIV INFO đã có mã khác.</li>
+    <li>“OPC thiếu Nhóm đối tượng”: ca đã ghép mà OPC để trống Nhóm đối tượng – xuất riêng danh sách (kèm đối tượng trên HIV INFO làm gợi ý) để yêu cầu OPC bổ sung.</li>
+    <li>CMND: chỉ gắn cờ “Chưa đồng bộ số CMND” khi OPC đang dùng CMND 9 số mà HIV INFO để trống, hoặc HIV INFO có CMND mà OPC không có giấy tờ nào. OPC đã có CCCD 12 số thì không cần đồng bộ CMND.</li>
+    <li>Theo hướng dẫn Thông tư 07/2023/TT-BYT, chỉ báo tử vong trên HIV INFO khi đã có xác nhận (Sổ A6/giấy báo tử); các ca chỉ có thông tin từ OPC được đề xuất ghi chú và xác minh.</li>
+  </ul>
+  </div>
+</section>
+</main>
+</div>
+
+<script>
+"use strict";
+const ICONS={"home": "<path d=\"M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z\"/>", "chart": "<path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/>", "cols": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M12 4v16\"/>", "swap": "<path d=\"M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7\"/>", "unlink": "<path d=\"M9 15l-2 2a3 3 0 0 1-4-4l3-3a3 3 0 0 1 4 0M15 9l2-2a3 3 0 0 1 4 4l-3 3a3 3 0 0 1-4 0M8 3v2M3 8h2M16 21v-2M21 16h-2\"/>", "heart": "<path d=\"M12 20s-7-4.4-9-8.6C1.6 8.2 3.6 5 6.8 5c2 0 3.3 1 4.2 2.3C11.9 6 13.2 5 15.2 5c3.2 0 5.2 3.2 3.8 6.4C19 15.6 12 20 12 20z\"/>", "bell": "<path d=\"M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4\"/>", "idc": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><circle cx=\"9\" cy=\"11\" r=\"2\"/><path d=\"M6 16c.6-1.4 1.7-2 3-2s2.4.6 3 2M15 10h3M15 13h3\"/>", "book": "<path d=\"M4 19a2 2 0 0 1 2-2h13V3H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 0 2 2h13v-4M9 7h6\"/>", "users": "<circle cx=\"9\" cy=\"8\" r=\"3.5\"/><path d=\"M2.5 20c.8-3.3 3.4-5 6.5-5s5.7 1.7 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.3 3.5 5\"/>", "pill": "<path d=\"M10.5 4.5a5 5 0 0 1 7 7l-6 6a5 5 0 0 1-7-7zM7.5 7.5l7 7\"/>", "book2": "<path d=\"M5 3h12a2 2 0 0 1 2 2v16H7a2 2 0 0 1-2-2zM5 17a2 2 0 0 1 2-2h12M9 7h6M9 10h4\"/>", "upload": "<path d=\"M12 16V4M7 9l5-5 5 5M4 20h16\"/>", "dl": "<path d=\"M12 4v12M7 11l5 5 5-5M4 20h16\"/>", "spark": "<path d=\"M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z\"/>", "user": "<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c1-4 4.3-6 8-6s7 2 8 6\"/>", "alert": "<path d=\"M12 3 2 20h20zM12 10v4M12 17v.5\"/>", "chev": "<path d=\"m9 6 6 6-6 6\"/>", "target": "<circle cx=\"12\" cy=\"12\" r=\"8\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "db": "<ellipse cx=\"12\" cy=\"6\" rx=\"8\" ry=\"3\"/><path d=\"M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3\"/>"};
+const ic=n=>`<svg class="i" viewBox="0 0 24 24">${ICONS[n]}</svg>`;
+/* ====================== TIỆN ÍCH CHUẨN HÓA ====================== */
+const NOW_Y = new Date().getFullYear();
+const stripDiac = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D');
+const isBlank = v => v===null || v===undefined || (typeof v==='string' && v.trim()==='') || (typeof v==='number' && isNaN(v));
+const str = v => isBlank(v) ? '' : String(v).trim();
+const normKey = s => stripDiac(str(s)).toLowerCase().replace(/\s+/g,' ').trim();
+const normName = v => str(v).toLowerCase().replace(/\s+/g,' ').trim();
+const nameKey = v => stripDiac(normName(v)).replace(/[^a-z0-9]/g,'');
+function normSex(v){ const k=normKey(v); if(k.startsWith('nam')||k==='male'||k==='m') return 'Nam'; if(k.startsWith('nu')||k==='female'||k==='f') return 'Nữ'; return ''; }
+const ADMIN_PREFIX = /^(tinh|thanh pho|tp\.?|t\.p\.?|huyen|quan|thi xa|tx\.?|xa|phuong|p\.|thi tran|tt\.?|ap|khu pho|kp\.?)\s+/;
+function normAdmin(v){ let k=normKey(v).replace(/[,.]+$/,''); let prev; do{prev=k;k=k.replace(ADMIN_PREFIX,'');}while(k!==prev); return k.replace(/[^a-z0-9]/g,''); }
+const INVALID_ID = new Set(['','0','nan','none','null','chuaco','khongro','khong','co','kco','x']);
+function normId(v){
+  if(isBlank(v)) return '';
+  let s;
+  if(typeof v==='number'){ s=String(Math.round(v)); if(s.length===11) s='0'+s; else if(s.length===8) s='0'+s; }
+  else { s=String(v).trim().replace(/\.0+$/,'').replace(/[\s\-\.]/g,''); }
+  const k=stripDiac(s).toLowerCase();
+  if(INVALID_ID.has(k) || /^0+$/.test(s)) return '';
+  return s;
+}
+function idKind(s){ if(!s) return 'empty'; if(/^\d{9}$/.test(s)) return 'cmnd'; if(/^\d{12}$/.test(s)) return 'cccd'; return 'invalid'; }
+const validId = s => { const k=idKind(s); return k==='cmnd'||k==='cccd'; };
+
+/* Ngày tháng: trả về {iso, y} */
+function pad(n){return String(n).padStart(2,'0');}
+function mk(y,m,d){ if(!(y>=1900&&y<=2100&&m>=1&&m<=12&&d>=1&&d<=31)) return {iso:'',y:(y>=1900&&y<=2100)?y:NaN}; return {iso:`${y}-${pad(m)}-${pad(d)}`,y}; }
+function parseDate(v){
+  if(isBlank(v)) return {iso:'',y:NaN};
+  if(v instanceof Date && !isNaN(v)) return mk(v.getFullYear(),v.getMonth()+1,v.getDate());
+  if(typeof v==='number'){
+    if(Number.isInteger(v) && v>=1900 && v<=2100) return {iso:'',y:v};
+    const d=new Date(Math.round((v-25569)*86400000)); return mk(d.getUTCFullYear(),d.getUTCMonth()+1,d.getUTCDate());
+  }
+  const s=String(v).trim(); let m;
+  if((m=s.match(/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})/))) return mk(+m[3],+m[2],+m[1]);
+  if((m=s.match(/^(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})/))) return mk(+m[1],+m[2],+m[3]);
+  if((m=s.match(/^(\d{1,2})[\/\-\.](\d{4})$/))) return {iso:'',y:+m[2]};
+  if((m=s.match(/^(\d{4})$/))) return {iso:'',y:+m[1]};
+  if(/^\d+(\.\d+)?$/.test(s)) return parseDate(Number(s));
+  return {iso:'',y:NaN};
+}
+const isoOf = v => parseDate(v).iso;
+function yearOf(yearVal, dateVal){
+  const n = typeof yearVal==='number' ? yearVal : parseInt(str(yearVal),10);
+  if(Number.isInteger(n) && n>=1900 && n<=NOW_Y && /^\d{4}(\.0)?$/.test(String(yearVal).trim())) return n;
+  const y=parseDate(dateVal).y; return (y>=1900&&y<=NOW_Y)?y:NaN;
+}
+const fmtDate = iso => iso ? iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4) : '';
+const dayDiff = (a,b) => Math.round((Date.parse(a)-Date.parse(b))/86400000);
+const esc = s => str(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const joinAddr = (...p) => p.map(str).filter(Boolean).join(', ');
+
+/* ====================== ĐỌC BẢNG TỪ SHEET ====================== */
+function sheetRows(ws){ return XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,blankrows:false}); }
+function buildTable(rows, mustHave){
+  const need = mustHave.map(normKey);
+  let hi=-1;
+  for(let i=0;i<Math.min(rows.length,20);i++){ const r=(rows[i]||[]).map(normKey); if(need.every(n=>r.includes(n))){hi=i;break;} }
+  if(hi<0) return null;
+  const head=rows[hi]||[], next=rows[hi+1]||[];
+  const nextIsSub = next.some(v=>typeof v==='string' && /^(tinh|xa|huyen|dia chi)$/.test(normKey(v)));
+  const nextIsNumbering = next.filter(v=>!isBlank(v)).length>3 && next.filter(v=>!isBlank(v)).every(v=>/^\d+$/.test(String(v).trim()));
+  const width=Math.max(head.length,next.length);
+  const names=[]; let parent='';
+  for(let j=0;j<width;j++){
+    const h=str(head[j]);
+    if(h) parent=h;
+    if(nextIsSub && !isBlank(next[j])) names.push(normKey(parent)+'|'+normKey(next[j]));
+    else names.push(normKey(h));
+  }
+  const start = hi+1+((nextIsSub||nextIsNumbering)?1:0);
+  const out=[];
+  for(let i=start;i<rows.length;i++){
+    const r=rows[i]; if(!r) continue;
+    const o={}; let any=false;
+    for(let j=0;j<names.length;j++){ if(names[j]&&!(names[j] in o)){ o[names[j]]=r[j]; if(!isBlank(r[j])) any=true; } }
+    if(any) out.push(o);
+  }
+  return out;
+}
+const G = (o,k) => o[normKey(k)];
+function findSheet(wb, prefix){ const p=normKey(prefix); const n=wb.SheetNames.find(s=>normKey(s).startsWith(p)); return n?wb.Sheets[n]:null; }
+
+/* ====================== NẠP TỪNG NGUỒN ====================== */
+function loadHIV(wb){
+  let rows=null;
+  for(const n of wb.SheetNames){ rows=buildTable(sheetRows(wb.Sheets[n]),['Họ tên','Năm sinh','Giới tính','Trạng thái người nhiễm']); if(rows) break; }
+  if(!rows) throw new Error('Không tìm thấy bảng HIV INFO (cần các cột Họ tên, Năm sinh, Giới tính, Trạng thái người nhiễm).');
+  return rows.filter(r=>str(G(r,'Họ tên'))).map((r,i)=>{
+    const st=normKey(G(r,'Trạng thái người nhiễm'));
+    return {
+      i, ma:str(G(r,'Mã bệnh nhân')), name:normName(G(r,'Họ tên')), disp:str(G(r,'Họ tên')), nk:nameKey(G(r,'Họ tên')),
+      y:yearOf(G(r,'Năm sinh'),null), sex:normSex(G(r,'Giới tính')),
+      cmnd:normId(G(r,'Số CMND')), cccd:normId(G(r,'Số CCCD')), bhyt:str(G(r,'Số thẻ BHYT')), phone:str(G(r,'Số điện thoại')),
+      ttTinh:str(G(r,'Tỉnh/TP thường trú')), ttXa:str(G(r,'Phường/Xã thường trú')), ttDc:str(G(r,'Địa chỉ thường trú chi tiết')), ttHT:str(G(r,'Hiện trạng cư trú - Tỉnh Thường trú')),
+      htTinh:str(G(r,'Tỉnh/TP hiện tại')), htXa:str(G(r,'Phường/Xã hiện tại')), htDc:str(G(r,'Địa chỉ hiện tại chi tiết')), htHT:str(G(r,'Hiện trạng cư trú - Tỉnh Hiện tại')),
+      xnkd:isoOf(G(r,'Ngày XN khẳng định đầu tiên')), doiTuong:str(G(r,'Đối tượng')),
+      dtStatus:str(G(r,'Trạng thái điều trị hiện tại')), alive: !st.startsWith('tu vong'), lifeRaw:str(G(r,'Trạng thái người nhiễm')),
+      coSo:str(G(r,'Cơ sở điều trị hiện tại')), maOPC:str(G(r,'Mã bệnh án bên OPC hiện tại')),
+      arv:isoOf(G(r,'Ngày điều trị ARV lần đầu')), phacDo:str(G(r,'Phác đồ điều trị hiện tại')),
+      deathDate:isoOf(G(r,'Ngày tử vong')), deathCause:str(G(r,'Nguyên nhân tử vong')), bhytTT:str(G(r,'Tình trạng thẻ BHYT nguồn điều trị'))
+    };
+  });
+}
+
+function loadOPC(wb, fileName){
+  const ws=findSheet(wb,'THONG_TIN_BENH_NHAN');
+  if(!ws) throw new Error(`File ${fileName}: không có sheet THONG_TIN_BENH_NHAN_.`);
+  const rows=buildTable(sheetRows(ws),['Mã bệnh án','Họ tên','Giới tính','CMND/CCCD']);
+  if(!rows) throw new Error(`File ${fileName}: không đọc được tiêu đề sheet THONG_TIN_BENH_NHAN_.`);
+  // Lịch sử khám: lần khám cuối, hẹn cuối, phác đồ hiện tại
+  const visits={};
+  const wsL=findSheet(wb,'LICH_SU_KHAM');
+  if(wsL){ const L=buildTable(sheetRows(wsL),['Mã bệnh án','Ngày khám'])||[];
+    for(const r of L){ const ma=str(G(r,'Mã bệnh án')); if(!ma) continue; const d=isoOf(G(r,'Ngày khám')); const cur=visits[ma];
+      if(!cur || d>cur.kham){ visits[ma]={kham:d,hen:isoOf(G(r,'Ngày hẹn khám')),phacDo:str(G(r,'Phác đồ điều trị mới'))||str(G(r,'Phác đồ điều trị cũ'))}; } } }
+  // Đợt điều trị: đợt mới nhất (dự phòng khi THONG_TIN thiếu)
+  const episodes={};
+  const wsD=findSheet(wb,'DOT_DIEU_TRI');
+  if(wsD){ const D=buildTable(sheetRows(wsD),['Mã bệnh án','Ngày bắt đầu điều trị'])||[];
+    for(const r of D){ const ma=str(G(r,'Mã bệnh án')); if(!ma) continue; const s=isoOf(G(r,'Ngày bắt đầu điều trị')); const cur=episodes[ma];
+      if(!cur||s>=cur.start) episodes[ma]={start:s,end:isoOf(G(r,'Ngày kết thúc điều trị')),reason:str(G(r,'Lý do kết thúc điều trị')),henCuoi:isoOf(G(r,'Ngày hẹn khám cuối cùng')),khamCuoi:isoOf(G(r,'Ngày khám cuối cùng'))}; } }
+  const coSoDefault = fileName.replace(/\.[^.]+$/,'');
+  return rows.filter(r=>str(G(r,'Họ tên'))||str(G(r,'Mã bệnh án'))).map(r=>{
+    const ma=str(G(r,'Mã bệnh án')); const v=visits[ma]||{}; const e=episodes[ma]||{};
+    const idRaw=G(r,'CMND/CCCD'); const id=normId(idRaw);
+    const dob=parseDate(G(r,'Ngày sinh'));
+    let reason=str(G(r,'Lý do kết thúc điều trị')), end=isoOf(G(r,'Ngày kết thúc điều trị'));
+    if(!reason && e.reason && !str(G(r,'Ngày bắt đầu điều trị'))){ reason=e.reason; end=e.end; }
+    const kham=[isoOf(G(r,'Ngày khám gần nhất')),v.kham||'',e.khamCuoi||''].sort().pop();
+    const hen=[isoOf(G(r,'Ngày hẹn khám gần nhất')),v.hen||'',e.henCuoi||''].sort().pop();
+    return {
+      file:fileName, coSo:str(G(r,'Cơ sở'))||coSoDefault, tinhCS:str(G(r,'Tỉnh')), ma, uuid:str(G(r,'Mã UUID của bệnh nhân')),
+      name:normName(G(r,'Họ tên')), disp:str(G(r,'Họ tên')), nk:nameKey(G(r,'Họ tên')),
+      dob:dob.iso, y:yearOf(G(r,'Năm sinh'),G(r,'Ngày sinh')), sex:normSex(G(r,'Giới tính')), phone:str(G(r,'Số điện thoại')),
+      idRaw:str(idRaw), id, idKind:idKind(id), bhyt:normId(G(r,'Số thẻ BHYT')), bhytHan:isoOf(G(r,'Ngày hết hạn BHYT')),
+      ttTinh:str(G(r,'Địa chỉ thường trú (2 Cấp)|Tỉnh')), ttXa:str(G(r,'Địa chỉ thường trú (2 Cấp)|Xã')), ttDc:str(G(r,'Địa chỉ thường trú (2 Cấp)|Địa chỉ')),
+      tamTinh:str(G(r,'Địa chỉ tạm trú (2 Cấp)|Tỉnh')), tamXa:str(G(r,'Địa chỉ tạm trú (2 Cấp)|Xã')), tamDc:str(G(r,'Địa chỉ tạm trú (2 Cấp)|Địa chỉ')),
+      tt3:joinAddr(G(r,'Địa chỉ thường trú (3 Cấp)|Địa chỉ'),G(r,'Địa chỉ thường trú (3 Cấp)|Xã'),G(r,'Địa chỉ thường trú (3 Cấp)|Huyện'),G(r,'Địa chỉ thường trú (3 Cấp)|Tỉnh')),
+      tam3:joinAddr(G(r,'Địa chỉ tạm trú (3 Cấp)|Địa chỉ'),G(r,'Địa chỉ tạm trú (3 Cấp)|Xã'),G(r,'Địa chỉ tạm trú (3 Cấp)|Huyện'),G(r,'Địa chỉ tạm trú (3 Cấp)|Tỉnh')),
+      loaiBN:str(G(r,'Loại bệnh nhân')), xnkd:isoOf(G(r,'Ngày khẳng định HIV')),
+      arv:isoOf(G(r,'Ngày bắt đầu ĐT thuốc kháng HIV'))||isoOf(G(r,'Ngày bắt đầu điều trị')), bddt:isoOf(G(r,'Ngày bắt đầu điều trị')),
+      csChuyenDi:str(G(r,'Cơ sở chuyển đi')), ngayChuyenDen:isoOf(G(r,'Ngày chuyển đến cơ sở hiện tại')),
+      nhomDT:str(G(r,'Nhóm đối tượng')), kham, hen, end, reason, phacDo:v.phacDo||str(G(r,'Phác đồ ban đầu'))
+    };
+  });
+}
+
+function loadA6(wb, fileName){
+  const out=[];
+  for(const n of wb.SheetNames){
+    const rows=sheetRows(wb.Sheets[n]);
+    const t=buildTable(rows,['Họ và tên','Ngày tháng tử vong']); if(!t) continue;
+    const title=rows.slice(0,6).map(r=>str((r||[])[0])).join(' | ');
+    for(const r of t){
+      if(!str(G(r,'Họ và tên'))) continue;
+      const unit=str(G(r,'Đơn vị nhập')).split('/').map(s=>s.trim());
+      const idRaw=G(r,'ĐDCN/ Giấy tờ tùy thân'); const id=normId(idRaw);
+      out.push({file:fileName, so:title, tt:str(G(r,'TT')), name:normName(G(r,'Họ và tên')), disp:str(G(r,'Họ và tên')), nk:nameKey(G(r,'Họ và tên')),
+        sex:normSex(G(r,'Giới tính')), dob:isoOf(G(r,'Ngày tháng năm sinh')), y:yearOf(null,G(r,'Ngày tháng năm sinh')), id, idKind:idKind(id),
+        dc:str(G(r,'Địa chỉ')), tinh:unit[1]||'', xa:unit[2]||'', tram:unit[3]||'', ngheNghiep:str(G(r,'Nghề nghiệp')),
+        deathDate:isoOf(G(r,'Ngày tháng tử vong')), noiTV:str(G(r,'Nơi tử vong')), nguyenNhan:str(G(r,'Nguyên nhân chính gây tử vong')), maVN:str(G(r,'Mã VN')),
+        giayBaoTu:str(G(r,'Được cấp giấy báo tử')), sdt:str(G(r,'Số điện thoại người nhà của trường hợp tử vong')), ghiChu:str(G(r,'Ghi chú')), ngayGhiSo:isoOf(G(r,'Ngày tháng năm ghi sổ'))});
+    }
+  }
+  if(!out.length) throw new Error(`File ${fileName}: không tìm thấy bảng Sổ A6 (cần cột Họ và tên, Ngày tháng tử vong).`);
+  return out;
+}
+
+/* ====================== GHÉP NỐI ĐA TẦNG ====================== */
+const base = r => (r.nk && r.y && r.sex) ? `${r.nk}|${r.y}|${r.sex}` : '';
+function multiMatch(L, R, tiers, score){
+  const usedR=new Set(), res=new Map(); // L index -> {r, tier, nCand}
+  for(const t of tiers){
+    const map=new Map();
+    R.forEach((r,ri)=>{ if(usedR.has(ri)) return; for(const k of t.kR(r)){ if(!k) continue; if(!map.has(k)) map.set(k,[]); const a=map.get(k); if(!a.includes(ri)) a.push(ri);} });
+    L.forEach((l,li)=>{
+      if(res.has(li)) return;
+      let cands=[];
+      for(const k of t.kL(l)){ if(!k) continue; for(const ri of (map.get(k)||[])) if(!usedR.has(ri)&&!cands.includes(ri)) cands.push(ri); }
+      if(!cands.length) return;
+      if(t.uniqueOnly && cands.length!==1) return;
+      if(cands.length>1 && score) cands.sort((x,y)=>score(l,R[y])-score(l,R[x]));
+      res.set(li,{r:cands[0],tier:t.name,nCand:cands.length}); usedR.add(cands[0]);
+    });
+  }
+  return res;
+}
+const TIER_OPC_HIV=[
+  {name:'TH1 – Trùng hoàn toàn (CCCD/CMND)', kL:o=>[base(o)&&validId(o.id)?base(o)+'|'+o.id:''], kR:h=>base(h)?[validId(h.cccd)?base(h)+'|'+h.cccd:'',validId(h.cmnd)?base(h)+'|'+h.cmnd:'']:[]},
+  {name:'TH2a – Nghi trùng (Ngày XNKĐ)', kL:o=>[base(o)&&o.xnkd?base(o)+'|'+o.xnkd:''], kR:h=>[base(h)&&h.xnkd?base(h)+'|'+h.xnkd:'']},
+  {name:'TH2b – Nghi trùng (Thường trú)', kL:o=>[base(o)&&normAdmin(o.ttXa)?[base(o),normAdmin(o.ttTinh),normAdmin(o.ttXa)].join('|'):''], kR:h=>[base(h)&&normAdmin(h.ttXa)?[base(h),normAdmin(h.ttTinh),normAdmin(h.ttXa)].join('|'):'']},
+  {name:'TH2c – Nghi trùng (Tạm trú/Hiện tại)', kL:o=>[base(o)&&normAdmin(o.tamXa)?[base(o),normAdmin(o.tamTinh),normAdmin(o.tamXa)].join('|'):''], kR:h=>[base(h)&&normAdmin(h.htXa)?[base(h),normAdmin(h.htTinh),normAdmin(h.htXa)].join('|'):'']},
+];
+// Chọn ứng viên tốt nhất khi HIV INFO có nhiều bản ghi trùng khóa
+function scoreOH(o,h){ let s=0; if(h.maOPC && h.maOPC===o.ma) s+=8; if(h.xnkd && h.xnkd===o.xnkd) s+=4; if(validId(o.id)&&(o.id===h.cccd||o.id===h.cmnd)) s+=2; if(normAdmin(h.htXa)&&normAdmin(h.htXa)===normAdmin(o.tamXa)) s+=1; if(h.alive) s+=0.5; return s; }
+const xaKeys=(tinh,xa)=>normAdmin(xa)?normAdmin(tinh)+'|'+normAdmin(xa):'';
+const TIER_A6_HIV=[
+  {name:'Khóa chính – Trùng hoàn toàn (CCCD)', kL:a=>[base(a)&&validId(a.id)?base(a)+'|'+a.id:''], kR:h=>base(h)?[validId(h.cccd)?base(h)+'|'+h.cccd:'',validId(h.cmnd)?base(h)+'|'+h.cmnd:'']:[]},
+  {name:'Khóa phụ – Nghi trùng (Xã/Phường)', kL:a=>[base(a)&&xaKeys(a.tinh,a.xa)?base(a)+'|'+xaKeys(a.tinh,a.xa):''], kR:h=>base(h)?[xaKeys(h.ttTinh,h.ttXa)?base(h)+'|'+xaKeys(h.ttTinh,h.ttXa):'',xaKeys(h.htTinh,h.htXa)?base(h)+'|'+xaKeys(h.htTinh,h.htXa):'']:[]},
+  {name:'Nghi trùng yếu – Họ tên+NS+GT (cần xác minh)', uniqueOnly:true, kL:a=>[base(a)], kR:h=>[base(h)]},
+];
+const TIER_A6_OPC=[
+  {name:'Khóa chính – Trùng hoàn toàn (CCCD)', kL:a=>[base(a)&&validId(a.id)?base(a)+'|'+a.id:''], kR:o=>[base(o)&&validId(o.id)?base(o)+'|'+o.id:'']},
+  {name:'Khóa phụ – Nghi trùng (Xã/Phường)', kL:a=>[base(a)&&xaKeys(a.tinh,a.xa)?base(a)+'|'+xaKeys(a.tinh,a.xa):''], kR:o=>base(o)?[xaKeys(o.ttTinh,o.ttXa)?base(o)+'|'+xaKeys(o.ttTinh,o.ttXa):'',xaKeys(o.tamTinh,o.tamXa)?base(o)+'|'+xaKeys(o.tamTinh,o.tamXa):'']:[]},
+  {name:'Nghi trùng yếu – Họ tên+NS+GT (cần xác minh)', uniqueOnly:true, kL:a=>[base(a)], kR:o=>[base(o)]},
+];
+
+/* ====================== PHÂN LOẠI 5 TRẠNG THÁI ====================== */
+const S={DT:'Đang điều trị',CD:'Chuyển đến',CDI:'Chuyển đi',BT:'Bỏ trị / Mất dấu',TV:'Tử vong',ND:'Chưa có dữ liệu điều trị'};
+const STATES=[S.DT,S.CD,S.CDI,S.BT,S.TV];
+const STATES_ALL=[...STATES,S.ND];
+function classify(o, refIso){
+  const r=normKey(o.reason);
+  if(r.includes('tu vong')) return [S.TV,'Lý do kết thúc: Tử vong'];
+  if(r.includes('chuyen di')) return [S.CDI,'Lý do kết thúc: Chuyển đi'+(o.csChuyenDi?'':'')];
+  if(r.includes('bo tri')||r.includes('mat dau')) return [S.BT,'Lý do kết thúc: '+o.reason];
+  if(r) return [S.BT,'Đã kết thúc ĐT, lý do: '+o.reason];
+  if(!o.hen && !o.kham && !o.bddt) return [S.ND,'Không có đợt điều trị, lần khám hay lịch hẹn nào trên OPC'];
+  if(!o.hen && !o.kham) return [S.BT,'Có ngày bắt đầu ĐT nhưng không có lần khám/hẹn khám'];
+  const ref = o.hen || o.kham;
+  const over = dayDiff(refIso, ref);
+  if(over>90) return [S.BT,`Quá hạn tái khám ${over} ngày (hẹn ${fmtDate(ref)})`];
+  if(normKey(o.loaiBN).includes('chuyen tuyen')) return [S.CD,'Bệnh nhân chuyển tuyến, còn hạn tái khám'];
+  return [S.DT,'Còn hạn tái khám'];
+}
+const isActive = st => st===S.DT || st===S.CD;
+
+/* ====================== RÀ SOÁT CCCD/CMND (PHẦN 5) ====================== */
+const PROV={'001':'Hà Nội','002':'Hà Giang','004':'Cao Bằng','006':'Bắc Kạn','008':'Tuyên Quang','010':'Lào Cai','011':'Điện Biên','012':'Lai Châu','014':'Sơn La','015':'Yên Bái','017':'Hòa Bình','019':'Thái Nguyên','020':'Lạng Sơn','022':'Quảng Ninh','024':'Bắc Giang','025':'Phú Thọ','026':'Vĩnh Phúc','027':'Bắc Ninh','030':'Hải Dương','031':'Hải Phòng','033':'Hưng Yên','034':'Thái Bình','035':'Hà Nam','036':'Nam Định','037':'Ninh Bình','038':'Thanh Hóa','040':'Nghệ An','042':'Hà Tĩnh','044':'Quảng Bình','045':'Quảng Trị','046':'Thừa Thiên Huế','048':'Đà Nẵng','049':'Quảng Nam','051':'Quảng Ngãi','052':'Bình Định','054':'Phú Yên','056':'Khánh Hòa','058':'Ninh Thuận','060':'Bình Thuận','062':'Kon Tum','064':'Gia Lai','066':'Đắk Lắk','067':'Đắk Nông','068':'Lâm Đồng','070':'Bình Phước','072':'Tây Ninh','074':'Bình Dương','075':'Đồng Nai','077':'Bà Rịa - Vũng Tàu','079':'TP. Hồ Chí Minh','080':'Long An','082':'Tiền Giang','083':'Bến Tre','084':'Trà Vinh','086':'Vĩnh Long','087':'Đồng Tháp','089':'An Giang','091':'Kiên Giang','092':'Cần Thơ','093':'Hậu Giang','094':'Sóc Trăng','095':'Bạc Liêu','096':'Cà Mau'};
+const ID_FLAG={EMPTY:'Không có CMND/CCCD',CMND:'Ca bệnh đang dùng CMND 9 số - Cần thu thập và cập nhật đổi sang số CCCD 12 số mới',PROV:'Mã tỉnh không tồn tại trên CCCD',SEXC:'Mâu thuẫn giới tính hoặc thế kỷ sinh trên CCCD',YEAR:'Mâu thuẫn năm sinh trên CCCD',FMT:'Định dạng CMND/CCCD không hợp lệ'};
+function checkId(o){
+  const f=[]; const s=o.id;
+  if(!s){ f.push(ID_FLAG.EMPTY); return f; }
+  if(o.idKind==='cmnd'){ f.push(ID_FLAG.CMND); return f; }
+  if(o.idKind==='invalid'){ f.push(ID_FLAG.FMT); return f; }
+  if(!PROV[s.slice(0,3)]) f.push(ID_FLAG.PROV);
+  const d=+s[3];
+  if(d>3) f.push(ID_FLAG.SEXC);
+  else { const sex=d%2===0?'Nam':'Nữ'; const cen=d<2?1900:2000;
+    if((o.sex&&o.sex!==sex) || (o.y && Math.floor(o.y/100)*100!==cen)) f.push(ID_FLAG.SEXC); }
+  if(o.y && s.slice(4,6)!==String(o.y).slice(2)) f.push(ID_FLAG.YEAR);
+  return f;
+}
+
+/* ====================== NHÓM ĐỐI TƯỢNG (16 NHÓM CHUẨN) ====================== */
+const DT_RULES=[
+  ['NCMT',/nghien chich|ncmt|tcmt|tiem chich/],
+  ['MSM',/dong gioi|msm/],
+  ['PNMT',/mang thai|pnmt|chuyen da/],
+  ['Phạm nhân/trại viên',/pham nhan|tu nhan|tam giam|trai vien|cai nghien|giao duong/],
+  ['Bạn tình người nguy cơ cao',/nguy co cao/],
+  ['Bạn tình người nhiễm HIV',/quan he tinh duc voi nguoi nhiem|ban tinh cua nguoi nhiem|vo\/chong/],
+  ['Con của người nhiễm HIV',/con cua nguoi nhiem|me truyen cho con/],
+  ['Bệnh nhân lao',/benh nhan lao|mac lao|^lao$/],
+  ['Người bán dâm',/ban dam|mai dam/],
+  ['Người mua dâm',/mua dam/],
+  ['Người mắc STI',/lay qua duong tinh duc|\bsti\b/],
+  ['Nghi ngờ lâm sàng',/trieu chung lam sang/],
+  ['Khám tuyển NVQS',/nghia vu quan su/],
+  ['Người hiến/bán máu',/hien mau|ban mau|cho mau/],
+  ['Người di biến động',/di bien dong/],
+  ['Khác',/khac/],
+];
+function mapDT(s){ const out=new Set(); for(const part of str(s).split(/;/)){ const k=normKey(part); if(!k||k==='khong ro') continue; const hit=DT_RULES.find(([,re])=>re.test(k)); out.add(hit?hit[0]:'Khác'); } return out; }
+
+/* ====================== GỢI Ý NHÓM NGUYÊN NHÂN TỬ VONG ====================== */
+function causeGroup(maVN, text){
+  const t=normKey(maVN+' '+text);
+  if(/aids|hiv|b2[0-4]/.test(t)) return 'AIDS';
+  const m=(maVN+' '+text).match(/\b([A-Z])(\d{2})/);
+  const c=m?m[1]:'', n=m?+m[2]:-1;
+  if((c==='A'&&n>=15&&n<=19)||/\blao\b(?! dong)/.test(t)) return 'Lao';
+  if(c==='J'||/viem phoi/.test(t)) return 'Viêm phổi / bệnh hô hấp';
+  if((c==='B'&&n>=15&&n<=19)||(c==='K'&&n>=70&&n<=77)||(c==='C'&&n===22)||/viem gan|xo gan|ung thu gan/.test(t)) return 'Viêm gan / xơ gan / ung thư gan';
+  if(c==='C'||(c==='D'&&n<=48)||/ung thu/.test(t)) return 'Ung thư khác';
+  if(c==='I'||/tim mach|mach mau nao|dot quy|nhoi mau|cao huyet ap/.test(t)) return 'Tim mạch / mạch máu não';
+  if(c==='E'||/dai thao duong|tieu duong/.test(t)) return 'Đái tháo đường / chuyển hóa';
+  if(c==='N'||/suy than/.test(t)) return 'Bệnh thận';
+  if((c==='A'&&n===9)||/tieu chay/.test(t)) return 'Tiêu chảy kéo dài';
+  if((c==='A'&&(n===40||n===41))||/nhiem khuan|nhiem trung/.test(t)) return 'Nhiễm trùng / nhiễm khuẩn huyết';
+  if((c==='F'&&n>=11&&n<=19)||(c==='X'&&n>=40&&n<=44)||/qua lieu|ma tuy/.test(t)) return 'Sử dụng ma túy / quá liều';
+  if(c==='V'||/giao thong/.test(t)) return 'Tai nạn giao thông';
+  if((c==='X'&&n>=60&&n<=84)||/tu tu|treo co/.test(t)) return 'Tự tử';
+  if((c==='X'&&n>=85)||(c==='Y'&&n<=9)||/bi giet|bao luc|an mang/.test(t)) return 'Bạo lực / bị giết';
+  if(c==='W'||c==='X'||/tai nan|duoi nuoc|dien giat|te nga/.test(t)) return 'Tai nạn / thương tích khác';
+  return 'Bệnh khác / không rõ';
+}
+
+/* Danh mục mã nguyên nhân tử vong HIV INFO */
+const HIV_CAUSE={'0':'Không rõ','1':'AIDS','2':'Hay sốt về buổi chiều tối','3':'Sốc do sử dụng ma túy quá liều','4':'Tiêu chảy kéo dài','5':'Ho kéo dài > 1 tháng','6':'Viêm phổi','7':'Lao','8':'Khác (Ghi rõ)','9':'Zona','10':'Hạch toàn thân','11':'Sút cân > 10%','12':'Bệnh khác','13':'Tự tử','14':'Tai nạn'};
+const causeCodes = v => str(v).split(/[,;\s]+/).filter(x=>x!=='' && x in HIV_CAUSE);
+const decodeCause = v => causeCodes(v).map(c=>c+' – '+HIV_CAUSE[c]).join('; ') || str(v);
+function hivCauseCode(detail, maVN, text){
+  const t=normKey(maVN+' '+text);
+  switch(detail){
+    case 'AIDS': return '1';
+    case 'Lao': return '7';
+    case 'Viêm phổi / bệnh hô hấp': return (/viem phoi/.test(t)||/\bJ1[2-8]/.test(maVN+' '+text))?'6':'12';
+    case 'Sử dụng ma túy / quá liều': return '3';
+    case 'Tự tử': return '13';
+    case 'Tai nạn giao thông': case 'Tai nạn / thương tích khác': return '14';
+    case 'Bạo lực / bị giết': return '8';
+    case 'Tiêu chảy kéo dài': return '4';
+    case 'Bệnh khác / không rõ': return (/khong ro|r99|r96|r98/.test(t)||!/\b[A-Z]\d{2}/.test(maVN+' '+text)) ? '0' : '12';
+    default: return '12';
+  }
+}
+const causeLabel = c => c? `Mã ${c} – ${HIV_CAUSE[c]}` : '';
+
+/* ====================== ĐỐI SOÁT CHÉO CA ĐÃ GHÉP ====================== */
+const F={DTO:'OPC thiếu Nhóm đối tượng',CMND_X:'Mâu thuẫn số CMND giữa 2 hệ thống',CMND_S:'Chưa đồng bộ số CMND',TT:'Chưa khớp Địa chỉ Thường trú',HT:'Chưa khớp Địa chỉ Hiện tại / Tạm trú',DT:'Chưa khớp Nhóm đối tượng',XN:'Lệch Ngày xét nghiệm khẳng định',CMND9:'Đang dùng CMND cần đổi CCCD'};
+function addrCmp(t1,x1,t2,x2){
+  const a1=normAdmin(t1),b1=normAdmin(x1),a2=normAdmin(t2),b2=normAdmin(x2);
+  if(!b1&&!b2&&!a1&&!a2) return 'na';
+  if(!b1||!b2) return 'miss';
+  return (a1===a2&&b1===b2)?'ok':'diff';
+}
+function crossCheck(h,o){
+  const r={flags:[],act:[]};
+  // 3.3.1 CMND
+  const oC = o.idKind==='cmnd'?o.id:'';
+  if(oC && h.cmnd){ if(oC===h.cmnd) r.cmnd='ok'; else { r.cmnd='diff'; r.flags.push(F.CMND_X); r.act.push('Đối chiếu giấy tờ gốc để thống nhất số CMND'); } }
+  else if(oC && !h.cmnd){ r.cmnd='sync'; r.flags.push(F.CMND_S); r.act.push('Bổ sung số CMND '+oC+' vào HIV INFO'); }
+  else if(!o.id && h.cmnd){ r.cmnd='sync'; r.flags.push(F.CMND_S); r.act.push('Bổ sung CMND/CCCD vào OPC (HIV INFO có CMND '+h.cmnd+')'); }
+  else r.cmnd = (o.idKind==='cccd' && o.id===h.cccd) ? 'ok' : 'na';
+  if(o.idKind==='cccd' && h.cccd && o.id!==h.cccd){ r.cccdDiff=true; r.act.push('Số CCCD khác nhau giữa 2 hệ thống'); }
+  if(o.idKind==='cccd' && !h.cccd){ r.act.push('Bổ sung CCCD '+o.id+' vào HIV INFO'); }
+  if(o.idKind==='cmnd'){ r.flags.push(F.CMND9); r.act.push('Mời người bệnh cập nhật CCCD 12 số'); }
+  // 3.3.2 Thường trú
+  r.tt=addrCmp(h.ttTinh,h.ttXa,o.ttTinh,o.ttXa); if(r.tt==='diff'||r.tt==='miss'){ r.flags.push(F.TT); r.act.push('Rà soát địa chỉ thường trú'); }
+  // 3.3.3 Hiện tại ↔ tạm trú
+  r.ht=addrCmp(h.htTinh,h.htXa,o.tamTinh,o.tamXa); if(r.ht==='diff'||r.ht==='miss'){ r.flags.push(F.HT); r.act.push('Xác minh nơi ở thực tế, cập nhật địa chỉ hiện tại/tạm trú'); }
+  // 3.3.4 Đối tượng
+  const g1=mapDT(h.doiTuong), g2=mapDT(o.nhomDT); r.g1=[...g1].join('; '); r.g2=[...g2].join('; ');
+  if(!g1.size&&!g2.size) r.dt='na';
+  else if(g1.size&&g2.size&&[...g1].some(x=>g2.has(x))) r.dt='ok';
+  else { r.dt=(g1.size&&g2.size)?'diff':'miss'; r.flags.push(F.DT);
+    if(!g2.size){ r.flags.push(F.DTO); r.act.push('Yêu cầu OPC bổ sung nhóm đối tượng (HIV INFO: '+(h.doiTuong||'trống')+')'); } else r.act.push('Thống nhất nhóm đối tượng nguy cơ'); }
+  // 3.3.5 XNKĐ
+  if(h.xnkd&&o.xnkd){ r.xnDiff=dayDiff(o.xnkd,h.xnkd); r.xn=r.xnDiff===0?'ok':'diff'; }
+  else if(h.xnkd||o.xnkd){ r.xn='miss'; r.xnDiff=null; } else r.xn='na';
+  if(r.xn==='diff'||r.xn==='miss'){ r.flags.push(F.XN); r.act.push('Đối chiếu phiếu XN khẳng định gốc'+(r.xnDiff?` (lệch ${r.xnDiff} ngày)`:'')); }
+  return r;
+}
+function statusMismatch(h,o){
+  const out=[]; const hs=normKey(h.dtStatus);
+  if(hs==='dang dieu tri' && (o.state===S.BT||o.state===S.TV||o.state===S.CDI||o.state===S.ND)) out.push(`HIV INFO ghi đang điều trị nhưng OPC: ${o.state}`);
+  if(!h.alive && isActive(o.state)) out.push('HIV INFO báo tử vong nhưng OPC vẫn đang điều trị');
+  if(h.alive && isActive(o.state) && hs!=='dang dieu tri') out.push(`OPC đang điều trị nhưng HIV INFO ghi: ${h.dtStatus||'(trống)'}`);
+  if(hs.includes('tu vong') && o.state!==S.TV) out.push(`HIV INFO trạng thái ĐT “Tử vong” nhưng OPC: ${o.state}`);
+  const xn=[o.xnkd,h.xnkd].filter(Boolean).sort()[0];
+  if(o.arv && xn && o.arv<xn) out.push(`Ngày ARV (${fmtDate(o.arv)}) trước ngày khẳng định (${fmtDate(xn)})`);
+  return out;
+}
+
+/* ====================== PIPELINE ====================== */
+let RESULT=null;
+function runPipeline(HIV, OPCraw, A6, refIso){
+  // Khử trùng bản ghi OPC theo cơ sở + mã bệnh án (giữ bản có ngày khám gần nhất mới nhất)
+  const byMa=new Map(); let dupOPC=0;
+  for(const o of OPCraw){ const k=(o.coSo+'|'+(o.ma||o.uuid||Math.random())); const c=byMa.get(k); if(c){dupOPC++; if((o.kham||'')>(c.kham||'')) byMa.set(k,o);} else byMa.set(k,o); }
+  const OPC=[...byMa.values()];
+  OPC.forEach(o=>{ const [st,note]=classify(o,refIso); o.state=st; o.stateNote=note; o.idFlags=checkId(o); o.deathDate=st===S.TV?o.end:''; });
+
+  const mOH=multiMatch(OPC,HIV,TIER_OPC_HIV,scoreOH);
+  const hivToOpc=new Map(); mOH.forEach((m,li)=>{ OPC[li].hiv=HIV[m.r]; OPC[li].tier=m.tier; OPC[li].nCand=m.nCand; hivToOpc.set(m.r,li); });
+  const mAH=multiMatch(A6,HIV,TIER_A6_HIV);
+  const mAO=multiMatch(A6,OPC,TIER_A6_OPC);
+  const hivToA6=new Map(), opcToA6=new Map();
+  A6.forEach((a,ai)=>{ a.group=causeGroup(a.maVN,a.nguyenNhan); a.code=hivCauseCode(a.group,a.maVN,a.nguyenNhan);
+    const mh=mAH.get(ai), mo=mAO.get(ai);
+    if(mh){ a.hiv=HIV[mh.r]; a.tierH=mh.tier; hivToA6.set(mh.r,ai); }
+    if(mo){ a.opc=OPC[mo.r]; a.tierO=mo.tier; opcToA6.set(mo.r,ai); }
+  });
+  // Liên kết bắc cầu: A6 ↔ OPC ↔ HIV
+  A6.forEach((a,ai)=>{ if(!a.hiv && a.opc && a.opc.hiv){ a.hiv=a.opc.hiv; a.tierH='Bắc cầu qua OPC ('+a.tierO+')'; hivToA6.set(a.hiv.i,ai);} });
+
+  // Ca đã ghép: đối soát chéo
+  const pairs=[];
+  OPC.forEach(o=>{ if(!o.hiv) return; const c=crossCheck(o.hiv,o); const mis=statusMismatch(o.hiv,o); pairs.push({h:o.hiv,o,c,mis}); });
+
+  // Thực thể 3 nguồn
+  const ents=[];
+  HIV.forEach((h,hi)=>{ const oi=hivToOpc.get(hi); const o=oi!==undefined?OPC[oi]:null; let ai=hivToA6.get(hi); if(ai===undefined && o){ const idx=OPC.indexOf(o); ai=opcToA6.get(idx);} ents.push({h,o,a:ai!==undefined?A6[ai]:null}); });
+  OPC.forEach((o,oi)=>{ if(o.hiv) return; const ai=opcToA6.get(oi); ents.push({h:null,o,a:ai!==undefined?A6[ai]:null}); });
+  const a6NonHiv=A6.filter(a=>!a.hiv&&!a.opc);
+
+  for(const e of ents){
+    const hD=e.h?!e.h.alive:null, oS=e.o?e.o.state:null, aD=!!e.a;
+    const oD=oS===S.TV, oA=oS&&isActive(oS);
+    let th='', eval_='';
+    if(hD&&oD&&aD){th='TH1';eval_='Khớp hoàn toàn 3 bên. Rà soát thống nhất mốc ngày tử vong.';}
+    else if(e.h&&!hD&&oD&&aD){th='TH2';eval_='HIV INFO chưa cập nhật tử vong. Lấy mốc ngày tử vong từ A6/OPC để cập nhật.';}
+    else if(e.h&&!hD&&oA&&aD){th='TH3';eval_='Mâu thuẫn nghiêm trọng: đã tử vong tại cộng đồng nhưng OPC vẫn theo dõi điều trị. Thẩm tra thực địa khẩn cấp.';}
+    else if(hD&&oA&&!aD){th='TH4';eval_='Mâu thuẫn điều trị: HIV INFO báo tử vong nhưng OPC chưa kết thúc điều trị. Xác minh người nhận thuốc.';}
+    else if(hD&&oD&&!aD){th='TH5';eval_='Tử vong tại cơ sở y tế/ngoại tỉnh. Trạm Y tế xã chưa ghi Sổ A6.';}
+    else if(e.h&&!hD&&oD&&!aD){th='TH6';eval_='OPC đã ghi nhận tử vong nhưng HIV INFO và Trạm Y tế chưa cập nhật. Phản hồi CDC và TYT.';}
+    else if(e.h&&!hD&&aD){th='Khác-A6';eval_='Sổ A6 ghi tử vong, HIV INFO còn sống'+(oS?` (OPC: ${oS})`:' (không có trên OPC)')+'. Cập nhật tử vong trên HIV INFO.';}
+    else if(hD&&aD&&!e.o){th='Khác-HA';eval_='Khớp tử vong HIV INFO – Sổ A6 (không có trên OPC).';}
+    else if(hD&&aD&&oS){th='Khác-HA';eval_=`Khớp tử vong HIV INFO – Sổ A6; OPC: ${oS}.`;}
+    else if(!e.h&&e.o&&aD){th='Khác-OA';eval_=`Sổ A6 ghi tử vong, ca OPC (${oS}) chưa ghép được với HIV INFO. Rà soát hồ sơ dịch tễ.`;}
+    else if(!e.h&&oD){th='Khác-O';eval_='OPC ghi tử vong, chưa ghép được với HIV INFO.';}
+    else if(hD&&!e.o&&!aD){th='Chỉ HIV INFO';eval_='Tử vong chỉ ghi nhận trên HIV INFO.';}
+    else if(hD&&oS){th='Khác-HO';eval_=`HIV INFO tử vong, OPC: ${oS}. Đề nghị OPC xác minh và cập nhật lý do kết thúc “Tử vong”.`;}
+    e.th=th; e.eval=eval_;
+    // Ngày tử vong chuẩn & lệch ngày
+    e.stdDeath = (e.a&&e.a.deathDate) || (e.o&&e.o.deathDate) || (e.h&&e.h.deathDate) || '';
+    e.stdSrc = (e.a&&e.a.deathDate)?'Sổ A6':(e.o&&e.o.deathDate)?'OPC':(e.h&&e.h.deathDate)?'HIV INFO':'';
+    e.dateFlag='';
+    if(e.h&&hD&&e.a&&e.a.deathDate){ if(!e.h.deathDate) e.dateFlag='HIV INFO thiếu ngày tử vong'; else if(e.h.deathDate!==e.a.deathDate) e.dateFlag=`Lệch ngày tử vong HIV INFO–A6 ${dayDiff(e.h.deathDate,e.a.deathDate)} ngày`; }
+    else if(e.h&&hD&&e.o&&oD&&e.o.deathDate&&e.h.deathDate&&e.h.deathDate!==e.o.deathDate) e.dateFlag=`Lệch ngày tử vong HIV INFO–OPC ${dayDiff(e.h.deathDate,e.o.deathDate)} ngày`;
+    e.causeFill = (e.a && e.h && !causeCodes(e.h.deathCause).length) ? e.a.code : '';
+    e.causeFlag = (e.a && e.h && causeCodes(e.h.deathCause).length && !causeCodes(e.h.deathCause).includes(e.a.code)) ? `HIV INFO ghi ${decodeCause(e.h.deathCause)}; Sổ A6 tương ứng ${causeLabel(e.a.code)}` : '';
+  }
+  const deaths=ents.filter(e=>e.th);
+
+  // Cảnh báo cần cập nhật HIV INFO (Phần 2)
+  const alerts=[];
+  for(const e of ents){ if(!e.h||!e.h.alive) continue;
+    if(e.a) alerts.push({e,type:'Tử vong cộng đồng chưa báo cáo HIV INFO',src:'Sổ A6',prio:e.o&&e.o.state===S.TV?1:2,act:'Cập nhật báo tử trên HIV INFO theo Sổ A6 (đã xác nhận)'});
+    else if(e.o&&e.o.state===S.TV) alerts.push({e,type:'Tử vong cộng đồng chưa báo cáo HIV INFO',src:'OPC',prio:1,act:'Chưa có xác nhận A6: ghi chú tử vong, đề nghị TYT xác minh trước khi báo tử'});
+    else if(e.o&&e.o.state===S.BT) alerts.push({e,type:'Bỏ trị/mất dấu ở OPC, cần rà soát tử vong trong cộng đồng',src:'OPC',prio:3,act:'Đề nghị TYT rà soát tình trạng sống/chết tại cộng đồng'});
+  }
+  alerts.sort((a,b)=>a.prio-b.prio);
+
+  // Bản ghi trùng nội bộ HIV INFO (Họ tên+NS+GT+CCCD/CMND)
+  const dupKey=new Map(); HIV.forEach(h=>{ const ks=[validId(h.cccd)&&base(h)+'|'+h.cccd, validId(h.cmnd)&&base(h)+'|'+h.cmnd].filter(Boolean); h._dk=ks; ks.forEach(k=>dupKey.set(k,(dupKey.get(k)||0)+1)); });
+  HIV.forEach(h=>{ h.dupHIV=h._dk.some(k=>dupKey.get(k)>1); });
+  const matchedKeys=new Set(); hivToOpc.forEach((li,hi)=>HIV[hi]._dk.forEach(k=>matchedKeys.add(k)));
+  const unOPC=OPC.filter(o=>!o.hiv);
+  const unHIV=HIV.filter((h,hi)=>!hivToOpc.has(hi)); unHIV.forEach(h=>{ h.dupOfMatched=h._dk.some(k=>matchedKeys.has(k)); });
+  RESULT={HIV,OPC,A6,pairs,ents,deaths,alerts,unOPC,unHIV,a6NonHiv,dupOPC,refIso};
+  return RESULT;
+}
+
+/* ====================== GIAO DIỆN ====================== */
+const $=id=>document.getElementById(id);
+const fmtN=n=>Number(n).toLocaleString('vi-VN');
+const pct=(a,b)=>b?(100*a/b).toFixed(1).replace('.',',')+'%':'–';
+const tag=(t,cls)=>`<span class="tag ${cls}">${esc(t)}</span>`;
+const stTag=s=>tag(s, s===S.DT?'t-ok':s===S.CD?'t-info':s===S.CDI||s===S.ND?'t-mut':s===S.BT?'t-warn':'t-bad');
+const cmpTag=v=>({ok:tag('Khớp','t-ok'),diff:tag('Lệch','t-bad'),miss:tag('Thiếu 1 bên','t-warn'),sync:tag('Chưa đồng bộ','t-warn'),na:tag('Không có','t-mut')}[v]||'');
+const thTag=t=>!t?'':tag(t, t==='TH1'||t==='Khác-HA'?'t-ok':t==='Chỉ HIV INFO'?'t-mut':(t==='TH3'||t==='TH4')?'t-bad':'t-warn');
+
+document.querySelectorAll('#nav a').forEach(a=>a.addEventListener('click',()=>showSec(a.dataset.sec)));
+function showSec(id){ document.querySelectorAll('.section').forEach(s=>s.classList.toggle('active',s.id===id)); document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('active',a.dataset.sec===id)); window.scrollTo(0,0); }
+
+/* Bảng dữ liệu có tìm kiếm, lọc, phân trang */
+const TABLES={};
+function dataTable(hostId, cfg){
+  // cfg: {rows, cols:[{h, v:row=>html, t:row=>text, grp}], filters:[{label, opts:[[val,label]], fn:(row,val)=>bool}], pageSize}
+  const host=$(hostId); const st={q:'',f:(cfg.filters||[]).map(()=> ''),page:0,ps:cfg.pageSize||50};
+  TABLES[hostId]={cfg,st,render};
+  const fHtml=(cfg.filters||[]).map((f,i)=>`<select data-f="${i}"><option value="">${esc(f.label)}: tất cả</option>${f.opts.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>`).join('');
+  host.innerHTML=`<div class="toolbar"><input type="search" placeholder="Tìm họ tên, mã, CCCD…">${fHtml}<span class="note" data-c></span></div><div class="tblwrap"></div><div class="pager"><button class="btn btn-line" data-p="-1">‹ Trước</button><span data-pi></span><button class="btn btn-line" data-p="1">Sau ›</button></div>`;
+  host.querySelector('input').addEventListener('input',e=>{st.q=normKey(e.target.value);st.page=0;render();});
+  host.querySelectorAll('select').forEach(s=>s.addEventListener('change',e=>{st.f[+s.dataset.f]=e.target.value;st.page=0;render();}));
+  host.querySelectorAll('[data-p]').forEach(b=>b.addEventListener('click',()=>{st.page+= +b.dataset.p; render();}));
+  const grpRow = cfg.cols.some(c=>c.grp) ? (()=>{ let out='',cur=null,span=0; const push=()=>{ if(span) out+= cur?`<th class="grp" colspan="${span}">${esc(cur)}</th>`:`<th colspan="${span}" style="background:var(--card)"></th>`; };
+      for(const c of cfg.cols){ const g=c.grp||''; if(g!==cur){push();cur=g;span=1;} else span++; } push(); return `<tr>${out}</tr>`; })() : '';
+  function render(){
+    let rows=cfg.rows;
+    (cfg.filters||[]).forEach((f,i)=>{ if(st.f[i]) rows=rows.filter(r=>f.fn(r,st.f[i])); });
+    if(st.q) rows=rows.filter(r=>(r._s||(r._s=normKey(cfg.search(r)))).includes(st.q));
+    const n=rows.length, pages=Math.max(1,Math.ceil(n/st.ps)); st.page=Math.min(Math.max(0,st.page),pages-1);
+    const slice=rows.slice(st.page*st.ps,(st.page+1)*st.ps);
+    host.querySelector('[data-c]').textContent=`${fmtN(n)} dòng`;
+    host.querySelector('[data-pi]').textContent=`Trang ${st.page+1}/${pages}`;
+    host.querySelector('.tblwrap').innerHTML = n? `<table><thead>${grpRow}<tr>${cfg.cols.map(c=>`<th>${esc(c.h)}</th>`).join('')}</tr></thead><tbody>${slice.map((r,k)=>`<tr>${cfg.cols.map(c=>`<td${c.num?' class="num"':''}>${c.v(r,st.page*st.ps+k)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<div class="empty">Không có dòng nào.</div>';
+  }
+  render();
+  return TABLES[hostId];
+}
+function setFilter(hostId, idx, val){ const t=TABLES[hostId]; if(!t) return; t.st.f[idx]=val; t.st.page=0; const sel=$(hostId).querySelector(`select[data-f="${idx}"]`); if(sel) sel.value=val; t.render(); }
+
+function kpi(l,v,s,cls){ return `<div class="kpi ${cls||''}"><div class="l">${esc(l)}</div><div class="v">${typeof v==='number'?fmtN(v):esc(v)}</div>${s?`<div class="s">${esc(s)}</div>`:''}</div>`; }
+
+const hAddrTT=h=>joinAddr(h.ttDc&&!normKey(h.ttDc).includes(normKey(h.ttXa))?h.ttDc:'',h.ttXa,h.ttTinh)||h.ttDc;
+const hAddrHT=h=>joinAddr(h.htDc&&!normKey(h.htDc).includes(normKey(h.htXa))?h.htDc:'',h.htXa,h.htTinh)||h.htDc;
+const oAddrTT=o=>joinAddr(o.ttDc,o.ttXa,o.ttTinh);
+const oAddrTam=o=>joinAddr(o.tamDc,o.tamXa,o.tamTinh);
+const hId=h=>[h.cccd&&'CCCD '+h.cccd,h.cmnd&&'CMND '+h.cmnd].filter(Boolean).join('<br>');
+
+function renderAll(R){
+  const ps=R.pairs, O=R.OPC;
+  const cnt=(arr,st)=>arr.filter(o=>o.state===st).length;
+  // KPI OPC
+  $('kpiOPC').innerHTML = kpi('Tổng ca OPC',O.length,R.dupOPC?`đã gộp ${R.dupOPC} bản ghi trùng mã`:'') + kpi('Đang điều trị',cnt(O,S.DT),pct(cnt(O,S.DT),O.length),'ok') + kpi('Chuyển đến',cnt(O,S.CD),pct(cnt(O,S.CD),O.length),'info') + kpi('Chuyển đi',cnt(O,S.CDI),pct(cnt(O,S.CDI),O.length)) + kpi('Bỏ trị / Mất dấu',cnt(O,S.BT),pct(cnt(O,S.BT),O.length),'warn') + kpi('Tử vong OPC',cnt(O,S.TV),pct(cnt(O,S.TV),O.length),'bad') + kpi('Chưa có dữ liệu ĐT',cnt(O,S.ND),'ngoài 5 trạng thái – cần rà soát hồ sơ') + kpi('OPC thiếu Nhóm đối tượng',O.filter(o=>!mapDT(o.nhomDT).size).length,`${pct(O.filter(o=>!mapDT(o.nhomDT).size).length,O.length)} ca OPC – yêu cầu OPC bổ sung`,'warn');
+  const dH=R.HIV.filter(h=>!h.alive).length, a6H=R.A6.filter(a=>a.hiv||a.opc).length;
+  const th1=R.deaths.filter(e=>e.th==='TH1').length;
+  const lech=R.deaths.filter(e=>['TH2','TH3','TH4','TH6','Khác-A6','Khác-OA','Khác-O','Khác-HO'].includes(e.th)).length + R.deaths.filter(e=>e.dateFlag && !['TH2','TH3','TH4','TH6','Khác-A6','Khác-OA','Khác-O','Khác-HO'].includes(e.th)).length;
+  $('kpiDeath').innerHTML = kpi('Số tử vong HIV INFO',dH,`/${fmtN(R.HIV.length)} ca`,'bad') + kpi('Số tử vong OPC',cnt(O,S.TV),'','bad') + kpi('Số tử vong Sổ A6',R.A6.length,`${a6H} ca là người nhiễm HIV/OPC`,'bad') + kpi('Tử vong khớp cả 3 file',th1,'TH1','ok') + kpi('Số ca lệch cần xác minh',lech,'TH2–TH6, lệch ngày, ca khác','warn');
+  const tierCount=t=>ps.filter(p=>p.o.tier===t).length;
+  $('kpiMatch').innerHTML = kpi('Ca OPC ghép được',ps.length,pct(ps.length,O.length)+' tổng OPC','ok') + TIER_OPC_HIV.map(t=>kpi(t.name.split(' – ')[0],tierCount(t.name),t.name.split(' – ')[1])).join('') + kpi('OPC chưa ghép',R.unOPC.length,'','warn') + kpi('HIV INFO chưa ghép',R.unHIV.length,'không có trên OPC đã tải','info') + kpi('HIV INFO trùng nội bộ',R.HIV.filter(h=>h.dupHIV).length,'bản ghi cùng Họ tên+NS+GT+CCCD/CMND','warn');
+
+  // Badges
+  const fl=f=>ps.filter(p=>p.c.flags.includes(f)).length;
+  const BADGES=[[F.DTO,'Trong ca đã ghép – yêu cầu OPC bổ sung'],[F.CMND9,'Cột CMND/CCCD (OPC)'],[F.TT,'Thường trú HIV ↔ OPC'],[F.HT,'Hiện tại HIV ↔ Tạm trú OPC'],[F.DT,'Đối tượng HIV ↔ OPC'],[F.XN,'Ngày XNKĐ HIV ↔ OPC'],[F.CMND_X,'Số CMND 2 hệ thống'],[F.CMND_S,'Số CMND 2 hệ thống']];
+  const bHtml=BADGES.map(([f,s])=>`<button class="badge" data-flag="${esc(f)}"><b>${fmtN(fl(f))}</b><span>${esc(f)}</span><div class="note">${esc(s)}</div></button>`).join('');
+  $('badgesHome').innerHTML=bHtml; $('badgesCross').innerHTML=bHtml;
+  document.querySelectorAll('.badge[data-flag]').forEach(b=>b.addEventListener('click',()=>{ const f=b.dataset.flag; const cur=TABLES['tbl-cross'].st.f[0]; const nv=cur===f?'':f; showSec('sec-cross'); setFilter('tbl-cross',0,nv); document.querySelectorAll('.badge[data-flag]').forEach(x=>x.classList.toggle('on',x.dataset.flag===nv)); }));
+
+  // Tổng hợp trạng thái
+  const matchedO=ps.map(p=>p.o);
+  $('stateTbl').innerHTML=`<table class="mx"><thead><tr><th>Trạng thái</th><th>Toàn bộ OPC</th><th>%</th><th>Đã ghép HIV INFO</th><th>%</th><th></th></tr></thead><tbody>${STATES_ALL.map(s=>`<tr><td>${stTag(s)}</td><td class="num">${fmtN(cnt(O,s))}</td><td class="num">${pct(cnt(O,s),O.length)}</td><td class="num">${fmtN(cnt(matchedO,s))}</td><td class="num">${pct(cnt(matchedO,s),matchedO.length)}</td><td><div class="bar"><i style="width:${O.length?100*cnt(O,s)/O.length:0}%"></i></div></td></tr>`).join('')}<tr><th>Tổng</th><th class="num">${fmtN(O.length)}</th><th></th><th class="num">${fmtN(matchedO.length)}</th><th></th><th></th></tr></tbody></table><p class="note">Đang quản lý (Đang điều trị + Chuyển đến): <b>${fmtN(cnt(O,S.DT)+cnt(O,S.CD))}</b> ca. Ngày chốt: ${fmtDate(R.refIso)}.</p>`;
+  $('tierTbl').innerHTML=`<table class="mx"><thead><tr><th>Tầng ghép</th><th>Số ca</th><th>%/OPC</th></tr></thead><tbody>${TIER_OPC_HIV.map(t=>`<tr><td>${esc(t.name)}</td><td class="num">${fmtN(tierCount(t.name))}</td><td class="num">${pct(tierCount(t.name),O.length)}</td></tr>`).join('')}<tr><td>Chưa ghép được</td><td class="num">${fmtN(R.unOPC.length)}</td><td class="num">${pct(R.unOPC.length,O.length)}</td></tr></tbody></table><p class="note">Ca ghép có nhiều ứng viên trùng khóa: ${fmtN(ps.filter(p=>p.o.nCand>1).length)} (đã lấy ứng viên đầu tiên, cần kiểm tra).</p>`;
+
+  const cur=O.filter(o=>isActive(o.state));
+  dataTable('tbl-current',{rows:cur,search:o=>[o.disp,o.ma,o.id,o.hiv&&o.hiv.ma].join(' '),
+    filters:[{label:'Trạng thái',opts:[[S.DT,S.DT],[S.CD,S.CD]],fn:(o,v)=>o.state===v},{label:'BHYT',opts:[['co','Có thẻ BHYT'],['het','Thẻ hết hạn'],['khong','Không có thẻ']],fn:(o,v)=>bhytState(o,R.refIso)[0]===v}],
+    cols:[{h:'#',v:(o,i)=>i+1,num:1},{h:'Mã BN HIV INFO',v:o=>esc(o.hiv?o.hiv.ma:'')},{h:'Mã bệnh án OPC',v:o=>esc(o.ma)},{h:'Cơ sở',v:o=>esc(o.coSo)},{h:'Họ tên',v:o=>esc(o.disp)},{h:'Năm sinh',v:o=>o.y||'',num:1},{h:'GT',v:o=>o.sex},{h:'Ngày bắt đầu ARV',v:o=>fmtDate(o.arv)},{h:'Phác đồ hiện tại',v:o=>esc(o.phacDo)},{h:'Thẻ BHYT',v:o=>{const b=bhytState(o,R.refIso);return tag(b[1],b[0]==='co'?'t-ok':b[0]==='het'?'t-warn':'t-mut')+(o.bhyt?'<br><span class="small">'+esc(o.bhyt)+'</span>':'');}},{h:'Trạng thái',v:o=>stTag(o.state)},{h:'Hẹn khám gần nhất',v:o=>fmtDate(o.hen)}]});
+
+  // Đối soát chéo song song
+  dataTable('tbl-cross',{rows:ps,search:p=>[p.h.disp,p.h.ma,p.o.ma,p.o.id,p.h.cccd,p.h.cmnd].join(' '),
+    filters:[{label:'Cờ cảnh báo',opts:Object.values(F).map(f=>[f,f]),fn:(p,v)=>p.c.flags.includes(v)},{label:'Tầng ghép',opts:TIER_OPC_HIV.map(t=>[t.name,t.name]),fn:(p,v)=>p.o.tier===v},{label:'Trạng thái OPC',opts:STATES_ALL.map(s=>[s,s]),fn:(p,v)=>p.o.state===v}],
+    cols:[
+      {h:'Mã BN HIV INFO',grp:'Định danh chung',v:p=>esc(p.h.ma)},{h:'Mã BA OPC',grp:'Định danh chung',v:p=>esc(p.o.ma)},{h:'Họ tên',grp:'Định danh chung',v:p=>esc(p.h.disp)},{h:'NS',grp:'Định danh chung',v:p=>p.h.y||''},{h:'GT',grp:'Định danh chung',v:p=>p.h.sex},{h:'Tầng ghép',grp:'Định danh chung',v:p=>tag(p.o.tier.split(' – ')[0],p.o.tier.startsWith('TH1')?'t-ok':'t-warn')+(p.o.nCand>1?tag(p.o.nCand+' ứng viên','t-bad'):'')},
+      {h:'CCCD/CMND HIV INFO',grp:'So sánh định danh',v:p=>hId(p.h)},{h:'CMND/CCCD OPC',grp:'So sánh định danh',v:p=>esc(p.o.id)+(p.o.idKind==='cmnd'?' '+tag('9 số','t-warn'):'')},{h:'Cờ',grp:'So sánh định danh',v:p=>cmpTag(p.c.cmnd)+(p.c.cccdDiff?tag('CCCD khác','t-bad'):'')},
+      {h:'Thường trú HIV INFO',grp:'So sánh thường trú',v:p=>esc(hAddrTT(p.h))},{h:'Thường trú OPC',grp:'So sánh thường trú',v:p=>esc(oAddrTT(p.o))},{h:'Cờ',grp:'So sánh thường trú',v:p=>cmpTag(p.c.tt)},
+      {h:'Hiện tại HIV INFO',grp:'So sánh tạm trú / hiện tại',v:p=>esc(hAddrHT(p.h))},{h:'Tạm trú OPC',grp:'So sánh tạm trú / hiện tại',v:p=>esc(oAddrTam(p.o))},{h:'Cờ',grp:'So sánh tạm trú / hiện tại',v:p=>cmpTag(p.c.ht)},
+      {h:'Đối tượng HIV INFO',grp:'Lâm sàng & dịch tễ',v:p=>esc(p.h.doiTuong)+(p.c.g1?'<br>'+tag(p.c.g1,'t-mut'):'')},{h:'Nhóm đối tượng OPC',grp:'Lâm sàng & dịch tễ',v:p=>esc(p.o.nhomDT)+(p.c.g2?'<br>'+tag(p.c.g2,'t-mut'):'')},{h:'Cờ',grp:'Lâm sàng & dịch tễ',v:p=>cmpTag(p.c.dt)},
+      {h:'XNKĐ HIV INFO',grp:'Lâm sàng & dịch tễ',v:p=>fmtDate(p.h.xnkd)},{h:'XNKĐ OPC',grp:'Lâm sàng & dịch tễ',v:p=>fmtDate(p.o.xnkd)},{h:'Δ ngày',grp:'Lâm sàng & dịch tễ',v:p=>p.c.xn==='diff'?tag(p.c.xnDiff,'t-bad'):cmpTag(p.c.xn),num:1},
+      {h:'Trạng thái OPC',grp:'Ghi chú & đề xuất',v:p=>stTag(p.o.state)},{h:'Đề xuất xử lý',grp:'Ghi chú & đề xuất',v:p=>esc(p.c.act.join('; '))||tag('Đạt','t-ok')}
+    ]});
+
+  // Lệch trạng thái
+  const mis=ps.filter(p=>p.mis.length);
+  dataTable('tbl-mis',{rows:mis,search:p=>[p.h.disp,p.h.ma,p.o.ma].join(' '),
+    filters:[{label:'Trạng thái OPC',opts:STATES_ALL.map(s=>[s,s]),fn:(p,v)=>p.o.state===v}],
+    cols:[{h:'Mã BN HIV INFO',v:p=>esc(p.h.ma)},{h:'Mã BA OPC',v:p=>esc(p.o.ma)},{h:'Họ tên',v:p=>esc(p.h.disp)},{h:'NS',v:p=>p.h.y||''},{h:'GT',v:p=>p.h.sex},{h:'Trạng thái người nhiễm (HIV)',v:p=>tag(p.h.lifeRaw,p.h.alive?'t-ok':'t-bad')},{h:'Trạng thái ĐT (HIV)',v:p=>esc(p.h.dtStatus)},{h:'Cơ sở ĐT (HIV)',v:p=>esc(p.h.coSo)},{h:'Trạng thái OPC',v:p=>stTag(p.o.state)+'<br><span class="small">'+esc(p.o.stateNote)+'</span>'},{h:'Ngày ARV OPC',v:p=>fmtDate(p.o.arv)},{h:'XNKĐ HIV / OPC',v:p=>fmtDate(p.h.xnkd)+' / '+fmtDate(p.o.xnkd)},{h:'Nội dung lệch',v:p=>p.mis.map(m=>tag(m,'t-bad')).join('<br>')}]});
+
+  // Chưa ghép
+  const un=[...R.unOPC.map(o=>({src:'OPC',o})),...R.unHIV.map(h=>({src:'HIV INFO',h}))];
+  dataTable('tbl-un',{rows:un,search:r=>r.o?[r.o.disp,r.o.ma,r.o.id].join(' '):[r.h.disp,r.h.ma,r.h.cccd,r.h.cmnd].join(' '),
+    filters:[{label:'Nguồn',opts:[['OPC','OPC không có trên HIV INFO'],['HIV INFO','HIV INFO không có trên OPC']],fn:(r,v)=>r.src===v},{label:'Tình trạng',opts:[['song','HIV INFO còn sống'],['dt','HIV INFO đang điều trị'],['dup','HIV INFO: bản ghi trùng của ca đã ghép'],['active','OPC đang quản lý'],['nd','OPC chưa có dữ liệu ĐT']],fn:(r,v)=>v==='song'?(r.h&&r.h.alive):v==='dt'?(r.h&&normKey(r.h.dtStatus)==='dang dieu tri'):v==='dup'?(r.h&&r.h.dupOfMatched):v==='nd'?(r.o&&r.o.state===S.ND):(r.o&&isActive(r.o.state))}],
+    cols:[{h:'Nguồn',v:r=>tag(r.src,r.o?'t-warn':'t-info')},{h:'Mã',v:r=>esc(r.o?r.o.ma:r.h.ma)},{h:'Họ tên',v:r=>esc(r.o?r.o.disp:r.h.disp)},{h:'NS',v:r=>(r.o||r.h).y||''},{h:'GT',v:r=>(r.o||r.h).sex},{h:'CCCD/CMND',v:r=>r.o?esc(r.o.id):hId(r.h)},{h:'Ngày XNKĐ',v:r=>fmtDate((r.o||r.h).xnkd)},{h:'Thường trú',v:r=>esc(r.o?oAddrTT(r.o):hAddrTT(r.h))},{h:'Tạm trú / Hiện tại',v:r=>esc(r.o?oAddrTam(r.o):hAddrHT(r.h))},{h:'Trạng thái',v:r=>r.o?stTag(r.o.state):esc([r.h.lifeRaw,r.h.dtStatus].filter(Boolean).join(' · '))},{h:'Cơ sở',v:r=>esc(r.o?r.o.coSo:r.h.coSo)},{h:'Ghi chú',v:r=>r.h&&r.h.dupOfMatched?tag('Trùng bản ghi với ca đã ghép – đề nghị gộp/xóa trên HIV INFO','t-warn'):r.h&&r.h.dupHIV?tag('Trùng nội bộ HIV INFO','t-warn'):''}]});
+
+  // Ma trận tử vong
+  const THS=[['TH1','Tử vong','Tử vong','Tử vong'],['TH2','Còn sống','Tử vong','Tử vong'],['TH3','Còn sống','Đang điều trị','Tử vong'],['TH4','Tử vong','Đang điều trị','Chưa có'],['TH5','Tử vong','Tử vong','Chưa có'],['TH6','Còn sống','Tử vong','Chưa có'],['Khác-A6','Còn sống','Khác / không có','Tử vong'],['Khác-HA','Tử vong','Khác / không có','Tử vong'],['Khác-OA','Không ghép được','Có','Tử vong'],['Khác-O','Không ghép được','Tử vong','Chưa có'],['Khác-HO','Tử vong','Chuyển đi / Bỏ trị / chưa có dữ liệu ĐT','Chưa có'],['Chỉ HIV INFO','Tử vong','Không có','Chưa có']];
+  $('matrixTbl').innerHTML=`<table class="mx"><thead><tr><th>Tình huống</th><th>HIV INFO</th><th>OPC</th><th>Sổ A6</th><th>Số ca</th></tr></thead><tbody>${THS.map(r=>`<tr><td>${thTag(r[0])}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td class="num"><a href="#" data-th="${r[0]}">${fmtN(R.deaths.filter(e=>e.th===r[0]).length)}</a></td></tr>`).join('')}</tbody></table><p class="note">Bấm số ca để lọc danh sách bên dưới. Ca có lệch ngày tử vong: ${fmtN(R.deaths.filter(e=>e.dateFlag).length)}.</p>`;
+  $('matrixTbl').querySelectorAll('[data-th]').forEach(a=>a.addEventListener('click',ev=>{ev.preventDefault();setFilter('tbl-death',0,a.dataset.th);}));
+  dataTable('tbl-death',{rows:R.deaths,search:e=>[(e.h||{}).disp,(e.o||{}).disp,(e.h||{}).ma,(e.o||{}).ma,(e.a||{}).disp].join(' '),
+    filters:[{label:'Tình huống',opts:THS.map(r=>[r[0],r[0]]),fn:(e,v)=>e.th===v},{label:'Cờ ngày',opts:[['1','Có lệch ngày tử vong']],fn:e=>!!e.dateFlag}],
+    cols:[{h:'TH',v:e=>thTag(e.th)},{h:'Mã BN HIV INFO',v:e=>esc(e.h?e.h.ma:'')},{h:'Mã BA OPC',v:e=>esc(e.o?e.o.ma:'')},{h:'Họ tên',v:e=>esc((e.h||e.o||e.a).disp)},{h:'NS',v:e=>(e.h||e.o||e.a).y||''},{h:'GT',v:e=>(e.h||e.o||e.a).sex},
+      {h:'HIV INFO',v:e=>e.h?tag(e.h.lifeRaw,e.h.alive?'t-ok':'t-bad')+(e.h.deathDate?'<br>'+fmtDate(e.h.deathDate):''):tag('Không ghép','t-mut')},
+      {h:'OPC',v:e=>e.o?stTag(e.o.state)+(e.o.deathDate?'<br>'+fmtDate(e.o.deathDate):''):tag('Không có','t-mut')},
+      {h:'Sổ A6',v:e=>e.a?tag('Tử vong','t-bad')+'<br>'+fmtDate(e.a.deathDate)+'<br><span class="small">'+esc(e.a.tierH||e.a.tierO||'')+'</span>':tag('Chưa có','t-mut')},
+      {h:'Ngày TV chuẩn',v:e=>fmtDate(e.stdDeath)+(e.stdSrc?'<br><span class="small">('+e.stdSrc+')</span>':'')},{h:'Cờ ngày',v:e=>e.dateFlag?tag(e.dateFlag,'t-warn'):''},
+      {h:'Nguyên nhân (HIV INFO / A6)',v:e=>esc(e.h?decodeCause(e.h.deathCause):'')+(e.a?'<br><span class="small">A6: '+esc(e.a.maVN)+'</span>':'')+(e.causeFill?'<br>'+tag('Bổ sung: '+causeLabel(e.causeFill),'t-info'):'')+(e.causeFlag?'<br>'+tag('Lệch nguyên nhân','t-warn'):'')},
+      {h:'Đánh giá & hướng xử lý',v:e=>esc(e.eval)}]});
+
+  // Cảnh báo A6
+  dataTable('tbl-a6',{rows:R.alerts,search:x=>[x.e.h.disp,x.e.h.ma,(x.e.o||{}).ma].join(' '),
+    filters:[{label:'Loại cảnh báo',opts:[...new Set(R.alerts.map(x=>x.type+' | '+x.src))].map(v=>[v,v]),fn:(x,v)=>x.type+' | '+x.src===v}],
+    cols:[{h:'Ưu tiên',v:x=>tag('Số '+x.prio,x.prio===1?'t-bad':x.prio===2?'t-warn':'t-mut'),num:0},{h:'Cảnh báo',v:x=>esc(x.type)+'<br><span class="small">Nguồn: '+x.src+'</span>'},{h:'Mã BN HIV INFO',v:x=>esc(x.e.h.ma)},{h:'Họ tên',v:x=>esc(x.e.h.disp)},{h:'NS',v:x=>x.e.h.y||''},{h:'GT',v:x=>x.e.h.sex},{h:'Xã hiện tại (HIV)',v:x=>esc(joinAddr(x.e.h.htXa,x.e.h.htTinh))},{h:'OPC',v:x=>x.e.o?esc(x.e.o.ma)+'<br>'+stTag(x.e.o.state)+'<br><span class="small">'+esc(x.e.o.stateNote)+'</span>':''},
+      {h:'Ngày tử vong',v:x=>fmtDate(x.e.a?x.e.a.deathDate:x.e.o&&x.e.o.deathDate)},{h:'Nơi tử vong',v:x=>esc(x.e.a?x.e.a.noiTV:'')},{h:'Nguyên nhân chính (A6)',v:x=>esc(x.e.a?x.e.a.nguyenNhan:'')},{h:'Mã VN → mã HIV INFO',v:x=>esc(x.e.a?x.e.a.maVN:'')+(x.e.a?'<br>'+tag(causeLabel(x.e.a.code),'t-info'):'')},{h:'Hướng xử lý',v:x=>esc(x.act)}]});
+  $('a6NonHiv').innerHTML = `${fmtN(R.a6NonHiv.length)}/${fmtN(R.A6.length)} trường hợp trong Sổ A6 không khớp với người nhiễm HIV nào trên HIV INFO hoặc OPC (tử vong chung trong cộng đồng). Danh sách này không được đưa vào báo cáo.`;
+
+  // CCCD
+  const idRows=O.filter(o=>o.idFlags.length);
+  const idc=f=>O.filter(o=>o.idFlags.includes(f)).length;
+  $('badgesId').innerHTML=Object.entries(ID_FLAG).map(([k,f])=>`<button class="badge" data-idf="${k}"><b>${fmtN(idc(f))}</b><span>${esc(k==='CMND'?'Đang dùng CMND 9 số cần đổi CCCD':f)}</span></button>`).join('')+`<div class="badge" style="cursor:default"><b style="color:var(--ok)">${fmtN(O.filter(o=>o.idKind==='cccd'&&!o.idFlags.length).length)}</b><span>CCCD 12 số hợp lệ</span></div>`;
+  dataTable('tbl-id',{rows:idRows,search:o=>[o.disp,o.ma,o.id,o.phone].join(' '),
+    filters:[{label:'Cờ',opts:Object.entries(ID_FLAG).map(([k,f])=>[k,f]),fn:(o,v)=>o.idFlags.includes(ID_FLAG[v])},{label:'Trạng thái',opts:STATES_ALL.map(s=>[s,s]),fn:(o,v)=>o.state===v}],
+    cols:[{h:'Mã BA OPC',v:o=>esc(o.ma)},{h:'Họ tên',v:o=>esc(o.disp)},{h:'Ngày sinh / NS',v:o=>(fmtDate(o.dob)||'')+(o.y?' ('+o.y+')':'')},{h:'GT',v:o=>o.sex},{h:'CMND/CCCD gốc',v:o=>esc(o.idRaw)},{h:'Sau chuẩn hóa',v:o=>esc(o.id)},{h:'Loại',v:o=>({empty:tag('Rỗng','t-mut'),cmnd:tag('CMND 9 số','t-warn'),cccd:tag('CCCD 12 số','t-info'),invalid:tag('Sai độ dài','t-bad')}[o.idKind])},{h:'Mã tỉnh',v:o=>o.idKind==='cccd'?esc(o.id.slice(0,3)+' '+(PROV[o.id.slice(0,3)]||'?')):''},{h:'Số điện thoại',v:o=>esc(o.phone)},{h:'Trạng thái',v:o=>stTag(o.state)},{h:'Cờ',v:o=>o.idFlags.map(f=>tag(f===ID_FLAG.CMND?'CMND 9 số – cần đổi CCCD':f,f===ID_FLAG.EMPTY?'t-mut':f===ID_FLAG.CMND?'t-warn':'t-bad')).join('<br>')}]});
+  document.querySelectorAll('[data-idf]').forEach(b=>b.addEventListener('click',()=>{ const v=b.dataset.idf; const nv=TABLES['tbl-id'].st.f[0]===v?'':v; setFilter('tbl-id',0,nv); document.querySelectorAll('[data-idf]').forEach(x=>x.classList.toggle('on',x.dataset.idf===nv)); }));
+
+  // Số trên thanh điều hướng
+  $('n-state').textContent=fmtN(O.length); $('n-cross').textContent=fmtN(ps.length); $('n-mis').textContent=fmtN(mis.length); $('n-un').textContent=fmtN(un.length);
+  $('n-death').textContent=fmtN(R.deaths.filter(e=>e.th!=='Chỉ HIV INFO').length); $('n-a6').textContent=fmtN(R.alerts.length); $('n-id').textContent=fmtN(idRows.length);
+  // Lời chào, tóm tắt, việc ưu tiên
+  const opcTV=R.alerts.filter(x=>x.src==='OPC'&&x.prio===1).length, a6TV=R.alerts.filter(x=>x.src==='Sổ A6').length;
+  const dto=O.filter(o=>!mapDT(o.nhomDT).size).length, dupH=R.HIV.filter(h=>h.dupOfMatched).length;
+  $('guideText').innerHTML=`Đã ghép <b>${fmtN(ps.length)}</b>/${fmtN(O.length)} ca OPC với HIV INFO (${pct(ps.length,O.length)}), trong đó ${fmtN(tierCount(TIER_OPC_HIV[0].name))} ca trùng hoàn toàn. Hiện có <b>${fmtN(cnt(O,S.DT)+cnt(O,S.CD))}</b> ca đang quản lý tại OPC. ${R.A6.length?`Sổ A6 có ${fmtN(R.A6.length)} ca tử vong, <b>${fmtN(a6H)}</b> ca là người nhiễm HIV.`:'Chưa tải Sổ A6.'} Ưu tiên xử lý các ca tử vong chưa báo cáo HIV INFO trước.`;
+  $('promoN').textContent=fmtN(lech)+' ca';
+  $('focusDate').textContent='Ngày chốt '+fmtDate(R.refIso);
+  const FOCUS=[
+    ['heart','Tử vong',`${fmtN(a6TV)} ca Sổ A6 và ${fmtN(opcTV)} ca OPC ghi tử vong nhưng HIV INFO còn sống`,a6TV+opcTV,()=>showSec('sec-a6')],
+    ['swap','Trạng thái điều trị','Ca lệch trạng thái giữa OPC và HIV INFO',mis.length,()=>showSec('sec-mismatch')],
+    ['target','Nhóm đối tượng','Ca OPC để trống Nhóm đối tượng – yêu cầu OPC bổ sung',dto,()=>{showSec('sec-cross');setFilter('tbl-cross',0,F.DTO);}],
+    ['idc','Định danh','Ca OPC dùng CMND 9 số cần đổi sang CCCD 12 số',O.filter(o=>o.idKind==='cmnd').length,()=>{showSec('sec-id');setFilter('tbl-id',0,'CMND');}],
+    ['db','Chất lượng dữ liệu','Bản ghi HIV INFO trùng với ca đã ghép – đề nghị gộp/xóa',dupH,()=>{showSec('sec-unmatched');setFilter('tbl-un',1,'dup');}],
+    ['alert','Hồ sơ OPC','Ca OPC chưa có dữ liệu điều trị – rà soát hồ sơ',cnt(O,S.ND),()=>{showSec('sec-state');}],
+  ];
+  $('focusList').innerHTML=FOCUS.map((f,i)=>`<div class="frow" data-fi="${i}"><div class="ic">${ic(f[0])}</div><div class="tx"><div class="eyebrow">${esc(f[1])}</div><div>${esc(f[2])}</div></div><div class="cnt">${fmtN(f[3])}</div><span class="chev">${ic('chev')}</span></div>`).join('');
+  $('focusList').querySelectorAll('[data-fi]').forEach(el=>el.addEventListener('click',()=>FOCUS[+el.dataset.fi][4]()));
+  $('kpiArea').classList.remove('hide');
+}
+function bhytState(o,ref){ if(!o.bhyt) return ['khong','Không có thẻ']; if(o.bhytHan && o.bhytHan<ref) return ['het','Hết hạn '+fmtDate(o.bhytHan)]; return ['co','Có thẻ'+(o.bhytHan?' (HSD '+fmtDate(o.bhytHan)+')':'')]; }
+
+/* ====================== XUẤT EXCEL ====================== */
+function addSheet(wb,name,rows){
+  const ws = rows.length ? XLSX.utils.json_to_sheet(rows) : XLSX.utils.aoa_to_sheet([['Không có dữ liệu']]);
+  if(rows.length){ const keys=Object.keys(rows[0]); ws['!cols']=keys.map(k=>({wch:Math.min(45,Math.max(k.length+2,...rows.slice(0,200).map(r=>String(r[k]??'').length+1)))})); ws['!autofilter']={ref:ws['!ref']}; }
+  XLSX.utils.book_append_sheet(wb,ws,name.slice(0,31));
+}
+const pRow=p=>({'Mã BN HIV INFO':p.h.ma,'Mã bệnh án OPC':p.o.ma,'Cơ sở OPC':p.o.coSo,'Họ tên':p.h.disp,'Năm sinh':p.h.y||'','Giới tính':p.h.sex,'Tầng ghép':p.o.tier});
+function stamp(){ return new Date().toISOString().slice(0,10).replace(/-/g,''); }
+function export1(){
+  const R=RESULT, wb=XLSX.utils.book_new(), O=R.OPC, mo=R.pairs.map(p=>p.o);
+  const s1=STATES_ALL.map(s=>({'Trạng thái':s,'Toàn bộ OPC':O.filter(o=>o.state===s).length,'% OPC':pct(O.filter(o=>o.state===s).length,O.length),'Đã ghép HIV INFO':mo.filter(o=>o.state===s).length,'% đã ghép':pct(mo.filter(o=>o.state===s).length,mo.length)}));
+  s1.push({'Trạng thái':'Tổng','Toàn bộ OPC':O.length,'% OPC':'100%','Đã ghép HIV INFO':mo.length,'% đã ghép':'100%'});
+  s1.push({});
+  TIER_OPC_HIV.forEach(t=>s1.push({'Trạng thái':t.name,'Toàn bộ OPC':mo.filter(o=>o.tier===t.name).length,'% OPC':pct(mo.filter(o=>o.tier===t.name).length,O.length)}));
+  s1.push({'Trạng thái':'Chưa ghép được','Toàn bộ OPC':R.unOPC.length,'% OPC':pct(R.unOPC.length,O.length)});
+  s1.push({'Trạng thái':'Ngày chốt dữ liệu: '+fmtDate(R.refIso)});
+  addSheet(wb,'Tong_hop_trang_thai',s1);
+  addSheet(wb,'Danh_sach_quan_ly_hien_tai',O.filter(o=>isActive(o.state)).map(o=>({'Mã BN HIV INFO':o.hiv?o.hiv.ma:'','Mã bệnh án OPC':o.ma,'Cơ sở OPC':o.coSo,'Họ tên':o.disp,'Năm sinh':o.y||'','Giới tính':o.sex,'CMND/CCCD':o.id,'Số điện thoại':o.phone,'Ngày bắt đầu ARV':fmtDate(o.arv),'Phác đồ hiện tại':o.phacDo,'Số thẻ BHYT':o.bhyt,'Tình trạng thẻ BHYT':bhytState(o,R.refIso)[1],'Trạng thái':o.state,'Ngày khám gần nhất':fmtDate(o.kham),'Ngày hẹn khám gần nhất':fmtDate(o.hen),'Tầng ghép HIV INFO':o.tier||'Chưa ghép'})));
+  addSheet(wb,'Doi_soat_tu_vong_3_file',R.deaths.map(e=>({'Tình huống':e.th,'Mã BN HIV INFO':e.h?e.h.ma:'','Mã bệnh án OPC':e.o?e.o.ma:'','Họ tên':(e.h||e.o||e.a).disp,'Năm sinh':(e.h||e.o||e.a).y||'','Giới tính':(e.h||e.o||e.a).sex,'HIV INFO - Trạng thái người nhiễm':e.h?e.h.lifeRaw:'Không ghép','HIV INFO - Trạng thái ĐT':e.h?e.h.dtStatus:'','HIV INFO - Ngày tử vong':e.h?fmtDate(e.h.deathDate):'','HIV INFO - Nguyên nhân TV':e.h?decodeCause(e.h.deathCause):'','OPC - Trạng thái':e.o?e.o.state:'Không có','OPC - Lý do kết thúc':e.o?e.o.reason:'','OPC - Ngày kết thúc':e.o?fmtDate(e.o.end):'','Sổ A6':e.a?'Tử vong':'Chưa có','A6 - Ngày tử vong':e.a?fmtDate(e.a.deathDate):'','A6 - Nơi tử vong':e.a?e.a.noiTV:'','A6 - Mã VN':e.a?e.a.maVN:'','A6 - Khóa ghép':e.a?(e.a.tierH||e.a.tierO):'','Ngày tử vong chuẩn':fmtDate(e.stdDeath),'Nguồn ngày chuẩn':e.stdSrc,'Cờ ngày tử vong':e.dateFlag,'Mã nguyên nhân HIV INFO đề xuất bổ sung':causeLabel(e.causeFill),'Cờ nguyên nhân':e.causeFlag,'Đánh giá & hướng xử lý':e.eval})));
+  addSheet(wb,'Canh_bao_A6_chua_cap_nhat_DT',R.alerts.map(x=>({'Ưu tiên':x.prio,'Cảnh báo':x.type,'Nguồn phát hiện':x.src,'Mã BN HIV INFO':x.e.h.ma,'Họ tên':x.e.h.disp,'Năm sinh':x.e.h.y||'','Giới tính':x.e.h.sex,'CCCD':x.e.h.cccd,'Tỉnh hiện tại':x.e.h.htTinh,'Xã/Phường hiện tại':x.e.h.htXa,'Địa chỉ hiện tại':x.e.h.htDc,'Trạm Y tế (A6)':x.e.a?x.e.a.tram:'','Mã BA OPC':x.e.o?x.e.o.ma:'','Trạng thái OPC':x.e.o?x.e.o.state:'','Ghi chú OPC':x.e.o?x.e.o.stateNote:'','Ngày tử vong':fmtDate(x.e.a?x.e.a.deathDate:x.e.o&&x.e.o.deathDate),'Nơi tử vong':x.e.a?x.e.a.noiTV:'','Nguyên nhân chính gây tử vong':x.e.a?x.e.a.nguyenNhan:'','Mã VN':x.e.a?x.e.a.maVN:'','Mã nguyên nhân HIV INFO tương ứng':x.e.a?causeLabel(x.e.a.code):'','Nhóm bệnh (chi tiết)':x.e.a?x.e.a.group:'','Được cấp giấy báo tử':x.e.a?x.e.a.giayBaoTu:'','Hướng xử lý':x.act})));
+  addSheet(wb,'Lech_trang_thai_OPC_DT',R.pairs.filter(p=>p.mis.length).map(p=>({...pRow(p),'HIV INFO - Trạng thái người nhiễm':p.h.lifeRaw,'HIV INFO - Trạng thái ĐT':p.h.dtStatus,'HIV INFO - Cơ sở ĐT':p.h.coSo,'OPC - Trạng thái':p.o.state,'OPC - Ghi chú':p.o.stateNote,'Ngày ARV OPC':fmtDate(p.o.arv),'XNKĐ HIV INFO':fmtDate(p.h.xnkd),'XNKĐ OPC':fmtDate(p.o.xnkd),'Nội dung lệch':p.mis.join('; ')})));
+  addSheet(wb,'Chua_ghep_duoc',[...R.unOPC.map(o=>({'Nguồn':'OPC không có trên HIV INFO','Mã':o.ma,'Cơ sở':o.coSo,'Họ tên':o.disp,'Năm sinh':o.y||'','Giới tính':o.sex,'CMND/CCCD':o.id,'Ngày XNKĐ':fmtDate(o.xnkd),'Thường trú':oAddrTT(o),'Tạm trú/Hiện tại':oAddrTam(o),'Trạng thái':o.state})),...R.unHIV.map(h=>({'Nguồn':'HIV INFO không có trên OPC','Mã':h.ma,'Cơ sở':h.coSo,'Họ tên':h.disp,'Năm sinh':h.y||'','Giới tính':h.sex,'CMND/CCCD':[h.cccd,h.cmnd].filter(Boolean).join(' / '),'Ngày XNKĐ':fmtDate(h.xnkd),'Thường trú':hAddrTT(h),'Tạm trú/Hiện tại':hAddrHT(h),'Trạng thái':[h.lifeRaw,h.dtStatus].filter(Boolean).join(' · '),'Ghi chú':h.dupOfMatched?'Trùng bản ghi với ca đã ghép – đề nghị gộp/xóa trên HIV INFO':h.dupHIV?'Trùng nội bộ HIV INFO':''}))]);
+  XLSX.writeFile(wb,`DoiSoat_3nguon_${stamp()}.xlsx`);
+}
+function export2(){
+  const R=RESULT, wb=XLSX.utils.book_new(), ps=R.pairs;
+  addSheet(wb,'Canh_bao_Doi_CCCD',R.OPC.filter(o=>o.idKind==='cmnd').map(o=>({'Mã bệnh án OPC':o.ma,'Mã BN HIV INFO':o.hiv?o.hiv.ma:'','Cơ sở':o.coSo,'Họ tên':o.disp,'Năm sinh':o.y||'','Giới tính':o.sex,'Số CMND 9 số':o.id,'CCCD trên HIV INFO':o.hiv?o.hiv.cccd:'','Số điện thoại':o.phone,'Xã tạm trú':o.tamXa,'Tỉnh tạm trú':o.tamTinh,'Trạng thái':o.state,'Cảnh báo':ID_FLAG.CMND})));
+  const f=fl=>ps.filter(p=>p.c.flags.includes(fl));
+  addSheet(wb,'Lech_Dia_chi_Thuong_tru',f(F.TT).map(p=>({...pRow(p),'Tỉnh TT (HIV INFO)':p.h.ttTinh,'Xã TT (HIV INFO)':p.h.ttXa,'Địa chỉ TT chi tiết (HIV INFO)':p.h.ttDc,'Tỉnh TT (OPC)':p.o.ttTinh,'Xã TT (OPC)':p.o.ttXa,'Địa chỉ TT (OPC)':p.o.ttDc,'Thường trú 3 cấp (OPC)':p.o.tt3,'Kết quả':p.c.tt==='miss'?'Thiếu 1 bên':'Lệch địa bàn'})));
+  addSheet(wb,'Lech_Dia_chi_Hien_tai',f(F.HT).map(p=>({...pRow(p),'Tỉnh hiện tại (HIV INFO)':p.h.htTinh,'Xã hiện tại (HIV INFO)':p.h.htXa,'Địa chỉ hiện tại (HIV INFO)':p.h.htDc,'Hiện trạng cư trú (HIV INFO)':p.h.htHT,'Tỉnh tạm trú (OPC)':p.o.tamTinh,'Xã tạm trú (OPC)':p.o.tamXa,'Địa chỉ tạm trú (OPC)':p.o.tamDc,'Tạm trú 3 cấp (OPC)':p.o.tam3,'Trạng thái OPC':p.o.state,'Kết quả':p.c.ht==='miss'?'Thiếu 1 bên':'Lệch địa bàn'})));
+  addSheet(wb,'Lech_Doi_tuong',f(F.DT).map(p=>({...pRow(p),'Đối tượng (HIV INFO)':p.h.doiTuong,'Nhóm chuẩn (HIV INFO)':p.c.g1,'Nhóm đối tượng (OPC)':p.o.nhomDT,'Nhóm chuẩn (OPC)':p.c.g2,'Kết quả':p.c.dt==='miss'?'Một bên để trống':'Khác nhóm'})));
+  addSheet(wb,'Lech_Ngay_XNKD',f(F.XN).map(p=>({...pRow(p),'Ngày XNKĐ (HIV INFO)':fmtDate(p.h.xnkd),'Ngày XNKĐ (OPC)':fmtDate(p.o.xnkd),'Số ngày chênh lệch (OPC - HIV)':p.c.xnDiff??'Thiếu 1 bên'})));
+  const stOrd=s=>STATES_ALL.indexOf(s);
+  addSheet(wb,'OPC_bo_sung_Doi_tuong',R.OPC.filter(o=>!mapDT(o.nhomDT).size).sort((a,b)=>stOrd(a.state)-stOrd(b.state)).map(o=>({'Mã bệnh án OPC':o.ma,'Cơ sở':o.coSo,'Họ tên':o.disp,'Năm sinh':o.y||'','Giới tính':o.sex,'Trạng thái':o.state,'Nhóm đối tượng OPC':o.nhomDT,'Mã BN HIV INFO':o.hiv?o.hiv.ma:'','Đối tượng trên HIV INFO (gợi ý)':o.hiv?o.hiv.doiTuong:'','Nhóm chuẩn gợi ý':o.hiv?[...mapDT(o.hiv.doiTuong)].join('; '):'','Yêu cầu':'OPC bổ sung Nhóm đối tượng'})));
+  XLSX.writeFile(wb,`CanhBao_ChuaKhop_${stamp()}.xlsx`);
+}
+
+/* ====================== ĐIỀU KHIỂN ====================== */
+$('refDate').value=new Date().toISOString().slice(0,10);
+const files={hiv:null,opc:[],a6:[]};
+function upd(){ $('t-hiv').classList.toggle('done',!!files.hiv); $('t-opc').classList.toggle('done',files.opc.length>0); $('t-a6').classList.toggle('done',files.a6.length>0); $('btnRun').disabled=!(files.hiv&&files.opc.length); $('i-hiv').textContent=files.hiv?files.hiv.name:''; if(files.opc.length) $('i-opc').textContent=files.opc.map(f=>f.name).join('; '); if(files.a6.length) $('i-a6').textContent=files.a6.map(f=>f.name).join('; ');
+  $('status').textContent = files.hiv&&files.opc.length ? (files.a6.length?'Sẵn sàng – đang tự động đọc và đối soát…':'Đang tự động đọc và đối soát (chưa có Sổ A6 – có thể thêm sau, trang sẽ tự chạy lại).') : 'Chọn tệp HIV INFO và tệp OPC – trang sẽ tự đọc và đối soát ngay khi đủ tệp.'; }
+let running=false, pending=false;
+function autoRun(){ if(!(files.hiv&&files.opc.length)) return; if(running){pending=true;return;} $('btnRun').click(); }
+$('f-hiv').addEventListener('change',e=>{files.hiv=e.target.files[0]||null;upd();autoRun();});
+$('f-opc').addEventListener('change',e=>{files.opc=[...e.target.files];upd();autoRun();});
+$('f-a6').addEventListener('change',e=>{files.a6=[...e.target.files];upd();autoRun();});
+$('refDate').addEventListener('change',()=>{ if(RESULT) autoRun(); });
+const readWB=f=>f.arrayBuffer().then(b=>XLSX.read(new Uint8Array(b),{type:'array',cellDates:false,dense:false}));
+const tick=()=>new Promise(r=>setTimeout(r,20));
+$('btnRun').addEventListener('click',async()=>{
+  if(running) return; running=true;
+  const btn=$('btnRun'); btn.disabled=true; const say=t=>{$('status').textContent=t;};
+  try{
+    if(typeof XLSX==='undefined') throw new Error('Chưa tải được thư viện đọc Excel (SheetJS). Kiểm tra kết nối mạng rồi mở lại trang.');
+    say('Đang đọc tệp HIV INFO…'); await tick();
+    const HIV=loadHIV(await readWB(files.hiv));
+    let OPC=[]; for(const f of files.opc){ say('Đang đọc tệp OPC: '+f.name+'…'); await tick(); OPC=OPC.concat(loadOPC(await readWB(f),f.name)); }
+    let A6=[]; for(const f of files.a6){ say('Đang đọc Sổ A6: '+f.name+'…'); await tick(); A6=A6.concat(loadA6(await readWB(f),f.name)); }
+    say('Đang ghép nối & đối soát…'); await tick();
+    const t0=performance.now();
+    const R=runPipeline(HIV,OPC,A6,$('refDate').value||new Date().toISOString().slice(0,10));
+    renderAll(R);
+    say(`Hoàn tất: ${fmtN(HIV.length)} ca HIV INFO · ${fmtN(R.OPC.length)} ca OPC · ${fmtN(A6.length)} dòng Sổ A6 (${((performance.now()-t0)/1000).toFixed(1)} giây).`);
+    $('btnExp1').disabled=false; $('btnExp2').disabled=false;
+  }catch(err){ console.error(err); say('Lỗi: '+err.message); }
+  btn.disabled=false; running=false;
+  if(pending){ pending=false; autoRun(); }
+});
+$('btnExp1').addEventListener('click',export1);
+document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showSec(b.dataset.go)));
+function setTheme(t,save){ document.documentElement.setAttribute('data-theme',t); document.querySelectorAll('[data-theme-set]').forEach(b=>b.classList.toggle('on',b.dataset.themeSet===t)); if(save){ try{localStorage.setItem('ds3-theme',t);}catch(e){} } }
+document.querySelectorAll('[data-theme-set]').forEach(b=>b.addEventListener('click',()=>setTheme(b.dataset.themeSet,true)));
+(()=>{ let t='light'; try{ t=localStorage.getItem('ds3-theme')||'light'; }catch(e){} setTheme(t==='dark'?'dark':'light',false); })();
+(()=>{ const h=new Date().getHours(); $('greet').textContent = h<11?'Chào buổi sáng':h<13?'Chào buổi trưa':h<18?'Chào buổi chiều':'Chào buổi tối'; })();
+$('btnExp2').addEventListener('click',export2);
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "appId": "vn.vadp.head",
+  "directories": {
+    "app": "out/TINH",
+    "output": "dist/TINH"
+  },
+  "files": [
+    "dashboard.html",
+    "main.js",
+    "bien_ban_v29.html",
+    "offline-lock.js",
+    "icon.png"
+  ]
+}

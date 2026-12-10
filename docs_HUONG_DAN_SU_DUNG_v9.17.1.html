@@ -1,0 +1,363 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hướng dẫn sử dụng HIV Dashboard v9.17.1</title><style>
+:root{--bg:#f3f5f8;--card:#fff;--ink:#1b2733;--ink2:#46556a;--mut:#6b7889;--line:#dde3ea;--line2:#c9d2dd;--navy:#0f2a4a;--navy2:#173d66;--acc:#2a78d6;--accSoft:#eaf2fc;--warn:#fff7e6;--warnB:#eda100;--new:#6250d6;--hl:#ffe58a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1621;--card:#152131;--ink:#e6edf5;--ink2:#b6c3d3;--mut:#8ea0b5;--line:#243447;--line2:#2f4359;--navy:#0b1f37;--navy2:#2a5a93;--acc:#6aa7ef;--accSoft:#1b2e47;--warn:#2d2614;--warnB:#c98d12;--hl:#6b5a12}}
+:root[data-theme="dark"]{--bg:#0e1621;--card:#152131;--ink:#e6edf5;--ink2:#b6c3d3;--mut:#8ea0b5;--line:#243447;--line2:#2f4359;--navy:#0b1f37;--navy2:#2a5a93;--acc:#6aa7ef;--accSoft:#1b2e47;--warn:#2d2614;--warnB:#c98d12;--hl:#6b5a12}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 Aptos,"Segoe UI",Inter,Roboto,Arial,sans-serif}
+.top{position:sticky;top:0;z-index:30;background:var(--navy);color:#fff;display:flex;align-items:center;gap:16px;padding:12px 22px;box-shadow:0 2px 10px #0003}
+.logo{width:38px;height:38px;border-radius:9px;background:#fff;color:#0f2a4a;font-weight:800;display:grid;place-items:center;font-size:13px;flex:0 0 auto}
+.top h1{font-size:17px;margin:0;line-height:1.2}.top .sub{font-size:12px;color:#b9c9dc}
+.chip{background:#ffffff1f;border:1px solid #ffffff33;border-radius:20px;padding:2px 10px;font-size:12px;white-space:nowrap}
+.search{margin-left:auto;position:relative;flex:0 1 360px}
+.search input{width:100%;border:0;border-radius:9px;padding:9px 12px 9px 34px;font:inherit;font-size:13.5px;background:#ffffff;color:#1b2733}
+.search:before{content:"⌕";position:absolute;left:11px;top:6px;font-size:17px;color:#6b7889}
+.tbtn{background:#ffffff1a;border:1px solid #ffffff33;color:#fff;border-radius:8px;padding:7px 11px;cursor:pointer;font:inherit;font-size:12.5px;white-space:nowrap}
+.tbtn:hover{background:#ffffff2e}
+.layout{display:grid;grid-template-columns:270px minmax(0,1fr);gap:22px;max-width:1360px;margin:0 auto;padding:20px 22px 60px}
+nav{position:sticky;top:78px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.ng{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--mut);margin:12px 8px 4px}.ng:first-child{margin-top:4px}
+nav a{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:13.5px}
+nav a:hover{background:var(--accSoft)}nav a.on{background:var(--navy2);color:#fff}
+.ic{width:22px;height:22px;border-radius:6px;background:var(--accSoft);color:var(--acc);display:grid;place-items:center;font-size:12px;flex:0 0 auto}
+nav a.on .ic{background:#ffffff26;color:#fff}.nt{flex:1}
+.hit{font-size:11px;font-weight:700;background:var(--hl);color:#1b2733;border-radius:10px;padding:0 7px}.hit:empty{display:none}
+.intro{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin-bottom:16px}
+.intro p{margin:4px 0}
+.pane{display:none;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:18px}
+.pane.on,body.all .pane,body.searching .pane.match{display:block}
+.ph{display:flex;align-items:center;gap:12px;padding:16px 22px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,var(--accSoft),transparent)}
+.ph h2{margin:0;font-size:19px;color:var(--ink)}
+.pn{width:34px;height:34px;border-radius:10px;background:var(--navy2);color:#fff;display:grid;place-items:center;font-weight:800}
+.pc{padding:6px 22px 20px}
+.pc h3{font-size:15.5px;margin:20px 0 8px;color:var(--navy2);display:flex;align-items:center;gap:8px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pc h3{color:var(--acc)}}:root[data-theme="dark"] .pc h3{color:var(--acc)}
+.pc h4{font-size:14px;margin:14px 0 6px}
+.pc p{margin:6px 0}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:separate;border-spacing:0;margin:8px 0 14px;font-size:13px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th{background:var(--accSoft);text-align:left;font-weight:700;color:var(--ink);font-size:12.5px}
+th,td{padding:8px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+tbody tr:hover td,table tr:hover td{background:color-mix(in srgb,var(--accSoft) 45%,transparent)}
+td:first-child{font-weight:600}
+code{font-family:Consolas,"DejaVu Sans Mono",monospace;font-size:12px;background:var(--bg);border:1px solid var(--line);padding:0 4px;border-radius:4px}
+.new{display:inline-block;background:var(--new);color:#fff;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:9px;margin-left:4px;vertical-align:1px;white-space:nowrap;font-style:normal}
+.note{background:var(--warn);border-left:4px solid var(--warnB);padding:9px 13px;border-radius:0 8px 8px 0;margin:10px 0}
+.tip{background:var(--accSoft);border-left:4px solid var(--acc);padding:9px 13px;border-radius:0 8px 8px 0;margin:10px 0}
+ol,ul{padding-left:22px}li{margin:4px 0}
+mark{background:var(--hl);color:inherit;border-radius:3px;padding:0 1px}
+.hidden-row{display:none}.tw.nohit{display:none}main{min-width:0}
+.pager{display:flex;justify-content:space-between;gap:10px;padding:0 22px 18px}
+.pager a{flex:1;border:1px solid var(--line);border-radius:10px;padding:10px 14px;text-decoration:none;color:var(--ink);font-size:13px;background:var(--bg)}
+.pager a:hover{border-color:var(--acc)}.pager a small{display:block;color:var(--mut);font-size:11.5px}.pager a.nx{text-align:right}
+.empty{display:none;background:var(--card);border:1px dashed var(--line2);border-radius:12px;padding:30px;text-align:center;color:var(--mut)}
+body.searching.none .empty{display:block}
+.menu{display:none}
+@media (max-width:900px){.layout{grid-template-columns:minmax(0,1fr);padding:14px 12px 40px}.top .sub{display:none}.top h1{font-size:15px}.pc{padding:6px 14px 16px}.ph{padding:14px}main{min-width:0}nav{position:static;max-height:none;display:none}body.navopen nav{display:block}.menu{display:inline-block}.search{flex-basis:100%;order:5}.top{flex-wrap:wrap}}
+@media print{.top,nav,.pager,.intro .tip{display:none!important}.layout{display:block;padding:0}.pane{display:block!important;break-inside:auto;border:0}.ph{background:none}body{background:#fff;color:#000;font-size:11px}table{font-size:10px}}
+</style></head><body>
+<div class="top"><button class="tbtn menu" id="menuBtn" type="button">☰</button><div class="logo">HIV</div><div><h1>Hướng dẫn sử dụng HIV Surveillance Dashboard</h1><div class="sub">Bản TỈNH &amp; bản VIỆN · cách dùng, cách tính chỉ số từ tên trường HIV INFO, theo từng tab</div></div><span class="chip">v9.17.1 · 17/10/2026</span>
+<div class="search"><input id="q" type="search" placeholder="Tìm chỉ số, tên trường HIV INFO… (phím /)" autocomplete="off"></div>
+<button class="tbtn" id="allBtn" type="button">Xem tất cả</button><button class="tbtn" id="printBtn" type="button">In / PDF</button><button class="tbtn" id="themeBtn" type="button" title="Sáng/tối">◐</button></div>
+<div class="layout"><nav><div class="ng">Bắt đầu</div><a href="#s1" data-p="s1"><span class="ic">▶</span><span class="nt">1. Bắt đầu nhanh và cài đặt</span><span class="hit"></span></a><div class="ng">Dữ liệu &amp; codebook</div><a href="#s2" data-p="s2"><span class="ic">⛁</span><span class="nt">2. Các trường HIV INFO được sử dụng</span><span class="hit"></span></a><a href="#s3" data-p="s3"><span class="ic">⇄</span><span class="nt">3. Tầng dữ liệu, gộp trùng, biến dẫn xuất</span><span class="hit"></span></a><a href="#s4" data-p="s4"><span class="ic">⧩</span><span class="nt">4. Bộ lọc chung và kỳ báo cáo</span><span class="hit"></span></a><div class="ng">Tab Tình hình dịch</div><a href="#s5" data-p="s5"><span class="ic">◔</span><span class="nt">5. Tab TÌNH HÌNH DỊCH</span><span class="hit"></span></a><div class="ng">Tab Chất lượng dữ liệu</div><a href="#s6" data-p="s6"><span class="ic">✓</span><span class="nt">6. Tab CHẤT LƯỢNG DỮ LIỆU</span><span class="hit"></span></a><div class="ng">Tab Vấn đề</div><a href="#s7" data-p="s7"><span class="ic">⚑</span><span class="nt">7. Tab VẤN ĐỀ</span><span class="hit"></span></a><div class="ng">Tab Báo cáo</div><a href="#s8" data-p="s8"><span class="ic">▤</span><span class="nt">8. Tab BÁO CÁO</span><span class="hit"></span></a><div class="ng">Biên bản V29</div><a href="#s9" data-p="s9"><span class="ic">✎</span><span class="nt">9. Biên bản hỗ trợ kỹ thuật V29</span><span class="hit"></span></a><div class="ng">Xuất HTML</div><a href="#s10" data-p="s10"><span class="ic">⇪</span><span class="nt">10. Xuất HTML</span><span class="hit"></span></a><div class="ng">Dân số mặc định</div><a href="#s11" data-p="s11"><span class="ic">◍</span><span class="nt">11. Dân số mặc định theo tỉnh (người)</span><span class="hit"></span></a><div class="ng">Thay đổi &amp; giới hạn</div><a href="#s12" data-p="s12"><span class="ic">↻</span><span class="nt">12. Thay đổi và giới hạn</span><span class="hit"></span></a></nav><main><div class="intro"><p>Tài liệu này thay thế các codebook PDF cũ. Nhãn <span class="new">MỚI 9.17</span> đánh dấu nội dung thay đổi ở phiên bản này.</p>
+<div class="tip">Chọn mục bên trái để xem từng phần (theo tab của phần mềm). Ô tìm kiếm lọc toàn bộ tài liệu, không phân biệt dấu. Nhãn <span class="new">MỚI</span>/<span class="new">ĐỔI</span> đánh dấu nội dung thay đổi.</div></div>
+<div class="empty">Không tìm thấy nội dung phù hợp.</div><section class="pane" id="s1"><header class="ph"><span class="pn">1</span><h2>Bắt đầu nhanh và cài đặt</h2></header><div class="pc">
+<h3>1.1 Quy trình sử dụng</h3>
+<ol>
+<li>Bấm <b>1. Chọn file HIV INFO</b> (.xlsx, .xls, .xlsm, .csv). Phần mềm đọc sheet <code>DATA</code>; không có thì đọc sheet đầu tiên.</li>
+<li>Bấm <b>2. Phân tích dữ liệu</b>. Dữ liệu chỉ được xử lý trong bộ nhớ máy, không gửi ra ngoài (bản EXE chặn mọi kết nối mạng).</li>
+<li>Dùng <b>Bộ lọc chung</b> (Tỉnh/TP, Khu vực, Xã/Phường, Hiện trạng cư trú, Giới tính, Nhóm tuổi, Đối tượng, khoảng năm, khoảng tháng). Mọi tab cập nhật theo cùng một bộ lọc.</li>
+<li>Xem các tab <b>Tình hình dịch → Chất lượng dữ liệu → Vấn đề → Báo cáo</b>. Từ tab Báo cáo: Xuất Excel, Xuất file trình chiếu, Tạo biên bản.</li>
+<li>Muốn chia sẻ số tổng hợp lên web: nút <b>Xuất HTML</b> ở góc phải.</li>
+</ol>
+<div class="tip">Rê chuột lên dấu <b>ⓘ</b> cạnh tên chỉ số để xem giải thích cách tính ngay trên màn hình.</div>
+<h3>1.2 Tạo phần mềm nội bộ (file .bat)</h3>
+<table><tr><th class="w18">Bước</th><th>Thực hiện</th></tr>
+<tr><td>Chuẩn bị</td><td>Máy Windows 64-bit, cài Node.js LTS (có npm), có Internet ở lần build đầu để tải Electron. Giải nén toàn bộ ZIP.</td></tr>
+<tr><td>Bản TỈNH</td><td>Chạy <code>BUILD_TINH_OFFLINE_LOCKED.bat</code> → <code>TINH\app\dist\HIV_Surveillance_Dashboard_TINH_v9.17.1.exe</code></td></tr>
+<tr><td>Bản VIỆN</td><td>Chạy <code>BUILD_VIEN_OFFLINE_LOCKED.bat</code> → <code>VIEN\app\dist\HIV_Surveillance_Dashboard_VIEN_v9.17.1.exe</code></td></tr>
+<tr><td>Sử dụng</td><td>File .exe chạy ngoại tuyến, không cần cài đặt. Gói gồm 2 file .bat, file hướng dẫn này (HTML) và 2 thư mục <code>TINH\app</code>, <code>VIEN\app</code> là mã phần mềm (dashboard.html, bien_ban_v29.html, main.js): giữ nguyên, không xóa.</td></tr>
+</table>
+
+</div></section><section class="pane" id="s2"><header class="ph"><span class="pn">2</span><h2>Các trường HIV INFO được sử dụng</h2></header><div class="pc">
+<p>Tên cột được so khớp không phân biệt hoa thường, dấu, khoảng trắng và ký tự đặc biệt; xét lần lượt các tên dưới đây. Chỉ số nào thiếu trường thì hiện “Không có trường dữ liệu”, không tính là 0. Ngày nhận dạng <code>dd/mm/yyyy</code>, <code>dd-mm-yyyy</code> hoặc ngày Excel; ngày không đọc được coi là thiếu. Thời gian xuất dữ liệu = ngày sửa đổi của file được chọn.</p>
+<table>
+<tr><th class="w18">Biến</th><th class="w30">Tên cột chấp nhận (theo thứ tự ưu tiên)</th><th>Dùng cho</th></tr>
+<tr><td>Họ tên</td><td>Họ và tên · Họ tên</td><td>Gộp trùng; kiểm tra định danh trước khi xuất HTML (không đưa vào đầu ra nào)</td></tr>
+<tr><td>Giới tính</td><td>Giới · Giới tính</td><td>Gộp trùng, bộ lọc, cơ cấu giới, tháp tuổi, kiểm tra CCCD/PNMT/MSM</td></tr>
+<tr><td>Năm sinh</td><td>Năm sinh</td><td>Gộp trùng, nhóm tuổi, kiểm tra năm sinh và CCCD</td></tr>
+<tr><td>CCCD / CMND / BHYT</td><td>Số CCCD · CCCD / Số CMND · CMND / Số thẻ BHYT</td><td>Gộp trùng (CCCD, CMND; không dùng BHYT), thiếu định danh, sai định dạng CCCD, lỗi logic 1</td></tr>
+<tr><td>Tỉnh/TP hiện tại (bắt buộc)</td><td>Tỉnh HT · Tỉnh/TP hiện tại · Tỉnh hiện tại</td><td>Bộ lọc Tỉnh/TP, khu vực, bản đồ, <b>dân số mặc định cho tỷ lệ/100.000</b> <span class="new">MỚI 9.17</span></td></tr>
+<tr><td>Mã Tỉnh/TP hiện tại</td><td>Mã Tỉnh/TP hiện tại · Mã tỉnh hiện tại · Mã Tỉnh HT</td><td>Ghép khu vực/bản đồ khi không ghép được theo tên</td></tr>
+<tr><td>Xã/Phường hiện tại (bắt buộc tên hoặc mã)</td><td>Xã HT · Xã/Phường hiện tại · Phường/Xã hiện tại · Xã hiện tại · Phường xã hiện tại</td><td>Bộ lọc Xã/Phường, khu vực, bản đồ</td></tr>
+<tr><td>Mã Xã/Phường hiện tại</td><td>Mã Phường/Xã hiện tại · Mã Xã/Phường hiện tại · Mã xã hiện tại · Mã Xã HT</td><td>Ghép bản đồ (ưu tiên), ghép khu vực (dự phòng)</td></tr>
+<tr><td>Ngày XNKĐ</td><td>Ngày XNKĐ · Ngày XN khẳng định đầu tiên</td><td>Năm/tháng phát hiện, kỳ báo cáo, ngày chốt, gộp trùng bước 3, mọi chỉ số ca mới</td></tr>
+<tr><td>Đối tượng</td><td>Đối tượng 2 · Đối tượng</td><td>Nhóm đối tượng chuẩn, bộ lọc, XNNM ở BN lao/nghi AIDS, lỗi logic 2, 7, 8</td></tr>
+<tr><td>Đường lây</td><td>Đường lây · Đường lây 2</td><td>Nhóm đường lây; chỉ số “Thiếu/không rõ hoặc không hợp lý đường lây” <span class="new">MỚI 9.17</span>; lỗi logic 2</td></tr>
+<tr><td>Dân tộc</td><td>Dân tộc</td><td>Biểu đồ còn sống theo dân tộc, thiếu dân tộc</td></tr>
+<tr><td>HTCT – Tỉnh hiện tại</td><td>Hiện trạng cư trú theo Tỉnh hiện tại · Hiện trạng cư trú - Tỉnh Hiện tại · Hiện trạng cư trú</td><td>Bộ lọc Hiện trạng cư trú, HTCT cần rà soát, lỗi logic 1, 11, 13, 14</td></tr>
+<tr><td>HTCT – Tỉnh thường trú</td><td>Hiện trạng cư trú theo Tỉnh thường trú · Hiện trạng cư trú - Tỉnh thường trú · Hiện trạng cư trú Tỉnh thường trú</td><td>Thiếu HTCT thường trú, lỗi logic 1, 11, 13, 14</td></tr>
+<tr><td>Trạng thái người nhiễm</td><td>Trạng thái người nhiễm · Trạng thái 2</td><td>Còn sống / tử vong; lỗi logic 6, 12, 13, 14</td></tr>
+<tr><td>Ngày tử vong</td><td>Ngày tử vong</td><td>Tử vong theo năm/tháng, tuổi tử vong, so với cùng kỳ, lỗi logic 5, 6, 14</td></tr>
+<tr><td>Nguyên nhân tử vong</td><td>Nguyên nhân tử vong · Nguyên nhân TV · Lý do tử vong</td><td>Biểu đồ ca tử vong theo nguyên nhân</td></tr>
+<tr><td>Ngày ARV</td><td>Ngày ARV · Ngày điều trị ARV lần đầu</td><td>Lỗi logic 3, cảnh báo Ca mới chưa kết nối ARV</td></tr>
+<tr><td>Trạng thái điều trị hiện tại</td><td>Trạng thái điều trị hiện tại · Trạng thái điều trị</td><td>KPI Tỷ lệ kết nối điều trị, bản đồ ARV, lỗi logic 11, 12 <span class="new">MỚI 9.17</span>, tỷ lệ kết nối điều trị trong biên bản</td></tr>
+<tr><td>Tình trạng AIDS / Ngày CĐ AIDS</td><td>Tình trạng AIDS · Trạng thái AIDS · AIDS / Ngày chẩn đoán AIDS · Ngày CĐ AIDS</td><td>Lỗi logic 4, bản đồ chẩn đoán muộn</td></tr>
+<tr><td>Đồng ý làm XNNM</td><td>Đồng ý làm XNNM · Đồng ý làm xét nghiệm nhiễm mới · Tư vấn và đồng ý XNNM</td><td>XNNM (mục 6.3)</td></tr>
+<tr><td>KQ XN sinh phẩm nhanh</td><td>Kết quả XN bằng sinh phẩm nhanh · Kết quả xét nghiệm bằng sinh phẩm nhanh · Kết quả XN sinh phẩm nhanh</td><td>Được làm XNNM, RTRI (+)</td></tr>
+<tr><td>Kết luận nhiễm mới</td><td>Kết luận chẩn đoán nhiễm mới · Kết luận nhiễm mới · Nhiễm mới · Kết luận</td><td>RITA (+)</td></tr>
+<tr><td>Nơi lấy máu</td><td>Nơi lấy máu · Cơ sở lấy máu</td><td>Bảng nơi thực hiện XNNM</td></tr>
+<tr><td>TLVR gần nhất</td><td>TLVR gần nhất · Tải lượng virus · Kết quả tải lượng virut/virus</td><td>Bản đồ TLVR &lt;1.000</td></tr>
+<tr><td>Ngày chuyển GSCB</td><td>Ngày chuyển giám sát ca bệnh · Ngày chuyển GSCB</td><td>Thời gian chuyển GSCB</td></tr>
+<tr><td>Nghi trùng</td><td>Nghi trùng · Nghi trùng HIV INFO · Cờ nghi trùng</td><td>Thẻ Nghi trùng (có/nghi/yes/1/true)</td></tr>
+</table>
+
+</div></section><section class="pane" id="s3"><header class="ph"><span class="pn">3</span><h2>Tầng dữ liệu, gộp trùng, biến dẫn xuất</h2></header><div class="pc">
+<table><tr><th class="w22">Thuật ngữ</th><th>Định nghĩa</th></tr>
+<tr><td>Dữ liệu thô</td><td>Toàn bộ dòng của file, trước gộp trùng. Dùng cho tab Chất lượng dữ liệu (trừ cascade XNNM) và cảnh báo HTCT, lỗi logic.</td></tr>
+<tr><td>Dữ liệu đã lọc trùng</td><td>Dữ liệu thô sau gộp trùng 3 bước. Dùng cho mọi chỉ số dịch tễ, KPI, bản đồ, biểu đồ, cascade XNNM.</td></tr>
+<tr><td>Gộp trùng 3 bước</td><td>Bước 1: Họ tên + Giới + Năm sinh + CCCD; bước 2: + CMND; bước 3: + Ngày XNKĐ. So khớp sau khi bỏ dấu, ký tự đặc biệt, không phân biệt hoa thường; bỏ qua hồ sơ thiếu một thành phần khóa. Không dùng BHYT.</td></tr>
+<tr><td>Hồ sơ giữ lại (master)</td><td>Hồ sơ có Ngày XNKĐ cũ nhất trong nhóm trùng; ô trống được điền từ hồ sơ mới nhất có giá trị.</td></tr>
+<tr><td>Trùng CCCD khác người</td><td>Cùng CCCD nhưng khác Họ tên/Giới/Năm sinh (dữ liệu thô) — không gộp, chỉ gắn cờ.</td></tr>
+<tr><td>Ngày chốt báo cáo</td><td>Mặc định = Ngày XNKĐ hợp lệ lớn nhất của dữ liệu đã lọc trùng; sửa được ở ô “Thời gian chốt báo cáo”.</td></tr>
+</table>
+<h3>3.1 Năm, tháng, tuổi</h3>
+<table><tr><th class="w22">Biến</th><th>Quy tắc</th></tr>
+<tr><td>Năm/tháng phát hiện</td><td>YEAR / MONTH(Ngày XNKĐ). Hồ sơ không có Ngày XNKĐ hợp lệ không vào chỉ số ca mới.</td></tr>
+<tr><td>Năm/tháng tử vong</td><td>YEAR / MONTH(Ngày tử vong).</td></tr>
+<tr><td>Tuổi ca mới (bộ lọc)</td><td>Năm XNKĐ − Năm sinh: &lt;15 | 15–19 | 20–24 | 25–49 | 50+; thiếu → Không rõ.</td></tr>
+<tr><td>Tuổi người còn sống</td><td>Năm cuối của khoảng năm đang lọc − Năm sinh: &lt;18 | 18–29 | 30–44 | 45–59 | 60–74 | 75+.</td></tr>
+<tr><td>Tuổi tử vong</td><td>Năm tử vong − Năm sinh, 6 nhóm như trên.</td></tr>
+</table>
+<h3>3.2 Nhóm đối tượng chuẩn (cột Đối tượng)</h3>
+<p>Nếu trùng đúng tên nhóm chuẩn thì giữ; nếu không, xét theo thứ tự, gặp cụm từ đầu tiên thì gán: <i>không rõ, chưa rõ</i> → Không rõ · <i>mang thai, pnmt</i> → PNMT · <i>chích, ncmt</i> → NCMT · <i>đồng giới, msm</i> → MSM · <i>bán dâm, mại dâm</i> → Người bán dâm · <i>mua dâm</i> → Người mua dâm · <i>con của người nhiễm</i> → Con của NN HIV · <i>với người nhiễm, vợ, chồng, vợ/chồng, bạn tình</i> → Bạn tình/vợ chồng NN HIV · <i>bệnh nhân lao</i> → Bệnh nhân lao · <i>nghi ngờ, nghi aids</i> → Nghi ngờ AIDS · <i>nhiễm trùng</i> → Người mắc STI · <i>phạm nhân, trại viên, trại giam, tạm giam, giáo dưỡng, cai nghiện</i> → Phạm nhân/trại viên · <i>máu</i> → Người cho máu · <i>quân sự, nvqs</i> → Khám tuyển NVQS · <i>tình dục khác giới</i> → Tình dục khác giới · còn lại → Khác · trống → Không rõ.</p>
+<h3>3.3 Nhóm đường lây (cột Đường lây)</h3>
+<table><tr><th class="w30">Giá trị (bỏ dấu, ký tự đặc biệt)</th><th>Nhóm</th></tr>
+<tr><td>Bắt đầu “Mã 1”, hoặc chứa: lây qua đường máu, tiêm chích ma túy, truyền máu, tai nạn nghề nghiệp</td><td>Đường máu</td></tr>
+<tr><td>Bắt đầu “Mã 2”, hoặc chứa: lây qua đường tình dục, tình dục đồng giới, tình dục khác giới</td><td>Tình dục</td></tr>
+<tr><td>Bắt đầu “Mã 3”, hoặc chứa: mẹ truyền sang con</td><td>Mẹ truyền sang con</td></tr>
+<tr><td>Còn lại / trống / “Không có” / “Không rõ”</td><td>Không rõ</td></tr>
+</table>
+<h3>3.4 Trạng thái</h3>
+<table><tr><th class="w22">Biến</th><th>Quy tắc</th></tr>
+<tr><td>Còn sống</td><td>Trạng thái người nhiễm = “Còn sống” hoặc “Alive”.</td></tr>
+<tr><td>Tử vong (KPI)</td><td>Lũy tích − Còn sống (gồm cả trạng thái khác/trống).</td></tr>
+<tr><td>Tử vong (biểu đồ, lỗi logic 13–14)</td><td>Trạng thái người nhiễm = “Tử vong”, “Đã chết” hoặc “Dead”.</td></tr>
+<tr><td>Đã kết nối điều trị</td><td>Trạng thái điều trị hiện tại bắt đầu bằng “Đang điều trị” hoặc “Chuyển đi”.</td></tr>
+<tr><td>TTĐT = Tử vong <span class="new">MỚI 9.17</span></td><td>Trạng thái điều trị hiện tại bắt đầu bằng “Tử vong”, “Đã chết” hoặc “Dead” (bỏ dấu).</td></tr>
+<tr><td>Nguyên nhân tử vong <span class="new">ĐỔI 9.17.1</span></td><td>Cột chứa code hoặc mô tả đều được; hiển thị theo <b>description</b> rút gọn (bảng 3.4a). Trống → Không rõ. Nhiều giá trị trong một ô: ưu tiên nguyên nhân chính (nhóm “Mã 1–7”) đầu tiên; code ngoài danh mục → “Mã khác: &lt;code&gt;”.</td></tr></table><h4>3.4a Danh mục Nguyên nhân tử vong</h4><table><tr><th>Code</th><th>Tên trong HIV INFO</th><th>Hiển thị</th><th>Code</th><th>Tên trong HIV INFO</th><th>Hiển thị</th></tr><tr><td>0</td><td>Mã 7 - Không rõ</td><td>Không rõ</td><td>8</td><td>Mã 6 - Khác (Ghi rõ)</td><td>Khác (Ghi rõ)</td></tr><tr><td>1</td><td>Mã 1 - Giai đoạn cuối của AIDS</td><td>AIDS</td><td>9</td><td>Zona</td><td>Zona</td></tr><tr><td>2</td><td>Hay sốt về buổi chiều tối</td><td>Hay sốt về buổi chiều tối</td><td>10</td><td>Hạch toàn thân</td><td>Hạch toàn thân</td></tr><tr><td>3</td><td>Mã 3 - Sốc do sử dụng ma túy quá liều</td><td>Sốc do sử dụng ma túy quá liều</td><td>11</td><td>Sút cân &gt; 10%</td><td>Sút cân &gt; 10%</td></tr><tr><td>4</td><td>Tiêu chảy kéo dài</td><td>Tiêu chảy kéo dài</td><td>12</td><td>Mã 2 - Do mắc bệnh khác</td><td>Bệnh khác</td></tr><tr><td>5</td><td>Ho kéo dài &gt; 1 tháng</td><td>Ho kéo dài &gt; 1 tháng</td><td>13</td><td>Mã 4 - Tự tử</td><td>Tự tử</td></tr><tr><td>6</td><td>Viêm phổi</td><td>Viêm phổi</td><td>14</td><td>Mã 5 - Tai nạn</td><td>Tai nạn</td></tr><tr><td>7</td><td>Lao</td><td>Lao</td><td></td><td></td><td></td></tr>
+</table>
+<h3>3.5 Địa bàn</h3>
+<p>Xã/Phường định danh theo Tỉnh/TP hiện tại + Xã/Phường hiện tại (xã trùng tên ở hai tỉnh là hai xã khác nhau). Khu vực (tỉnh cũ) tra master mapping 3.321 xã theo tên (giữ dấu thanh, tra 3 mức) rồi theo Mã tỉnh + Mã xã; không ghép được → “Chưa mapping”. Bản đồ ghép theo Mã xã trước, sau đó theo tên trong đúng tỉnh.</p>
+
+</div></section><section class="pane" id="s4"><header class="ph"><span class="pn">4</span><h2>Bộ lọc chung và kỳ báo cáo</h2></header><div class="pc">
+<table><tr><th class="w22">Thành phần</th><th>Quy tắc</th></tr>
+<tr><td>Các bộ lọc</td><td>Tỉnh/TP hiện tại → Khu vực → Xã/Phường hiện tại → Hiện trạng cư trú (HTCT – Tỉnh hiện tại; trống → Không rõ) → Giới tính → Nhóm tuổi (tuổi lúc phát hiện) → Đối tượng (nhóm chuẩn).</td></tr>
+<tr><td>Chọn nhiều</td><td>“Tất cả” tích/bỏ toàn bộ; tích hết hoặc bỏ hết = không lọc. Khu vực và Xã thu hẹp theo Tỉnh.</td></tr>
+<tr><td>Phạm vi áp dụng</td><td>Mọi tab, bản đồ, Excel, file trình chiếu, file HTML xuất, biên bản (tỉnh/khu vực/xã được chuyển sang khi mở). Tab Chất lượng áp dụng trên dữ liệu thô.</td></tr>
+<tr><td>Kỳ báo cáo</td><td>Khoảng năm phát hiện (mặc định 5 năm đến năm chốt) + khoảng tháng (mặc định Tháng 1 → tháng chốt). Ca mới theo năm/tháng XNKĐ; tử vong theo kỳ dùng năm/tháng tử vong. KPI lũy tích/còn sống/tử vong không phụ thuộc kỳ.</td></tr>
+</table>
+
+</div></section><section class="pane" id="s5"><header class="ph"><span class="pn">5</span><h2>Tab TÌNH HÌNH DỊCH</h2></header><div class="pc">
+<h3>5.1 KPI tổng hợp</h3>
+<table><tr><th class="w22">KPI</th><th>Tử số / cách tính (tên trường HIV INFO)</th><th class="w22">Mẫu số</th></tr>
+<tr><td>Lũy tích</td><td>Số hồ sơ đã lọc trùng theo bộ lọc</td><td>—</td></tr>
+<tr><td>Còn sống</td><td>Hồ sơ có <i>Trạng thái người nhiễm</i> = Còn sống/Alive</td><td>—</td></tr>
+<tr><td>Tử vong</td><td>Lũy tích − Còn sống</td><td>—</td></tr>
+<tr><td>Tỷ số còn sống/tử vong</td><td>Còn sống ÷ Tử vong (2 chữ số thập phân)</td><td>—</td></tr>
+<tr><td>Tỷ lệ kết nối điều trị ⓘ</td><td>Người còn sống có <i>Trạng thái điều trị hiện tại</i> = “Đang điều trị” hoặc “Chuyển đi”</td><td>Người còn sống</td></tr>
+<tr><td><b>Tỷ lệ nhiễm HIV/100.000 dân</b> ⓘ <span class="new">MỚI 9.17</span></td><td>Số người nhiễm HIV <b>còn sống</b> (đã lọc trùng, theo Bộ lọc chung) ÷ dân số × 100.000, 1 chữ số thập phân.<br>Dân số mặc định = tổng dân số trung bình năm 2025 (Cục Thống kê) của các <i>Tỉnh/TP hiện tại</i> đang chọn (không chọn tỉnh = mọi tỉnh có trong file). Sửa trong ô <b>Dân số</b> ngay trên thẻ KPI; số nhập tay được lưu trên máy riêng cho từng tổ hợp tỉnh; nút <b>↺ Mặc định</b> trả về số mặc định. Dòng phụ ghi “dân số nhập tay” hoặc nguồn mặc định; tỉnh chưa có dân số được liệt kê.</td><td>Dân số các tỉnh đang chọn (mục 11)</td></tr>
+<tr><td>Số xã/phường</td><td>Số xã (Tỉnh + Xã) có ≥1 hồ sơ, trừ “Không xác định”</td><td>—</td></tr>
+<tr><td>Chưa xác định địa bàn</td><td>Hồ sơ xã “Không xác định” hoặc khu vực “Chưa mapping”</td><td>—</td></tr>
+<tr><td>Số bản ghi trùng đã gộp ⓘ</td><td>Tổng bản ghi bị loại qua 3 bước (CCCD, CMND, Ngày XNKĐ)</td><td>—</td></tr>
+<tr><td>Số ca chưa/cần/đã rà soát</td><td>Nhập tay, lưu trên máy</td><td>—</td></tr>
+</table>
+<div class="note"><b>Lưu ý tỷ lệ/100.000:</b> dân số mặc định ở cấp tỉnh. Khi lọc theo khu vực, xã/phường, cư trú, giới, tuổi hoặc đối tượng, thẻ KPI hiện cảnh báo “⚠ đang lọc dưới cấp tỉnh/quần thể” — hãy nhập dân số tương ứng (ví dụ dân số xã) để tỷ lệ có ý nghĩa.</div>
+<h3>5.2 Biểu đồ</h3>
+<table><tr><th class="w30">Biểu đồ</th><th>Cách tính</th></tr>
+<tr><td>Còn sống, tử vong so với KVPN / cả nước</td><td>Số của địa phương so với số nhập tay (TỈNH: KVPN còn sống, tử vong; VIỆN: cả nước lũy tích, còn sống). Nhãn: số (% so với KVPN/cả nước).</td></tr>
+<tr><td>Lũy tích, còn sống, tử vong</td><td>Ba KPI tương ứng.</td></tr>
+<tr><td>Phân bố theo khu vực / tỉnh</td><td>TỈNH: theo khu vực tỉnh cũ; VIỆN: theo Tỉnh/TP. Sắp giảm dần theo lũy tích.</td></tr>
+<tr><td>Mới phát hiện và tử vong so với cùng kỳ</td><td>Ca mới (Ngày XNKĐ) và tử vong (Ngày tử vong) từ tháng 1 đến tháng của ngày chốt, năm chốt so với năm trước; % thay đổi = (năm nay − năm trước) ÷ năm trước.</td></tr>
+<tr><td>Xu hướng mới phát hiện và tử vong</td><td>Theo năm của kỳ: ca mới, tử vong; chấm tròn TV/MPH (%) = tử vong ÷ ca mới × 100 (trục phải).</td></tr>
+<tr><td>Xu hướng theo nhóm đối tượng</td><td>Cột tổng ca mới; đường Tình dục khác giới, MSM, các nhóm còn lại.</td></tr>
+<tr><td>Xã cao/thấp nhất (TỈNH) · Đông/Tây Nam Bộ (VIỆN)</td><td>TỈNH: 5 xã lũy tích cao/thấp nhất. VIỆN: cố định TP.HCM, Đồng Nai, Tây Ninh / Cần Thơ, An Giang, Cà Mau, Đồng Tháp, Vĩnh Long; không áp dụng lọc địa bàn.</td></tr>
+<tr><td>Ca mới theo giới, nhóm tuổi, đường lây</td><td>Cột/miền 100% theo năm (tỷ trọng trong ca mới của năm).</td></tr>
+<tr><td>Ca mới theo nhóm đối tượng (treemap)</td><td>Tổng ca mới của cả kỳ theo nhóm đối tượng; ô ghi số (%).</td></tr>
+<tr><td>Còn sống theo tuổi – giới, dân tộc, nhóm đối tượng</td><td>Tháp tuổi tại 31/12 năm cuối kỳ; 12 dân tộc nhiều nhất; nhãn “số (tỷ lệ %)”.</td></tr>
+<tr><td>Tử vong theo nhóm tuổi, đối tượng, nguyên nhân</td><td>Theo năm tử vong của kỳ; trạng thái Tử vong/Đã chết/Dead; nguyên nhân quy đổi code (mục 3.4).</td></tr>
+</table>
+<h3>5.3 Bản đồ chỉ số theo xã/phường</h3>
+<table><tr><th class="w30">Chỉ số</th><th>Cách tính (dữ liệu đã lọc trùng, theo bộ lọc)</th></tr>
+<tr><td>Lũy tích / Còn sống / Tử vong</td><td>Như KPI (tử vong trên bản đồ = trạng thái Tử vong/Đã chết/Dead).</td></tr>
+<tr><td>Ca mới trong kỳ / 12 tháng / từ đầu năm / cùng kỳ năm trước</td><td>Mốc = Ngày XNKĐ lớn nhất trong dữ liệu đang lọc.</td></tr>
+<tr><td>Còn sống đang điều trị ARV / Tỷ lệ ARV</td><td>Còn sống và đã kết nối điều trị; tỷ lệ = ÷ còn sống.</td></tr>
+<tr><td>TLVR &lt;1.000</td><td>TLVR gần nhất “không phát hiện/âm tính/undetect” hoặc số &lt;1.000.</td></tr>
+<tr><td>Chẩn đoán muộn 12 tháng</td><td>Ca mới 12 tháng có Ngày CĐ AIDS cách XNKĐ 0–90 ngày, hoặc Tình trạng AIDS chứa “AIDS/muộn”.</td></tr>
+<tr><td>Cảnh báo dịch</td><td>Số ca tháng gần nhất ≥ trung bình 36 tháng trước + 2 SD và ≥1 ca.</td></tr>
+</table>
+
+</div></section><section class="pane" id="s6"><header class="ph"><span class="pn">6</span><h2>Tab CHẤT LƯỢNG DỮ LIỆU</h2></header><div class="pc">
+<p>Tính trên <b>dữ liệu thô</b> (trước gộp trùng) đã áp dụng Bộ lọc chung. Cascade XNNM tính trên ca mới sau lọc trùng.</p>
+<h3>6.1 Gộp trùng và cờ</h3>
+<table><tr><th class="w30">Thẻ</th><th>Cách tính</th></tr>
+<tr><td>Tổng bản ghi trùng / theo bước</td><td>Mục 3. Tổng 3 bước = dữ liệu thô − dữ liệu đã lọc trùng.</td></tr>
+<tr><td>Nghi trùng (cờ HIV INFO)</td><td>Cột Nghi trùng chứa có/nghi/yes/1/true ÷ hồ sơ thô.</td></tr>
+<tr><td>Hồ sơ có ≥1 cờ</td><td>Có ít nhất 1 lỗi logic (mục 6.4, cờ 1–14) hoặc bị loại khi gộp trùng hoặc trùng CCCD khác người. Tính trên toàn bộ và trên người còn sống.</td></tr>
+</table>
+<h3>6.2 A. Thiếu thông tin (mẫu số: hồ sơ thô còn sống)</h3>
+<p>“Thiếu” = trống hoặc “không rõ / chưa rõ / không xác định / chưa xác định / không có thông tin / NA / N/A”.</p>
+<table><tr><th class="w30">Chỉ số</th><th>Tử số</th></tr>
+<tr><td>1. Thiếu cả CMND/CCCD</td><td>Thiếu <i>Số CMND</i> và thiếu <i>Số CCCD</i>.</td></tr>
+<tr><td>2. Sai định dạng CCCD</td><td>Mẫu số: còn sống có CCCD. Sai khi: không đủ 12 chữ số; 3 số đầu không phải mã tỉnh hợp lệ; số thứ 4 không khớp giới (Nam 0/2, Nữ 1/3); số 5–6 khác 2 số cuối năm sinh.</td></tr>
+<tr><td>3–7</td><td>Thiếu Xã/Phường hiện tại; thiếu HTCT – Tỉnh hiện tại; thiếu HTCT – Tỉnh thường trú; thiếu dân tộc; thiếu/không rõ đối tượng.</td></tr>
+<tr><td><b>8. Thiếu/không có/không rõ đường lây hoặc đường lây không hợp lý</b> ⓘ <span class="new">MỚI 9.17</span></td><td>Hồ sơ có <i>Đường lây</i> thuộc nhóm “Không rõ” (trống, “Không có”, “Không rõ”, “Mã 4…” hoặc giá trị không xếp được vào Mã 1–3) <b>cộng</b> hồ sơ có đường lây không hợp lý với đối tượng (lỗi logic số 2). Mỗi hồ sơ đếm 1 lần. (Trước đây chỉ đếm ô trống/không rõ.)</td></tr>
+</table>
+<h3>6.3 B. Xét nghiệm nhiễm mới (XNNM)</h3>
+<table><tr><th class="w30">Chỉ số</th><th>Cách tính</th></tr>
+<tr><td>1. Tỷ lệ BN lao hoặc nghi ngờ AIDS đồng ý làm XNNM ⓘ <span class="new">ĐỔI 9.17.1</span></td><td>Tính trên <b>dữ liệu đã lọc trùng 3 bước</b>, theo Bộ lọc chung. <b>Mẫu số:</b> hồ sơ có <i>Kết quả XN bằng sinh phẩm nhanh</i> là Nhiễm mới hoặc Nhiễm lâu (được làm XNNM). <b>Tử số:</b> trong mẫu số, hồ sơ có <i>Đối tượng</i> là Bệnh nhân lao hoặc Người có triệu chứng lâm sàng nghi ngờ AIDS (cột Đối tượng chứa “lao”, “nghi ngờ … AIDS” hoặc “triệu chứng … AIDS”). Hiển thị % và tử số / mẫu số.</td></tr>
+<tr><td>2. Tình hình thực hiện XNNM (ca mới sau loại trùng)</td><td>Mới phát hiện (mọi ca có Ngày XNKĐ) → Đồng ý làm XNNM → Được làm XNNM (KQ sinh phẩm nhanh chứa nhiễm mới/nhiễm lâu/recent/long) → RTRI (+) (nhiễm mới/recent) → RITA (+) (Kết luận nhiễm mới chứa nhiễm mới/recent). Có bộ lọc Năm phát hiện riêng.</td></tr>
+<tr><td>3. Nơi thực hiện XNNM</td><td>Top 10 (Nơi lấy máu × năm phát hiện) trong số BN lao/nghi AIDS còn sống (dữ liệu thô) đồng ý XNNM.</td></tr><tr><td>4. Số RTRI (+) thiếu kết luận nhiễm mới ⓘ <span class="new">MỚI 9.17.1</span></td><td>Dữ liệu đã lọc trùng 3 bước, theo Bộ lọc chung. <b>Mẫu số:</b> <i>Kết quả XN bằng sinh phẩm nhanh</i> là Nhiễm mới (RTRI +). <b>Tử số:</b> trong đó <i>Kết luận chẩn đoán nhiễm mới</i> để trống (Blanks).</td></tr>
+</table>
+<h3>6.4 C. Lỗi logic</h3>
+<p>Mẫu số mục 1–12: hồ sơ thô còn sống. Mục 13–14 liên quan người đã tử vong nên mẫu số là <b>toàn bộ hồ sơ thô</b> (thẻ ghi rõ “x trên N hồ sơ”). Mỗi cờ chỉ tính khi file có đủ các cột liên quan.</p>
+<table><tr><th style="width:5%">#</th><th class="w30">Lỗi</th><th>Điều kiện gắn cờ (tên trường HIV INFO)</th></tr>
+<tr><td>1</td><td>Không có thực tế nhưng có CCCD/CMND/BHYT</td><td>HTCT (hiện tại hoặc thường trú) chứa “không (có) thực tế” và có ít nhất 1 trong CCCD/CMND/BHYT.</td></tr>
+<tr><td>2</td><td>Đối tượng nguy cơ không phù hợp với đường lây truyền ⓘ</td><td><span class="new">ĐỔI 9.17.1</span> Giá trị gốc cột <i>Đối tượng</i> mâu thuẫn với nhóm <i>Đường lây</i>: (1) MSM/Người có quan hệ tình dục đồng giới nhưng đường lây không thuộc Tình dục (Mã 2); (2) Đối tượng là <b>Con của người nhiễm HIV</b> nhưng đường lây không phải Mẹ truyền sang con (Mã 3); (3) NCMT/Người tiêm chích ma túy nhưng không thuộc Đường máu (Mã 1). Đường lây trống/không rõ ở 3 nhóm này cũng bị gắn cờ.</td></tr>
+<tr><td>3</td><td>ARV trước XNKĐ</td><td>Ngày ARV &lt; Ngày XNKĐ.</td></tr>
+<tr><td>4</td><td>AIDS thiếu ngày chẩn đoán AIDS</td><td>Tình trạng AIDS chứa “AIDS” và Ngày CĐ AIDS thiếu.</td></tr>
+<tr><td>5</td><td>Tử vong trước XNKĐ</td><td>Ngày tử vong &lt; Ngày XNKĐ.</td></tr>
+<tr><td>6</td><td>Có ngày tử vong nhưng còn sống</td><td>Có Ngày tử vong và trạng thái Còn sống.</td></tr>
+<tr><td>7</td><td>PNMT nhưng không phải nữ</td><td>Đối tượng PNMT/mang thai/chuyển dạ và giới không chứa “nữ/female” — <b>gồm trường hợp PNMT có giới tính Nam</b> (và cả giới trống/không rõ).</td></tr>
+<tr><td>8</td><td>MSM nhưng không phải nam</td><td>Đối tượng MSM/QHTD đồng giới và giới ≠ Nam/Male.</td></tr>
+<tr><td>9</td><td>Thiếu XNKĐ hoặc sau ngày xuất</td><td>Ngày XNKĐ thiếu/không hợp lệ hoặc &gt; ngày sửa đổi file.</td></tr>
+<tr><td>10</td><td>Năm sinh không hợp lệ</td><td>Không phải số, &lt;1900 hoặc &gt; năm hiện tại.</td></tr>
+<tr><td>11</td><td>HTCT “Đang điều trị không yêu cầu rà soát” nhưng không đang điều trị/chuyển đi</td><td><i>HTCT – Tỉnh hiện tại</i> và/hoặc <i>HTCT – Tỉnh thường trú</i> chứa “Đang điều trị” và <i>Trạng thái điều trị hiện tại</i> không bắt đầu bằng “Đang điều trị”/“Chuyển đi” (kể cả trống).</td></tr>
+<tr><td>12 <span class="new">MỚI</span></td><td>Trạng thái điều trị hiện tại là Tử vong nhưng người nhiễm còn sống</td><td><i>Trạng thái người nhiễm</i> = Còn sống và <i>Trạng thái điều trị hiện tại</i> = Tử vong/Đã chết/Dead. Mẫu số: hồ sơ thô còn sống.</td></tr>
+<tr><td>13 <span class="new">MỚI</span></td><td>HTCT “Đang điều trị” nhưng người nhiễm đã tử vong</td><td><i>HTCT – Tỉnh hiện tại</i> hoặc <i>HTCT – Tỉnh thường trú</i> chứa “Đang điều trị” và <i>Trạng thái người nhiễm</i> = Tử vong/Đã chết/Dead. Mẫu số: toàn bộ hồ sơ thô.</td></tr>
+<tr><td>14 <span class="new">MỚI</span></td><td>HTCT “Không có thực tế” nhưng người nhiễm đã tử vong (có ngày tử vong)</td><td>HTCT (hiện tại hoặc thường trú) chứa “không (có) thực tế”, <i>Trạng thái người nhiễm</i> = Tử vong/Đã chết/Dead và có <i>Ngày tử vong</i> hợp lệ. Mẫu số: toàn bộ hồ sơ thô.</td></tr>
+<tr><td>—</td><td>Hồ sơ có ≥1 lỗi logic</td><td>Bất kỳ cờ 1–14 (tính trên hồ sơ còn sống).</td></tr>
+</table>
+<div class="note">Cờ 11 + 12 + 13 cùng nhau phản ánh mâu thuẫn giữa HTCT, trạng thái điều trị và trạng thái người nhiễm. Một hồ sơ tử vong có HTCT “Đang điều trị” và TTĐT “Tử vong” có thể mang đồng thời cờ 11 và 13 (cờ 11 chỉ hiện trong mẫu số còn sống nên không trùng ở thẻ). Cờ là tín hiệu rà soát, không mặc nhiên là sai.</div>
+<h3>6.5 C1, D và bản đồ chất lượng</h3>
+<table><tr><th class="w30">Mục</th><th>Cách tính</th></tr>
+<tr><td>C1. Top 10 xã có vấn đề</td><td>Trên người còn sống (thô): % thiếu CMND/CCCD, <b>% thiếu/không rõ/không hợp lý đường lây</b> <span class="new">MỚI 9.17</span> (như A.8), % HTCT cần rà soát (HTCT hiện tại trống/chưa rõ/chưa xác định/không rõ/không (có) thực tế), số và % hồ sơ có cờ. Sắp theo số hồ sơ có cờ.</td></tr>
+<tr><td>D. Thời gian chuyển GSCB</td><td>Ca thô có XNKĐ trong 12 tháng tới Ngày XNKĐ lớn nhất: số ngày từ XNKĐ đến Ngày chuyển GSCB: ≤7 | 8–30 | 31–90 | &gt;90 ngày.</td></tr>
+<tr><td>Bản đồ cảnh báo chất lượng</td><td>Hồ sơ thô còn sống tại ngày chốt chất lượng: % thiếu CCCD/CMND; <b>% thiếu/không rõ hoặc không hợp lý đường lây</b> <span class="new">MỚI 9.17</span> (như A.8); % HTCT cần rà soát; % có cờ. Màu 0 | &gt;0–&lt;5 | 5–&lt;10 | 10–&lt;20 | ≥20%.</td></tr>
+</table>
+
+<h3>6.6 Xem và xuất danh sách hồ sơ <span class="new">MỚI 9.17.1</span></h3><ul><li>Mỗi thẻ của tab Chất lượng dữ liệu (gộp trùng, A, B.1, B.4, C 1–14, D) có nút <b>☰ Xem danh sách</b>: mở bảng các hồ sơ lọc từ HIV INFO đúng theo định nghĩa của thẻ và Bộ lọc chung (hiện 500 dòng đầu; nút <b>Xuất Excel mục này</b> để lấy đủ).</li><li>Tab Báo cáo → <b>Xuất danh sách chất lượng dữ liệu</b>: một file Excel, sheet “Muc luc” (bộ lọc, số hồ sơ từng mục) và <b>mỗi mục có hồ sơ là một sheet riêng</b>.</li><li>Cột xuất: STT, dòng trong file HIV INFO, (bước gộp trùng với mục gộp trùng), và các cột HIV INFO đã nhận diện: họ tên, giới, năm sinh, CCCD/CMND/BHYT, tỉnh, xã, HTCT, ngày XNKĐ, đối tượng, đường lây, dân tộc, trạng thái, ngày/nguyên nhân tử vong, ARV, trạng thái điều trị, AIDS, XNNM, sinh phẩm nhanh, kết luận nhiễm mới, nơi lấy máu, ngày chuyển GSCB.</li><li>Mục A, C 1–12, “còn sống có cờ”: hồ sơ thô còn sống; C 13–14 và mục gộp trùng: toàn bộ hồ sơ thô; B.1, B.4: dữ liệu đã lọc trùng.</li><li>Danh sách chứa thông tin định danh — <b>không có trong file HTML xuất</b>; chỉ lưu/chia sẻ trong phạm vi được phép.</li></ul></div></section><section class="pane" id="s7"><header class="ph"><span class="pn">7</span><h2>Tab VẤN ĐỀ</h2></header><div class="pc">
+<p>Danh sách vấn đề cần ưu tiên rà soát, sắp theo: mức Đỏ trước Vàng → trọng số cao trước. Từ v9.17 mỗi vấn đề chỉ ghi <b>nhóm</b> (vd. “Phát hiện muộn”), <b>không còn mã nội bộ</b> như TV_SOM <span class="new">MỚI 9.17</span>; bảng “Cách tính trọng số và ngưỡng” dùng tên loại cảnh báo.</p>
+<table><tr><th class="w22">Loại cảnh báo</th><th style="width:7%">Trọng số</th><th>Cách tính</th><th class="w12">Vàng</th><th class="w12">Đỏ</th></tr>
+<tr><td>Xu hướng ca mới chung</td><td>60</td><td>Ca mới năm cuối kỳ so với năm trước (cùng khoảng tháng)</td><td>|Δ| ≥10%</td><td>|Δ| ≥20%</td></tr>
+<tr><td>Xã/phường tăng ca mới</td><td>45</td><td>Ca mới 12 tháng gần nhất của xã so với 12 tháng trước (trước ≥1, nay ≥5 ca)</td><td>≥+50% và ≥6 ca</td><td>≥+100% và ≥10 ca</td></tr>
+<tr><td>Ca mới chưa kết nối ARV</td><td>40</td><td>Ca mới 12 tháng chưa có ngày ARV hoặc ARV &gt;30 ngày sau XNKĐ (≥20 ca mới)</td><td>≥20%</td><td>≥50%</td></tr>
+<tr><td>Tử vong sớm sau chẩn đoán</td><td>35</td><td>Chẩn đoán 24 tháng gần nhất, tử vong trong 12 tháng sau chẩn đoán</td><td>≥10 người</td><td>≥50 người</td></tr>
+<tr><td>Xã/phường nhiều HTCT cần rà soát</td><td>20</td><td>Còn sống có HTCT không thực tế/mất dấu/chưa xác định (xã ≥20 người)</td><td>≥30%</td><td>≥60%</td></tr>
+<tr><td>Lỗi logic dữ liệu</td><td>20</td><td>Hồ sơ thô còn sống có ≥1 cờ logic (cờ 1–14)</td><td>có hồ sơ</td><td>≥10%</td></tr>
+<tr><td>Bản ghi trùng</td><td>15</td><td>Bản ghi đã gộp qua gộp trùng 3 bước</td><td>≥1</td><td>≥100</td></tr>
+</table>
+<table><tr><th class="w22">Ô tổng hợp</th><th>Ý nghĩa</th></tr>
+<tr><td>Vấn đề đang hiển thị</td><td>Số vấn đề vượt ngưỡng với dữ liệu/bộ lọc hiện tại.</td></tr>
+<tr><td>Mức Đỏ / Mức Vàng</td><td>Số vấn đề theo mức ưu tiên.</td></tr>
+<tr><td><b>Số cảnh báo</b> ⓘ <span class="new">MỚI 9.17 (giải thích)</span></td><td>Số <b>loại</b> cảnh báo trong danh mục theo dõi (15 loại: Xu hướng ca mới chung, Tháng bất thường, Xã/phường tăng ca mới, Cụm nhiễm mới, Xã/phường nhiều HTCT cần rà soát, Thay đổi cơ cấu đối tượng, Chẩn đoán muộn, Tử vong sớm sau chẩn đoán, Ca mới chưa kết nối ARV, Mất dấu điều trị, Tải lượng virus quá hạn, Trễ nhập liệu, Thiếu thông tin, Lỗi logic dữ liệu, Bản ghi trùng). Đây là danh mục, <b>không phải số vấn đề phát hiện</b>. Với các trường của HIV INFO hiện tính được 7 loại (bảng trên); các loại còn lại cần dữ liệu HTS/OPC.</td></tr>
+</table>
+<p>Mỗi vấn đề có 4 ô: Tập trung ở đâu (đối tượng, nhóm tuổi, giới chiếm nhiều nhất), Kiểm tra trước khi kết luận (XNNM, cờ trùng, độ trễ chuyển GSCB), Câu hỏi cần tìm hiểu, Đối chiếu với nguồn nào.</p>
+
+</div></section><section class="pane" id="s8"><header class="ph"><span class="pn">8</span><h2>Tab BÁO CÁO</h2></header><div class="pc">
+<table><tr><th class="w22">Đầu ra</th><th>Nội dung</th></tr>
+<tr><td>Bảng / Excel</td><td>1. Tổng quan (thêm <b>Dân số dùng tính tỷ lệ/100.000</b> và <b>Tỷ lệ nhiễm HIV/100.000 dân</b> <span class="new">MỚI 9.17</span>) · 2. Mới phát hiện và tử vong theo năm · 3–6. Ca mới theo giới, tuổi, đường lây, đối tượng · 7–8. Top 5 xã/tỉnh cao, thấp · 9. Còn sống theo đối tượng · 10. Tử vong theo nhóm tuổi · 11. Tử vong theo đối tượng · 12. Tử vong theo nguyên nhân · 13–19. Chất lượng: gộp trùng, thiếu thông tin (mục 8 mới), XNNM (bảng 15: được làm XNNM, BN lao/nghi AIDS, RTRI (+), RTRI (+) thiếu kết luận — dữ liệu đã lọc trùng), nơi lấy máu, lỗi logic (<b>14 cờ</b>, có đánh số, ghi rõ mẫu số), top 10 xã, GSCB. Excel có thêm trang “Bộ lọc”.</td></tr>
+<tr><td>File trình chiếu (.pptx 16:9)</td><td>Bìa → Tổng quan <b>8 KPI</b> (thêm Tỷ lệ nhiễm HIV/100.000 dân) → Bản đồ → mỗi biểu đồ 1 slide; chân slide ghi ngày chốt và bộ lọc.</td></tr>
+<tr><td>Tạo biên bản</td><td>Mở Biên bản V29 (mục 9) với dữ liệu thô đã nạp và phạm vi theo bộ lọc dashboard.</td></tr><tr><td>Xuất danh sách chất lượng dữ liệu <span class="new">MỚI 9.17.1</span></td><td>Excel nhiều sheet, mỗi mục chất lượng một sheet (mục 6.6).</td></tr>
+</table>
+
+</div></section><section class="pane" id="s9"><header class="ph"><span class="pn">9</span><h2>Biên bản hỗ trợ kỹ thuật V29</h2></header><div class="pc">
+<h3>9.1 Cách dùng</h3>
+<ol>
+<li>Tab Báo cáo → <b>Tạo biên bản</b>. Dữ liệu HIV INFO được chuyển sang tự động; Tỉnh/TP, khu vực, xã/phường đang lọc ở dashboard được chọn sẵn.</li>
+<li><b>Bước 1 – Dữ liệu HIV INFO:</b> có thể tải file khác (sheet <code>Danh sach GSCB</code>), xóa file, hoặc tích “Loại ca có HTCT tỉnh hiện tại là Không có thực tế”.</li>
+<li><b>Bước 2 – Phạm vi biên bản:</b> chọn Tỉnh/TP, khu vực, các Trạm Y tế xã/phường; bật <b>+ Mục TTKSBT</b> và/hoặc <b>+ Bệnh viện/TTYT khu vực/OPC</b>.</li>
+<li><b>Bước 3 – thanh công cụ luôn hiện ở đầu màn hình:</b> <b>Tạo / cập nhật biên bản</b> (hiện thời gian tạo), Xuất biên bản Word, In / lưu PDF, Lưu phiên làm việc, Mở phiên trước, In checklist.</li>
+<li>Đóng biên bản để quay lại dashboard; <b>mở lại sẽ giữ nguyên bản dự thảo và lựa chọn</b> (không nạp lại dữ liệu) <span class="new">MỚI 9.17</span>. Khi phân tích file mới ở dashboard, biên bản được nạp lại từ đầu.</li>
+</ol>
+<h3>9.2 Nguyên tắc tính</h3>
+<table><tr><th class="w22">Nội dung</th><th>Quy tắc</th></tr>
+<tr><td>Phạm vi</td><td>Mục TTKSBT dùng tỉnh và khu vực đang chọn; Trạm y tế dùng từng xã/phường được tích chọn (theo địa chỉ hiện tại). Thứ tự: Trạm → cơ sở điều trị → TTKSBT.</td></tr>
+<tr><td>Gộp trùng</td><td>Như dashboard (CCCD → CMND → Ngày XNKĐ; giữ hồ sơ XNKĐ cũ nhất). Lũy tích, còn sống, tử vong tính sau gộp trùng và XNKĐ ≤ ngày chốt.</td></tr>
+<tr><td>Ngày và kỳ</td><td>Ngày chốt mặc định = Ngày XNKĐ lớn nhất; kỳ năm từ 01/01 đến ngày chốt; ca mới theo Ngày XNKĐ, tử vong theo Ngày tử vong; so sánh cùng kỳ năm trước.</td></tr>
+<tr><td>Chất lượng dữ liệu</td><td>Dùng dữ liệu thô còn sống (trước gộp trùng) làm mẫu số riêng.</td></tr>
+<tr><td><b>Tỷ lệ kết nối điều trị</b> <span class="new">MỚI 9.17</span></td><td>Thêm vào câu đầu của mục “Hoạt động giám sát ca bệnh” cho <b>cả Trạm y tế xã và TTKSBT</b>: “…X ca còn sống (trong đó, … hiện đang ở địa phương). <b>Tỷ lệ kết nối điều trị là …% (… ca/… ca)</b>.” Tử số: người còn sống (đã gộp trùng, đúng phạm vi đơn vị) có <i>Trạng thái điều trị hiện tại</i> bắt đầu bằng “Đang điều trị” hoặc “Chuyển đi”. Mẫu số: số còn sống của đơn vị. Cùng định nghĩa với KPI dashboard nên số TTKSBT toàn tỉnh khớp KPI ở cùng phạm vi.</td></tr>
+<tr><td>Kết nối ARV ca mới</td><td>Trong ngày/7 ngày tính từ Ngày XNKĐ đến Ngày ARV lần đầu.</td></tr>
+<tr><td>Xét nghiệm nhiễm mới</td><td>Trong nhóm ca mới có Tỉnh/TP phát hiện khớp tỉnh chọn (chọn tất cả tỉnh: toàn bộ ca mới); không suy diễn RITA từ RTRI.</td></tr>
+<tr><td>Nội dung phải bổ sung tay</td><td>Tổng bệnh nhân HMED, kế hoạch TLVR, PrEP, nghi trùng nội/ngoại tỉnh, thông tin sáp nhập, thành phần — để trong ngoặc vuông.</td></tr>
+</table>
+<h3>9.3 Trình bày</h3>
+<ul>
+<li>Times New Roman 13pt, dòng 1,5, trước/sau 6pt; nội dung <b>canh đều</b>, tiêu đề in đậm canh trái.</li>
+<li>Các nội dung (thành phần đoàn, nội dung, kết quả, kiến nghị) là <b>gạch đầu dòng “-”</b>; khi xuất Word có thụt lề treo nên dòng thứ hai thẳng hàng với chữ <span class="new">MỚI 9.17</span>.</li>
+<li>Dòng “Thành phố Hồ Chí Minh, ngày [NGÀY] tháng [THÁNG] năm [NĂM]” <b>in nghiêng, canh lề trái</b> (cả bản xem, bản in và Word). Các phần còn lại giữ nguyên hình thức.</li>
+</ul>
+<h3>9.4 Tốc độ <span class="new">MỚI 9.17</span></h3>
+<p>Logic tính giữ nguyên; tăng tốc bằng cách ghi nhớ kết quả chuẩn hóa chữ/ngày, dùng lại kết quả gộp trùng và không vẽ lại bản dự thảo sau từng xã. Đo trên dữ liệu giả: 9.270 dòng/10 xã từ 2,3 giây còn 0,35 giây; 30.900 dòng/30 xã từ 20,5 giây còn 2,4 giây. Mở lại biên bản không phải nạp lại dữ liệu.</p>
+
+</div></section><section class="pane" id="s10"><header class="ph"><span class="pn">10</span><h2>Xuất HTML</h2></header><div class="pc">
+<table><tr><th class="w22">Nội dung</th><th>Quy tắc</th></tr>
+<tr><td>Phạm vi số liệu</td><td>Hồ sơ trong Bộ lọc chung lúc bấm “Xuất HTML”.</td></tr>
+<tr><td>Đơn vị lưu</td><td>Ô tổng hợp = Xã/Phường × Hiện trạng cư trú × Giới tính × Nhóm tuổi × Đối tượng; nén gzip + base64. Số trong file khớp phần mềm ở cùng bộ lọc.</td></tr>
+<tr><td>KPI trong file</td><td>8 KPI, gồm <b>Tỷ lệ nhiễm HIV/100.000 dân</b> <span class="new">MỚI 9.17</span>: dân số mặc định theo tỉnh được nhúng vào file; nếu đã nhập tay dân số trong phần mềm cho một tổ hợp tỉnh thì file dùng số đó khi người xem chọn đúng tổ hợp.</td></tr>
+<tr><td>Chất lượng dữ liệu</td><td>Như tab Chất lượng: 14 cờ logic (cờ 2 theo định nghĩa mới), mục A.8, B.1 theo định nghĩa mới, B.4, giải thích ⓘ. Không có nút xem/xuất danh sách hồ sơ.</td></tr>
+<tr><td>Bảo vệ dữ liệu</td><td>Không có dòng dữ liệu từng ca, họ tên, CCCD/CMND/BHYT. Ô chéo 5 chiều ở xã ít ca có thể chỉ 1–2 người — chỉ chia sẻ trong phạm vi được phép.</td></tr>
+</table>
+
+</div></section><section class="pane" id="s11"><header class="ph"><span class="pn">11</span><h2>Dân số mặc định theo tỉnh (người)</h2></header><div class="pc">
+<p>Dân số trung bình năm 2025, theo số liệu Cục Thống kê công bố trong Niên giám thống kê 2025 (phát hành tháng 6–7/2026), <b>làm tròn đến chục nghìn người</b> như bản tổng hợp công khai. Cả nước 2025: 102,3 triệu người.</p>
+<table>
+<tr><th>Tỉnh/TP</th><th>Dân số</th><th>Tỉnh/TP</th><th>Dân số</th><th>Tỉnh/TP</th><th>Dân số</th></tr>
+<tr><td>TP. Hồ Chí Minh</td><td>13.800.000</td><td>Hưng Yên</td><td>3.310.000</td><td>Thái Nguyên</td><td>1.750.000</td></tr>
+<tr><td>Hà Nội</td><td>8.860.000</td><td>Cần Thơ</td><td>3.220.000</td><td>Lào Cai</td><td>1.670.000</td></tr>
+<tr><td>Đồng Nai</td><td>4.490.000</td><td>Gia Lai</td><td>3.180.000</td><td>Quảng Trị *</td><td>1.580.000</td></tr>
+<tr><td>Hải Phòng</td><td>4.150.000</td><td>Đà Nẵng</td><td>3.060.000</td><td>Quảng Ninh</td><td>1.410.000</td></tr>
+<tr><td>Ninh Bình</td><td>3.840.000</td><td>Tây Ninh</td><td>2.980.000</td><td>Hà Tĩnh</td><td>1.340.000</td></tr>
+<tr><td>Thanh Hóa</td><td>3.770.000</td><td>Đắk Lắk</td><td>2.850.000</td><td>Sơn La</td><td>1.340.000</td></tr>
+<tr><td>An Giang</td><td>3.740.000</td><td>Cà Mau</td><td>2.150.000</td><td>Huế</td><td>1.190.000</td></tr>
+<tr><td>Phú Thọ</td><td>3.700.000</td><td>Khánh Hòa</td><td>1.900.000</td><td>Lạng Sơn</td><td>820.000</td></tr>
+<tr><td>Bắc Ninh</td><td>3.570.000</td><td>Quảng Ngãi</td><td>1.880.000</td><td>Điện Biên</td><td>670.000</td></tr>
+<tr><td>Nghệ An</td><td>3.450.000</td><td>Tuyên Quang</td><td>1.760.000</td><td>Cao Bằng</td><td>560.000</td></tr>
+<tr><td>Vĩnh Long *</td><td>3.400.000</td><td>Lâm Đồng</td><td>3.360.000</td><td>Lai Châu</td><td>500.000</td></tr>
+<tr><td>Đồng Tháp</td><td>3.400.000</td><td></td><td></td><td></td><td></td></tr>
+</table>
+<div class="note">* <b>Cần đối chiếu:</b> bản tổng hợp công khai ghi Vĩnh Long hai lần (3.510.000 và 3.400.000) và thiếu Quảng Trị. Phần mềm dùng 3.400.000 cho Vĩnh Long (khớp tổng Bến Tre + Vĩnh Long + Trà Vinh cũ) và 1.580.000 cho Quảng Trị (ước từ Quảng Bình + Quảng Trị cũ). Nên đối chiếu với Niên giám thống kê 2025 bản đầy đủ hoặc Thống kê tỉnh và nhập lại trong ô Dân số nếu khác.</div>
+
+</div></section><section class="pane" id="s12"><header class="ph"><span class="pn">12</span><h2>Thay đổi và giới hạn</h2></header><div class="pc"><h3>v9.17.1</h3><ul><li>B.1 Tỷ lệ BN lao hoặc nghi ngờ AIDS: tính lại trên dữ liệu đã lọc trùng, mẫu số = được làm XNNM (sinh phẩm nhanh Nhiễm mới/Nhiễm lâu).</li><li>Thêm B.4 Số RTRI (+) thiếu kết luận nhiễm mới.</li><li>Cờ logic 2: thay nhóm PNMT bằng “Con của người nhiễm HIV”. Đã kiểm tra: PNMT giới tính Nam đã được cảnh báo ở cờ 7.</li><li>Xem/xuất danh sách hồ sơ cho từng mục chất lượng dữ liệu (không có trong file HTML xuất).</li><li>Nguyên nhân tử vong hiển thị theo description rút gọn (AIDS, Bệnh khác, Tự tử, Tai nạn…).</li><li>File HTML xuất cập nhật tương ứng (B.1, B.4, cờ 2, nguyên nhân tử vong).</li></ul><h3>v9.17.0</h3>
+<ul>
+<li>3 lỗi logic mới (12–14) về mâu thuẫn HTCT – trạng thái điều trị – trạng thái người nhiễm; có trong tab Chất lượng, bảng 17/Excel, file HTML xuất; tham gia “hồ sơ có ≥1 cờ”, cảnh báo Lỗi logic và bản đồ “có cờ”.</li>
+<li>KPI Tỷ lệ nhiễm HIV/100.000 dân (dân số mặc định Cục Thống kê 2025, sửa được) trên dashboard, bảng 1/Excel, file trình chiếu, file HTML xuất.</li>
+<li>Chỉ số đường lây (A.8, C1, bảng 14/18, bản đồ chất lượng) = thiếu/không có/không rõ + không hợp lý với đối tượng.</li>
+<li>Giải thích ⓘ: Đối tượng nguy cơ không phù hợp với đường lây truyền; Số cảnh báo; Tỷ lệ BN lao/nghi ngờ AIDS đồng ý làm XNNM; mục A.8.</li>
+<li>Tab Vấn đề bỏ mã nội bộ (TV_SOM, XA_TANG…) trước tiêu đề vấn đề.</li>
+<li>Biên bản V29: thêm tỷ lệ kết nối điều trị (Trạm y tế và TTKSBT); nhanh hơn; giao diện 3 bước, thanh công cụ cố định; gạch đầu dòng/thụt lề treo; dòng ngày tháng in nghiêng canh trái.</li>
+</ul>
+<p><b>Giới hạn:</b> chưa build/chạy EXE trên Windows; đã kiểm thử phần mềm, file HTML xuất, Excel, danh sách chất lượng, file trình chiếu và biên bản (Word) trên Chromium với dữ liệu HIV INFO giả (9.270 và 30.900 dòng); các số đếm mới được đối chiếu độc lập bằng tính toán ngoài phần mềm. Dân số mặc định là số làm tròn (mục 11).</p>
+</div></section></main></div><script>
+const panes=[...document.querySelectorAll('.pane')],links=[...document.querySelectorAll('nav a')];
+function show(id,scroll){document.body.classList.remove('all');panes.forEach(p=>p.classList.toggle('on',p.id===id));links.forEach(a=>a.classList.toggle('on',a.dataset.p===id));if(scroll!==false)window.scrollTo({top:0});try{localStorage.setItem('hdsd_tab',id)}catch(e){}document.body.classList.remove('navopen')}
+links.forEach(a=>a.addEventListener('click',e=>{e.preventDefault();clearSearch();show(a.dataset.p);history.replaceState(null,'','#'+a.dataset.p)}));
+panes.forEach((p,i)=>{const pg=document.createElement('div');pg.className='pager';const pr=panes[i-1],nx=panes[i+1];pg.innerHTML=(pr?`<a href="#${pr.id}" data-p="${pr.id}"><small>← Trước</small>${pr.querySelector('h2').textContent}</a>`:'<span style="flex:1"></span>')+(nx?`<a class="nx" href="#${nx.id}" data-p="${nx.id}"><small>Tiếp →</small>${nx.querySelector('h2').textContent}</a>`:'<span style="flex:1"></span>');pg.querySelectorAll('a').forEach(a=>a.onclick=e=>{e.preventDefault();show(a.dataset.p)});p.append(pg)});
+document.querySelectorAll('.pc table').forEach(t=>{const w=document.createElement('div');w.className='tw';t.replaceWith(w);w.append(t)});
+let start=(location.hash||'').slice(1);try{start=start||localStorage.getItem('hdsd_tab')}catch(e){}show(document.getElementById(start)?start:'s1',false);
+document.getElementById('allBtn').onclick=()=>{clearSearch();document.body.classList.add('all');links.forEach(a=>a.classList.remove('on'))};
+document.getElementById('printBtn').onclick=()=>window.print();
+document.getElementById('menuBtn').onclick=()=>document.body.classList.toggle('navopen');
+document.getElementById('themeBtn').onclick=()=>{const r=document.documentElement,d=r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches);r.dataset.theme=d?'light':'dark'};
+const q=document.getElementById('q'),fold=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase();
+const units=[...document.querySelectorAll('.pc tr,.pc li,.pc p,.pc h3,.pc h4,.pc .note,.pc .tip')].filter(e=>!e.querySelector('th'));
+units.forEach(u=>{u._t=fold(u.textContent);u._h=u.innerHTML});
+function clearSearch(){if(!document.body.classList.contains('searching'))return;q.value='';run('')}
+function run(v){const k=fold(v.trim());document.body.classList.toggle('searching',!!k);let total=0;const per={};units.forEach(u=>{u.innerHTML=u._h;u.classList.remove('hidden-row')});
+ if(!k){document.querySelectorAll('.tw.nohit').forEach(w=>w.classList.remove('nohit'));panes.forEach(p=>p.classList.remove('match'));links.forEach(a=>a.querySelector('.hit').textContent='');document.body.classList.remove('none');return}
+ units.forEach(u=>{const ok=u._t.includes(k);const pane=u.closest('.pane').id;if(u.tagName==='TR')u.classList.toggle('hidden-row',!ok);if(ok){per[pane]=(per[pane]||0)+1;total++;if(u.tagName!=='TR'||true)mark(u,k)}});
+ document.querySelectorAll('.tw').forEach(w=>w.classList.toggle('nohit',![...w.querySelectorAll('tr')].some(r=>!r.querySelector('th')&&!r.classList.contains('hidden-row'))));panes.forEach(p=>p.classList.toggle('match',!!per[p.id]));links.forEach(a=>a.querySelector('.hit').textContent=per[a.dataset.p]||'');document.body.classList.toggle('none',!total)}
+function mark(el,k){const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);const ns=[];while(w.nextNode())ns.push(w.currentNode);for(const n of ns){const f=fold(n.nodeValue);const i=f.indexOf(k);if(i<0)continue;const r=document.createRange();r.setStart(n,i);r.setEnd(n,i+k.length);const m=document.createElement('mark');try{r.surroundContents(m)}catch(e){}}}
+let tm;q.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(()=>run(q.value),120)});
+document.addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus()}if(e.key==='Escape'){clearSearch();q.blur()}});
+</script></body></html>
