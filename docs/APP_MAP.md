@@ -1,6 +1,6 @@
 # Bản đồ mã nguồn HIV Surveillance Dashboard v9.17.1 (`src/app.js`)
 
-Tài liệu kỹ thuật ánh xạ toàn bộ mã nguồn đã giải nén/format của `src/app.js` (4.675 dòng), đối chiếu với giao diện `src/shell/tinh.html`, `src/shell/vien.html`, cấu hình cửa sổ HEAD `electron/main.tinh.js`, `electron/main.vien.js` và tài liệu nghiệp vụ chính thức `docs_HUONG_DAN_SU_DUNG_v9.17.1.html`.
+Tài liệu kỹ thuật ánh xạ toàn bộ mã nguồn đã giải nén/format của `src/app.js` (4.675 dòng), đối chiếu với giao diện `src/shell/tinh.html`, `src/shell/vien.html`, cấu hình cửa sổ HEAD `desktop/main.tinh.js`, `desktop/main.vien.js` và tài liệu nghiệp vụ chính thức `docs_HUONG_DAN_SU_DUNG_v9.17.1.html`.
 
 > **Quy ước**: Mọi thông tin đều trích trực tiếp từ mã nguồn kèm bằng chứng dòng (`L...`). Các điểm suy đoán về build hoặc dữ liệu ngoài mã được đánh dấu rõ **(suy đoán)**. Các điểm khác biệt giữa mã nguồn và tài liệu hướng dẫn HTML được đánh dấu **LỆCH**.
 

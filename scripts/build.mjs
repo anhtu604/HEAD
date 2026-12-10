@@ -368,7 +368,7 @@ export function build({ selected = ["HEAD"], brand = "red-ribbon" } = {}) {
     const lower = variant.toLowerCase();
     const isUnified = variant === "HEAD";
     const shellFile = "src/shell/" + lower + ".html";
-    const mainFile = isUnified ? "electron/main.js" : "electron/main." + lower + ".js";
+    const mainFile = isUnified ? "desktop/main.js" : "desktop/main." + lower + ".js";
     const title = isUnified ? appName + " v" + version : appName + " v" + version + " — " + variant;
     let app = replaceOnce(appSource, '"__VARIANT__"', JSON.stringify(variant), appFile);
     app = replaceOnce(app, '"__VERSION__"', JSON.stringify(version), appFile);
@@ -418,14 +418,14 @@ export function build({ selected = ["HEAD"], brand = "red-ribbon" } = {}) {
     writeFileSync(join(outDir, "main.js"), main);
     writeFileSync(join(outDir, "package.json"), JSON.stringify(appPackage, null, 2) + "\n");
     writeFileSync(join(outDir, "bien_ban_v29.html"), minutes);
-    copyFileSync(join(root, "electron", "offline-lock.js"), join(outDir, "offline-lock.js"));
+    copyFileSync(join(root, "desktop", "offline-lock.js"), join(outDir, "offline-lock.js"));
     if (icon) {
       writeFileSync(join(outDir, "icon.png"), icon);
     } else {
       rmSync(join(outDir, "icon.png"), { force: true });
     }
     if (isUnified || variant === "VIEN") {
-      copyFileSync(join(root, "electron", "preload.js"), join(outDir, "preload.js"));
+      copyFileSync(join(root, "desktop", "preload.js"), join(outDir, "preload.js"));
     }
     console.log("Built " + output + "/" + variant + "/dashboard.html");
   }

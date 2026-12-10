@@ -5,9 +5,9 @@ const { build: commonConfig } = require("../package.json");
 
 const root = join(__dirname, "..");
 const variants = {
-  HEAD: require("../electron/builder.json"),
-  TINH: require("../electron/builder.tinh.json"),
-  VIEN: require("../electron/builder.vien.json"),
+  HEAD: require("../desktop/builder.json"),
+  TINH: require("../desktop/builder.tinh.json"),
+  VIEN: require("../desktop/builder.vien.json"),
 };
 
 function builderConfig(variant = "HEAD") {
