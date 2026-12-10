@@ -92,7 +92,7 @@ function launch(args) {
   const executable = candidates.find((file) => fs.statSync(file, { throwIfNoEntry: false })?.isFile());
   const data = dataArg === undefined ? defaultData : path.resolve(dataArg);
   const artifacts = outputDir || path.join(root, "out", "e2e-" + tier);
-  console.log("[e2e] Electron search order:\n  " + candidates.join("\n  "));
+  console.log("[e2e] HEAD runtime search order:\n  " + candidates.join("\n  "));
   if (!executable) {
     console.error("[e2e] electron.exe not found.");
     process.exitCode = 1;
@@ -118,13 +118,13 @@ function launch(args) {
   }, 300_000);
   child.once("error", (error) => {
     clearTimeout(watchdog);
-    console.error("[e2e] Electron launch failed:", error);
+    console.error("[e2e] HEAD launch failed:", error);
     process.exitCode = 1;
   });
   child.once("exit", (code, signal) => {
     clearTimeout(watchdog);
     process.exitCode = timedOut ? 124 : (code ?? 1);
-    console.log("[e2e] Electron exited", JSON.stringify({ code, signal, timedOut, artifacts }));
+    console.log("[e2e] HEAD exited", JSON.stringify({ code, signal, timedOut, artifacts }));
   });
 }
 

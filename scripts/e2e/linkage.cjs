@@ -16,7 +16,7 @@ function launch() {
   const candidates = [process.env.ELECTRON_PATH, ...[root, release].map(base =>
     path.join(base, "node_modules", "electron", "dist", "electron.exe"))].filter(Boolean);
   const executable = candidates.find(file => fs.statSync(file, { throwIfNoEntry: false })?.isFile());
-  assert.ok(executable, "Không tìm thấy electron.exe. Đặt ELECTRON_PATH trỏ đến Electron đang có.");
+  assert.ok(executable, "Không tìm thấy electron.exe. Đặt ELECTRON_PATH trỏ đến file chạy HEAD đang có.");
   const env = { ...process.env, HIV_OFFLINE_AUDIT: "1" };
   delete env.ELECTRON_RUN_AS_NODE;
   const { spawn } = require("node:child_process");

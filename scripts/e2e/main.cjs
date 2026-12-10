@@ -331,7 +331,7 @@ async function waitForWelcomeToClose() {
 
 async function start() {
   const manifest = JSON.parse(fs.readFileSync(path.join(build, "package.json"), "utf8"));
-  if (app.isReady()) throw new Error("Electron became ready before the release could install its offline lock");
+  if (app.isReady()) throw new Error("HEAD became ready before the release could install its offline lock");
   app.setAppPath(build);
   app.name = manifest.productName || manifest.name;
   app.setVersion(manifest.version);
@@ -2036,7 +2036,7 @@ process.on("unhandledRejection", (error) => mainError("unhandledRejection", erro
 app.on("before-quit", (event) => {
   if (finished) return;
   event.preventDefault();
-  finish("Electron quit before the test completed");
+  finish("HEAD quit before the test completed");
 });
 
 async function run() {

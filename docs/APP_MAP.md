@@ -1,6 +1,6 @@
 # Bản đồ mã nguồn HIV Surveillance Dashboard v9.17.1 (`src/app.js`)
 
-Tài liệu kỹ thuật ánh xạ toàn bộ mã nguồn đã giải nén/format của `src/app.js` (4.675 dòng), đối chiếu với giao diện `src/shell/tinh.html`, `src/shell/vien.html`, cấu hình Electron `electron/main.tinh.js`, `electron/main.vien.js` và tài liệu nghiệp vụ chính thức `docs_HUONG_DAN_SU_DUNG_v9.17.1.html`.
+Tài liệu kỹ thuật ánh xạ toàn bộ mã nguồn đã giải nén/format của `src/app.js` (4.675 dòng), đối chiếu với giao diện `src/shell/tinh.html`, `src/shell/vien.html`, cấu hình cửa sổ HEAD `electron/main.tinh.js`, `electron/main.vien.js` và tài liệu nghiệp vụ chính thức `docs_HUONG_DAN_SU_DUNG_v9.17.1.html`.
 
 > **Quy ước**: Mọi thông tin đều trích trực tiếp từ mã nguồn kèm bằng chứng dòng (`L...`). Các điểm suy đoán về build hoặc dữ liệu ngoài mã được đánh dấu rõ **(suy đoán)**. Các điểm khác biệt giữa mã nguồn và tài liệu hướng dẫn HTML được đánh dấu **LỆCH**.
 
@@ -349,7 +349,7 @@ Các lựa chọn trong cùng một bộ lọc kết hợp bằng **hoặc**, c�
 
 ## 5. Gợi ý tách module (ES Modules)
 
-Vì `app.js` hiện gói tất cả trong 1 IIFE và bản build cuối cần chạy ngoại tuyến (`file://` trong Electron không mở ES module trực tiếp trừ khi bundle lại thành 1 script bằng esbuild/Rollup *(suy đoán)*), nên tổ chức mã nguồn theo các ES module rõ ràng và build thành 1 bundle duy nhất (đồng thời tạo `pa` tự động bằng cách bundle lại entry `embed-runtime.js` dùng chung các module chia sẻ!).
+Vì `app.js` hiện gói tất cả trong 1 IIFE và bản build cuối cần chạy ngoại tuyến (`file://` trong HEAD không mở ES module trực tiếp trừ khi bundle lại thành 1 script bằng esbuild/Rollup *(suy đoán)*), nên tổ chức mã nguồn theo các ES module rõ ràng và build thành 1 bundle duy nhất (đồng thời tạo `pa` tự động bằng cách bundle lại entry `embed-runtime.js` dùng chung các module chia sẻ!).
 
 ### 5.1. Sơ đồ đề xuất các file ES module
 

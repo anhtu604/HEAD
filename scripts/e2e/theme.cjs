@@ -403,7 +403,7 @@ async function runElectron() {
   }, 60_000);
   const xlsxRec = downloads.slice(beforeXlsx).find((d) => /\.xlsx$/i.test(d.filename));
 
-  // Helper to inspect PNG corner pixel using Electron's nativeImage
+  // Helper to inspect PNG corner pixel using nativeImage
   const inspectPngCorner = (buf) => {
     const img = nativeImage.createFromBuffer(buf);
     const { width, height } = img.getSize();

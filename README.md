@@ -1,6 +1,6 @@
 # HEAD — HIV Epidemic Analytics Dashboard
 
-Dashboard giám sát HIV chạy bằng Electron. Bản TINH và bản VIEN dùng cùng mã ứng dụng và có cấu hình đóng gói riêng.
+Dashboard giám sát HIV chạy trên máy tính Windows, không cần mạng. Bản TINH và bản VIEN dùng cùng mã ứng dụng và có cấu hình đóng gói riêng.
 
 ## Build và kiểm tra
 
@@ -10,7 +10,7 @@ Chạy từ thư mục gốc dự án với Node.js và các gói đã có sẵn
 | --- | --- |
 | `npm run build` | Tạo hai bản HEAD trong `out/TINH` và `out/VIEN`. |
 | `npm run verify` | Build với `--brand=original` vào `out-verify` và đối chiếu với bộ gốc v9.17.1. |
-| `npm run offline-check` | Giải nén payload, rà URL và API mạng, rồi kiểm tra CSP và khóa Electron trong `out`. |
+| `npm run offline-check` | Giải nén payload, rà URL và API mạng, rồi kiểm tra CSP và khóa ngoại tuyến của HEAD trong `out`. |
 | `BUILD_TINH.bat` hoặc `BUILD_VIEN.bat` | Cài từ bộ nhớ đệm npm, build, kiểm chứng và đóng gói bản Windows portable x64 tương ứng. |
 
 Nguồn thương hiệu là `branding.json`. Build dùng `assets/logo-inline.svg` cho đầu trang, `assets/icon-64.png` cho favicon và `assets/icon.png` cho cửa sổ. Khi thiếu ảnh, build báo tên file thiếu và dùng tên ứng dụng ở vị trí logo. Bản đóng gói yêu cầu `assets/icon.ico` và `icon.png` đã chép vào `out`.
@@ -25,7 +25,7 @@ Tên định danh gói (`package.json`) là `head`, `appId` và `AppUserModelId`
 
 ## Nhật ký khóa ngoại tuyến
 
-Mỗi request bị khóa qua Electron webRequest ghi một dòng trong `offline-audit.log` tại thư mục userData. Một dòng gồm thời gian UTC, scheme và host. Đường dẫn, tham số, fragment và thông tin xác thực trong URL bị loại bỏ.
+Mỗi request bị HEAD chặn ghi một dòng trong `offline-audit.log` tại thư mục userData. Một dòng gồm thời gian UTC, scheme và host. Đường dẫn, tham số, fragment và thông tin xác thực trong URL bị loại bỏ.
 
 Đặt `HIV_OFFLINE_AUDIT=1` trước khi mở ứng dụng để in tổng request bị chặn trong lần chạy khi ứng dụng thoát bình thường. Bộ đếm chỉ phản ánh những request đi tới bộ lọc session. Việc xác nhận lưu lượng nền của Chromium và toàn bộ tiến trình cần đo ở tầng hệ điều hành.
 

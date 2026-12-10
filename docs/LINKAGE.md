@@ -161,7 +161,7 @@ Mã số dưới đây là khóa của danh mục `yn` trong app. Nhãn là nhã
 ## Tích hợp với dashboard
 
 - `window.HEADBridge` là API đóng băng trong IIFE của app. `getHivRecords()` trả đúng tham chiếu mảng HIV INFO sau gộp, gồm `_raw` và `_src`. Module đọc mảng tại thời điểm cần dùng. `getColumns()` trả ánh xạ tiêu đề, `getCutoffDate()` trả ngày ISO, `getVariant()` trả TINH/VIEN và `getHivSourceName()` trả tên tệp. `getFilterState()` trả các lựa chọn và kỳ báo cáo. `filterHivRecords()` áp dụng các chiều Bộ lọc chung như hàm `At()` của app. Module ghép dùng toàn bộ đầu vào. Chuỗi 95-95-95 có bộ lọc riêng.
-- `ensureLib("xlsx" | "chart" | "pptx")` dùng gói nhúng của app. Tùy chọn `{ source: true }` trả mã gói để nạp SheetJS trong Worker. `saveFile(name, bytes)` nhận `Blob`, `ArrayBuffer` hoặc mảng byte có kiểu. Với HTML trên VIEN, bridge gọi `dashboardAPI.chooseSavePath` và `dashboardAPI.writeDashboard`. Với XLSX, cả hai bản dùng cơ chế tải Blob như chức năng Excel hiện tại. IPC VIEN hiện phục vụ lưu HTML UTF-8. Lưu XLSX bằng hộp thoại IPC riêng cần mở rộng main và preload Electron.
+- `ensureLib("xlsx" | "chart" | "pptx")` dùng gói nhúng của app. Tùy chọn `{ source: true }` trả mã gói để nạp SheetJS trong Worker. `saveFile(name, bytes)` nhận `Blob`, `ArrayBuffer` hoặc mảng byte có kiểu. Với HTML trên VIEN, bridge gọi `dashboardAPI.chooseSavePath` và `dashboardAPI.writeDashboard`. Với XLSX, cả hai bản dùng cơ chế tải Blob như chức năng Excel hiện tại. IPC VIEN hiện phục vụ lưu HTML UTF-8. Lưu XLSX bằng hộp thoại IPC riêng cần mở rộng main và preload của HEAD.
 - App phát `document` event `head:hiv-ready` sau khi phân tích thành công. Định nghĩa bridge và lời gọi sự kiện nằm trong hai khối `@feature:bridge` độc lập. Xóa hai khối sẽ phục hồi nội dung gốc của app.
 - Tab GHÉP NỐI và TỬ VONG A6 dùng chung khung Nguồn dữ liệu. HMED được nạp ngay khi chọn, kể cả khi chưa phân tích HIV INFO. A6 được đọc khi bấm chạy đối soát. Ngày chốt mặc định lấy ngày khám HMED mới nhất. Khi thiếu mốc này, dùng ngày chốt HIV INFO. Xóa ngày nhập để trở về mặc định.
 - Web Worker lưu và phân tích các tệp cục bộ. Các bước đọc tệp, chuẩn hóa HIV INFO, ghép OPC và đối soát A6 phát tiến trình bằng tiếng Việt. Worker chỉ lưu phần thông tin A6 phục vụ báo cáo cho ca ghép được và trả về giao diện số đếm của các dòng khác. Không lưu dữ liệu trình duyệt giữa các phiên.
@@ -214,7 +214,7 @@ node scripts/offline-check.cjs
 node scripts/e2e/linkage.cjs tinh
 ```
 
-Đáp án trong `testdata/synth/expected.json` chứa chỉ số và tình huống đã biết trước. Benchmark mở rộng bộ mẫu lên 30.000 HIV INFO, 20.000 HMED và 100 A6, tính thời gian chuẩn hóa, ghép, lập bộ chung, đối soát và tính chuỗi trong Node. Kịch bản Electron kiểm KPI, bộ lọc, bốn lượt tải, hợp đồng số sheet, nội dung bị cấm và chụp hai tab trong `out/e2e-linkage/`. Đặt `ELECTRON_PATH` nếu Electron nằm ngoài các đường dẫn mặc định. Có thể truyền `vien` để chạy bản VIEN.
+Đáp án trong `testdata/synth/expected.json` chứa chỉ số và tình huống đã biết trước. Benchmark mở rộng bộ mẫu lên 30.000 HIV INFO, 20.000 HMED và 100 A6, tính thời gian chuẩn hóa, ghép, lập bộ chung, đối soát và tính chuỗi trong Node. Kịch bản chạy trên HEAD kiểm KPI, bộ lọc, bốn lượt tải, hợp đồng số sheet, nội dung bị cấm và chụp hai tab trong `out/e2e-linkage/`. Đặt `ELECTRON_PATH` nếu file chạy HEAD nằm ngoài các đường dẫn mặc định. Có thể truyền `vien` để chạy bản VIEN.
 
 ### Cần xác nhận khi đưa vào vận hành
 
