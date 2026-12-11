@@ -59,7 +59,23 @@ Chạy SheetJS 0.18.5 bản vendor (`legacy/src/vendor/xlsx.js`) với đúng t�
 Mỗi tệp được đọc bằng một bản SheetJS mới (bảng định dạng SSF là trạng thái toàn cục), như Worker của HEAD 1.0. Mục
 có trường `lech` là nội dung HEAD 2.0 cố ý báo lỗi thay vì đọc như HEAD 1.0 (thiết kế, Phụ lục B.1).
 
-## Nội dung JSON (định dạng 1)
+## Nạp dữ liệu (`pipeline-probes.cjs`)
+
+```
+node oracle/pipeline-probes.cjs
+```
+
+Chạy các bước đầu của hàm `Bi` (đến trước `Ne`) và ghi `oracle/out/pipeline.oracle.json` cùng các tệp HIV-INFO giả
+trong `oracle/out/pipeline/`. `IntakeParityTests` so khớp:
+
+| Mục JSON | Nội dung | Hàm HEAD 2.0 |
+|---|---|---|
+| `columns` | `Ti` trên khoảng 850 bộ tiêu đề: mọi tên cột HEAD 1.0 chấp nhận (lấy từ mã `Ti`) và biến thể hoa thường, bỏ dấu, dạng tách dấu, khoảng trắng, dấu nháy | `ColumnMap.Detect` |
+| `dedup` | 800 bảng nhỏ ngẫu nhiên có nhiều dòng trùng (biến thể dấu, khoảng trắng, ô null, ô thiếu khóa, ngày trước 1970, ngày lỗi), 40% có quyết định gỡ trùng: `wi`, `inspectDateColumns`, `isSecondaryCaseValue`, `findSuspectHtnsg` | `Deduplicator`, `DateColumnCheck`, `SuspectHtnsg` |
+| `tables` | Bảng rỗng, thiếu cột Tỉnh, thiếu cột Xã, chỉ có mã xã, toàn ca phụ, dòng đầu thiếu khóa | `CaseIntake.Prepare` |
+| `files` | Tệp HIV-INFO giả 2.000 và 300 dòng, bản xlsx và CSV UTF-16LE, có và không giữ ca phụ | `SpreadsheetImport`, `CaseIntake.Prepare` |
+
+## Nội dung JSON của `run.cjs` (định dạng 1)
 
 | Mục | Nguồn trong HEAD 1.0 |
 |---|---|
@@ -74,7 +90,7 @@ có trường `lech` là nội dung HEAD 2.0 cố ý báo lỗi thay vì đọc 
 Quy ước: ngày ghi `{"$date": "yyyy-mm-ddTHH:MM:SS.mmm"}` theo giờ địa phương; `Map` thành `{"$map": [[khóa, giá trị]…]}`;
 `Set` thành `{"$set": […]}`. Thứ tự phần tử giữ nguyên như HEAD 1.0.
 
-## Phạm vi hiện tại (P1, lớp hàm cơ bản và đọc tệp)
+## Phạm vi hiện tại (P1, lớp hàm cơ bản, đọc tệp và nạp dữ liệu)
 
 Các bước dữ liệu của hàm `Bi()` đến ngày chốt. Các phần còn lại của mục 16.1 (KPI, 19 bảng, biểu đồ, bản đồ, cảnh
 báo, PHCR, ghép nối, HMED, A6, TT05, HTML nhúng) và ma trận tuyến × bộ lọc × kỳ báo cáo được thêm ở P1–P4, cùng lúc

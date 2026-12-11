@@ -1,0 +1,266 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Head.Domain.Tables;
+using Head.Engine.Columns;
+using Head.Engine.Intake;
+using Head.Import;
+
+namespace Head.Parity.Tests;
+
+/// <summary>
+/// So khớp lớp nạp dữ liệu (nhận diện cột, loại ca phụ, cảnh báo ngày, gộp trùng 3 bước, nhóm nghi trùng) với HEAD 1.0
+/// (oracle/pipeline-probes.cjs → pipeline.oracle.json). Mỗi phần được viết thành JSON cùng dạng với oracle rồi so chuỗi;
+/// riêng dòng dữ liệu so theo từng cột (bỏ qua thứ tự khóa của đối tượng JS).
+/// </summary>
+public sealed class IntakeParityTests
+{
+    private static JsonElement Root => Oracle.Load("pipeline.oracle.json");
+
+    private static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private static string Text(JsonNode? node) => node?.ToJsonString(Compact) ?? "null";
+
+    private static string Text(JsonElement e) => Text(JsonNode.Parse(e.GetRawText()));
+
+    private static JsonArray Ints(IEnumerable<int> values) => new(values.Select(v => (JsonNode?)v).ToArray());
+
+    private static JsonArray Strings(IEnumerable<string> values) => new(values.Select(v => (JsonNode?)v).ToArray());
+
+    private static JsonObject ShowMap(ColumnMap map)
+    {
+        var o = new JsonObject();
+        foreach (var (key, value) in map.Entries())
+        {
+            o[key] = value is string s ? s : Strings((IReadOnlyList<string>)value);
+        }
+
+        return o;
+    }
+
+    private static JsonArray ShowWarnings(IEnumerable<DateFormatWarning> warnings) =>
+        new(warnings.Select(w => (JsonNode?)new JsonObject
+        {
+            ["field"] = w.Field,
+            ["colName"] = w.ColumnName,
+            ["label"] = w.Label,
+            ["mmddCount"] = w.MonthDayCount,
+            ["invalidCount"] = w.InvalidCount,
+        }).ToArray());
+
+    private static JsonArray ShowAudit(IEnumerable<DedupGroup> audit) =>
+        new(audit.Select(a =>
+        {
+            var filled = new JsonObject();
+            foreach (var (col, src) in a.Filled)
+            {
+                filled[col] = src;
+            }
+
+            return (JsonNode?)new JsonObject
+            {
+                ["step"] = a.Step,
+                ["key"] = a.Key,
+                ["keyParts"] = new JsonObject
+                {
+                    ["name"] = a.KeyParts.Name,
+                    ["sex"] = a.KeyParts.Sex,
+                    ["birth"] = a.KeyParts.Birth,
+                    ["stepValue"] = a.KeyParts.StepValue,
+                },
+                ["master"] = a.Master,
+                ["members"] = Ints(a.Members),
+                ["rows"] = Ints(a.Rows),
+                ["removed"] = Ints(a.Removed),
+                ["filled"] = filled,
+            };
+        }).ToArray());
+
+    private static JsonArray ShowMembers(IEnumerable<SuspectMember> members) =>
+        new(members.Select(m => (JsonNode?)new JsonObject { ["src"] = m.Src, ["patientCode"] = m.PatientCode }).ToArray());
+
+    private static JsonObject ShowSuspect(SuspectHtnsg s) => new()
+    {
+        ["groups"] = new JsonArray(s.Groups.Select(g => (JsonNode?)new JsonObject
+        {
+            ["groupId"] = g.GroupId,
+            ["key"] = g.Key,
+            ["members"] = ShowMembers(g.Members),
+        }).ToArray()),
+        ["bySrc"] = new JsonObject
+        {
+            ["$map"] = new JsonArray(s.BySrc.Select(e => (JsonNode?)new JsonArray(
+                e.Key,
+                new JsonObject
+                {
+                    ["groupId"] = e.Value.GroupId,
+                    ["key"] = e.Value.Key,
+                    ["members"] = ShowMembers(e.Value.Members),
+                    ["partners"] = ShowMembers(e.Value.PartnersOf(e.Key)),
+                })).ToArray()),
+        },
+        ["groupCount"] = s.GroupCount,
+        ["recordCount"] = s.RecordCount,
+    };
+
+    private const string MissingMark = "<không có khóa>";
+
+    /// <summary>Dòng theo từng cột: giá trị, null, hoặc dấu khóa không có.</summary>
+    private static JsonArray ShowRows(IReadOnlyList<string> columns, IEnumerable<ImportedRow> rows) =>
+        new(rows.Select(r => (JsonNode?)new JsonArray(
+            columns.Select((_, i) => r.Has(i) ? (JsonNode?)r.Values[i] : MissingMark).ToArray())).ToArray());
+
+    private static JsonArray ShowRows(IReadOnlyList<string> columns, JsonElement rows) =>
+        new(rows.EnumerateArray().Select(r => (JsonNode?)new JsonArray(
+            columns.Select(c => r.TryGetProperty(c, out var v) ? (JsonNode?)v.GetString() : MissingMark).ToArray())).ToArray());
+
+    /// <summary>Bảng như sheet_to_json trả về, từ các cột và đối tượng dòng của oracle.</summary>
+    private static ImportedTable Table(IReadOnlyList<string> columns, JsonElement rows)
+    {
+        var list = new List<ImportedRow>();
+        foreach (var r in rows.EnumerateArray())
+        {
+            var values = new string?[columns.Count];
+            var missing = new bool[columns.Count];
+            for (var i = 0; i < columns.Count; i++)
+            {
+                if (r.TryGetProperty(columns[i], out var v))
+                {
+                    values[i] = v.GetString();
+                }
+                else
+                {
+                    missing[i] = true;
+                }
+            }
+
+            list.Add(new ImportedRow(values, missing.Any(m => m) ? missing : null));
+        }
+
+        return new ImportedTable("Sheet1", columns, list);
+    }
+
+    private static string[] Names(JsonElement e) => e.EnumerateArray().Select(x => x.GetString()!).ToArray();
+
+    private static void Check(Mismatches miss, string where, string part, string got, string want) =>
+        miss.Check(got == want, () => $"  {where} · {part}\n    C#: {Trim(got)}\n    JS: {Trim(want)}");
+
+    private static string Trim(string s) => s.Length > 600 ? s[..600] + "…" : s;
+
+    [Fact]
+    public void ColumnDetection()
+    {
+        var miss = new Mismatches("Ti");
+        foreach (var pair in Root.GetProperty("columns").EnumerateArray())
+        {
+            var headers = Names(pair[0]);
+            Check(miss, Text(pair[0]), "colMap", Text(ShowMap(ColumnMap.Detect(headers))), Text(pair[1]));
+        }
+
+        miss.AssertNone();
+    }
+
+    [Fact]
+    public void Deduplication()
+    {
+        var miss = new Mismatches("wi");
+        var n = 0;
+        foreach (var pair in Root.GetProperty("dedup").EnumerateArray())
+        {
+            var input = pair[0];
+            var want = pair[1];
+            var where = "bảng " + n++;
+            var columns = Names(input.GetProperty("columns"));
+            var table = Table(columns, input.GetProperty("rows"));
+            var srcs = input.GetProperty("srcs").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+            var exclusions = input.TryGetProperty("exclusions", out var ex)
+                ? ex.EnumerateArray().Select(x => new DedupPair(
+                    x.GetProperty("step").GetString()!, x.GetProperty("srcA").GetInt32(), x.GetProperty("srcB").GetInt32())).ToArray()
+                : null;
+
+            var map = ColumnMap.Detect(columns);
+            Check(miss, where, "colMap", Text(ShowMap(map)), Text(want.GetProperty("colMap")));
+            Check(miss, where, "dateFormatWarnings",
+                Text(ShowWarnings(DateColumnCheck.Inspect(columns, table.Rows, map))), Text(want.GetProperty("dateFormatWarnings")));
+            var secondary = table.Rows.Select(r => (JsonNode?)(map.CaseType.Length > 0
+                && Head.Engine.Dates.ViDateParser.IsSecondaryCase(r.Get(Array.IndexOf(columns, map.CaseType))))).ToArray();
+            Check(miss, where, "secondary", Text(new JsonArray(secondary)), Text(want.GetProperty("secondary")));
+
+            var result = Deduplicator.Run(columns, columns, table.Rows, map, srcs, exclusions);
+            var wantDedup = want.GetProperty("dedup");
+            Check(miss, where, "audit", Text(ShowAudit(result.Audit)), Text(wantDedup.GetProperty("audit")));
+            Check(miss, where, "srcs", Text(Ints(result.Srcs)), Text(wantDedup.GetProperty("srcs")));
+            Check(miss, where, "rows", Text(ShowRows(columns, result.Rows)), Text(ShowRows(columns, wantDedup.GetProperty("rows"))));
+            Check(miss, where, "suspect",
+                Text(ShowSuspect(SuspectHtnsg.Find(columns, result.Rows, result.Srcs, map))), Text(want.GetProperty("suspect")));
+        }
+
+        miss.AssertNone();
+    }
+
+    private static void CompareIntake(Mismatches miss, string where, Func<IntakeResult> run, JsonElement want)
+    {
+        IntakeResult got;
+        try
+        {
+            got = run();
+        }
+        catch (IntakeException e)
+        {
+            var wantError = want.TryGetProperty("error", out var w) ? w.GetString() : "<không lỗi>";
+            Check(miss, where, "error", e.Message, wantError ?? "");
+            return;
+        }
+
+        if (want.TryGetProperty("error", out var err))
+        {
+            Check(miss, where, "error", "<không lỗi>", err.GetString()!);
+            return;
+        }
+
+        Check(miss, where, "columns", Text(Strings(got.Columns)), Text(want.GetProperty("columns")));
+        Check(miss, where, "colMap", Text(ShowMap(got.Map)), Text(want.GetProperty("colMap")));
+        Check(miss, where, "secondary", Text(Ints(got.SecondarySrcs)), Text(want.GetProperty("secondary")));
+        Check(miss, where, "keptSrcs", Text(Ints(got.KeptSrcs)), Text(want.GetProperty("keptSrcs")));
+        Check(miss, where, "dateFormatWarnings", Text(ShowWarnings(got.DateFormatWarnings)), Text(want.GetProperty("dateFormatWarnings")));
+        var wantDedup = want.GetProperty("dedup");
+        Check(miss, where, "audit", Text(ShowAudit(got.Dedup.Audit)), Text(wantDedup.GetProperty("audit")));
+        Check(miss, where, "srcs", Text(Ints(got.Dedup.Srcs)), Text(wantDedup.GetProperty("srcs")));
+        Check(miss, where, "rows",
+            Text(ShowRows(got.Columns, got.Dedup.Rows)), Text(ShowRows(got.Columns, wantDedup.GetProperty("rows"))));
+        Check(miss, where, "suspect", Text(ShowSuspect(got.Suspect)), Text(want.GetProperty("suspect")));
+    }
+
+    [Fact]
+    public void IntakeTables()
+    {
+        var miss = new Mismatches("Bi (bảng nhỏ)");
+        foreach (var pair in Root.GetProperty("tables").EnumerateArray())
+        {
+            var input = pair[0];
+            var table = Table(Names(input.GetProperty("columns")), input.GetProperty("rows"));
+            CompareIntake(miss, input.GetProperty("name").GetString()!, () => CaseIntake.Prepare(table), pair[1]);
+        }
+
+        miss.AssertNone();
+    }
+
+    [Fact]
+    public void IntakeFiles()
+    {
+        var miss = new Mismatches("Bi (tệp giả)");
+        var count = 0;
+        foreach (var pair in Root.GetProperty("files").EnumerateArray())
+        {
+            var file = pair[0].GetProperty("file").GetString()!;
+            var keep = pair[0].GetProperty("keepSecondary").GetBoolean();
+            var path = Path.Combine(Oracle.OutDirectory(), "pipeline", file);
+            var table = SpreadsheetImport.Read(File.ReadAllBytes(path), file);
+            CompareIntake(miss, file + (keep ? " (giữ ca phụ)" : ""), () => CaseIntake.Prepare(table, keep), pair[1]);
+            count++;
+        }
+
+        Assert.True(count >= 6, $"pipeline.oracle.json chỉ có {count} lượt tệp");
+        miss.AssertNone();
+    }
+}

@@ -53,6 +53,10 @@ jobs:
       - name: Oracle đọc tệp HEAD 1.0
         run: node oracle/import-probes.cjs
 
+      # Kết quả chuẩn của lớp nạp dữ liệu: nhận diện cột, loại ca phụ, cảnh báo ngày, gộp trùng 3 bước, nghi trùng.
+      - name: Oracle nạp dữ liệu HEAD 1.0
+        run: node oracle/pipeline-probes.cjs
+
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 

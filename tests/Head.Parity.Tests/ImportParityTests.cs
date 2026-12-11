@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Head.Domain.Js;
+using Head.Domain.Tables;
 using Head.Import;
 using Head.Import.Csv;
 using Head.Import.Ssf;

@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Head.Domain.Js;
+using Head.Domain.Tables;
 using Head.Import.Csv;
 using Head.Import.Xlsx;
 

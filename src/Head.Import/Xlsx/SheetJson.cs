@@ -1,20 +1,8 @@
 using System.Globalization;
 using Head.Domain.Js;
+using Head.Domain.Tables;
 
 namespace Head.Import.Xlsx;
-
-/// <summary>
-/// Một dòng dữ liệu như <c>sheet_to_json</c> của HEAD 1.0 trả về. <see cref="Values"/> theo thứ tự
-/// <see cref="ImportedTable.Columns"/>; null là chữ rỗng của JS <c>null</c> (ô lỗi #NULL!). <see cref="Missing"/> đánh
-/// dấu khóa không có trong đối tượng JS (undefined), null khi dòng có đủ khóa.
-/// </summary>
-public sealed record ImportedRow(string?[] Values, bool[]? Missing);
-
-/// <summary>Bảng đọc từ tệp: tên sheet đã chọn, khóa cột theo thứ tự Object.keys, các dòng không rỗng.</summary>
-public sealed record ImportedTable(string? SheetName, IReadOnlyList<string> Columns, IReadOnlyList<ImportedRow> Rows)
-{
-    public static readonly ImportedTable Empty = new(null, [], []);
-}
 
 /// <summary>
 /// <c>XLSX.utils.sheet_to_json(sheet, {defval: "", raw: false})</c> của SheetJS 0.18.5: hàng đầu của vùng !ref là tiêu

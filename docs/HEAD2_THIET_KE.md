@@ -226,9 +226,10 @@ Các trường chuẩn hóa dùng tên tiếng Anh rõ nghĩa trong mã (theo b�
 | `TextNormalizer` | Bỏ dấu, chuẩn hóa khóa `[a-z0-9]`, tên tỉnh, tên xã ba mức | `at`, `G`, `ne`, `ee`, `H` |
 | `CommuneLookup` | Tra xã và khu vực ba mức, đánh dấu nhập nhằng | `Dt` |
 | `ViDateParser` | Đọc ngày kiểu Việt Nam, serial Excel 1900/1904, cảnh báo định dạng | `HEADDateUtils.parseViDate`, `bt`, `inspectDateColumns` |
-| `HivColumnDetector` | Nhận diện 35+ trường HIV INFO theo tiêu đề | `Ti` |
-| `SecondaryCaseFilter` | Loại "Ca phụ" | `isSecondaryCaseValue` |
-| `Deduplicator` | Gộp trùng 3 bước (CCCD, CMND, XNKĐ), chọn bản ghi chính, điền ô trống, xem khóa gộp, gỡ trùng theo quyết định | `wi`, khối `@dedup-engine` |
+| `ColumnMap` | Nhận diện 43 trường HIV INFO theo tiêu đề (đã làm, khớp oracle) | `Ti` |
+| `CaseIntake`, `DateColumnCheck` | Kiểm tra cột bắt buộc, loại "Ca phụ", cảnh báo định dạng ngày (đã làm, khớp oracle) | `Bi`, `isSecondaryCaseValue`, `inspectDateColumns` |
+| `Deduplicator` | Gộp trùng 3 bước (CCCD, CMND, XNKĐ), chọn bản ghi chính, điền ô trống, gỡ trùng theo quyết định (đã làm, khớp oracle); xem khóa gộp ở lớp giao diện | `wi`, khối `@dedup-engine` |
+| `SuspectHtnsg` | Nhóm nghi trùng Họ tên + Năm sinh + Giới tính sau gộp trùng (đã làm, khớp oracle) | `findSuspectHtnsg` |
 | `CccdConflictDetector` | Trùng CCCD khác người | `Oi` |
 | `RecordNormalizer` | Chuẩn hóa từng bản ghi, phân loại đối tượng, đường lây, nhóm tuổi, trạng thái, nguyên nhân tử vong | `Ne`, `Jn`, `$e`, `Ci`, `be`, `Je` |
 | `QualityRules` | 8 mục thiếu thông tin và CCCD, XNNM, 14 cờ lỗi logic, thời gian chuyển GSCB | `Re`, `Hi`, `Ri`, `Ee` |
@@ -259,7 +260,7 @@ Các trường chuẩn hóa dùng tên tiếng Anh rõ nghĩa trong mã (theo b�
 |---|---|---|
 | Làm tròn | `Math.round(2.5) = 3`, `Math.round(-2.5) = -2` | Viết hàm `JsMath.Round` tái hiện đúng; cấm dùng `Math.Round` mặc định (làm tròn kiểu ngân hàng) |
 | Định dạng số | `toLocaleString("vi-VN")`, `toFixed` | Hàm định dạng riêng, không phụ thuộc culture của hệ điều hành |
-| Ngày giờ | `new Date(y, m-1, d)` theo giờ địa phương; `toISOString()` theo UTC | Dùng `DateOnly` cho ngày lịch; tái hiện riêng các chỗ HEAD 1.0 chuyển sang UTC (LECH-01) |
+| Ngày giờ | `new Date(y, m-1, d)` theo giờ địa phương; `toISOString()` theo UTC | Dùng `DateOnly` cho ngày lịch; tái hiện riêng các chỗ HEAD 1.0 chuyển sang UTC (nếu có; LECH-01 không còn ở mã hiện tại) |
 | Serial Excel | SheetJS xử lý hệ 1900 (có lỗi năm nhuận 1900) và 1904 | Tái hiện đúng quy tắc của SheetJS |
 | So sánh, sắp xếp chuỗi | `localeCompare("vi")` | `CompareInfo` với culture `vi-VN` cố định; kiểm thử thứ tự trên danh sách tỉnh, xã thật |
 | Chuẩn hóa Unicode | `normalize("NFD")` | `string.Normalize(NormalizationForm.FormD)`; kiểm tra chữ `đ`, `Đ` |
@@ -283,7 +284,7 @@ Các trường chuẩn hóa dùng tên tiếng Anh rõ nghĩa trong mã (theo b�
    - Bộ đọc (`SpreadsheetImport`) là bản chép phần đọc của SheetJS 0.18.5 với đúng tùy chọn của HEAD 1.0 (`cellDates`, `sheet_to_json` với `defval: ""`, `raw: false`): XML của xlsx, bảng chuỗi dùng chung, định dạng số SSF, ngày theo múi giờ Việt Nam (kể cả các lần đổi múi trước 1975), bộ đọc DSV cho CSV và bộ đọc ngày của V8 (`JsDateParser`).
    - Đã khớp oracle 100%: 54 tệp xlsx, 35 tệp CSV, khoảng 27.000 chuỗi ngày, 29.000 cặp định dạng SSF, 89.000 cặp định dạng số (`ImportParityTests`).
    - Các quirk của HEAD 1.0 được tái hiện (LECH-14 đến LECH-18); các dạng tệp chưa đọc được ghi ở Phụ lục B.1.
-4. Nhận diện cột theo các tên chấp nhận ở `legacy/docs/LINKAGE.md` và hàm `Ti`.
+4. Nhận diện cột theo các tên chấp nhận ở `legacy/docs/LINKAGE.md` và hàm `Ti` (`ColumnMap`). Sau đó `CaseIntake` kiểm tra cột Tỉnh, Xã bắt buộc, loại ca phụ, cảnh báo định dạng ngày, gộp trùng 3 bước và tìm nhóm nghi trùng; đã khớp oracle 100% trên khoảng 850 bộ tiêu đề, 800 bảng gộp trùng và tệp giả 2.000 dòng (`IntakeParityTests`).
 5. Từ chối tệp sai cấu trúc kèm thông báo thiếu sheet hoặc cột cụ thể. Bỏ qua tệp trùng theo băm SHA-256 nội dung.
 6. "Ngày xuất tệp" lấy từ thời điểm sửa đổi tệp như HEAD 1.0; không có thì dùng ngày hiện tại.
 7. Toàn bộ dòng gốc được lưu vào CSDL trong một transaction. Lỗi giữa chừng thì không lưu gì.
@@ -715,7 +716,7 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 
 | Mã | Sai lệch | Vị trí HEAD 1.0 |
 |---|---|---|
-| LECH-01 | Gộp trùng bước 3 dùng ngày theo UTC trong khi ngày đọc theo giờ địa phương; ở UTC+7, ngày có thể lùi 1 ngày, cùng một ngày có thể tạo hai khóa | `wi` |
+| LECH-01 | Gộp trùng bước 3 dùng ngày theo UTC trong khi ngày đọc theo giờ địa phương; ở UTC+7, ngày có thể lùi 1 ngày, cùng một ngày có thể tạo hai khóa. Không còn ở mã trong `legacy/`: `wi` truyền `me` (ngày theo giờ địa phương) làm `formatIso`; oracle xác nhận ngày 11/12/2026. Mô tả ở `APP_MAP.md` thuộc bản cũ | `wi` |
 | LECH-02 | Mẫu số "Sai định dạng CCCD" loại các giá trị "Không rõ", nhưng tử số vẫn tính, tỷ lệ có thể vượt 100% | `Re`, `Hi` |
 | LECH-03 | Top 10 nơi XNNM tách tên cơ sở và năm bằng dấu cách; tên cơ sở có dấu cách bị tách sai | `de` |
 | LECH-04 | Điều kiện năm XNKĐ từ 2017 ở mục B.3 không nêu trong hướng dẫn sử dụng | `Re` |
