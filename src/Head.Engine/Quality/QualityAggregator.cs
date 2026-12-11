@@ -212,22 +212,6 @@ public sealed partial class QualityAggregator(IReadOnlyList<string> columns, Col
         ];
     }
 
-    /// <summary><c>classifyLifeAtCutoff</c>: ngoài kỳ (chưa XNKĐ tại ngày chốt), không rõ, tử vong, còn sống.</summary>
-    public static string LifeAtCutoff(CaseRecord r, DateOnly cutoff)
-    {
-        if (r.DxDate is not { } dx || dx > cutoff)
-        {
-            return "out";
-        }
-
-        if (LogicFlags.UnknownDeathDate(r))
-        {
-            return "unknown";
-        }
-
-        return r.DeathDate is { } death && death <= cutoff ? "dead" : "alive";
-    }
-
     private static double LocalMs(DateOnly d) => JsLocalTime.FromLocal(d.Year, d.Month - 1, d.Day);
 
     /// <summary><c>Re</c>: tổng hợp chất lượng trên các bản ghi thô đã lọc (đã có cờ lỗi logic).</summary>
@@ -290,7 +274,7 @@ public sealed partial class QualityAggregator(IReadOnlyList<string> columns, Col
                 }
             }
 
-            if (LifeAtCutoff(a, e.LifeCutoff) != "alive")
+            if (CaseLife.AtCutoff(a, e.LifeCutoff) != LifeState.Alive)
             {
                 continue;
             }

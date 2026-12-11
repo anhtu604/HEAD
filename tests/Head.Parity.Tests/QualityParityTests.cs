@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Head.Engine.Columns;
+using Head.Engine.Filters;
 using Head.Engine.Quality;
 using Head.Engine.Records;
 

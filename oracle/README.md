@@ -78,6 +78,25 @@ trong `oracle/out/pipeline/`. `IntakeParityTests` so khớp:
 
 Ngày trong bản ghi được so theo ngày lịch: HEAD 1.0 giữ đối tượng `Date` lúc 0 giờ địa phương, HEAD 2.0 giữ `DateOnly`.
 
+## Bộ lọc và kỳ báo cáo (`filter-probes.cjs`)
+
+```
+node oracle/filter-probes.cjs
+```
+
+Ghi `oracle/out/filters.oracle.json` và tệp HIV-INFO giả (xlsx) trong `oracle/out/filters/`. Các phép thử ở mục `filters`
+của `IntakeParityTests` so khớp:
+
+| Mục JSON | Nội dung | Hàm HEAD 2.0 |
+|---|---|---|
+| `collation` | Khoảng 110 chuỗi (dấu tiếng Việt, hoa thường, Đ/D, số trong chuỗi, khoảng trắng, dấu câu, dạng tách dấu): thứ tự sắp xếp và dấu của `rt` cho mọi cặp | `ViCollation` |
+| `matcher` | 4.000 ca `periodMatcher`: kỳ vắt năm, so sánh cùng kỳ và cả năm, ngày đúng ngày chốt và ngày kế tiếp, không có ngày chốt | `ReportPeriods.Matcher` |
+| `files`, `tables` | Tệp giả 2.000 và 300 dòng (có ca phụ đã loại) và 20 bảng ngẫu nhiên của `pipeline-probes`: lựa chọn của bộ lọc chung (khu vực, xã theo tỉnh và khu vực đang chọn) và nâng cao, năm của dữ liệu, kỳ mặc định, rồi 40 lượt lọc ngẫu nhiên mỗi bộ (bộ lọc, kỳ, ngày chốt) với nhãn kỳ và các tập `At`, `dn`, `Le`, `secInScope`, `Ae`, `Sa` | `FilterOptions`, `ReportPeriods`, `CaseFilter`, `FilteredRecords` |
+
+Danh sách lựa chọn được dựng lại theo đúng biểu thức của `_i` và `In` (hai hàm gắn với điều khiển giao diện), dùng hàm
+so sánh, thứ tự nhóm tuổi, thứ tự đối tượng của HEAD 1.0; bộ lọc nâng cao gọi thẳng hàm của HEAD 1.0. Chưa gồm phạm vi
+tuyến và hai bộ lọc HMED.
+
 ## Nội dung JSON của `run.cjs` (định dạng 1)
 
 | Mục | Nguồn trong HEAD 1.0 |

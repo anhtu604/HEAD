@@ -57,6 +57,10 @@ jobs:
       - name: Oracle nạp dữ liệu HEAD 1.0
         run: node oracle/pipeline-probes.cjs
 
+      # Kết quả chuẩn của bộ lọc và kỳ báo cáo: thứ tự so sánh tiếng Việt, lựa chọn, kỳ mặc định, nhãn kỳ, tập sau lọc.
+      - name: Oracle bộ lọc HEAD 1.0
+        run: node oracle/filter-probes.cjs
+
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 

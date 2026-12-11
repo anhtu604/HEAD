@@ -149,6 +149,12 @@ public static partial class HivClassifier
         return n < 15 ? "<15" : n < 20 ? "15–19" : n < 25 ? "20–24" : n < 50 ? "25–49" : "50+";
     }
 
+    /// <summary><c>Kt</c>: 5 nhóm tuổi phát hiện theo thứ tự hiển thị (giá trị khác, như "Không rõ", đứng trước).</summary>
+    public static readonly IReadOnlyList<string> AgeGroups = ["<15", "15–19", "20–24", "25–49", "50+"];
+
+    /// <summary><c>fn</c>: bốn nhóm đường lây theo thứ tự hiển thị.</summary>
+    public static readonly IReadOnlyList<string> RouteGroups = ["Tình dục", "Đường máu", "Mẹ truyền sang con", Unknown];
+
     /// <summary><c>be</c>: nhóm tuổi người còn sống, tử vong (6 nhóm).</summary>
     public static string AgeGroupAlive(double? birthYear, DateOnly? at)
     {

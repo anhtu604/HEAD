@@ -22,6 +22,7 @@ public sealed class IntakeException(string message) : Exception(message);
 /// <param name="Cccd">Trùng CCCD khác người, trên dữ liệu thô sau khi loại ca phụ.</param>
 /// <param name="RawRecords">Bản ghi chuẩn hóa của dữ liệu thô sau khi loại ca phụ (<c>dt</c> của HEAD 1.0), có 15 cờ lỗi logic.</param>
 /// <param name="DedupedRecords">Bản ghi chuẩn hóa của dữ liệu đã gộp trùng (<c>j</c> của HEAD 1.0).</param>
+/// <param name="SecondaryRecords">Bản ghi chuẩn hóa của các ca phụ đã loại (<c>secRemovedRecs</c>).</param>
 /// <param name="DefaultCutoff">Ngày chốt mặc định: Ngày XNKĐ mới nhất trên dữ liệu đã gộp trùng.</param>
 public sealed record IntakeResult(
     IReadOnlyList<string> Columns,
@@ -35,6 +36,7 @@ public sealed record IntakeResult(
     CccdConflicts Cccd,
     IReadOnlyList<CaseRecord> RawRecords,
     IReadOnlyList<CaseRecord> DedupedRecords,
+    IReadOnlyList<CaseRecord> SecondaryRecords,
     DateOnly? DefaultCutoff);
 
 /// <summary>Tham số của các bước nạp dữ liệu.</summary>
@@ -79,12 +81,14 @@ public static class CaseIntake
         var keptRows = new List<ImportedRow>();
         var keptSrcs = new List<int>();
         var secondary = new List<int>();
+        var secondaryRows = new List<ImportedRow>();
         for (var idx = 0; idx < table.Rows.Count; idx++)
         {
             var row = table.Rows[idx];
             if (map.CaseType.Length > 0 && !options.KeepSecondary && ViDateParser.IsSecondaryCase(lookup.Get(row, map.CaseType)))
             {
                 secondary.Add(idx + 2);
+                secondaryRows.Add(row);
             }
             else
             {
@@ -118,6 +122,7 @@ public static class CaseIntake
             cccd,
             rawRecords,
             deduped,
+            normalizer.NormalizeAll(secondaryRows, secondary),
             QualityContext.DefaultCutoff(deduped));
     }
 }

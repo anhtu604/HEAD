@@ -66,6 +66,16 @@ function loadLegacyApp() {
       zzBuildCccdConflictMap, zzComputeSuspectHtnsg,
       // Tổng hợp chất lượng dữ liệu (tab Chất lượng) và ngữ cảnh ngày chốt, kỳ báo cáo.
       Re, Ee, Hi, reportLifeCutoff,
+      // Bộ lọc, kỳ báo cáo và các tập bản ghi sau lọc (oracle/filter-probes.cjs).
+      filters: {
+        rt, Kt, vn, Zn, X, fn, E, minorityOption, unknownFilterValue,
+        advancedFilterDefinitions, advancedValues, Hn, validDeathEvent, oi,
+        periodMatcher, monthInPeriod, periodMonths, monthLabel, comparisonMonthLimit,
+        jt, He, gn, partialCutoffYear, comparisonLabel, setDefaultPeriod,
+        pendingPeriod: () => ({ ...pendingPeriod, years: [...pendingPeriod.years] }),
+        period: () => ({ ...A }),
+        At, dn, Le, secInScope, Ae, Sa,
+      },
       dateUtils: HEADDateUtils,
       // Hàm cơ bản cho phép so khớp từng hàm (oracle/probes.cjs).
       fn: { H, G, at, ne, ee, xe, P, Rt, Jn, Ce, $i, $e, wt, ke, ie, Ci, be },
@@ -83,6 +93,21 @@ function loadLegacyApp() {
         // Ngày chốt (z) và kỳ báo cáo (A), như ô ngày chốt và bộ chọn kỳ của giao diện.
         if ("cutoff" in state) z = state.cutoff;
         if ("period" in state) A = { ...pendingPeriod, ...state.period };
+        // Dữ liệu đã gộp trùng (j), dữ liệu thô (dt), ca phụ đã loại (secRemovedRecs), như cuối hàm Bi.
+        if ("data" in state) {
+          j = state.data.deduped;
+          dt = state.data.raw;
+          secRemovedRecs = state.data.secondary;
+        }
+        // Năm có trong dữ liệu cho kỳ mặc định (pendingPeriod.years, tính ở _i).
+        if ("periodYears" in state) pendingPeriod.years = state.periodYears;
+        // Bộ lọc đã áp dụng (appliedFilters): khóa → tập giá trị được chọn.
+        if ("filters" in state) {
+          for (const key of Object.keys(appliedFilters)) delete appliedFilters[key];
+          for (const [key, values] of Object.entries(state.filters)) appliedFilters[key] = { selected: new Set(values) };
+        }
+        // Kết quả lọc được nhớ trong Q; mọi thay đổi trạng thái xóa bộ nhớ này như refreshAppliedFilters.
+        Q = {};
       },
     };
   })();`;

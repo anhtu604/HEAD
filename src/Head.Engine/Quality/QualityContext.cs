@@ -1,15 +1,6 @@
-namespace Head.Engine.Quality;
+using Head.Engine.Filters;
 
-/// <summary>Kỳ báo cáo người dùng chọn (biến <c>A</c> của HEAD 1.0). <see cref="Y2"/> = 0 là chưa chọn kỳ.</summary>
-/// <param name="Y1">Năm đầu kỳ.</param>
-/// <param name="Y2">Năm cuối kỳ; 0 là chưa chọn.</param>
-/// <param name="M1">Tháng đầu kỳ (1–12).</param>
-/// <param name="M2">Tháng cuối kỳ (1–12).</param>
-public sealed record ReportPeriod(int Y1 = 0, int Y2 = 0, int M1 = 1, int M2 = 12)
-{
-    /// <summary>Kỳ mặc định khi chưa chọn (<c>pendingPeriod</c>).</summary>
-    public static readonly ReportPeriod None = new();
-}
+namespace Head.Engine.Quality;
 
 /// <summary>
 /// Ngữ cảnh tổng hợp của HEAD 1.0 (hàm <c>Ee</c>): ngày chốt, ngày chốt tính còn sống/tử vong (không quá cuối kỳ báo
@@ -42,7 +33,7 @@ public sealed record QualityContext(DateOnly? Cutoff, DateOnly LifeCutoff, int Y
 
         // new Date(y2, m2, 0): ngày cuối của tháng m2 (1–12); năm 0–99 được hiểu là 1900–1999 như JS.
         var year = period.Y2 is >= 0 and <= 99 ? 1900 + period.Y2 : period.Y2;
-        var end = new DateOnly(year, 1, 1).AddMonths(period.M2).AddDays(-1);
+        var end = new DateOnly(year, period.M2, DateTime.DaysInMonth(year, period.M2));
         return end < z ? end : z;
     }
 
