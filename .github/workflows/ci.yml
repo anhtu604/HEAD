@@ -54,28 +54,23 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 libnotify4 xvfb
 
-      # Mở HEAD, để giao diện tự kiểm tra cầu nối, chặn mạng và lưu trữ của webview, rồi tự đóng.
+      # Mở HEAD hai lần, để giao diện tự kiểm tra cầu nối, chặn mạng, chặn điều hướng và lưu trữ webview, rồi tự đóng.
+      # Máy chủ cục bộ ghi nhận mọi yêu cầu tới địa chỉ thử thoát (tools/ci/shell-smoke.sh).
       - name: Thử vỏ ứng dụng (Windows, macOS)
         if: runner.os != 'Linux'
         shell: bash
-        run: |
-          dotnet run --project src/Head.App -c Release --no-build -- \
-            --report "$RUNNER_TEMP/shell-report.json" --exit-after-report --exit-after-seconds 90
-          cat "$RUNNER_TEMP/shell-report.json"
+        run: bash tools/ci/shell-smoke.sh "$RUNNER_TEMP/shell-smoke"
 
       - name: Thử vỏ ứng dụng (Ubuntu)
         if: runner.os == 'Linux'
-        run: |
-          xvfb-run -a dotnet run --project src/Head.App -c Release --no-build -- \
-            --report "$RUNNER_TEMP/shell-report.json" --exit-after-report --exit-after-seconds 90
-          cat "$RUNNER_TEMP/shell-report.json"
+        run: bash tools/ci/shell-smoke.sh "$RUNNER_TEMP/shell-smoke" "xvfb-run -a"
 
       - name: Lưu kết quả thử vỏ
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: shell-report-${{ matrix.os }}
-          path: ${{ runner.temp }}/shell-report.json
+          name: shell-smoke-${{ matrix.os }}
+          path: ${{ runner.temp }}/shell-smoke/
           if-no-files-found: ignore
 
   oracle:

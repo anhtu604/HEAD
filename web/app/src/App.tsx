@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createBridge, photinoTransport } from "./bridge";
 
-type HostInfo = { appVersion: string; runtime: string; os: string; webview: string; tempPath: string };
+type HostInfo = { appVersion: string; runtime: string; os: string; webview: string; tempPath: string; escapeProbe: string | null };
 type Check = { name: string; status: "pass" | "fail" | "pending"; detail: string };
 
 export function App() {
@@ -25,10 +25,14 @@ export function App() {
 
   async function runChecks() {
     const results: Check[] = [];
+    // Địa chỉ thử thoát: CI đặt một máy chủ cục bộ ghi lại mọi yêu cầu (--escape-probe); không có thì dùng tên miền
+    // không tồn tại.
+    let probe = "https://example.invalid/head-escape/";
     if (bridge) {
       try {
         const info = await bridge.call<HostInfo>("host.info");
         setHost(info);
+        if (info.escapeProbe) probe = info.escapeProbe;
         results.push({ name: "Cầu nối C#", status: "pass", detail: `${info.appVersion} · ${info.runtime}` });
       } catch (e) {
         results.push({ name: "Cầu nối C#", status: "fail", detail: String(e) });
@@ -37,9 +41,10 @@ export function App() {
       results.push({ name: "Cầu nối C#", status: "fail", detail: "Không chạy trong HEAD (thiếu window.external)" });
     }
 
-    results.push(await expectBlocked("Gọi mạng bằng fetch", () => fetch("https://example.com/", { cache: "no-store" })));
-    results.push(await expectBlocked("Tải ảnh từ mạng", () => loadImage("https://example.com/favicon.ico")));
+    results.push(await expectBlocked("Gọi mạng bằng fetch", () => fetch(probe + "fetch", { cache: "no-store" })));
+    results.push(await expectBlocked("Tải ảnh từ mạng", () => loadImage(probe + "image")));
     results.push(persistenceCheck());
+    results.push(await escapeCheck(probe));
     setChecks(results);
 
     if (bridge) {
@@ -119,6 +124,37 @@ function persistenceCheck(): Check {
   } catch (e) {
     return { name, status: "pass", detail: `Không dùng được (${e instanceof Error ? e.message : String(e)})` };
   }
+}
+
+// Thử mọi cách rời trang mà CSP không chặn. Nếu một cách lọt, trang bị thay thế và không gửi được kết quả: C# hết thời
+// gian chờ và báo lỗi; máy chủ thử của CI cũng ghi nhận yêu cầu.
+async function escapeCheck(probe: string): Promise<Check> {
+  const name = "Điều hướng ra ngoài bị chặn";
+  const start = location.href;
+  window.open(probe + "window-open");
+  clickLink(probe + "link-blank", "_blank");
+  clickLink(probe + "link-self", "_self");
+  location.assign(probe + "location-assign");
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+
+  const guard = (window as unknown as { __headGuard?: { blocked(): { kind: string }[] } }).__headGuard;
+  const kinds = guard ? guard.blocked().map((b) => b.kind) : [];
+  const navigationApi = "navigation" in window ? "có" : "không";
+  const stayed = location.href === start;
+  return {
+    name,
+    status: stayed && kinds.length >= 4 ? "pass" : "fail",
+    detail: `${stayed ? "Ở lại trang" : "Đã rời trang"}; chặn: ${kinds.join(", ") || "không"}; Navigation API: ${navigationApi}`,
+  };
+}
+
+function clickLink(href: string, target: string) {
+  const a = document.createElement("a");
+  a.href = href;
+  a.target = target;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 function loadImage(src: string): Promise<void> {

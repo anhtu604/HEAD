@@ -13,6 +13,8 @@ namespace Head.App;
 ///   --report &lt;tệp&gt;        ghi kết quả kiểm tra do giao diện gửi về vào tệp JSON
 ///   --exit-after-report    đóng cửa sổ sau khi nhận kết quả
 ///   --devtools             bật DevTools (chỉ khi phát triển)
+///   --escape-probe &lt;url&gt;   địa chỉ mà giao diện thử thoát tới (máy chủ ghi nhận yêu cầu của CI)
+///   --exit-after-seconds &lt;n&gt; đóng cửa sổ sau n giây nếu giao diện chưa gửi kết quả
 /// </summary>
 public static class Program
 {
@@ -124,17 +126,22 @@ public static class Program
     }
 }
 
-internal sealed record Options(string? ReportPath, bool ExitAfterReport, bool DevTools, int? ExitAfterSeconds)
+internal sealed record Options(string? ReportPath, bool ExitAfterReport, bool DevTools, int? ExitAfterSeconds, string? EscapeProbe)
 {
     public static Options Parse(string[] args)
     {
         string? report = null;
         int? exitAfter = null;
+        string? probe = null;
         for (var i = 0; i < args.Length; i++)
         {
             if (args[i] == "--report" && i + 1 < args.Length)
             {
                 report = args[++i];
+            }
+            else if (args[i] == "--escape-probe" && i + 1 < args.Length)
+            {
+                probe = args[++i];
             }
             else if (args[i] == "--exit-after-seconds" && i + 1 < args.Length)
             {
@@ -142,7 +149,7 @@ internal sealed record Options(string? ReportPath, bool ExitAfterReport, bool De
             }
         }
 
-        return new Options(report, args.Contains("--exit-after-report"), args.Contains("--devtools"), exitAfter);
+        return new Options(report, args.Contains("--exit-after-report"), args.Contains("--devtools"), exitAfter, probe);
     }
 }
 
@@ -277,6 +284,7 @@ internal sealed class BridgeHost(PhotinoWindow window, Options options, string w
         ["os"] = RuntimeInformation.OSDescription + " " + RuntimeInformation.OSArchitecture,
         ["webview"] = OperatingSystem.IsWindows() ? "WebView2" : OperatingSystem.IsMacOS() ? "WKWebView" : "WebKitGTK",
         ["tempPath"] = webviewTemp,
+        ["escapeProbe"] = options.EscapeProbe,
     };
 
     private JsonNode? Report(JsonNode? checks)

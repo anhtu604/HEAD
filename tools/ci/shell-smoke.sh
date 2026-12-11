@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Thử vỏ ứng dụng HEAD (thiết kế Phụ lục D): mở ứng dụng hai lần liên tiếp, giao diện tự kiểm tra cầu nối, chặn mạng,
+# chặn điều hướng và lưu trữ webview. Một máy chủ cục bộ ghi lại mọi yêu cầu tới địa chỉ thử thoát: phải không có yêu cầu nào.
+#
+#   tools/ci/shell-smoke.sh <thư mục kết quả> [lệnh bọc, ví dụ "xvfb-run -a"]
+# Cần bản dựng Release của src/Head.App (dotnet build -c Release).
+set -euo pipefail
+
+out="${1:?Thiếu thư mục kết quả}"
+wrap="${2:-}"
+mkdir -p "$out"
+port=8765
+probe="http://127.0.0.1:$port/"
+python_bin="$(command -v python3 || command -v python)"
+
+# Máy chủ ghi nhận: trả 200 cho mọi yêu cầu và ghi dòng truy cập vào probe-hits.log.
+"$python_bin" -m http.server "$port" --bind 127.0.0.1 --directory "$out" 2> "$out/probe-hits.log" &
+server=$!
+trap 'kill $server 2>/dev/null || true' EXIT
+for _ in $(seq 1 50); do
+  if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then break; fi
+  sleep 0.2
+done
+: > "$out/probe-hits.log" # bỏ dòng do chính phép kiểm tra cổng ở trên sinh ra
+
+status=0
+for run in 1 2; do
+  report="$out/shell-report-$run.json"
+  set +e
+  $wrap dotnet run --project src/Head.App -c Release --no-build -- \
+    --report "$report" --exit-after-report --exit-after-seconds 90 --escape-probe "$probe"
+  code=$?
+  set -e
+  echo "Lần $run: mã thoát $code"
+  if [ -f "$report" ]; then cat "$report"; else echo "Không có báo cáo (trang có thể đã bị điều hướng đi)"; fi
+  [ "$code" -eq 0 ] || status=1
+done
+
+# Đối chứng: một yêu cầu thật phải được ghi nhận, để "0 yêu cầu" của ứng dụng có ý nghĩa.
+curl -s -o /dev/null "${probe}control" || true
+sleep 1
+if ! grep -q 'GET /control' "$out/probe-hits.log"; then
+  echo "Máy chủ thử không ghi nhận yêu cầu đối chứng: phép thử thoát không có giá trị"
+  status=1
+fi
+hits="$(grep -v 'GET /control' "$out/probe-hits.log" | grep -c '"GET\|"POST\|"HEAD' || true)"
+echo "Yêu cầu từ ứng dụng tới máy chủ thử thoát: $hits"
+if [ "$hits" != "0" ]; then
+  cat "$out/probe-hits.log"
+  status=1
+fi
+exit $status

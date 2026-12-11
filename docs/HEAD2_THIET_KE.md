@@ -609,8 +609,9 @@ Các con số dưới đây là mục tiêu khởi điểm, chốt lại sau khi
 | Đổi bộ lọc, cập nhật tab Tình hình dịch | ≤ 300 mili giây |
 | Đổi chỉ số bản đồ | ≤ 150 mili giây |
 | Xuất báo cáo Excel 19 bảng | ≤ 3 giây |
-| Chênh lệch tốc độ giữa SQLite mã hóa và không mã hóa | ≤ 20% (P0 đo được khoảng +80% khi ghi trong cùng chế độ, xem Phụ lục D; đề xuất thay bằng mục tiêu thời gian tuyệt đối) |
 | Bộ nhớ khi mở 200.000 dòng | ≤ 1,5 GB |
+
+Không đặt mục tiêu tỷ lệ chênh lệch giữa CSDL mã hóa và không mã hóa (quyết định 11/12/2026, sau số đo P0 ở Phụ lục D). Chi phí mã hóa được đánh giá qua các mục tiêu thời gian ở bảng trên, đo trên CSDL mã hóa.
 
 ---
 
@@ -768,11 +769,11 @@ CI (`.github/workflows/ci.yml`) khi đẩy mã lên.
 Nhận xét:
 
 - Trong cùng một chế độ ghi, mã hóa vẫn tốn thêm khoảng 80%; đây là chi phí CPU của AES-256 và HMAC-SHA512 trên từng
-  trang, không giảm được bằng cấu hình. Mục tiêu "≤ 20%" ở mục 17 vì vậy không đạt.
+  trang, không giảm được bằng cấu hình. Vì vậy mục tiêu tỷ lệ "≤ 20%" ban đầu không đạt.
 - Khi nhập dữ liệu, chuyển tạm sang nhật ký DELETE với bộ đệm 256 MB rồi trả về WAL: ghi có mã hóa còn 1,5 giây, nhanh hơn
   cả ghi không mã hóa với cấu hình mặc định, và rất xa mục tiêu 10 giây. Head.Data sẽ dùng cách này cho bước nhập.
-- Đề xuất bỏ mục tiêu tỷ lệ "≤ 20%" và giữ các mục tiêu thời gian tuyệt đối của mục 17 (nhập ≤ 10 s, mở lại ≤ 8 s),
-  đo trên máy tham chiếu.
+- Đã quyết định (11/12/2026): bỏ mục tiêu tỷ lệ "≤ 20%", chỉ giữ các mục tiêu thời gian của mục 17 (nhập ≤ 10 s, mở lại
+  ≤ 8 s), đo trên máy tham chiếu.
 
 ### D.4. Oracle
 
