@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  build:
+    name: Dựng và kiểm thử (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/app/package-lock.json
+
+      - name: Giao diện web
+        working-directory: web/app
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Dựng solution
+        run: dotnet build Head.slnx -c Release
+
+      - name: Kiểm thử .NET (bảo mật, SQLite mã hóa)
+        run: dotnet test --solution Head.slnx -c Release --no-build
+
+      - name: Thư viện cho webview (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0 libnotify4 xvfb
+
+      # Mở HEAD, để giao diện tự kiểm tra cầu nối, chặn mạng và lưu trữ của webview, rồi tự đóng.
+      - name: Thử vỏ ứng dụng (Windows, macOS)
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          dotnet run --project src/Head.App -c Release --no-build -- \
+            --report "$RUNNER_TEMP/shell-report.json" --exit-after-report --exit-after-seconds 90
+          cat "$RUNNER_TEMP/shell-report.json"
+
+      - name: Thử vỏ ứng dụng (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a dotnet run --project src/Head.App -c Release --no-build -- \
+            --report "$RUNNER_TEMP/shell-report.json" --exit-after-report --exit-after-seconds 90
+          cat "$RUNNER_TEMP/shell-report.json"
+
+      - name: Lưu kết quả thử vỏ
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shell-report-${{ matrix.os }}
+          path: ${{ runner.temp }}/shell-report.json
+          if-no-files-found: ignore
+
+  oracle:
+    name: Oracle HEAD 1.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Sinh dữ liệu giả và chạy oracle
+        run: |
+          node oracle/make-synth-hivinfo.cjs
+          for f in oracle/out/data/*; do node oracle/run.cjs "$f" --export-date 2026-12-01; done
+
+      - name: Kết quả lặp lại được và không phụ thuộc định dạng tệp
+        run: |
+          cp oracle/out/hivinfo-synth-2000-20261211.oracle.json "$RUNNER_TEMP/first.json"
+          node oracle/run.cjs oracle/out/data/hivinfo-synth-2000-20261211.xlsx --export-date 2026-12-01
+          cmp "$RUNNER_TEMP/first.json" oracle/out/hivinfo-synth-2000-20261211.oracle.json
+          node -e '
+            const a = require("./oracle/out/hivinfo-synth-2000-20261211.oracle.json");
+            const b = require("./oracle/out/hivinfo-synth-2000-20261211-utf16.oracle.json");
+            const strip = (d) => JSON.stringify(d.steps.records.raw.map(({ _raw, ...r }) => r));
+            if (strip(a) !== strip(b)) { console.error("Bản ghi từ .xlsx và .csv khác nhau"); process.exit(1); }
+          '
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oracle-json
+          path: oracle/out/*.oracle.json

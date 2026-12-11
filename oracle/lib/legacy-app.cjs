@@ -1,0 +1,86 @@
+"use strict";
+
+// Nạp phần logic của HEAD 1.0 (legacy/src/app.js) vào một vm, không chạy phần gắn sự kiện giao diện.
+// Cách nạp giống legacy/scripts/test-logic-detail.cjs: cắt mã nguồn trước dòng gắn sự kiện đầu tiên rồi xuất
+// các hàm cần thiết ra window.oracle. Mã HEAD 1.0 không bị sửa.
+
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { gzipSync } = require("node:zlib");
+
+const LEGACY = path.resolve(__dirname, "..", "..", "legacy");
+const UI_MARKER = "  const chartExcelReportButton =";
+
+// Gói dữ liệu nhúng, mã hóa như legacy/scripts/build.mjs (gzip rồi base64 trong thẻ id="pl_<tên>").
+const PAYLOADS = { pl_maprows: "src/data/maprows.json" };
+
+function loadLegacyApp() {
+  const source = fs.readFileSync(path.join(LEGACY, "src", "app.js"), "utf8");
+  const cut = source.indexOf(UI_MARKER);
+  if (cut < 0) throw new Error("Không tìm thấy điểm cắt trong legacy/src/app.js: " + UI_MARKER.trim());
+
+  const nodes = new Map();
+  const element = (id) => {
+    if (!nodes.has(id)) {
+      if (id in PAYLOADS) {
+        const encoded = gzipSync(fs.readFileSync(path.join(LEGACY, PAYLOADS[id]))).toString("base64");
+        nodes.set(id, { id, textContent: encoded });
+      } else {
+        nodes.set(id, { id, value: "", hidden: false, disabled: false, textContent: "", innerHTML: "" });
+      }
+    }
+    return nodes.get(id);
+  };
+  const window = {};
+  const sandbox = {
+    window,
+    document: {
+      addEventListener() {},
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      getElementById: element,
+      createElement: () => ({ style: {}, setAttribute() {}, appendChild() {} }),
+    },
+    navigator: { userAgent: "node" },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    Date,
+    Intl,
+    console,
+    setTimeout,
+    clearTimeout,
+    TextDecoder,
+    performance,
+    atob,
+    Blob,
+    Response,
+    DecompressionStream,
+    Uint8Array,
+  };
+
+  // Phần xuất thêm chạy trong cùng phạm vi IIFE nên thấy được các biến nội bộ (Ti, wi, Ne, Ri, Oi…).
+  const exportBlock = `
+    window.oracle = {
+      Ti, wi, Ne, Ri, Oi, Tn,
+      loadCommuneMapping: Te,
+      zzBuildCccdConflictMap, zzComputeSuspectHtnsg,
+      dateUtils: HEADDateUtils,
+      // Đặt các biến trạng thái toàn cục mà Ne/Ri đọc, như Bi() làm (app.js, hàm Bi).
+      setState(state) {
+        if ("colMap" in state) Xt = state.colMap;
+        if ("exportDate" in state) Dn = state.exportDate;
+        if ("dupStep" in state) nn = state.dupStep;
+        if ("dupMaster" in state) zzDedupMaster = state.dupMaster;
+        if ("cccdSame" in state) Mn = state.cccdSame;
+        if ("cccdConflict" in state) zzCccdConflict = state.cccdConflict;
+        if ("suspectHtnsg" in state) zzSuspectHtnsg = state.suspectHtnsg;
+        if ("tier" in state) window.HEADTier = state.tier;
+      },
+    };
+  })();`;
+
+  vm.runInNewContext(source.slice(0, cut) + exportBlock, sandbox, { filename: "legacy/src/app.js" });
+  return window.oracle;
+}
+
+module.exports = { loadLegacyApp, LEGACY };

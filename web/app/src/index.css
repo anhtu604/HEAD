@@ -1,0 +1,230 @@
+@import "tailwindcss";
+
+/*
+ * Token màu, phông và thang chữ lấy nguyên từ PulseCheck (Data Quality Tool), thiết kế HEAD 2.0 mục 12.2.
+ * Chỉ tô màu bằng token dưới đây; không dùng bậc màu có sẵn của Tailwind.
+ * Phông Quicksand được nhúng qua @fontsource (giấy phép SIL OFL), không tải từ Google Fonts vì HEAD chạy ngoại tuyến.
+ */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --color-brand: #005eaa; /* CDC Blue, primary */
+  --color-brand-soft: #88c3ea; /* CDC Blue, secondary */
+  --color-brand-pale: #c0e9ff; /* CDC Blue, tertiary */
+  --color-accent: #007b91; /* CDC Cyan, primary — chỉ có nghĩa "vị trí hiện tại" */
+
+  /*
+   * Màu chữ (19/11/2026): xám ngả xanh CDC thay cho CDC Grey (#333333 / #555555). Người dùng thấy chữ gần đen làm giao
+   * diện nặng; xám trung tính đứng cạnh xanh CDC trông xỉn. Chữ chính 9,1:1 trên nền trắng, chữ phụ 5,4:1; cả hai đạt
+   * mức của palette.test.tsx trên nền trang, dải đầu và chân danh sách.
+   */
+  --color-ink: #3a4a5c;
+  --color-muted: #5c6c7f;
+  /* Chữ phụ trên dòng đang chọn (`chosen`): đậm hơn một bậc để đạt 4,5:1 trên nền xanh nhạt (chữ phụ thường còn 4,2:1). */
+  --color-muted-chosen: #4f5f72;
+
+  --color-chosen: #c0e9ff; /* dòng đang chọn */
+  --color-band: #d7f1ff; /* dải đầu và chân danh sách */
+
+  /* Chữ trên nền đặc: nút chính (`brand`), nút xoá (`alarm`), huy hiệu. */
+  --color-on-brand: #ffffff;
+
+  --color-canvas: #edf9ff; /* CDC Blue, quaternary — nền trang */
+  /* Mặt nền của thẻ, danh sách, bảng, menu, hộp thoại (trắng ở giao diện sáng; thay cho `bg-white`). */
+  --color-surface: #ffffff;
+  /* Điều khiển nổi trên mặt nền: viên chọn của điều khiển phân đoạn. */
+  --color-raised: #ffffff;
+
+  /*
+   * Thanh điều hướng và dải thương hiệu của trang đăng nhập (`rail`). Ở giao diện sáng là CDC Blue như `brand`; tách
+   * riêng vì ở giao diện tối `brand` sáng lên để chữ đọc được trên nền tối, còn thanh điều hướng thì phải tối đi.
+   */
+  --color-rail: #005eaa;
+  --color-on-rail: #ffffff;
+  --color-on-rail-dim: rgba(255, 255, 255, 0.8);
+  --color-on-rail-wash: rgba(255, 255, 255, 0.14);
+
+  /* Lời nhắc nổi, thông báo nổi: nền tối chữ trắng ở cả hai giao diện (như HUD của macOS). */
+  --color-hud: #2a3b4d;
+  --color-on-hud: #ffffff;
+  --color-hud-link: #c0e9ff;
+  /* Vùng tối sau hộp thoại, ngăn kéo; màu của bóng đổ ngả xanh (CDC Blue rất đậm). */
+  --color-scrim: #14181c;
+  --color-shade: #002a4c;
+
+  --color-focus-edge: var(--color-brand);
+  --color-focus-inner: rgba(255, 255, 255, 0.85);
+  --shadow-focus:
+    0 0 0 1px var(--color-focus-edge), inset 0 0 0 1px var(--color-focus-inner);
+  --shadow-float: 0 4px 14px rgba(20, 24, 28, 0.18);
+  --shadow-drawer: 0 18px 56px rgba(20, 24, 28, 0.2);
+  /* Bảng nổi gắn vào điều khiển: menu, ô chọn, cài đặt bảng, hộp thoại. */
+  --shadow-menu: 0 6px 20px rgba(20, 24, 28, 0.15);
+  /*
+   * và logo nằm trên dải xanh; bóng xám trên nền xanh trông bẩn. Ba lớp: viền sát, bóng gần, bóng xa.
+   */
+  --shadow-card:
+    0 1px 2px rgba(0, 42, 76, 0.06), 0 10px 28px -8px rgba(0, 42, 76, 0.18), 0 36px 72px -24px rgba(0, 42, 76, 0.34);
+  --shadow-cta: 0 1px 2px rgba(0, 42, 76, 0.2), 0 4px 12px -2px rgba(0, 94, 170, 0.32);
+  --shadow-cta-hover: 0 1px 2px rgba(0, 42, 76, 0.2), 0 10px 22px -6px rgba(0, 94, 170, 0.45);
+  --shadow-mark: 0 1px 2px rgba(0, 42, 76, 0.25), 0 10px 24px -8px rgba(0, 24, 48, 0.5);
+
+  /* Đường kẻ và viền ngả xanh CDC rất đậm (`shade`) cho đồng bộ với màu chữ, thay cho đen trong suốt (19/11/2026). */
+  --color-rule: rgba(0, 42, 76, 0.15);
+  --color-divider: rgba(0, 42, 76, 0.07);
+  --color-edge: rgba(0, 42, 76, 0.13);
+
+  /* Năm tông trạng thái và tông lỗi: màu đậm cho chữ, màu nhạt cùng sắc độ cho nền, tối thiểu 4,5:1. */
+  --color-ok: #497d0c; /* CDC Green, primary */
+  --color-ok-wash: #f1f8e9; /* CDC Green, quaternary */
+  --color-go: #005eaa; /* CDC Blue, primary */
+  --color-go-wash: #c0e9ff; /* CDC Blue, tertiary */
+  --color-warn: #bb4d00; /* CDC Orange, primary */
+  --color-warn-wash: #fff7e1; /* CDC Amber, quaternary */
+  --color-stop: #29434e; /* CDC Slate, primary */
+  --color-stop-wash: #e2e8ed; /* CDC Slate, quaternary */
+  --color-alarm: #af4448; /* CDC Pink, primary */
+  --color-alarm-wash: #ffe7e7; /* CDC Pink, quaternary */
+
+  --color-surface-2: rgba(0, 94, 170, 0.07);
+  --color-surface-3: rgba(0, 94, 170, 0.14);
+
+  /*
+   * Phông chữ (19/11/2026): Quicksand thay cho Be Vietnam Pro, người dùng chọn sau khi so trên ứng dụng. Nét Quicksand mảnh
+   * hơn, nên mỗi tên độ đậm nâng lên một nấc: `font-light` 400, `font-normal` (cả chữ không đặt độ đậm) 500,
+   * `font-medium` 600, `font-semibold` và `font-bold` 700. CSS của thành phần dùng các biến này, không ghi số, để đổi phông
+   * chỉ cần sửa ở đây. Chữ 12–13px (`text-caption`, `text-footnote`) mặc định 600 để nhãn nhỏ và dòng phụ đọc rõ.
+   */
+  --font-sans: "Quicksand", -apple-system, system-ui, "Segoe UI", sans-serif;
+  --font-weight-light: 400;
+  --font-weight-normal: 500;
+  --font-weight-medium: 600;
+  --font-weight-semibold: 700;
+  --font-weight-bold: 700;
+
+  /*
+   * Thang chữ (19/11/2026): chín bậc, thay cho 22 cỡ chữ rời rạc trước đây (10px, 10,5px, 11px, 11,5px, 12,5px, 13,5px,
+   * 14,5px…). Mỗi bậc có giãn dòng riêng, đủ chỗ cho dấu tiếng Việt ở trên và dưới (đặt cho Be Vietnam Pro, dấu cao; giữ nguyên với Quicksand): chữ nhỏ
+   * giãn 1,5–1,6, tiêu đề 1,25–1,45. Trước đó `text-xs`, `text-sm` của Tailwind giãn 1,33–1,43, dấu chạm dòng kề, trông
+   * chật và lăn tăn. Tiêu đề từ 18px trở lên khép chữ nhẹ (chữ số âm). Điện thoại tăng mỗi bậc khoảng 1px (khối
+   * `:root` trong `@media (max-width: 639px)` dưới đây).
+   *   caption 12 · footnote 13 · body 14 · callout 15 · headline 16 · title3 18 · title2 21 · title1 26 · display 30
+   */
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.5;
+  --text-caption--font-weight: var(--font-weight-medium);
+  --text-footnote: 0.8125rem;
+  --text-footnote--line-height: 1.55;
+  --text-footnote--font-weight: var(--font-weight-medium);
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.6;
+  --text-callout: 0.9375rem;
+  --text-callout--line-height: 1.5;
+  --text-headline: 1rem;
+  --text-headline--line-height: 1.45;
+  --text-title3: 1.125rem;
+  --text-title3--line-height: 1.4;
+  --text-title3--letter-spacing: -0.005em;
+  --text-title2: 1.3125rem;
+  --text-title2--line-height: 1.3;
+  --text-title2--letter-spacing: -0.01em;
+  --text-title1: 1.625rem;
+  --text-title1--line-height: 1.25;
+  --text-title1--letter-spacing: -0.015em;
+  --text-display: 1.875rem;
+  --text-display--line-height: 1.15;
+  --text-display--letter-spacing: -0.02em;
+  /* Cỡ chữ mặc định của Tailwind còn sót: giãn dòng đủ cho dấu tiếng Việt */
+  --text-xs--line-height: 1.5;
+  --text-sm--line-height: 1.6;
+  --text-base--line-height: 1.55;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
+
+  --radius-ctl: 4px;
+  --radius-tile: 6px;
+  --radius-menu: 8px;
+  --radius-float: 12px;
+  --radius-pill: 999px;
+
+  --spacing-sidebar: 240px;
+  --spacing-rail: 72px;
+  --spacing-topbar: 56px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-brand: #6db5ee;
+  --color-brand-soft: #3a7bb0;
+  --color-brand-pale: #1b3a55;
+  --color-accent: #4fc4d8;
+
+  --color-ink: #e3eaf1;
+  --color-muted: #a7b4c1;
+  --color-muted-chosen: #a7b4c1;
+
+  --color-chosen: #1d4266;
+  --color-band: #0b131b;
+
+  --color-on-brand: #062237;
+
+  --color-canvas: #101a24;
+  --color-surface: #17222e;
+  --color-raised: #2a3846;
+
+  --color-rail: #0e2840;
+  --color-on-rail: #eaf3fb;
+  --color-on-rail-dim: rgba(234, 243, 251, 0.74);
+  --color-on-rail-wash: rgba(234, 243, 251, 0.1);
+
+  --color-hud: #3a4756;
+  --color-on-hud: #ffffff;
+  --color-hud-link: #a9d6f7;
+  --color-scrim: #000000;
+  --color-shade: #000000;
+
+  --color-focus-inner: rgba(0, 0, 0, 0.6);
+  --shadow-float: 0 4px 16px rgba(0, 0, 0, 0.5);
+  --shadow-drawer: 0 18px 56px rgba(0, 0, 0, 0.6);
+  --shadow-menu: 0 10px 30px rgba(0, 0, 0, 0.55);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px -8px rgba(0, 0, 0, 0.5), 0 36px 72px -24px rgba(0, 0, 0, 0.6);
+  --shadow-cta: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 12px -2px rgba(0, 0, 0, 0.45);
+  --shadow-cta-hover: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 22px -6px rgba(0, 0, 0, 0.55);
+  --shadow-mark: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 24px -8px rgba(0, 0, 0, 0.6);
+
+  --color-rule: rgba(255, 255, 255, 0.16);
+  --color-divider: rgba(255, 255, 255, 0.07);
+  --color-edge: rgba(255, 255, 255, 0.12);
+
+  --color-ok: #93cf63;
+  --color-ok-wash: #1b2e14;
+  --color-go: #6db5ee;
+  --color-go-wash: #13314d;
+  --color-warn: #f2a865;
+  --color-warn-wash: #37240f;
+  --color-stop: #b9c8d3;
+  --color-stop-wash: #26323c;
+  --color-alarm: #f39297;
+  --color-alarm-wash: #3c1c20;
+
+  --color-surface-2: rgba(109, 181, 238, 0.1);
+  --color-surface-3: rgba(109, 181, 238, 0.18);
+}
+
+html {
+  font-family: var(--font-sans);
+}
+
+/* 1,56 thay vì 1,5: dấu tiếng Việt ở trên và dưới chạm dòng kề khi giãn dòng 1,5. */
+body {
+  line-height: 1.56;
+  font-weight: var(--font-weight-normal);
+  -webkit-font-smoothing: antialiased;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}

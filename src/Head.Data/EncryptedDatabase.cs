@@ -1,0 +1,153 @@
+using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
+
+namespace Head.Data;
+
+/// <summary>
+/// Mở CSDL SQLite mã hóa bằng SQLite3 Multiple Ciphers, lược đồ tương thích SQLCipher 4
+/// (AES-256-CBC từng trang 4 KB, HMAC-SHA512 từng trang). Thiết kế mục 10.2.
+/// </summary>
+public static class EncryptedDatabase
+{
+    public const int KeySize = 32;
+
+    private static readonly Lock InitLock = new();
+    private static bool _initialized;
+
+    /// <summary>Nạp thư viện sqlite3mc gốc. Gọi một lần trước mọi kết nối.</summary>
+    public static void EnsureInitialized()
+    {
+        lock (InitLock)
+        {
+            if (_initialized)
+            {
+                return;
+            }
+
+            SQLitePCL.Batteries_V2.Init();
+            _initialized = true;
+        }
+    }
+
+    /// <summary>
+    /// Mở (hoặc tạo) CSDL mã hóa bằng khóa thô 256 bit.
+    /// Ném <see cref="WrongKeyException"/> khi khóa không mở được tệp đã có.
+    /// </summary>
+    public static SqliteConnection Open(string path, ReadOnlySpan<byte> key)
+    {
+        if (key.Length != KeySize)
+        {
+            throw new ArgumentException($"Khóa CSDL phải dài đúng {KeySize} byte.", nameof(key));
+        }
+
+        EnsureInitialized();
+        var connection = new SqliteConnection(ConnectionString(path));
+        try
+        {
+            connection.Open();
+            // Chuỗi hex của khóa đi qua một string .NET (không ghi đè được); chỉ tồn tại trong thời gian rất ngắn.
+            var hex = Convert.ToHexString(key);
+            Execute(connection, "PRAGMA cipher = 'sqlcipher';");
+            Execute(connection, "PRAGMA legacy = 4;");
+            Execute(connection, $"PRAGMA key = \"x'{hex}'\";");
+            VerifyReadable(connection);
+            ApplyPragmas(connection);
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>Mở CSDL không mã hóa. Chỉ dùng cho đo so sánh tốc độ.</summary>
+    public static SqliteConnection OpenUnencrypted(string path)
+    {
+        EnsureInitialized();
+        var connection = new SqliteConnection(ConnectionString(path));
+        connection.Open();
+        ApplyPragmas(connection);
+        return connection;
+    }
+
+    /// <summary>Đổi khóa CSDL (PRAGMA rekey), dùng khi cần thay DEK.</summary>
+    public static void Rekey(SqliteConnection connection, ReadOnlySpan<byte> newKey)
+    {
+        if (newKey.Length != KeySize)
+        {
+            throw new ArgumentException($"Khóa CSDL phải dài đúng {KeySize} byte.", nameof(newKey));
+        }
+
+        Execute(connection, "PRAGMA wal_checkpoint(TRUNCATE);");
+        Execute(connection, "PRAGMA journal_mode = DELETE;");
+        Execute(connection, $"PRAGMA rekey = \"x'{Convert.ToHexString(newKey)}'\";");
+        Execute(connection, "PRAGMA journal_mode = WAL;");
+    }
+
+    /// <summary>Đóng kết nối và giải phóng pool (khi khóa phiên).</summary>
+    public static void Close(SqliteConnection connection)
+    {
+        connection.Close();
+        connection.Dispose();
+        SqliteConnection.ClearAllPools();
+    }
+
+    /// <summary>Kiểm tra phần đầu tệp có phải SQLite chưa mã hóa hay không.</summary>
+    public static bool LooksUnencrypted(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        Span<byte> header = stackalloc byte[16];
+        using var stream = File.OpenRead(path);
+        var read = stream.Read(header);
+        return read == 16 && header.SequenceEqual("SQLite format 3\0"u8);
+    }
+
+    private static string ConnectionString(string path) =>
+        new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false,
+        }.ToString();
+
+    private static void VerifyReadable(SqliteConnection connection)
+    {
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT count(*) FROM sqlite_schema;";
+            command.ExecuteScalar();
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 26)
+        {
+            // SQLITE_NOTADB: khóa sai hoặc tệp không phải CSDL.
+            throw new WrongKeyException(ex);
+        }
+    }
+
+    private static void ApplyPragmas(SqliteConnection connection)
+    {
+        Execute(connection, "PRAGMA journal_mode = WAL;");
+        Execute(connection, "PRAGMA synchronous = NORMAL;");
+        Execute(connection, "PRAGMA temp_store = MEMORY;");
+        Execute(connection, "PRAGMA foreign_keys = ON;");
+    }
+
+    private static void Execute(SqliteConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Sinh khóa ngẫu nhiên cho kiểm thử và đo tốc độ.</summary>
+    public static byte[] RandomKey() => RandomNumberGenerator.GetBytes(KeySize);
+}
+
+public sealed class WrongKeyException(Exception inner)
+    : Exception("Không mở được CSDL: khóa không đúng hoặc tệp đã hỏng.", inner);

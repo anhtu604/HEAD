@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>HEAD</AssemblyName>
+    <RootNamespace>Head.App</RootNamespace>
+    <WebDist>$(MSBuildThisFileDirectory)..\..\web\app\dist\</WebDist>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Photino.NET" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Head.Domain\Head.Domain.csproj" />
+    <ProjectReference Include="..\Head.Engine\Head.Engine.csproj" />
+    <ProjectReference Include="..\Head.Import\Head.Import.csproj" />
+    <ProjectReference Include="..\Head.Export\Head.Export.csproj" />
+    <ProjectReference Include="..\Head.Data\Head.Data.csproj" />
+    <ProjectReference Include="..\Head.Security\Head.Security.csproj" />
+  </ItemGroup>
+  <!-- Giao diện web (web/app/dist) được nhúng vào tệp chạy và phục vụ qua app://head/. Dựng web trước: npm run build -->
+  <ItemGroup>
+    <EmbeddedResource Include="$(WebDist)**\*" LogicalName="web/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Target Name="CheckWebDist" BeforeTargets="BeforeBuild" Condition="!Exists('$(WebDist)index.html')">
+    <Message Importance="high" Text="Chưa có web/app/dist. Chạy 'npm run build' trong web/app để nhúng giao diện." />
+  </Target>
+</Project>

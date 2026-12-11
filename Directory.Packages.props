@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- CSDL: Microsoft.Data.Sqlite.Core 11.x nhắm net10.0 và dùng SQLitePCLRaw 3.x, bản mà gói SQLite3MC yêu cầu -->
+    <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="11.0.1" />
+    <PackageVersion Include="SQLite3MC.PCLRaw.bundle" Version="2.8.0" />
+    <!-- Mật mã: Argon2id, XChaCha20-Poly1305 (libsodium) -->
+    <PackageVersion Include="NSec.Cryptography" Version="26.4.0" />
+    <!-- Vỏ webview -->
+    <PackageVersion Include="Photino.NET" Version="4.0.16" />
+    <!-- Kiểm thử -->
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+</Project>

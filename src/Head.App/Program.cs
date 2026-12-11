@@ -1,0 +1,321 @@
+﻿using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Photino.NET;
+
+namespace Head.App;
+
+/// <summary>
+/// Vỏ ứng dụng HEAD 2.0 (thiết kế mục 4, 12.1). Ở P0 đây là bản thử nghiệm: mở webview, phục vụ giao diện nhúng
+/// qua app://head/, chặn mạng, đặt thư mục tạm riêng cho webview và trả lời cầu nối.
+/// Tham số dòng lệnh dùng cho kiểm thử tự động:
+///   --report &lt;tệp&gt;        ghi kết quả kiểm tra do giao diện gửi về vào tệp JSON
+///   --exit-after-report    đóng cửa sổ sau khi nhận kết quả
+///   --devtools             bật DevTools (chỉ khi phát triển)
+/// </summary>
+public static class Program
+{
+    /// <summary>
+    /// Nguồn gốc của giao diện. WebView2 (Windows) không điều hướng tới scheme tự đặt, nên ở đó HEAD chặn http:// và
+    /// phục vụ máy chủ head.localhost từ tài nguyên nhúng; yêu cầu tới máy chủ khác đi tiếp ra proxy chặn mạng và hỏng.
+    /// macOS và Linux dùng scheme app://head/ (thiết kế mục 12.1).
+    /// </summary>
+    public static readonly string Scheme = OperatingSystem.IsWindows() ? "http" : "app";
+    public static readonly string Host = OperatingSystem.IsWindows() ? "head.localhost" : "head";
+    public static string StartUrl => $"{Scheme}://{Host}/index.html";
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        var options = Options.Parse(args);
+        var webviewRoot = Path.Combine(AppPaths.DataDirectory, "webview-tmp");
+        RemoveStaleWebviewFolders(webviewRoot);
+        var webviewTemp = Path.Combine(webviewRoot, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(webviewTemp);
+
+        var window = new PhotinoWindow()
+            .SetLogVerbosity(options.DevTools ? 2 : 0)
+            .SetTitle("HEAD")
+            .SetUseOsDefaultSize(false)
+            .SetSize(1500, 950)
+            .SetMinSize(1100, 700)
+            .Center()
+            .SetDevToolsEnabled(options.DevTools)
+            .SetContextMenuEnabled(options.DevTools)
+            .SetGrantBrowserPermissions(false)
+            .SetMediaStreamEnabled(false)
+            .SetNotificationsEnabled(false)
+            .SetFileSystemAccessEnabled(false)
+            .SetJavascriptClipboardAccessEnabled(false)
+            .SetTemporaryFilesPath(webviewTemp)
+            .RegisterCustomSchemeHandler(Scheme, WebAssets.Serve);
+
+        if (OperatingSystem.IsWindows())
+        {
+            // WebView2 dựa trên Chromium: dùng cùng bộ cờ chặn mạng như HEAD 1.0 (offline-lock.js).
+            // Khi phát triển (--devtools) mở thêm cổng gỡ lỗi cục bộ để kiểm tra trang từ bên ngoài.
+            window.SetBrowserControlInitParameters(options.DevTools
+                ? OfflineFlags.Chromium + " --remote-debugging-port=9333"
+                : OfflineFlags.Chromium);
+        }
+
+        var host = new BridgeHost(window, options, webviewTemp);
+        window.RegisterWebMessageReceivedHandler((_, message) => host.Handle(message));
+        window.Load(new Uri(StartUrl));
+        if (options.ExitAfterSeconds is { } seconds)
+        {
+            // Lưới an toàn cho kiểm thử tự động: đóng cửa sổ nếu giao diện không báo kết quả.
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(seconds));
+                host.MarkTimedOut();
+                window.Invoke(window.Close);
+            });
+        }
+
+        window.WaitForClose();
+
+        TryDelete(webviewTemp);
+        return host.ExitCode;
+    }
+
+    /// <summary>Thư mục tạm còn sót khi lần chạy trước bị dừng đột ngột; thư mục đang dùng (bị khóa) được bỏ qua.</summary>
+    private static void RemoveStaleWebviewFolders(string root)
+    {
+        if (!Directory.Exists(root))
+        {
+            return;
+        }
+
+        foreach (var directory in Directory.EnumerateDirectories(root))
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    private static void TryDelete(string directory)
+    {
+        // Tiến trình webview có thể còn giữ tệp vài trăm mili giây sau khi đóng cửa sổ.
+        for (var attempt = 0; attempt < 20 && Directory.Exists(directory); attempt++)
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+            catch (IOException)
+            {
+                Thread.Sleep(250);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Thread.Sleep(250);
+            }
+        }
+    }
+}
+
+internal sealed record Options(string? ReportPath, bool ExitAfterReport, bool DevTools, int? ExitAfterSeconds)
+{
+    public static Options Parse(string[] args)
+    {
+        string? report = null;
+        int? exitAfter = null;
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--report" && i + 1 < args.Length)
+            {
+                report = args[++i];
+            }
+            else if (args[i] == "--exit-after-seconds" && i + 1 < args.Length)
+            {
+                exitAfter = int.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        return new Options(report, args.Contains("--exit-after-report"), args.Contains("--devtools"), exitAfter);
+    }
+}
+
+internal static class AppPaths
+{
+    /// <summary>Thư mục dữ liệu theo hệ điều hành (thiết kế mục 10.1).</summary>
+    public static string DataDirectory
+    {
+        get
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HEAD");
+            }
+
+            if (OperatingSystem.IsMacOS())
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "HEAD");
+            }
+
+            var xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+            var root = string.IsNullOrEmpty(xdg)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share")
+                : xdg;
+            return Path.Combine(root, "head");
+        }
+    }
+}
+
+internal static class OfflineFlags
+{
+    public const string Chromium =
+        "--proxy-server=127.0.0.1:9 --proxy-bypass-list=<-loopback> " +
+        "--host-resolver-rules=\"MAP * ~NOTFOUND\" " +
+        "--disable-background-networking --disable-component-update --disable-domain-reliability " +
+        "--disable-sync --no-pings --dns-prefetch-disable --disable-quic --disable-breakpad " +
+        "--disable-features=AutofillServerCommunication,OptimizationHints,MediaRouter";
+}
+
+internal static class WebAssets
+{
+    private static readonly Assembly Assembly = typeof(WebAssets).Assembly;
+
+    private static readonly Dictionary<string, string> ContentTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [".html"] = "text/html; charset=utf-8",
+        [".js"] = "text/javascript; charset=utf-8",
+        [".css"] = "text/css; charset=utf-8",
+        [".json"] = "application/json",
+        [".svg"] = "image/svg+xml",
+        [".png"] = "image/png",
+        [".woff"] = "font/woff",
+        [".woff2"] = "font/woff2",
+    };
+
+    public static Stream? Serve(object sender, string scheme, string url, out string contentType)
+    {
+        var uri = new Uri(url);
+        contentType = "text/plain; charset=utf-8";
+        if (!string.Equals(uri.Host, Program.Host, StringComparison.OrdinalIgnoreCase))
+        {
+            // Không phải giao diện của HEAD: không trả lời, để yêu cầu đi tới proxy chặn mạng.
+            return null;
+        }
+
+        var path = uri.AbsolutePath.TrimStart('/');
+        if (path.Length == 0)
+        {
+            path = "index.html";
+        }
+
+        var resource = Assembly.GetManifestResourceStream("web/" + path)
+            ?? Assembly.GetManifestResourceStream("web/" + path.Replace('/', '\\'));
+        if (resource is null || path.Contains("..", StringComparison.Ordinal))
+        {
+            return new MemoryStream("Không tìm thấy"u8.ToArray());
+        }
+
+        contentType = ContentTypes.GetValueOrDefault(Path.GetExtension(path), "application/octet-stream");
+        return resource;
+    }
+}
+
+/// <summary>Xử lý tin nhắn từ giao diện: { id, method, params } → { id, result } hoặc { id, error }.</summary>
+internal sealed class BridgeHost(PhotinoWindow window, Options options, string webviewTemp)
+{
+    public int ExitCode { get; private set; } = 2;
+
+    public void MarkTimedOut()
+    {
+        if (ExitCode == 2)
+        {
+            Console.Error.WriteLine("Hết thời gian chờ: giao diện không gửi kết quả kiểm tra.");
+        }
+    }
+
+    public void Handle(string raw)
+    {
+        JsonNode? request;
+        try
+        {
+            request = JsonNode.Parse(raw);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        var id = request?["id"]?.GetValue<int>() ?? 0;
+        var method = request?["method"]?.GetValue<string>() ?? "";
+        try
+        {
+            var result = method switch
+            {
+                "host.info" => HostInfo(),
+                "host.report" => Report(request?["params"]),
+                "host.log" => Log(request?["params"]),
+                _ => throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}"),
+            };
+            Reply(new JsonObject { ["id"] = id, ["result"] = result });
+        }
+        catch (BridgeException ex)
+        {
+            Reply(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = ex.Code, ["message"] = ex.Message } });
+        }
+    }
+
+    private JsonNode HostInfo() => new JsonObject
+    {
+        ["appVersion"] = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?",
+        ["runtime"] = RuntimeInformation.FrameworkDescription,
+        ["os"] = RuntimeInformation.OSDescription + " " + RuntimeInformation.OSArchitecture,
+        ["webview"] = OperatingSystem.IsWindows() ? "WebView2" : OperatingSystem.IsMacOS() ? "WKWebView" : "WebKitGTK",
+        ["tempPath"] = webviewTemp,
+    };
+
+    private JsonNode? Report(JsonNode? checks)
+    {
+        var failed = checks?.AsArray().Count(c => c?["status"]?.GetValue<string>() != "pass") ?? 1;
+        ExitCode = failed == 0 ? 0 : 1;
+        if (options.ReportPath is { } path)
+        {
+            var report = new JsonObject
+            {
+                ["host"] = HostInfo(),
+                ["checks"] = checks?.DeepClone(),
+                ["failed"] = failed,
+            };
+            File.WriteAllText(path, report.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
+
+        if (options.ExitAfterReport)
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(300);
+                window.Invoke(window.Close);
+            });
+        }
+
+        return null;
+    }
+
+    private static JsonNode? Log(JsonNode? entry)
+    {
+        Console.Error.WriteLine($"[web:{entry?["level"]}] {entry?["message"]} {entry?["source"]}");
+        return null;
+    }
+
+    private void Reply(JsonObject message) => window.SendWebMessage(message.ToJsonString());
+}
+
+internal sealed class BridgeException(string code, string message) : Exception(message)
+{
+    public string Code { get; } = code;
+}

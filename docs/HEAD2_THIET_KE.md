@@ -3,10 +3,10 @@
 | Mục | Nội dung |
 |---|---|
 | Tài liệu | Thiết kế chi tiết HEAD 2.0 (C#, SQLite mã hóa, giao diện web nhúng) |
-| Phiên bản | 0.1, dự thảo |
+| Phiên bản | 0.2, dự thảo (thêm kết quả P0 trên Windows, Phụ lục D) |
 | Ngày | 11/12/2026 |
 | Phạm vi | Thay thế HEAD 1.0 (Electron) bằng ứng dụng độc lập cho Windows, macOS và Ubuntu |
-| Trạng thái | Chờ duyệt. Các mục ghi **[Xác minh P0]** cần thử nghiệm trước khi chốt |
+| Trạng thái | Chờ duyệt. Các mục ghi **[Xác minh P0]** cần thử nghiệm trước khi chốt; kết quả đã có ở Phụ lục D |
 
 ---
 
@@ -415,10 +415,10 @@ Giới hạn cần nêu rõ: chuỗi .NET (họ tên, số giấy tờ) không g
 
 ### 12.1. Vỏ webview và cầu nối
 
-- Tài nguyên giao diện được nhúng trong tệp chạy và phục vụ qua custom scheme `app://head/`. Không mở cổng mạng cục bộ.
-- Chính sách bảo mật nội dung (CSP): `default-src app:; script-src app:; style-src app: 'unsafe-inline'; img-src app: data: blob:; connect-src 'none'; frame-src 'none'`.
-- Chặn mọi điều hướng ra ngoài `app://head/`. Chặn mọi yêu cầu mạng trong webview và ghi vào `audit_log`.
-- Tắt cache, `localStorage`, `IndexedDB` của webview; thư mục dữ liệu webview đặt trong thư mục tạm, xóa khi thoát **[Xác minh P0]** (WebView2 bắt buộc có thư mục dữ liệu người dùng).
+- Tài nguyên giao diện được nhúng trong tệp chạy (tài nguyên nhúng `web/…`) và phục vụ từ bộ nhớ, không mở cổng mạng cục bộ. Nguồn gốc của giao diện: `http://head.localhost/` trên Windows, `app://head/` trên macOS và Ubuntu. WebView2 không điều hướng tới scheme tự đặt, nên trên Windows HEAD chặn mọi yêu cầu `http://` và chỉ trả lời máy chủ `head.localhost` (đã xác minh ở P0, Phụ lục D).
+- Chính sách bảo mật nội dung (CSP), đặt trong `index.html`: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`.
+- Chặn mọi điều hướng ra ngoài nguồn gốc của giao diện. Chặn mọi yêu cầu mạng trong webview và ghi vào `audit_log`. Trên Windows có hai lớp: CSP và cờ Chromium của WebView2 (proxy `127.0.0.1:9`, phân giải tên miền về NOTFOUND, như `offline-lock.js` của HEAD 1.0). Trên macOS và Ubuntu hiện chỉ có CSP; lớp chặn thứ hai (chặn điều hướng trong WKWebView và WebKitGTK) còn phải xác minh **[Xác minh P0]**.
+- Thư mục dữ liệu webview là một thư mục ngẫu nhiên trong `<thư mục dữ liệu>/webview-tmp/`, tạo mới mỗi lần chạy và xóa khi thoát; thư mục còn sót do lần chạy trước bị dừng đột ngột được xóa khi khởi động. Vì vậy cache, `localStorage`, `IndexedDB` không sống qua phiên (đã xác minh trên Windows). Giao diện không dùng các kho lưu trữ này.
 - Tắt DevTools ở bản phát hành.
 
 **Giao thức cầu nối:** tin nhắn JSON qua `window.external.sendMessage` và `receiveMessage` của Photino.
@@ -609,7 +609,7 @@ Các con số dưới đây là mục tiêu khởi điểm, chốt lại sau khi
 | Đổi bộ lọc, cập nhật tab Tình hình dịch | ≤ 300 mili giây |
 | Đổi chỉ số bản đồ | ≤ 150 mili giây |
 | Xuất báo cáo Excel 19 bảng | ≤ 3 giây |
-| Chênh lệch tốc độ giữa SQLite mã hóa và không mã hóa | ≤ 20% |
+| Chênh lệch tốc độ giữa SQLite mã hóa và không mã hóa | ≤ 20% (P0 đo được khoảng +80% khi ghi trong cùng chế độ, xem Phụ lục D; đề xuất thay bằng mục tiêu thời gian tuyệt đối) |
 | Bộ nhớ khi mở 200.000 dòng | ≤ 1,5 GB |
 
 ---
@@ -727,3 +727,68 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | Webview | Thành phần hiển thị web của hệ điều hành, nhúng trong ứng dụng |
 | Cầu nối | Kênh nhắn tin JSON giữa C# và giao diện web |
 | RID | Mã nền tảng đích của .NET, ví dụ `win-x64`, `osx-arm64` |
+
+## Phụ lục D. Kết quả xác minh P0
+
+Đo ngày 11/12/2026 trên máy phát triển (22 nhân, Windows 11, .NET 10.0.16) với dữ liệu giả. Máy này nhanh hơn nhiều so
+với máy văn phòng tham chiếu ở mục 17, nên các con số cần đo lại trên máy tham chiếu. macOS và Ubuntu được kiểm tra qua
+CI (`.github/workflows/ci.yml`) khi đẩy mã lên.
+
+### D.1. Thư viện và gói
+
+| Mục | Kết quả |
+|---|---|
+| SQLite mã hóa | `Microsoft.Data.Sqlite.Core` 11.0.1 với `SQLite3MC.PCLRaw.bundle` 2.8.0; khởi tạo bằng `SQLitePCL.Batteries_V2.Init()`. Gói có bản dựng cho win-x64, osx-arm64, osx-x64, linux-x64. Lược đồ SQLCipher 4 (`PRAGMA cipher='sqlcipher'; PRAGMA legacy=4`). Tệp `.db` và `-wal` không chứa văn bản rõ; sai khóa báo lỗi SQLITE_NOTADB |
+| Argon2id, AEAD | `NSec.Cryptography` 26.4.0: Argon2id và XChaCha20-Poly1305 cho phong bì khóa |
+| Vỏ webview | `Photino.NET` 4.0.16 (kéo theo `Photino.Native` 4.0.22, có bản dựng cho win, osx, linux x64 và arm64) |
+| Kiểm thử .NET | xunit.v3 trên Microsoft Testing Platform (`dotnet test --solution Head.slnx`); 23 bài đạt |
+
+### D.2. Vỏ ứng dụng (Windows, WebView2)
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Phục vụ giao diện nhúng | Đạt với `http://head.localhost/`. Scheme `app://` không điều hướng được trong WebView2 |
+| Cầu nối JSON hai chiều | Đạt (`host.info`, `host.report`) |
+| `fetch` và ảnh từ mạng trong trang | Bị chặn |
+| Điều hướng ra ngoài, không có CSP che (thử qua cổng gỡ lỗi) | `https://` lỗi `ERR_PROXY_CONNECTION_FAILED`; `http://` lỗi `ERR_BLOCKED_BY_CLIENT`; cả `127.0.0.1` cũng bị chặn |
+| Lưu trữ của webview | Không còn dấu của lần chạy trước; thư mục tạm bị xóa khi thoát |
+| Phông Quicksand | Nhúng qua `@fontsource/quicksand` (SIL OFL), có bộ ký tự tiếng Việt; bản dựng không tải gì từ mạng |
+
+### D.3. Tốc độ
+
+| Thao tác | Kết quả |
+|---|---|
+| Tạo keystore (Argon2id 64 MiB, 3 vòng) | khoảng 100 ms |
+| Mở khóa (Argon2id và mở phong bì), trung vị | 67–83 ms; còn nhiều dư địa để tăng tham số khi đo trên máy tham chiếu |
+| Ghi 200.000 dòng (156 MB), WAL | thường 1,77–2,07 s; mã hóa 3,34–3,71 s (+80% đến +89%) |
+| Ghi 200.000 dòng, WAL, bộ đệm 256 MB | thường 1,49–1,62 s; mã hóa 3,17–3,44 s |
+| Ghi 200.000 dòng, nhật ký DELETE, bộ đệm 256 MB | thường 0,78–0,86 s; mã hóa 1,46–1,48 s |
+| Đọc lại và phân tích JSON 200.000 dòng | thường 0,5–1,0 s; mã hóa 0,96–1,14 s (dao động theo bộ đệm tệp của hệ điều hành) |
+
+Nhận xét:
+
+- Trong cùng một chế độ ghi, mã hóa vẫn tốn thêm khoảng 80%; đây là chi phí CPU của AES-256 và HMAC-SHA512 trên từng
+  trang, không giảm được bằng cấu hình. Mục tiêu "≤ 20%" ở mục 17 vì vậy không đạt.
+- Khi nhập dữ liệu, chuyển tạm sang nhật ký DELETE với bộ đệm 256 MB rồi trả về WAL: ghi có mã hóa còn 1,5 giây, nhanh hơn
+  cả ghi không mã hóa với cấu hình mặc định, và rất xa mục tiêu 10 giây. Head.Data sẽ dùng cách này cho bước nhập.
+- Đề xuất bỏ mục tiêu tỷ lệ "≤ 20%" và giữ các mục tiêu thời gian tuyệt đối của mục 17 (nhập ≤ 10 s, mở lại ≤ 8 s),
+  đo trên máy tham chiếu.
+
+### D.4. Oracle
+
+- `oracle/run.cjs` chạy các bước dữ liệu của `Bi()` trong HEAD 1.0 (loại ca phụ, cảnh báo định dạng ngày, gộp trùng 3
+  bước, nghi trùng HTNSG, chuẩn hóa bản ghi, trùng CCCD khác người, cờ logic, ngày chốt), có nạp bảng ánh xạ xã như bản
+  dựng của HEAD 1.0.
+- Trên tệp giả 2.141 dòng: 40 ca phụ, 96 nhóm trùng (27 theo CCCD, 10 theo CMND, 59 theo Ngày XNKĐ), 2.003 dòng sau gộp
+  trùng. Chạy lại cho JSON giống hệt từng byte; tệp `.xlsx` và `.csv` UTF-16 cho cùng các trường dẫn xuất.
+- Dữ liệu giả hiện chưa kích hoạt được 8 trong 15 cờ logic; bộ sinh cần bổ sung trường hợp cho các cờ này ở P1.
+
+### D.5. Còn phải xác minh
+
+| Mục | Cách xác minh |
+|---|---|
+| Vỏ webview, SQLite mã hóa trên macOS và Ubuntu | Chạy CI khi đẩy nhánh `develop` |
+| Lớp chặn mạng thứ hai trên macOS và Ubuntu | Thử chặn điều hướng trong WKWebView và WebKitGTK |
+| Tham số Argon2id và các số đo ở D.3 | Đo trên máy văn phòng tham chiếu (4 nhân, 8 GB RAM) |
+| Khóa phiên khi máy ngủ hoặc khóa màn hình | Làm cùng phần phiên làm việc ở P1 |
+| Sylvan.Data.Excel so với SheetJS | Làm cùng Head.Import ở P1, so khớp với trường `_raw` của oracle |

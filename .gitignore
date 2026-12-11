@@ -1,13 +1,26 @@
+# .NET
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+artifacts/
+
+# Web
 node_modules/
-dist/
-out/
-out/e2e-*
-out-verify/
-*.log
+web/**/dist/
+
+# Oracle: kết quả sinh ra, không đưa lên repo
+oracle/out/
+
+# Phát hành
+releases/
+
+# Dữ liệu thật không bao giờ đưa lên repo
 testdata/
-out-baseline/
+*.db
+*.db-wal
+*.db-shm
+keystore.json
 
-graphify-out/
-
-# Nhúng 3 biên bản Word thật (tên cán bộ, số ca theo xã): chỉ giữ trên máy
-src/bien_ban_v29.html
+*.log
