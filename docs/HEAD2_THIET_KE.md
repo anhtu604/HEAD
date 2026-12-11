@@ -60,6 +60,7 @@
 | QĐ-06 | Quên mật khẩu thì đặt lại ứng dụng và nạp lại dữ liệu; mã khôi phục là tùy chọn | 11/12/2026 | Dữ liệu ca bệnh chỉ là bản sao của HIV INFO |
 | QĐ-07 | Cập nhật chỉ từ máy chủ, chỉ khi người dùng bấm nút | 11/12/2026 | Giữ nguyên tắc ngoại tuyến |
 | QĐ-08 | Không dùng khóa khôi phục do đơn vị giữ | 11/12/2026 | Tránh một khóa mở được mọi máy |
+| QĐ-09 | Chưa hỗ trợ tệp `.xls` (Excel 97-2003); HEAD 2.0 báo lỗi và hướng dẫn lưu lại dạng `.xlsx` (KB-01) | 11/12/2026 | HIV INFO xuất `.xlsx`; bộ đọc `.xls` của SheetJS là khối chuyển mã lớn |
 
 ---
 
@@ -733,16 +734,16 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-17 | xlsx: số định dạng General hiển thị theo SSF: CCCD lưu dạng số thành "1.23457E+11", số lớn thành "1E+21" | SheetJS `safe_format` |
 | LECH-18 | xlsx: một ô lỗi cấu trúc (chỉ số chuỗi dùng chung vượt bảng, công thức mảng thiếu `ref`, công thức dùng chung dời ra trái cột A, thẻ định dạng chữ lạ) làm mất cả sheet, tệp được đọc như không có dòng nào | SheetJS `parse_ws_xml` |
 
-### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp (chờ duyệt)
+### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp
 
 HEAD 2.0 báo lỗi rõ thay vì đọc như HEAD 1.0 ở các trường hợp sau. Oracle đánh dấu các tệp mẫu tương ứng bằng trường `lech`.
 
-| Mã | Khác biệt | HEAD 1.0 |
-|---|---|---|
-| KB-01 | Chưa đọc tệp `.xls` (BIFF), `.xlsb`, ODS, Numbers | SheetJS đọc được; ô `<input>` của HEAD 1.0 nhận `.xls` |
-| KB-02 | Tệp CSV có nội dung mở đầu như HTML (`<`), DIF (`TABL`), dBASE, BIFF, RTF, Lotus, SocialCalc bị từ chối | SheetJS đọc theo dạng đó, thường ra bảng rỗng hoặc lỗi |
-| KB-03 | Tệp không phải zip mà không có đuôi `.csv` bị từ chối | SheetJS thử đọc như văn bản theo bảng mã Latin-1 |
-| KB-04 | `utf8read` theo bản chạy trong Worker của trình duyệt (như HEAD 1.0 thật); oracle chạy Node dùng `Buffer`. Hai bản chỉ khác nhau với ô `t="str"` chứa thực thể số lớn hơn U+00FF, nên tệp mẫu tránh trường hợp này | |
+| Mã | Khác biệt | HEAD 1.0 | Trạng thái |
+|---|---|---|---|
+| KB-01 | Chưa đọc tệp `.xls` (BIFF), `.xlsb`, ODS, Numbers; thông báo lỗi hướng dẫn lưu lại dạng `.xlsx` | SheetJS đọc được; ô `<input>` của HEAD 1.0 nhận `.xls` | Đã duyệt 11/12/2026 (QĐ-09) |
+| KB-02 | Tệp CSV có nội dung mở đầu như HTML (`<`), DIF (`TABL`), dBASE, BIFF, RTF, Lotus, SocialCalc bị từ chối | SheetJS đọc theo dạng đó, thường ra bảng rỗng hoặc lỗi | Chờ duyệt |
+| KB-03 | Tệp không phải zip mà không có đuôi `.csv` bị từ chối | SheetJS thử đọc như văn bản theo bảng mã Latin-1 | Chờ duyệt |
+| KB-04 | `utf8read` theo bản chạy trong Worker của trình duyệt (như HEAD 1.0 thật); oracle chạy Node dùng `Buffer`. Hai bản chỉ khác nhau với ô `t="str"` chứa thực thể số lớn hơn U+00FF, nên tệp mẫu tránh trường hợp này | | Chờ duyệt |
 
 ## Phụ lục C. Thuật ngữ
 

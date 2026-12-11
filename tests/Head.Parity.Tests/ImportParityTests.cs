@@ -178,4 +178,13 @@ public sealed class ImportParityTests
     [Fact] public void FuzzyDate() => Dates("fuzzyDate", CsvReader.FuzzyDate);
 
     [Fact] public void FuzzyNumber() => Dates("fuzzyNum", CsvReader.FuzzyNumber);
+
+    /// <summary>QĐ-09: tệp .xls (chữ ký OLE) bị từ chối kèm hướng dẫn lưu lại dạng .xlsx.</summary>
+    [Fact]
+    public void XlsIsRejectedWithHint()
+    {
+        byte[] data = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0, 0, 0];
+        var ex = Assert.Throws<SpreadsheetReadException>(() => SpreadsheetImport.Read(data, "du-lieu.xls"));
+        Assert.Contains(".xlsx", ex.Message, StringComparison.Ordinal);
+    }
 }

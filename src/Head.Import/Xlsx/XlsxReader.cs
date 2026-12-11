@@ -256,15 +256,26 @@ internal sealed class XlsxReader
     /// <summary>Đọc và trả sheet được chọn (null nếu không có hoặc SheetJS bỏ sheet vì lỗi), kèm tên sheet.</summary>
     public static (XSheet? Sheet, string? Name, bool Date1904) Read(byte[] data)
     {
+        if (data.Length >= 8 && data.AsSpan(0, 8).SequenceEqual(CfbSignature))
+        {
+            throw new SpreadsheetReadException(ResaveHint("Tệp Excel 97-2003 (.xls)"));
+        }
+
         if (data.Length < 2 || data[0] != 0x50 || data[1] != 0x4B)
         {
-            throw new SpreadsheetReadException("Định dạng tệp chưa được hỗ trợ (chỉ đọc xlsx và csv)");
+            throw new SpreadsheetReadException("Định dạng tệp chưa được hỗ trợ. HEAD chỉ đọc tệp .xlsx và .csv.");
         }
 
         using var archive = OpenZip(data);
         var reader = new XlsxReader(archive.Entries.Where(e => !e.FullName.EndsWith('/')).ToList());
         return reader.ReadWorkbook();
     }
+
+    // Chữ ký tệp phức hợp OLE (CFB) của .xls: D0 CF 11 E0 A1 B1 1A E1. Quyết định QĐ-09: chưa đọc .xls.
+    private static readonly byte[] CfbSignature = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+
+    private static string ResaveHint(string kind) =>
+        kind + " chưa được hỗ trợ. Mở tệp bằng Excel, lưu lại dạng Excel Workbook (.xlsx) rồi nạp lại.";
 
     private static ZipArchive OpenZip(byte[] data)
     {
@@ -350,7 +361,7 @@ internal sealed class XlsxReader
     {
         if (Find("META-INF/manifest.xml") is not null || Find("objectdata.xml") is not null || Find("Index/Document.iwa") is not null)
         {
-            throw new SpreadsheetReadException("Định dạng tệp chưa được hỗ trợ (ODS/Numbers)");
+            throw new SpreadsheetReadException(ResaveHint("Tệp OpenDocument hoặc Numbers"));
         }
 
         if (Find("[Content_Types].xml") is null)
@@ -366,7 +377,7 @@ internal sealed class XlsxReader
 
         if (workbooks.Count == 0 || workbooks[0].EndsWith("bin", StringComparison.Ordinal))
         {
-            throw new SpreadsheetReadException("Định dạng tệp chưa được hỗ trợ (xlsb)");
+            throw new SpreadsheetReadException(ResaveHint("Tệp Excel nhị phân (.xlsb)"));
         }
 
         if (strs.Count > 0)
