@@ -1,16 +1,19 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Head.Domain.Js;
 using Head.Domain.Tables;
 using Head.Engine.Columns;
+using Head.Engine.Geo;
 using Head.Engine.Intake;
+using Head.Engine.Records;
 using Head.Import;
 
 namespace Head.Parity.Tests;
 
 /// <summary>
 /// So khớp lớp nạp dữ liệu (nhận diện cột, loại ca phụ, cảnh báo ngày, gộp trùng 3 bước, nhóm nghi trùng, trùng CCCD khác
-/// người) với HEAD 1.0
+/// người, chuẩn hóa bản ghi) với HEAD 1.0
 /// (oracle/pipeline-probes.cjs → pipeline.oracle.json). Mỗi phần được viết thành JSON cùng dạng với oracle rồi so chuỗi;
 /// riêng dòng dữ liệu so theo từng cột (bỏ qua thứ tự khóa của đối tượng JS).
 /// </summary>
@@ -114,6 +117,86 @@ public sealed class IntakeParityTests
                 new JsonObject { ["partners"] = Ints(e.Value.Partners), ["diffFields"] = Strings(e.Value.DiffFields) })).ToArray()),
         },
     };
+
+    private static JsonNode? Day(DateOnly? d) => d is { } v ? $"{v.Year:D4}-{v.Month:D2}-{v.Day:D2}" : null;
+
+    /// <summary>Bản ghi Ne theo thứ tự khóa của HEAD 1.0, không có _raw; ngày ghi yyyy-mm-dd.</summary>
+    private static JsonObject ShowRecord(CaseRecord r) => new()
+    {
+        ["_src"] = r.Src,
+        ["province"] = r.Province,
+        ["provinceCode"] = r.ProvinceCode,
+        ["region"] = r.Region,
+        ["commune"] = r.Commune,
+        ["communeCode"] = r.CommuneCode,
+        ["communeKey"] = r.CommuneKey,
+        ["dxDate"] = Day(r.DxDate),
+        ["arvDate"] = Day(r.ArvDate),
+        ["deathDate"] = Day(r.DeathDate),
+        ["deathDateInvalid"] = r.DeathDateInvalid,
+        ["arvEndDate"] = Day(r.ArvEndDate),
+        ["vlDate"] = Day(r.VlDate),
+        ["year"] = r.Year,
+        ["month"] = r.Month,
+        ["deathYear"] = r.DeathYear,
+        ["deathMonth"] = r.DeathMonth,
+        ["birthYear"] = r.BirthYear is { } b
+            ? double.IsFinite(b) ? JsonNode.Parse(JsNumber.ToString(b)) : new JsonObject { ["$number"] = JsNumber.ToString(b) }
+            : null,
+        ["deathAge"] = r.DeathAge,
+        ["sex"] = r.Sex,
+        ["age"] = r.Age,
+        ["risk"] = r.Risk,
+        ["route"] = r.Route,
+        ["ethnicity"] = r.Ethnicity,
+        ["filterEthnicity"] = r.FilterEthnicity,
+        ["diagnosisFacility"] = r.DiagnosisFacility,
+        ["treatmentFacility"] = r.TreatmentFacility,
+        ["residence"] = r.Residence,
+        ["status"] = r.Status,
+        ["art"] = r.Art,
+        ["artStatus"] = r.ArtStatus,
+        ["artTime"] = r.ArtTime,
+        ["deathCause"] = r.DeathCause,
+        ["recentStage"] = r.RecentStage,
+        ["vl"] = r.Vl,
+        ["aidsDate"] = Day(r.AidsDate),
+        ["aidsStatus"] = r.AidsStatus,
+        ["aids"] = r.Aids,
+    };
+
+    /// <summary>
+    /// Bản ghi của oracle với ngày {"$date": "yyyy-mm-ddTHH:MM…"} rút về yyyy-mm-dd: HEAD 1.0 giữ đối tượng Date lúc 0 giờ
+    /// địa phương (1 giờ khi nửa đêm bị bỏ qua do đổi múi giờ trước 1975), HEAD 2.0 giữ ngày lịch.
+    /// </summary>
+    private static JsonNode? DatesToDays(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject o when o.Count == 1 && o.TryGetPropertyValue("$date", out var d):
+                return d!.GetValue<string>()[..10];
+            case JsonObject o:
+                var copy = new JsonObject();
+                foreach (var (k, v) in o)
+                {
+                    copy[k] = DatesToDays(v?.DeepClone());
+                }
+
+                return copy;
+            default:
+                return node?.DeepClone();
+        }
+    }
+
+    private static void CompareRecords(Mismatches miss, string where, IReadOnlyList<CaseRecord> got, JsonElement want)
+    {
+        var expected = want.EnumerateArray().ToArray();
+        Check(miss, where, "số bản ghi", got.Count.ToString(), expected.Length.ToString());
+        for (var k = 0; k < Math.Min(got.Count, expected.Length); k++)
+        {
+            Check(miss, where + " · bản ghi " + k, "Ne", Text(ShowRecord(got[k])), Text(DatesToDays(JsonNode.Parse(expected[k].GetRawText()))));
+        }
+    }
 
     private const string MissingMark = "<không có khóa>";
 
@@ -244,6 +327,27 @@ public sealed class IntakeParityTests
             Text(ShowRows(got.Columns, got.Dedup.Rows)), Text(ShowRows(got.Columns, wantDedup.GetProperty("rows"))));
         Check(miss, where, "suspect", Text(ShowSuspect(got.Suspect)), Text(want.GetProperty("suspect")));
         Check(miss, where, "cccd", Text(ShowCccd(got.Cccd)), Text(want.GetProperty("cccd")));
+        CompareRecords(miss, where + " · thô", got.RawRecords, want.GetProperty("records").GetProperty("raw"));
+        CompareRecords(miss, where + " · đã gộp", got.DedupedRecords, want.GetProperty("records").GetProperty("deduped"));
+    }
+
+    [Fact]
+    public void RecordNormalization()
+    {
+        var miss = new Mismatches("Ne");
+        var communes = CommuneLookup.LoadDefault();
+        var n = 0;
+        foreach (var pair in Root.GetProperty("records").EnumerateArray())
+        {
+            var input = pair[0];
+            var columns = Names(input.GetProperty("columns"));
+            var table = Table(columns, input.GetProperty("rows"));
+            var srcs = input.GetProperty("srcs").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+            var normalizer = new RecordNormalizer(columns, ColumnMap.Detect(columns), communes);
+            CompareRecords(miss, "bảng " + n++, normalizer.NormalizeAll(table.Rows, srcs), pair[1]);
+        }
+
+        miss.AssertNone();
     }
 
     [Fact]

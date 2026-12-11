@@ -231,7 +231,7 @@ Các trường chuẩn hóa dùng tên tiếng Anh rõ nghĩa trong mã (theo b�
 | `Deduplicator` | Gộp trùng 3 bước (CCCD, CMND, XNKĐ), chọn bản ghi chính, điền ô trống, gỡ trùng theo quyết định (đã làm, khớp oracle); xem khóa gộp ở lớp giao diện | `wi`, khối `@dedup-engine` |
 | `SuspectHtnsg` | Nhóm nghi trùng Họ tên + Năm sinh + Giới tính sau gộp trùng (đã làm, khớp oracle) | `findSuspectHtnsg` |
 | `CccdConflicts` | Trùng CCCD khác người, kèm dòng liên quan và trường khác nhau (đã làm, khớp oracle) | `Oi`, `zzBuildCccdConflictMap` |
-| `RecordNormalizer` | Chuẩn hóa từng bản ghi, phân loại đối tượng, đường lây, nhóm tuổi, trạng thái, nguyên nhân tử vong | `Ne`, `Jn`, `$e`, `Ci`, `be`, `Je` |
+| `RecordNormalizer` | Chuẩn hóa từng bản ghi (`CaseRecord`): khu vực, nhóm tuổi, thời gian bắt đầu ARV, nguyên nhân tử vong, giai đoạn nhiễm mới, AIDS (đã làm, khớp oracle trên dữ liệu thô và đã gộp trùng) | `Ne`, `Jn`, `$e`, `Ci`, `be`, `Je`, `lt`, `aidsFilterValue` |
 | `QualityRules` | 8 mục thiếu thông tin và CCCD, XNNM, 14 cờ lỗi logic, thời gian chuyển GSCB | `Re`, `Hi`, `Ri`, `Ee` |
 | `FilterEngine` | Bộ lọc chung, 9 bộ lọc nâng cao, kỳ báo cáo, ngày chốt, còn sống/tử vong tại ngày chốt | `ln`, `At`, `dn`, `Le`, `Ae`, `reportLifeCutoff` |
 | `EpiAggregator` | Tổng hợp dịch tễ và KPI | `Kn`, `kn` |
@@ -735,7 +735,7 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-17 | xlsx: số định dạng General hiển thị theo SSF: CCCD lưu dạng số thành "1.23457E+11", số lớn thành "1E+21" | SheetJS `safe_format` |
 | LECH-18 | xlsx: một ô lỗi cấu trúc (chỉ số chuỗi dùng chung vượt bảng, công thức mảng thiếu `ref`, công thức dùng chung dời ra trái cột A, thẻ định dạng chữ lạ) làm mất cả sheet, tệp được đọc như không có dòng nào | SheetJS `parse_ws_xml` |
 
-### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp
+### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp và chuẩn hóa bản ghi
 
 HEAD 2.0 báo lỗi rõ thay vì đọc như HEAD 1.0 ở các trường hợp sau. Oracle đánh dấu các tệp mẫu tương ứng bằng trường `lech`.
 
@@ -745,6 +745,7 @@ HEAD 2.0 báo lỗi rõ thay vì đọc như HEAD 1.0 ở các trường hợp s
 | KB-02 | Tệp CSV có nội dung mở đầu như HTML (`<`), DIF (`TABL`), dBASE, BIFF, RTF, Lotus, SocialCalc bị từ chối | SheetJS đọc theo dạng đó, thường ra bảng rỗng hoặc lỗi | Chờ duyệt |
 | KB-03 | Tệp không phải zip mà không có đuôi `.csv` bị từ chối | SheetJS thử đọc như văn bản theo bảng mã Latin-1 | Chờ duyệt |
 | KB-04 | `utf8read` theo bản chạy trong Worker của trình duyệt (như HEAD 1.0 thật); oracle chạy Node dùng `Buffer`. Hai bản chỉ khác nhau với ô `t="str"` chứa thực thể số lớn hơn U+00FF, nên tệp mẫu tránh trường hợp này | | Chờ duyệt |
+| KB-05 | Nguyên nhân tử vong ghi đúng tên một thuộc tính có sẵn của đối tượng JS (ví dụ "constructor", "toString"): HEAD 2.0 giữ nguyên chữ | `Je` tra bảng `zzDC[r]` nên trả về một hàm thay vì chuỗi | Chờ duyệt |
 
 ## Phụ lục C. Thuật ngữ
 
