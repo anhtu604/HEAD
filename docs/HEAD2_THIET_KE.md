@@ -3,7 +3,7 @@
 | Mục | Nội dung |
 |---|---|
 | Tài liệu | Thiết kế chi tiết HEAD 2.0 (C#, SQLite mã hóa, giao diện web nhúng) |
-| Phiên bản | 0.2, dự thảo (thêm kết quả P0 trên Windows, Phụ lục D) |
+| Phiên bản | 0.3, dự thảo (kết quả P0 trên Windows, macOS, Ubuntu, Phụ lục D) |
 | Ngày | 11/12/2026 |
 | Phạm vi | Thay thế HEAD 1.0 (Electron) bằng ứng dụng độc lập cho Windows, macOS và Ubuntu |
 | Trạng thái | Chờ duyệt. Các mục ghi **[Xác minh P0]** cần thử nghiệm trước khi chốt; kết quả đã có ở Phụ lục D |
@@ -417,8 +417,16 @@ Giới hạn cần nêu rõ: chuỗi .NET (họ tên, số giấy tờ) không g
 
 - Tài nguyên giao diện được nhúng trong tệp chạy (tài nguyên nhúng `web/…`) và phục vụ từ bộ nhớ, không mở cổng mạng cục bộ. Nguồn gốc của giao diện: `http://head.localhost/` trên Windows, `app://head/` trên macOS và Ubuntu. WebView2 không điều hướng tới scheme tự đặt, nên trên Windows HEAD chặn mọi yêu cầu `http://` và chỉ trả lời máy chủ `head.localhost` (đã xác minh ở P0, Phụ lục D).
 - Chính sách bảo mật nội dung (CSP), đặt trong `index.html`: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'`.
-- Chặn mọi điều hướng ra ngoài nguồn gốc của giao diện. Chặn mọi yêu cầu mạng trong webview và ghi vào `audit_log`. Trên Windows có hai lớp: CSP và cờ Chromium của WebView2 (proxy `127.0.0.1:9`, phân giải tên miền về NOTFOUND, như `offline-lock.js` của HEAD 1.0). Trên macOS và Ubuntu hiện chỉ có CSP; lớp chặn thứ hai (chặn điều hướng trong WKWebView và WebKitGTK) còn phải xác minh **[Xác minh P0]**.
-- Thư mục dữ liệu webview là một thư mục ngẫu nhiên trong `<thư mục dữ liệu>/webview-tmp/`, tạo mới mỗi lần chạy và xóa khi thoát; thư mục còn sót do lần chạy trước bị dừng đột ngột được xóa khi khởi động. Vì vậy cache, `localStorage`, `IndexedDB` không sống qua phiên (đã xác minh trên Windows). Giao diện không dùng các kho lưu trữ này.
+- Chặn mọi điều hướng ra ngoài nguồn gốc của giao diện. Chặn mọi yêu cầu mạng trong webview và ghi vào `audit_log`. Các lớp chặn:
+  1. CSP: chặn tải tài nguyên (fetch, ảnh, script, khung, biểu mẫu) trên cả ba hệ điều hành.
+  2. `offline-guard.js`, nạp trước mọi mã khác: chặn điều hướng cả trang qua Navigation API (có trên cả WebView2, WKWebView và WebKitGTK, đã xác minh), chặn bấm liên kết ra ngoài (kể cả `target=_blank`) và `window.open`; mỗi lần chặn gửi về C# để ghi nhật ký.
+  3. Chỉ trên Windows: cờ Chromium của WebView2 (proxy `127.0.0.1:9`, phân giải tên miền về NOTFOUND, như `offline-lock.js` của HEAD 1.0). Photino không cho đặt proxy hay chặn điều hướng từ C# trên macOS và Ubuntu.
+- Thư mục dữ liệu webview là một thư mục ngẫu nhiên trong `<thư mục dữ liệu>/webview-tmp/`, tạo mới mỗi lần chạy và xóa khi thoát; thư mục còn sót do lần chạy trước bị dừng đột ngột được xóa khi khởi động. Theo từng hệ điều hành:
+  - Windows: WebView2 ghi mọi dữ liệu vào thư mục này, nên cache, `localStorage`, `IndexedDB` không sống qua phiên.
+  - Ubuntu: HEAD trỏ `XDG_DATA_HOME` và `XDG_CACHE_HOME` của tiến trình (bằng `setenv`, trước khi GTK khởi động) vào thư mục này; WebKitGTK không giữ gì qua phiên.
+  - macOS: WKWebView ghi vào kho mặc định của ứng dụng và Photino không cho đổi chỗ; dữ liệu trang còn trên đĩa giữa các phiên. `offline-guard.js` xóa `localStorage`, `sessionStorage`, IndexedDB, Cache Storage ngay khi trang khởi động.
+  - Giao diện không dùng các kho lưu trữ này; dữ liệu ca chỉ đi qua cầu nối.
+- Trên macOS, Photino kết thúc tiến trình khi đóng cửa sổ: mã sau `WaitForClose()` không chạy và mã thoát luôn là 0. Mọi việc khi đóng (khóa phiên, xóa khóa khỏi bộ nhớ, đóng CSDL, xóa thư mục tạm) phải làm trong trình xử lý sự kiện đóng cửa sổ, không đặt sau `WaitForClose()`.
 - Tắt DevTools ở bản phát hành.
 
 **Giao thức cầu nối:** tin nhắn JSON qua `window.external.sendMessage` và `receiveMessage` của Photino.
@@ -733,7 +741,7 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 
 Đo ngày 11/12/2026 trên máy phát triển (22 nhân, Windows 11, .NET 10.0.16) với dữ liệu giả. Máy này nhanh hơn nhiều so
 với máy văn phòng tham chiếu ở mục 17, nên các con số cần đo lại trên máy tham chiếu. macOS và Ubuntu được kiểm tra qua
-CI (`.github/workflows/ci.yml`) khi đẩy mã lên.
+CI (`.github/workflows/ci.yml`); số đo tốc độ ở D.3 mới có trên Windows.
 
 ### D.1. Thư viện và gói
 
@@ -744,16 +752,28 @@ CI (`.github/workflows/ci.yml`) khi đẩy mã lên.
 | Vỏ webview | `Photino.NET` 4.0.16 (kéo theo `Photino.Native` 4.0.22, có bản dựng cho win, osx, linux x64 và arm64) |
 | Kiểm thử .NET | xunit.v3 trên Microsoft Testing Platform (`dotnet test --solution Head.slnx`); 23 bài đạt |
 
-### D.2. Vỏ ứng dụng (Windows, WebView2)
+### D.2. Vỏ ứng dụng
 
-| Kiểm tra | Kết quả |
-|---|---|
-| Phục vụ giao diện nhúng | Đạt với `http://head.localhost/`. Scheme `app://` không điều hướng được trong WebView2 |
-| Cầu nối JSON hai chiều | Đạt (`host.info`, `host.report`) |
-| `fetch` và ảnh từ mạng trong trang | Bị chặn |
-| Điều hướng ra ngoài, không có CSP che (thử qua cổng gỡ lỗi) | `https://` lỗi `ERR_PROXY_CONNECTION_FAILED`; `http://` lỗi `ERR_BLOCKED_BY_CLIENT`; cả `127.0.0.1` cũng bị chặn |
-| Lưu trữ của webview | Không còn dấu của lần chạy trước; thư mục tạm bị xóa khi thoát |
-| Phông Quicksand | Nhúng qua `@fontsource/quicksand` (SIL OFL), có bộ ký tự tiếng Việt; bản dựng không tải gì từ mạng |
+Windows đo trên máy phát triển; cả ba hệ điều hành đo trên CI (lần chạy cho commit `33be704`). Mỗi máy mở HEAD hai lần
+liên tiếp; giao diện thử thoát tới một máy chủ cục bộ ghi nhận mọi yêu cầu, kèm một yêu cầu đối chứng để chứng minh
+máy chủ ghi nhận được (`tools/ci/shell-smoke.sh`).
+
+| Kiểm tra | Windows 11 (WebView2) | macOS 26.7 arm64 (WKWebView) | Ubuntu 26.04 (WebKitGTK) |
+|---|---|---|---|
+| Phục vụ giao diện nhúng | Đạt, `http://head.localhost/` (scheme `app://` không điều hướng được trong WebView2) | Đạt, `app://head/` | Đạt, `app://head/` |
+| Cầu nối JSON hai chiều | Đạt | Đạt | Đạt |
+| `fetch` và ảnh từ mạng trong trang | Bị chặn | Bị chặn | Bị chặn |
+| Điều hướng ra ngoài (`window.open`, liên kết `_blank`, liên kết `_self`, gán `location`) | Bị chặn cả bốn | Bị chặn cả bốn | Bị chặn cả bốn |
+| Yêu cầu tới máy chủ thử thoát | 0 | 0 | 0 |
+| Navigation API trong webview | Có | Có | Có |
+| Lưu trữ của webview ở lần chạy thứ hai | Không còn gì | Còn trên đĩa (1 khóa `localStorage`), đã xóa khi trang khởi động | Không còn gì |
+| Thư mục tạm còn sót sau khi đóng | 0 | 1 (tiến trình kết thúc trước khi kịp xóa; lần chạy sau xóa) | 0 |
+| Mã thoát phản ánh kết quả | Có | Không, luôn là 0 | Có |
+
+Ngoài ra trên Windows, thử điều hướng không có CSP che qua cổng gỡ lỗi: `https://` lỗi `ERR_PROXY_CONNECTION_FAILED`,
+`http://` lỗi `ERR_BLOCKED_BY_CLIENT`, cả `127.0.0.1` cũng bị chặn. Phông Quicksand nhúng qua `@fontsource/quicksand`
+(SIL OFL), có bộ ký tự tiếng Việt; bản dựng không tải gì từ mạng. SQLite mã hóa và keystore đạt kiểm thử trên cả ba hệ
+điều hành.
 
 ### D.3. Tốc độ
 
@@ -788,8 +808,7 @@ Nhận xét:
 
 | Mục | Cách xác minh |
 |---|---|
-| Vỏ webview, SQLite mã hóa trên macOS và Ubuntu | Chạy CI khi đẩy nhánh `develop` |
-| Lớp chặn mạng thứ hai trên macOS và Ubuntu | Thử chặn điều hướng trong WKWebView và WebKitGTK |
 | Tham số Argon2id và các số đo ở D.3 | Đo trên máy văn phòng tham chiếu (4 nhân, 8 GB RAM) |
 | Khóa phiên khi máy ngủ hoặc khóa màn hình | Làm cùng phần phiên làm việc ở P1 |
+| Việc khi đóng cửa sổ trên macOS (khóa phiên, đóng CSDL, xóa thư mục tạm) | Chuyển vào trình xử lý sự kiện đóng cửa sổ ở P1; thêm kiểm tra vào `shell-smoke.sh` |
 | Sylvan.Data.Excel so với SheetJS | Làm cùng Head.Import ở P1, so khớp với trường `_raw` của oracle |
