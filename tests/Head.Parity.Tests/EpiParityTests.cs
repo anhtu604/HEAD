@@ -1,0 +1,220 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Head.Domain.Js;
+using Head.Engine.Columns;
+using Head.Engine.Epi;
+using Head.Engine.Filters;
+using Head.Engine.Geo;
+using Head.Engine.Intake;
+using Head.Engine.Quality;
+using Head.Engine.Records;
+using Head.Import;
+
+namespace Head.Parity.Tests;
+
+/// <summary>
+/// So khớp tổng hợp dịch tễ và KPI với HEAD 1.0 (oracle/epi-probes.cjs → epi.oracle.json): <c>mn</c>, <c>Kn</c> trên dữ
+/// liệu phân tích, dữ liệu so sánh, theo tháng và đến cùng ngày, <c>kn</c>, <c>reportKpiNotes</c>. Thứ tự khóa của các
+/// mục theo năm, xã… được so như đối tượng JS.
+/// </summary>
+public sealed partial class IntakeParityTests
+{
+    private static JsonElement EpiRoot => Oracle.Load("epi.oracle.json");
+
+    private static JsonObject ShowCounts(JsObject<int> counts)
+    {
+        var o = new JsonObject();
+        foreach (var (k, v) in counts)
+        {
+            o[k] = v;
+        }
+
+        return o;
+    }
+
+    private static JsonObject ShowNested(JsObject<JsObject<int>> counts)
+    {
+        var o = new JsonObject();
+        foreach (var (k, v) in counts)
+        {
+            o[k] = ShowCounts(v);
+        }
+
+        return o;
+    }
+
+    private static JsonObject ShowArrays(JsObject<int[]> counts)
+    {
+        var o = new JsonObject();
+        foreach (var (k, v) in counts)
+        {
+            o[k] = Ints(v);
+        }
+
+        return o;
+    }
+
+    /// <summary>Kết quả <c>Kn</c> cùng dạng với đối tượng JS.</summary>
+    private static JsonObject ShowEpi(EpiAggregate a)
+    {
+        var o = new JsonObject
+        {
+            ["t"] = a.Total,
+            ["a"] = a.Alive,
+            ["d"] = a.Dead,
+            ["unknown"] = a.UnknownDeath,
+            ["missingDx"] = a.MissingDx,
+            ["artUnknown"] = a.ArtUnknown,
+            ["missingArvStart"] = a.MissingArvStart,
+            ["connected"] = a.Connected,
+            ["unm"] = a.Unmapped,
+            ["C"] = ShowArrays(a.Communes),
+            ["R"] = ShowArrays(a.Regions),
+            ["P"] = ShowArrays(a.Provinces),
+            ["ny"] = ShowCounts(a.NewCases),
+            ["dy"] = ShowCounts(a.Deaths),
+            ["nyC"] = ShowNested(a.NewByCommune),
+            ["nyP"] = ShowNested(a.NewByProvince),
+            ["sx"] = ShowNested(a.NewBySex),
+            ["ag"] = ShowNested(a.NewByAge),
+            ["rt"] = ShowNested(a.NewByRoute),
+            ["rk"] = ShowNested(a.NewByRisk),
+            ["het"] = ShowCounts(a.NewHeterosexual),
+            ["msm"] = ShowCounts(a.NewMsm),
+            ["da"] = ShowNested(a.DeathsByAge),
+            ["py"] = ShowCounts(a.AlivePyramid),
+            ["eth"] = ShowCounts(a.AliveEthnicity),
+            ["ar"] = ShowCounts(a.AliveRisk),
+            ["dr"] = ShowCounts(a.DeadRisk),
+            ["dc"] = ShowCounts(a.DeathCauses),
+            ["art"] = a.OnArt,
+            ["cas"] = Ints(a.Cascade),
+            ["casY"] = ShowArrays(a.CascadeByYear),
+            ["xn"] = Ints(a.RecentTesting),
+        };
+        if (a.Dedup is not null)
+        {
+            o["dup"] = Ints(a.Dedup);
+            o["raw"] = a.Raw;
+            o["sec"] = a.Secondary;
+            o["secTotal"] = a.SecondaryTotal;
+        }
+
+        return o;
+    }
+
+    private static JsonObject ShowKpi(Kpi k) => new()
+    {
+        ["total"] = k.Total,
+        ["alive"] = k.Alive,
+        ["dead"] = k.Dead,
+        ["unknown"] = k.UnknownDeath,
+        ["missingDx"] = k.MissingDx,
+        ["artUnknown"] = k.ArtUnknown,
+        ["ratio"] = k.Ratio,
+        ["ncomm"] = k.Communes,
+        ["unmapped"] = k.Unmapped,
+        ["dup"] = new JsonObject { ["t"] = k.Dedup.Total, ["CCCD"] = k.Dedup.Cccd, ["CMND"] = k.Dedup.Cmnd, ["XNKD"] = k.Dedup.Xnkd },
+        ["raw"] = k.Raw,
+        ["artN"] = k.OnArt,
+        ["connected"] = k.Connected,
+        ["missingArvStart"] = k.MissingArvStart,
+        ["artPct"] = k.ArtPercent,
+    };
+
+    private static void CompareEpi(
+        Mismatches miss,
+        string where,
+        IReadOnlyList<string> columns,
+        ColumnMap map,
+        IReadOnlyList<CaseRecord> deduped,
+        IReadOnlyList<CaseRecord> raw,
+        IReadOnlyList<CaseRecord> secondary,
+        DuplicateState state,
+        JsonElement want)
+    {
+        var today = Oracle.Date(EpiRoot.GetProperty("today"))!.Value;
+        var exportDate = Oracle.Date(EpiRoot.GetProperty("exportDate"))!.Value;
+        var flags = new LogicFlags(columns, map, exportDate, today.Year);
+        var quality = new QualityAggregator(columns, map, flags);
+        var k = 0;
+        foreach (var run in want.EnumerateArray())
+        {
+            var at = where + " · lượt " + k++;
+            var vien = run.GetProperty("vien").GetBoolean();
+            var epi = new EpiAggregator(columns, map, vien);
+            var cutoff = Oracle.Date(run.GetProperty("cutoff"));
+            var records = new FilteredRecords(deduped, raw, secondary, FilterOf(run.GetProperty("selection")), PeriodOf(run.GetProperty("period")), cutoff);
+            var summary = AnalysisSummary.Compute(records, epi, quality, state, secondary.Count, today, withBench: true);
+            Check(miss, at, "A", Text(ShowEpi(summary.Epi)), Text(run.GetProperty("A")));
+            Check(miss, at, "kpi", Text(ShowKpi(summary.Kpi)), Text(run.GetProperty("kpi")));
+            Check(miss, at, "ghi chú", summary.Kpi.Notes(), run.GetProperty("notes").GetString()!);
+            Check(miss, at, "so sánh", Text(ShowEpi(summary.Bench!)), Text(run.GetProperty("bench")));
+            Check(miss, at, "theo tháng", Text(ShowEpi(epi.Compute(records.Analysis, summary.Context, monthly: true))), Text(run.GetProperty("monthly")));
+            var same = cutoff is null ? null : ShowEpi(epi.Compute(records.Analysis, summary.Context, monthly: true, exportSameDay: true));
+            Check(miss, at, "đến cùng ngày", Text(same), Text(run.GetProperty("same")));
+        }
+    }
+
+    [Fact]
+    public void KpiNumberFormat()
+    {
+        foreach (var pair in EpiRoot.GetProperty("numbers").EnumerateArray())
+        {
+            Assert.Equal(pair[1].GetString(), Kpi.Number(pair[0].GetInt64()));
+        }
+    }
+
+    [Fact]
+    public void EpiOnFiles()
+    {
+        var miss = new Mismatches("Kn, kn (tệp giả)");
+        var today = Oracle.Date(EpiRoot.GetProperty("today"))!.Value;
+        var exportDate = Oracle.Date(EpiRoot.GetProperty("exportDate"))!.Value;
+        var count = 0;
+        foreach (var pair in EpiRoot.GetProperty("files").EnumerateArray())
+        {
+            var file = pair[0].GetProperty("file").GetString()!;
+            var table = SpreadsheetImport.Read(File.ReadAllBytes(Path.Combine(Oracle.OutDirectory(), "epi", file)), file);
+            var intake = CaseIntake.Prepare(table, new IntakeOptions(exportDate, today.Year));
+            CompareEpi(miss, file, table.Columns, intake.Map, intake.DedupedRecords, intake.RawRecords, intake.SecondaryRecords,
+                DuplicateState.From(intake), pair[1]);
+            count++;
+        }
+
+        Assert.True(count >= 2, $"epi.oracle.json chỉ có {count} tệp");
+        miss.AssertNone();
+    }
+
+    [Fact]
+    public void EpiOnTables()
+    {
+        var miss = new Mismatches("Kn, kn (bảng ngẫu nhiên)");
+        var today = Oracle.Date(EpiRoot.GetProperty("today"))!.Value;
+        var exportDate = Oracle.Date(EpiRoot.GetProperty("exportDate"))!.Value;
+        var communes = CommuneLookup.LoadDefault();
+        var n = 0;
+        foreach (var pair in EpiRoot.GetProperty("tables").EnumerateArray())
+        {
+            var input = pair[0];
+            var columns = Names(input.GetProperty("columns"));
+            var table = Table(columns, input.GetProperty("rows"));
+            var srcs = input.GetProperty("srcs").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+            var map = ColumnMap.Detect(columns);
+            var records = new RecordNormalizer(columns, map, communes).NormalizeAll(table.Rows, srcs);
+            var flags = new LogicFlags(columns, map, exportDate, today.Year);
+            foreach (var r in records)
+            {
+                r.Flags = flags.Evaluate(r);
+            }
+
+            var bySrc = records.ToDictionary(r => r.Src);
+            IReadOnlyList<CaseRecord> Part(string name) => [.. input.GetProperty(name).EnumerateArray().Select(x => bySrc[x.GetInt32()])];
+            CompareEpi(miss, "bảng " + n++, columns, map, Part("dedupedSrcs"), Part("rawSrcs"), Part("secondarySrcs"),
+                State(input.GetProperty("state")), pair[1]);
+        }
+
+        Assert.True(n >= 20, $"epi.oracle.json chỉ có {n} bảng");
+        miss.AssertNone();
+    }
+}

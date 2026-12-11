@@ -61,6 +61,10 @@ jobs:
       - name: Oracle bộ lọc HEAD 1.0
         run: node oracle/filter-probes.cjs
 
+      # Kết quả chuẩn của tổng hợp dịch tễ và KPI: Kn, mn, kn, ghi chú KPI.
+      - name: Oracle tổng hợp dịch tễ HEAD 1.0
+        run: node oracle/epi-probes.cjs
+
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 

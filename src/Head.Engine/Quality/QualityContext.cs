@@ -11,7 +11,9 @@ namespace Head.Engine.Quality;
 /// <param name="Year">Năm của ngày chốt, không có thì năm hiện tại (<c>cy</c>).</param>
 /// <param name="TransferStart">Đầu khoảng 12 tháng (<c>dlStart</c>): ngày sau ngày tương ứng của năm trước.</param>
 /// <param name="TransferEnd">Cuối khoảng 12 tháng (<c>dlEnd</c>), bằng <paramref name="LifeCutoff"/>.</param>
-public sealed record QualityContext(DateOnly? Cutoff, DateOnly LifeCutoff, int Year, DateOnly TransferStart, DateOnly TransferEnd)
+/// <param name="Period">Kỳ báo cáo (<c>period</c>).</param>
+public sealed record QualityContext(
+    DateOnly? Cutoff, DateOnly LifeCutoff, int Year, DateOnly TransferStart, DateOnly TransferEnd, ReportPeriod Period)
 {
     /// <param name="cutoff">Ngày chốt.</param>
     /// <param name="period">Kỳ báo cáo.</param>
@@ -20,7 +22,7 @@ public sealed record QualityContext(DateOnly? Cutoff, DateOnly LifeCutoff, int Y
     {
         var e = cutoff ?? today;
         var life = ReportLifeCutoff(cutoff, period) ?? e;
-        return new QualityContext(cutoff, life, e.Year, PriorYearDate(life, 1), life);
+        return new QualityContext(cutoff, life, e.Year, PriorYearDate(life, 1), life, period);
     }
 
     /// <summary><c>reportLifeCutoff</c>: ngày chốt, nhưng không quá ngày cuối của tháng cuối kỳ báo cáo.</summary>

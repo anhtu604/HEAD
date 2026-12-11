@@ -327,7 +327,11 @@ async function main() {
   console.log(`${pool.length} chuỗi so sánh, ${result.matcher.length} ca kỳ báo cáo, ${files.length} tệp và ${tables.length} bảng (${runs} lượt lọc) → ${outFile}`);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+module.exports = { options, periodYears, randomPeriod, randomCutoff, randomSelection, setMinority: (v) => (f_minority = v) };
+
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

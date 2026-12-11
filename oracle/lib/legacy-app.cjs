@@ -76,6 +76,8 @@ function loadLegacyApp() {
         period: () => ({ ...A }),
         At, dn, Le, secInScope, Ae, Sa,
       },
+      // Tổng hợp dịch tễ và KPI (oracle/epi-probes.cjs).
+      epi: { Kn, kn, mn, reportKpiNotes, classifyArvAtCutoff, w },
       dateUtils: HEADDateUtils,
       // Hàm cơ bản cho phép so khớp từng hàm (oracle/probes.cjs).
       fn: { H, G, at, ne, ee, xe, P, Rt, Jn, Ce, $i, $e, wt, ke, ie, Ci, be },
@@ -106,6 +108,12 @@ function loadLegacyApp() {
           for (const key of Object.keys(appliedFilters)) delete appliedFilters[key];
           for (const [key, values] of Object.entries(state.filters)) appliedFilters[key] = { selected: new Set(values) };
         }
+        // Bản VIỆN (ht) hay bản TỈNH; số ca phụ đã loại (secRemovedTotal).
+        if ("vien" in state) {
+          fi = state.vien ? "VIEN" : "TINH";
+          ht = state.vien;
+        }
+        if ("secTotal" in state) secRemovedTotal = state.secTotal;
         // Kết quả lọc được nhớ trong Q; mọi thay đổi trạng thái xóa bộ nhớ này như refreshAppliedFilters.
         Q = {};
       },

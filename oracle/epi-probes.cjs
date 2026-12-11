@@ -1,0 +1,244 @@
+"use strict";
+
+// Oracle cho tổng hợp dịch tễ và KPI của HEAD 1.0 (app.js): mn (Kn trên dữ liệu phân tích, Re trên dữ liệu thô, ghép số
+// gộp trùng và ca phụ), kn (KPI), reportKpiNotes (ghi chú KPI), Kn trên dữ liệu so sánh (Le), Kn theo tháng và Kn theo
+// tháng tính "đến cùng ngày" (exportSameDay) như trang HTML nhúng. Bản TỈNH và bản VIỆN (ht) xen kẽ.
+// Ghi oracle/out/epi.oracle.json.
+//
+//   node oracle/epi-probes.cjs [--out <thư mục>]
+//
+// Chưa gồm phạm vi tuyến (activeTier = null) và phần so sánh với số tham chiếu khu vực, cả nước.
+process.env.TZ = "Asia/Ho_Chi_Minh";
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { loadLegacyApp } = require("./lib/legacy-app.cjs");
+const { readTable } = require("./lib/read-table.cjs");
+const { toJson } = require("./run.cjs");
+const synth = require("./make-synth-hivinfo.cjs");
+const { recordTables, rng } = require("./pipeline-probes.cjs");
+const { options, periodYears, randomPeriod, randomCutoff, randomSelection, setMinority } = require("./filter-probes.cjs");
+
+const FORMAT = 1;
+// Ngày xuất dữ liệu cố định, như pipeline-probes (cờ lỗi logic đọc ngày này).
+const EXPORT_DATE = new Date(2026, 11, 1, 15, 30);
+
+// Giá trị bổ sung cho bảng ngẫu nhiên (bộ ngẫu nhiên riêng, không làm đổi dữ liệu của các oracle khác): kết quả sinh
+// phẩm nhanh, giới "Female" (chứa "male"), trạng thái ARV ngừng/mất dấu, ngày kết thúc ARV trùng các ngày chốt cố định,
+// mã dân tộc dạng số (khóa dạng chỉ số mảng của đối tượng JS), đối tượng "Nghi ngờ" (nhóm Nghi ngờ AIDS nhưng ô gốc
+// không có chữ AIDS).
+const RAPID_VALUES = ["Nhiễm mới", "Nhiễm lâu", "recent", "Long-term", "", "Âm tính", "NHIỄM MỚI"];
+const EXTRA = {
+  sex: ["Female", "female", "FEMALE", "Male", "Nữ"],
+  artStatus: ["Mất dấu", "Đã mất dấu", "Ngừng điều trị", "Tạm ngừng", "Dừng điều trị", "Lost to follow-up", "Stopped",
+    "Transferred out", "Đã bỏ trị"],
+  arvEnd1: ["31/12/2024", "29/02/2024", "01/01/2025", "28/02/2024", "01/03/2024"],
+  ethnicity: ["01", "1", "10", "007", "0", "4294967295"],
+  risk: ["Nghi ngờ", "nghi aids", "LAO PHỔI", "Bệnh nhân lao"],
+};
+
+function enrich(t, rand) {
+  const { columns, rows } = t;
+  const colMap = (field, names) => columns.find((c) => names.includes(c));
+  const cols = {
+    sex: colMap("sex", ["Giới tính", "Giới"]),
+    artStatus: colMap("artStatus", ["Trạng thái điều trị hiện tại"]),
+    arvEnd1: colMap("arvEnd1", ["Ngày kết thúc điều trị"]),
+    ethnicity: colMap("ethnicity", ["Dân tộc"]),
+    risk: colMap("risk", ["Đối tượng", "Đối tượng 2"]),
+  };
+  const dates = {
+    dx: colMap("dx", ["Ngày XN khẳng định đầu tiên", "Ngày XNKĐ"]),
+    arv: colMap("arv", ["Ngày điều trị ARV lần đầu", "Ngày ARV"]),
+    death: colMap("death", ["Ngày tử vong"]),
+    arvEnd2: colMap("arvEnd2", ["Ngày bỏ trị"]),
+    arvEnd3: colMap("arvEnd3", ["Ngày chuyển đi"]),
+  };
+  const newColumns = [...columns];
+  if (!cols.arvEnd1 && rand() < 0.5) newColumns.push((cols.arvEnd1 = "Ngày kết thúc điều trị"));
+  const rapid = rand() < 0.6 ? "Kết quả XN bằng sinh phẩm nhanh" : null;
+  if (rapid) newColumns.push(rapid);
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  const newRows = rows.map((row) => {
+    const out = { ...row };
+    for (const [field, values] of Object.entries(EXTRA)) {
+      if (cols[field] && rand() < 0.3) out[cols[field]] = pick(values);
+    }
+    if (rapid) out[rapid] = pick(RAPID_VALUES);
+    // Hồ sơ còn sống, bắt đầu ARV năm 2020, kết thúc đúng ngày chốt cố định (biên "kết thúc sau ngày chốt").
+    if (cols.arvEnd1 && dates.dx && rand() < 0.3) {
+      out[cols.arvEnd1] = pick(["31/12/2024", "29/02/2024"]);
+      out[dates.dx] = "15/03/2020";
+      if (dates.arv) out[dates.arv] = "01/04/2020";
+      if (dates.death) out[dates.death] = "";
+      if (dates.arvEnd2) out[dates.arvEnd2] = "";
+      if (dates.arvEnd3) out[dates.arvEnd3] = "";
+    }
+    return out;
+  });
+  return { ...t, columns: newColumns, rows: newRows };
+}
+
+function withFlags(app, recs) {
+  for (const rec of recs) {
+    rec.flags = app.Ri(rec);
+    rec.anyLogic = rec.flags.some(Boolean);
+  }
+  return recs;
+}
+
+function runs(app, rand, dataset, count) {
+  const f = app.filters;
+  const epi = app.epi;
+  app.setState({ colMap: dataset.colMap, exportDate: EXPORT_DATE, data: dataset, filters: {}, cutoff: null, period: {} });
+  const opts = options(f, dataset.deduped);
+  const years = periodYears(dataset.deduped);
+  let z = null;
+  for (const h of dataset.deduped) h.dxDate && (!z || h.dxDate > z) && (z = h.dxDate);
+  app.setState({ periodYears: years, cutoff: z });
+  f.setDefaultPeriod();
+  const fallback = f.pendingPeriod();
+  delete fallback.years;
+
+  const out = [];
+  for (let k = 0; k < count; k++) {
+    // Lượt đầu: ngày chốt, kỳ mặc định, không lọc; lượt 2, 3: ngày chốt 31/12/2024 và 29/02/2024 (trùng ngày kết thúc ARV
+    // bổ sung), kỳ mặc định, không lọc; các lượt sau ngẫu nhiên.
+    const fixed = [z, new Date(2024, 11, 31), new Date(2024, 1, 29)];
+    const cutoff = k < 3 ? fixed[k] : randomCutoff(rand, z);
+    const period = k < 3 ? { ...fallback } : randomPeriod(rand, years, fallback);
+    const selection = k < 3 ? {} : randomSelection(rand, opts);
+    const vien = k % 2 === 1;
+    app.setState({
+      colMap: dataset.colMap,
+      exportDate: EXPORT_DATE,
+      dupStep: dataset.state.dupStep,
+      cccdSame: dataset.state.cccdSame,
+      suspectHtnsg: dataset.state.suspect,
+      secTotal: dataset.secondary.length,
+      vien,
+      cutoff,
+      period,
+      filters: selection,
+    });
+    const agg = epi.mn();
+    const kpi = epi.kn(agg.A);
+    const ee = app.Ee();
+    out.push({
+      cutoff,
+      period,
+      selection,
+      vien,
+      A: agg.A,
+      kpi,
+      notes: epi.reportKpiNotes(kpi),
+      bench: epi.Kn(f.Le(), ee),
+      monthly: epi.Kn(f.At(), ee, true),
+      same: cutoff ? epi.Kn(f.At(), { ...ee, exportSameDay: true }, true) : null,
+    });
+  }
+  return out;
+}
+
+async function main() {
+  const args = { out: path.join(__dirname, "out") };
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--out") args.out = argv[++i];
+    else throw new Error("Tham số không hợp lệ: " + argv[i]);
+  }
+  const offset = new Date(2026, 0, 1).getTimezoneOffset();
+  if (offset !== -420) throw new Error(`Múi giờ không phải UTC+7 (offset ${offset}). Node chưa nhận TZ.`);
+
+  const app = loadLegacyApp();
+  await app.loadCommuneMapping();
+  setMinority(app.filters.minorityOption);
+  const rand = rng(20261215);
+
+  // Tệp HIV INFO giả (bản xlsx): trạng thái gộp trùng, trùng CCCD, nghi trùng như hàm Bi.
+  const dataDir = path.join(args.out, "epi");
+  fs.mkdirSync(dataDir, { recursive: true });
+  const files = [];
+  for (const spec of [{ rows: 2000, seed: 20261211 }, { rows: 300, seed: 11 }]) {
+    const written = synth.write(synth.make(spec), { out: dataDir, ...spec }).filter((file) => file.endsWith(".xlsx"));
+    for (const file of written) {
+      const rawAll = readTable(file);
+      const cols = Object.keys(rawAll[0]);
+      const colMap = app.Ti(cols);
+      const kept = [];
+      const keptSrcs = [];
+      const sec = [];
+      const secSrcs = [];
+      rawAll.forEach((row, idx) => {
+        if (colMap.caseType && app.dateUtils.isSecondaryCaseValue(row[colMap.caseType])) {
+          sec.push(row);
+          secSrcs.push(idx + 2);
+        } else {
+          kept.push(row);
+          keptSrcs.push(idx + 2);
+        }
+      });
+      app.setState({ colMap, exportDate: EXPORT_DATE });
+      const dedup = app.wi(kept, cols, colMap, keptSrcs);
+      const ne = (rows, srcs) => rows.map((row, i) => app.Ne(row, srcs[i], colMap));
+      const raw = withFlags(app, ne(kept, keptSrcs));
+      const dupStep = new Map();
+      for (const group of dedup.audit) for (const src of group.removed) dupStep.set(src, group.step);
+      const state = { dupStep, cccdSame: app.Oi(raw), suspect: app.zzComputeSuspectHtnsg(dedup.rows, dedup.srcs, colMap) };
+      const dataset = { colMap, raw, deduped: ne(dedup.rows, dedup.srcs), secondary: ne(sec, secSrcs), state };
+      files.push([{ file: path.basename(file) }, runs(app, rand, dataset, 14)]);
+    }
+  }
+
+  // Bảng ngẫu nhiên của pipeline-probes (20 bảng đầu), chia như filter-probes, trạng thái trùng lặp giả lập.
+  const stateRand = rng(20261216);
+  const enrichRand = rng(20261217);
+  const tables = recordTables(rng(20261212)).slice(0, 20).map((base) => {
+    const t = enrich(base, enrichRand);
+    const colMap = app.Ti(t.columns);
+    app.setState({ colMap, exportDate: EXPORT_DATE });
+    const recs = withFlags(app, t.rows.map((row, i) => app.Ne(row, t.srcs[i], colMap)));
+    const secondary = recs.filter((_, i) => i % 7 === 6);
+    const raw = recs.filter((_, i) => i % 7 !== 6);
+    const deduped = raw.filter((_, i) => i % 4 !== 3);
+    const steps = ["CCCD", "CMND", "XNKĐ"];
+    const dupStep = new Map();
+    const cccdSame = new Set();
+    const bySrc = new Map();
+    for (const rec of raw) {
+      if (stateRand() < 0.15) dupStep.set(rec._src, steps[Math.floor(stateRand() * 3)]);
+      if (stateRand() < 0.1) cccdSame.add(rec._src);
+      if (stateRand() < 0.1) bySrc.set(rec._src, { groupId: 1 + Math.floor(stateRand() * 5) });
+    }
+    const src = (list) => list.map((r) => r._src);
+    const input = {
+      ...t,
+      rawSrcs: src(raw),
+      dedupedSrcs: src(deduped),
+      secondarySrcs: src(secondary),
+      state: { dupStep: [...dupStep], cccdSame: [...cccdSame], suspectGroups: [...bySrc].map(([s, g]) => [s, g.groupId]) },
+    };
+    const state = { dupStep, cccdSame, suspect: { bySrc } };
+    return [input, runs(app, rand, { colMap, raw, deduped, secondary, state }, 8)];
+  });
+
+  const result = {
+    format: FORMAT,
+    timezone: process.env.TZ,
+    // Ngữ cảnh không có ngày chốt dùng ngày hiện tại.
+    today: new Date(),
+    exportDate: EXPORT_DATE,
+    numbers: [0, 1, 12, 999, 1000, 1234, 12345, 123456, 1234567].map((n) => [n, app.epi.w(n)]),
+    files,
+    tables,
+  };
+  const outFile = path.join(args.out, "epi.oracle.json");
+  fs.writeFileSync(outFile, toJson(result) + "\n");
+  const count = [...files, ...tables].reduce((a, [, r]) => a + r.length, 0);
+  console.log(`${files.length} tệp và ${tables.length} bảng (${count} lượt tổng hợp) → ${outFile}`);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

@@ -97,6 +97,29 @@ Danh sách lựa chọn được dựng lại theo đúng biểu thức của `_
 so sánh, thứ tự nhóm tuổi, thứ tự đối tượng của HEAD 1.0; bộ lọc nâng cao gọi thẳng hàm của HEAD 1.0. Chưa gồm phạm vi
 tuyến và hai bộ lọc HMED.
 
+## Tổng hợp dịch tễ và KPI (`epi-probes.cjs`)
+
+```
+node oracle/epi-probes.cjs
+```
+
+Ghi `oracle/out/epi.oracle.json` và tệp HIV-INFO giả (xlsx) trong `oracle/out/epi/`. Tệp giả 2.000 và 300 dòng (14 lượt
+mỗi tệp) và 20 bảng ngẫu nhiên chia thành dữ liệu thô, đã gộp trùng, ca phụ (8 lượt mỗi bảng); lượt đầu là ngày chốt và
+kỳ mặc định, lượt 2 và 3 là ngày chốt 31/12/2024 và 29/02/2024, các lượt sau lấy bộ lọc, kỳ, ngày chốt ngẫu nhiên như
+`filter-probes`, bản TỈNH và bản VIỆN xen kẽ. Bảng ngẫu nhiên được bổ sung (bộ ngẫu nhiên riêng) cột kết quả sinh phẩm
+nhanh, giới "Female", trạng thái ARV ngừng/mất dấu, hồ sơ có ngày kết thúc ARV đúng ngày chốt, mã dân tộc dạng số và đối
+tượng "Nghi ngờ". Mỗi lượt gọi thẳng `mn()` của HEAD 1.0 rồi ghi:
+
+| Mục JSON | Nội dung | Hàm HEAD 2.0 |
+|---|---|---|
+| `A` | `Kn` trên dữ liệu phân tích, ghép số gộp trùng, số hồ sơ thô, ca phụ (thứ tự khóa như đối tượng JS) | `EpiAggregator`, `AnalysisSummary` |
+| `kpi`, `notes` | `kn`, `reportKpiNotes` | `Kpi` |
+| `bench` | `Kn` trên dữ liệu so sánh (`Le`) | `EpiAggregator` |
+| `monthly`, `same` | `Kn` theo tháng và theo tháng đến cùng ngày (`exportSameDay`) như trang HTML nhúng | `EpiAggregator` |
+| `numbers` | Định dạng số `w` (vi-VN) | `Kpi.Number` |
+
+Chưa gồm phạm vi tuyến và phần so sánh với số tham chiếu khu vực, cả nước.
+
 ## Nội dung JSON của `run.cjs` (định dạng 1)
 
 | Mục | Nguồn trong HEAD 1.0 |
