@@ -20,6 +20,25 @@ node oracle/run.cjs oracle/out/data/hivinfo-synth-2000-20261211.xlsx --export-da
 - Múi giờ luôn là `Asia/Ho_Chi_Minh`; script dừng nếu Node không nhận múi giờ này.
 - `oracle/out/` không được đưa vào git. Không đặt dữ liệu thật trong repo.
 
+## Hàm cơ bản (`probes.cjs`)
+
+```
+node oracle/probes.cjs
+```
+
+Chạy từng hàm cơ bản của HEAD 1.0 trên khoảng 24.600 chuỗi đầu vào và ghi `oracle/out/primitives.oracle.json` (khoảng
+450.000 cặp đầu vào, kết quả). Đầu vào gồm: trường hợp biên viết tay (khoảng trắng Unicode, BOM, ký tự rộng 0, dạng
+tách dấu, chữ İ, Σ cuối từ, chữ số toàn khổ), từ khóa phân loại ở nhiều cách viết, lưới ngày (ngày 0–32 × tháng 0–13 ×
+năm 2 và 4 chữ số × ba dấu phân cách × giờ), số serial Excel, toàn bộ tên trong danh mục tỉnh, xã và giá trị ô của bộ
+dữ liệu giả. `tests/Head.Parity.Tests` đọc tệp này (hoặc thư mục trong biến `HEAD_ORACLE_DIR`) và báo mọi cặp lệch.
+
+| Mục JSON | Hàm HEAD 1.0 | Hàm HEAD 2.0 |
+|---|---|---|
+| `clean`, `provinceKey`, `alnumKey`, `toneLast`, `communeKeys`, `headerKey`, `stripProvincePrefix`, `findColumn` | `H`, `G`, `at`, `ne`, `ee`, `xe`, `Rt`, `P` | `TextNormalizer` |
+| `riskGroup`, `riskRaw`, `isMsm`, `routeGroup`, `isAlive`, `isDead`, `isOnArt`, `ageGroupNew`, `ageGroupAlive` | `Jn`, `Ce`, `$i`, `$e`, `wt`, `ke`, `ie`, `Ci`, `be` | `HivClassifier` |
+| `parseDate`, `parseDate1904`, `parseSerial`, `parseSerial1904`, `dateIssue`, `isSecondary` | `parseViDate`, `detectDateFormatIssue`, `isSecondaryCaseValue` | `ViDateParser` |
+| `communeLookup`, `communeAmbiguousKeys`, `communeByCode` | `Dt`, `Te` | `CommuneLookup` |
+
 ## Nội dung JSON (định dạng 1)
 
 | Mục | Nguồn trong HEAD 1.0 |
@@ -35,7 +54,7 @@ node oracle/run.cjs oracle/out/data/hivinfo-synth-2000-20261211.xlsx --export-da
 Quy ước: ngày ghi `{"$date": "yyyy-mm-ddTHH:MM:SS.mmm"}` theo giờ địa phương; `Map` thành `{"$map": [[khóa, giá trị]…]}`;
 `Set` thành `{"$set": […]}`. Thứ tự phần tử giữ nguyên như HEAD 1.0.
 
-## Phạm vi hiện tại (P0)
+## Phạm vi hiện tại (P1, lớp hàm cơ bản)
 
 Các bước dữ liệu của hàm `Bi()` đến ngày chốt. Các phần còn lại của mục 16.1 (KPI, 19 bảng, biểu đồ, bản đồ, cảnh
 báo, PHCR, ghép nối, HMED, A6, TT05, HTML nhúng) và ma trận tuyến × bộ lọc × kỳ báo cáo được thêm ở P1–P4, cùng lúc

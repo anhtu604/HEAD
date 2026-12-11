@@ -2,4 +2,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Head.Domain\Head.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Danh mục Tỉnh, Xã/Phường, Khu vực (tỉnh cũ) sau sáp nhập 2025, chép từ legacy/src/data/maprows.json. -->
+    <EmbeddedResource Include="Data\maprows.json" LogicalName="Head.Engine.Data.maprows.json" />
+  </ItemGroup>
 </Project>

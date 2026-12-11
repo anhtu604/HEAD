@@ -65,6 +65,9 @@ function loadLegacyApp() {
       loadCommuneMapping: Te,
       zzBuildCccdConflictMap, zzComputeSuspectHtnsg,
       dateUtils: HEADDateUtils,
+      // Hàm cơ bản cho phép so khớp từng hàm (oracle/probes.cjs).
+      fn: { H, G, at, ne, ee, xe, P, Rt, Jn, Ce, $i, $e, wt, ke, ie, Ci, be },
+      communeLookup: () => ({ byName: qn, byCode: an }),
       // Đặt các biến trạng thái toàn cục mà Ne/Ri đọc, như Bi() làm (app.js, hàm Bi).
       setState(state) {
         if ("colMap" in state) Xt = state.colMap;

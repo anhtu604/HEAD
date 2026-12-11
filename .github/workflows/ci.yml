@@ -45,7 +45,11 @@ jobs:
       - name: Dựng solution
         run: dotnet build Head.slnx -c Release
 
-      - name: Kiểm thử .NET (bảo mật, SQLite mã hóa)
+      # Kết quả chuẩn của từng hàm cơ bản HEAD 1.0, để Head.Parity.Tests so khớp bản C# trên cả ba hệ điều hành.
+      - name: Oracle hàm cơ bản HEAD 1.0
+        run: node oracle/probes.cjs
+
+      - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 
       - name: Thư viện cho webview (Ubuntu)
