@@ -6,6 +6,7 @@ using Head.Domain.Tables;
 using Head.Engine.Columns;
 using Head.Engine.Geo;
 using Head.Engine.Intake;
+using Head.Engine.Quality;
 using Head.Engine.Records;
 using Head.Import;
 
@@ -17,7 +18,7 @@ namespace Head.Parity.Tests;
 /// (oracle/pipeline-probes.cjs → pipeline.oracle.json). Mỗi phần được viết thành JSON cùng dạng với oracle rồi so chuỗi;
 /// riêng dòng dữ liệu so theo từng cột (bỏ qua thứ tự khóa của đối tượng JS).
 /// </summary>
-public sealed class IntakeParityTests
+public sealed partial class IntakeParityTests
 {
     private static JsonElement Root => Oracle.Load("pipeline.oracle.json");
 
@@ -344,6 +345,8 @@ public sealed class IntakeParityTests
         Check(miss, where, "cccd", Text(ShowCccd(got.Cccd)), Text(want.GetProperty("cccd")));
         CompareRecords(miss, where + " · thô", got.RawRecords, want.GetProperty("records").GetProperty("raw"));
         CompareRecords(miss, where + " · đã gộp", got.DedupedRecords, want.GetProperty("records").GetProperty("deduped"));
+        Check(miss, where, "ngày chốt mặc định", Text(Day(got.DefaultCutoff)), Text(DatesToDays(JsonNode.Parse(want.GetProperty("cutoff").GetRawText()))));
+        CompareQuality(miss, where, got.Columns, got.Map, got.RawRecords, DuplicateState.From(got), want.GetProperty("quality"));
     }
 
     [Fact]
@@ -371,7 +374,8 @@ public sealed class IntakeParityTests
                 r.Flags = flags.Evaluate(r);
             }
 
-            CompareRecords(miss, "bảng " + n++, records, pair[1]);
+            CompareRecords(miss, "bảng " + n, records, pair[1].GetProperty("records"));
+            CompareQuality(miss, "bảng " + n++, columns, map, records, State(input.GetProperty("state")), pair[1].GetProperty("quality"));
         }
 
         miss.AssertNone();

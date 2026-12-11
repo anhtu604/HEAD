@@ -3,7 +3,8 @@
 // Oracle cho lớp nạp dữ liệu của HEAD 1.0 (app.js, hàm Bi, trước bước chuẩn hóa bản ghi Ne): nhận diện cột (Ti), loại ca
 // phụ, cảnh báo định dạng ngày (inspectDateColumns), gộp trùng 3 bước (wi, có và không có quyết định gỡ trùng), nhóm
 // nghi trùng Họ tên + Năm sinh + Giới tính (findSuspectHtnsg), trùng CCCD khác người (Oi, zzBuildCccdConflictMap) và
-// chuẩn hóa bản ghi (Ne) trên dữ liệu thô và dữ liệu đã gộp trùng, 15 cờ lỗi logic (Ri) trên dữ liệu thô.
+// chuẩn hóa bản ghi (Ne) trên dữ liệu thô và dữ liệu đã gộp trùng, 15 cờ lỗi logic (Ri) trên dữ liệu thô, ngày chốt mặc
+// định, ngữ cảnh ngày chốt và kỳ báo cáo (Ee) và tổng hợp chất lượng dữ liệu (Re).
 // Ghi oracle/out/pipeline.oracle.json.
 //
 //   node oracle/pipeline-probes.cjs [--out <thư mục>]
@@ -187,8 +188,15 @@ const NE_DATES = [...DATES, "30/11/2026", "01/12/2026", "02/12/2026", "15/01/202
 const BIRTH_NUMBERS = ["1980", "1900", "1901", "0", "", "abc", "1980.5", " 1975 ", "0x7BC", "1e3", "2030", "-1980", "1,980", "1975" + NBSP, "Infinity", "2.5e3", "00001990", "1990.",
   // Mốc trên của cờ "Năm sinh không hợp lệ" là năm hiện tại.
   String(new Date().getFullYear()), String(new Date().getFullYear() + 1)];
+const CCCD_VALUES = ["", "Không rõ", "001080000001", "001 080 000 001", "079190012345", "079390012345", "079280012345",
+  "999080000001", "00108000000", "0010800000001", "00108000000A", "na", "001180000001", "036095001234", "075075000001"];
+const TRANSFER_DATES = ["03/04/2020", "02/04/2020", "08/04/2020", "10/04/2020", "11/04/2020", "20/04/2020", "03/05/2020", "04/05/2020",
+  "02/07/2020", "03/07/2020", "01/01/2021", "", "abc", "31/02/2020", "01/12/2026", "15/01/2027"];
+const YES_NO = ["Có", "co", "Yes", "1", "true", "Không", "", "có ", "TRUE", "0", "Chưa", "Có thể", "10", "yes, đồng ý"];
+const SUSPECT_FLAGS = ["", "Có", "nghi trùng", "Yes", "1", "true", "Không", "0", "TRUE", "co", "10"];
+const BLOOD_SITES = ["", "Không rõ", "Không rõ", "Không rõ", "PXN A", "Bệnh viện B", "12", "không rõ", " PXN A "];
 const ID_VALUES = ["", "Không rõ", "001080000001", "na", " ", "123456789"];
-const RISK_VALUES = ["Người tiêm chích ma túy", "NCMT", "Con của người nhiễm HIV mẹ", "Tình dục khác giới", "Nam có quan hệ tình dục đồng giới (MSM)", "msm", "Người nghiện chích ma túy (NCMT)", "PNMT. Thời kỳ mang thai",
+const RISK_VALUES = ["Người có triệu chứng nghi ngờ AIDS", "Triệu chứng AIDS", "LAO PHỔI", "Người tiêm chích ma túy", "NCMT", "Con của người nhiễm HIV mẹ", "Tình dục khác giới", "Nam có quan hệ tình dục đồng giới (MSM)", "msm", "Người nghiện chích ma túy (NCMT)", "PNMT. Thời kỳ mang thai",
   "Phụ nữ mang thai", "Vợ/chồng người nhiễm", "Người bán dâm", "Con của người nhiễm HIV", "Bệnh nhân lao", "Nghi AIDS", "Phạm nhân", "Khác", "", "Không rõ", "abc"];
 const ROUTE_VALUES = ["Mã 1 - Lây qua đường máu", "Mã 2 - Lây qua đường tình dục", "Mã 3 - Mẹ truyền sang con", "MA1", "Không rõ", "", "khác", "Tình dục khác giới"];
 const ETHNIC_VALUES = ["Kinh", "kinh", "KINH", " Kinh ", "Tày", "H'Mông", "", "Không rõ", "na", "N/A", "Khmer"];
@@ -229,9 +237,13 @@ function recordTables(rand) {
     ["treatmentFacility", ["Cơ sở điều trị hiện tại"], FACILITIES, 0.5],
     ["resCurrent", ["Hiện trạng cư trú theo Tỉnh hiện tại"], RESIDENCE_VALUES, 0.8],
     ["resPermanent", ["Hiện trạng cư trú theo Tỉnh thường trú"], RESIDENCE_VALUES, 0.6],
-    ["cccd", ["Số CCCD"], ID_VALUES, 0.6],
+    ["cccd", ["Số CCCD"], CCCD_VALUES, 0.7],
     ["cmnd", ["Số CMND"], ID_VALUES, 0.5],
     ["bhyt", ["Số thẻ BHYT"], ID_VALUES, 0.5],
+    ["transferSurveillanceDate", ["Ngày chuyển giám sát ca bệnh", "Ngày chuyển GSCB"], TRANSFER_DATES, 0.7],
+    ["suspectedDuplicate", ["Nghi trùng"], SUSPECT_FLAGS, 0.5],
+    ["consentRecent", ["Đồng ý làm XNNM"], YES_NO, 0.6],
+    ["bloodSite", ["Nơi lấy máu"], BLOOD_SITES, 0.6],
     ["status", ["Trạng thái người nhiễm"], STATUS_VALUES, 0.8],
     ["artStatus", ["Trạng thái điều trị hiện tại"], ART_VALUES, 0.8],
     ["deathCause", ["Nguyên nhân tử vong"], DEATH_CAUSES, 0.8],
@@ -282,16 +294,65 @@ function recordTables(rand) {
   return tables;
 }
 
-// Bản ghi Ne, bỏ dòng gốc _raw (đã có ở đầu vào); withFlags thêm 15 cờ Ri như HEAD 1.0 làm trên dữ liệu thô. Ri đọc cột
-// nhận diện (Xt) và ngày xuất dữ liệu (Dn) từ trạng thái toàn cục.
-function records(app, rows, srcs, colMap, withFlags) {
+// Bản ghi Ne; withFlags thêm 15 cờ Ri như HEAD 1.0 làm trên dữ liệu thô. Ri đọc cột nhận diện (Xt) và ngày xuất dữ liệu
+// (Dn) từ trạng thái toàn cục.
+function buildRecords(app, rows, srcs, colMap, withFlags) {
   app.setState({ colMap, exportDate: EXPORT_DATE });
   return rows.map((row, i) => {
     const rec = app.Ne(row, srcs[i], colMap);
-    if (withFlags) rec.flags = app.Ri(rec);
-    const { _raw, ...rest } = rec;
-    return rest;
+    if (withFlags) {
+      rec.flags = app.Ri(rec);
+      rec.anyLogic = rec.flags.some(Boolean);
+    }
+    return rec;
   });
+}
+
+// Bản ghi để ghi ra JSON: bỏ dòng gốc _raw (đã có ở đầu vào) và anyLogic (suy ra từ flags).
+const strip = (recs) => recs.map(({ _raw, anyLogic, ...rest }) => rest);
+
+function records(app, rows, srcs, colMap, withFlags) {
+  return strip(buildRecords(app, rows, srcs, colMap, withFlags));
+}
+
+// Ngày chốt mặc định: Ngày XNKĐ mới nhất trên dữ liệu đã gộp trùng (Bi, bước cuối).
+function defaultCutoff(deduped) {
+  let z = null;
+  for (const h of deduped) h.dxDate && (!z || h.dxDate > z) && (z = h.dxDate);
+  return z;
+}
+
+// Các ngữ cảnh tổng hợp chất lượng: ngày chốt (ô ngày chốt) và kỳ báo cáo (bộ chọn kỳ).
+function qualityContexts(cutoff) {
+  return [
+    { name: "mặc định", cutoff, period: {} },
+    { name: "kỳ 01/2020–06/2024", cutoff, period: { y1: 2020, y2: 2024, m1: 1, m2: 6 } },
+    { name: "ngày chốt 31/12/2020", cutoff: new Date(2020, 11, 31), period: {} },
+    { name: "ngày chốt 15/03/2023, kỳ đến 12/2023", cutoff: new Date(2023, 2, 15), period: { y2: 2023, m2: 12 } },
+    { name: "ngày chốt 31/03/2024, kỳ đến 02/2024", cutoff: new Date(2024, 2, 31), period: { y2: 2024, m2: 2 } },
+    { name: "ngày chốt 29/02/2024", cutoff: new Date(2024, 1, 29), period: {} },
+    { name: "không có ngày chốt", cutoff: null, period: {} },
+    // Năm 0–99 trong new Date(y2, m2, 0) được hiểu là 1900–1999.
+    { name: "kỳ năm 2 chữ số", cutoff, period: { y2: 24, m2: 6 } },
+  ];
+}
+
+// Re trên bản ghi thô (đã có cờ), với trạng thái gộp trùng, trùng CCCD, nghi trùng và ngữ cảnh Ee.
+function quality(app, recs, colMap, state, ctx) {
+  app.setState({
+    colMap,
+    exportDate: EXPORT_DATE,
+    dupStep: state.dupStep,
+    cccdSame: state.cccdSame,
+    suspectHtnsg: state.suspect,
+    cutoff: ctx.cutoff,
+    period: ctx.period,
+  });
+  const e = app.Ee();
+  return {
+    context: { name: ctx.name, period: ctx.period, cutoff: e.cutoff, lifeCutoff: e.lifeCutoff, cy: e.cy, dlStart: e.dlStart, dlEnd: e.dlEnd },
+    summary: app.Re(recs, e),
+  };
 }
 
 // Oi và zzBuildCccdConflictMap chỉ đọc dòng gốc (_raw) qua cột nhận diện (Xt) và số dòng nguồn (_src) của bản ghi Ne.
@@ -323,9 +384,26 @@ function intake(app, rawAll, keepSecondary) {
     const dedup = app.wi(keptRows, cols, colMap, keptSrcs);
     const suspect = app.zzComputeSuspectHtnsg(dedup.rows, dedup.srcs, colMap);
     const cccd = cccdConflicts(app, keptRows, keptSrcs, colMap);
-    const recordsRaw = records(app, keptRows, keptSrcs, colMap, true);
-    const recordsDeduped = records(app, dedup.rows, dedup.srcs, colMap, false);
-    return { columns: cols, colMap, secondary, keptSrcs, dateFormatWarnings, dedup, suspect, cccd, records: { raw: recordsRaw, deduped: recordsDeduped } };
+    const raw = buildRecords(app, keptRows, keptSrcs, colMap, true);
+    const deduped = buildRecords(app, dedup.rows, dedup.srcs, colMap, false);
+    const cutoff = defaultCutoff(deduped);
+    const dupStep = new Map();
+    for (const group of dedup.audit) for (const src of group.removed) dupStep.set(src, group.step);
+    const state = { dupStep, cccdSame: cccd.same, suspect };
+    const qualityRuns = qualityContexts(cutoff).map((ctx) => quality(app, raw, colMap, state, ctx));
+    return {
+      columns: cols,
+      colMap,
+      secondary,
+      keptSrcs,
+      dateFormatWarnings,
+      dedup,
+      suspect,
+      cccd,
+      records: { raw: strip(raw), deduped: strip(deduped) },
+      cutoff,
+      quality: qualityRuns,
+    };
   } catch (err) {
     return { error: err.message };
   }
@@ -364,7 +442,28 @@ async function main() {
   });
 
   // Bộ ngẫu nhiên riêng cho Ne, để thêm bảng không làm đổi các bộ ở trên.
-  const recordCases = recordTables(rng(20261212)).map((t) => [t, records(app, t.rows, t.srcs, app.Ti(t.columns), true)]);
+  // Mỗi bảng có trạng thái gộp trùng, trùng CCCD, nghi trùng giả lập (Re chỉ đọc các tập này) và chạy Re với các ngữ cảnh.
+  const stateRand = rng(20261213);
+  const recordCases = recordTables(rng(20261212)).map((t) => {
+    const colMap = app.Ti(t.columns);
+    const recs = buildRecords(app, t.rows, t.srcs, colMap, true);
+    const steps = ["CCCD", "CMND", "XNKĐ"];
+    const dupStep = new Map();
+    const cccdSame = new Set();
+    const bySrc = new Map();
+    for (const src of t.srcs) {
+      if (stateRand() < 0.1) dupStep.set(src, steps[Math.floor(stateRand() * 3)]);
+      if (stateRand() < 0.1) cccdSame.add(src);
+      if (stateRand() < 0.15) bySrc.set(src, { groupId: 1 + Math.floor(stateRand() * 5) });
+    }
+    const state = { dupStep, cccdSame, suspect: { bySrc } };
+    const input = {
+      ...t,
+      state: { dupStep: [...dupStep], cccdSame: [...cccdSame], suspectGroups: [...bySrc].map(([src, g]) => [src, g.groupId]) },
+    };
+    const qualityRuns = qualityContexts(defaultCutoff(recs)).map((ctx) => quality(app, recs, colMap, state, ctx));
+    return [input, { records: strip(recs), quality: qualityRuns }];
+  });
 
   const tables = intakeTables().map((t) => [t, intake(app, t.rows, false)]);
 
@@ -386,6 +485,8 @@ async function main() {
     timezone: process.env.TZ,
     // Cờ "Năm sinh không hợp lệ" so với năm hiện tại của máy chạy oracle.
     currentYear: new Date().getFullYear(),
+    // Ngữ cảnh "không có ngày chốt" dùng ngày hiện tại (Ee: z || new Date()).
+    today: new Date(),
     exportDate: EXPORT_DATE,
     logicFlagNames: app.Tn,
     columns, dedup, records: recordCases, tables, files };

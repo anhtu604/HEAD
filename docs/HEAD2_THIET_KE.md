@@ -233,7 +233,8 @@ Các trường chuẩn hóa dùng tên tiếng Anh rõ nghĩa trong mã (theo b�
 | `CccdConflicts` | Trùng CCCD khác người, kèm dòng liên quan và trường khác nhau (đã làm, khớp oracle) | `Oi`, `zzBuildCccdConflictMap` |
 | `RecordNormalizer` | Chuẩn hóa từng bản ghi (`CaseRecord`): khu vực, nhóm tuổi, thời gian bắt đầu ARV, nguyên nhân tử vong, giai đoạn nhiễm mới, AIDS (đã làm, khớp oracle trên dữ liệu thô và đã gộp trùng) | `Ne`, `Jn`, `$e`, `Ci`, `be`, `Je`, `lt`, `aidsFilterValue` |
 | `LogicFlags` | 15 cờ lỗi logic trên dữ liệu thô (danh sách tên `Tn` có 15 mục; bản trước ghi nhầm 14). Năm hiện tại và ngày xuất dữ liệu là tham số (đã làm, khớp oracle) | `Ri`, `Tn`, `unknownDeathDate` |
-| `QualityRules` | 8 mục thiếu thông tin và CCCD, XNNM, thời gian chuyển GSCB | `Re`, `Hi`, `Ee` |
+| `QualityContext` | Ngày chốt mặc định (Ngày XNKĐ mới nhất sau gộp trùng), ngày tính còn sống/tử vong theo kỳ báo cáo, khoảng 12 tháng tính thời gian chuyển GSCB. Ngày hiện tại là tham số (đã làm, khớp oracle) | `Ee`, `reportLifeCutoff`, `priorYearDate` |
+| `QualityAggregator` | Tổng hợp chất lượng dữ liệu: trùng lặp, 7 mục thiếu thông tin, CCCD sai định dạng, cờ logic theo hồ sơ còn sống, XNNM nhóm lao/nghi AIDS, thời gian chuyển GSCB, chất lượng theo xã (đã làm, khớp oracle) | `Re`, `Gi`, `Hi`, `De`, `zzRt`, `An`, `classifyLifeAtCutoff` |
 | `FilterEngine` | Bộ lọc chung, 9 bộ lọc nâng cao, kỳ báo cáo, ngày chốt, còn sống/tử vong tại ngày chốt | `ln`, `At`, `dn`, `Le`, `Ae`, `reportLifeCutoff` |
 | `EpiAggregator` | Tổng hợp dịch tễ và KPI | `Kn`, `kn` |
 | `QualityAggregator` | Tổng hợp chất lượng | `Re` |
@@ -826,7 +827,8 @@ Nhận xét:
   dựng của HEAD 1.0.
 - Trên tệp giả 2.141 dòng: 40 ca phụ, 96 nhóm trùng (27 theo CCCD, 10 theo CMND, 59 theo Ngày XNKĐ), 2.003 dòng sau gộp
   trùng. Chạy lại cho JSON giống hệt từng byte; tệp `.xlsx` và `.csv` UTF-16 cho cùng các trường dẫn xuất.
-- Dữ liệu giả hiện chưa kích hoạt được 8 trong 15 cờ logic; bộ sinh cần bổ sung trường hợp cho các cờ này ở P1.
+- Tệp giả chưa kích hoạt được 8 trong 15 cờ logic; các bảng ngẫu nhiên của `pipeline-probes.cjs` phủ đủ 15 cờ (mỗi cờ
+  khoảng 100 lần trở lên) và mọi nhánh của tổng hợp chất lượng, nên không cần sửa bộ sinh tệp giả.
 
 ### D.5. Còn phải xác minh
 

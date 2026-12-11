@@ -77,7 +77,7 @@ public sealed partial class LogicFlags(IReadOnlyList<string> columns, ColumnMap 
         new[] { N(t, "cccd"), N(t, "cmnd"), N(t, "bhyt") }.Any(v => !HivClassifier.IsUnknownValue(v));
 
     /// <summary><c>Li</c>: đối tượng MSM, con của người nhiễm, NCMT không khớp nhóm đường lây.</summary>
-    private bool RiskRouteMismatch(CaseRecord t)
+    public bool RiskRouteMismatch(CaseRecord t)
     {
         var e = HivClassifier.RiskRaw(N(t, "risk"));
         var n = HivClassifier.RouteGroup(N(t, "route"));

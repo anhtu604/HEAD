@@ -64,6 +64,8 @@ function loadLegacyApp() {
       Ti, wi, Ne, Ri, Oi, Tn,
       loadCommuneMapping: Te,
       zzBuildCccdConflictMap, zzComputeSuspectHtnsg,
+      // Tổng hợp chất lượng dữ liệu (tab Chất lượng) và ngữ cảnh ngày chốt, kỳ báo cáo.
+      Re, Ee, Hi, reportLifeCutoff,
       dateUtils: HEADDateUtils,
       // Hàm cơ bản cho phép so khớp từng hàm (oracle/probes.cjs).
       fn: { H, G, at, ne, ee, xe, P, Rt, Jn, Ce, $i, $e, wt, ke, ie, Ci, be },
@@ -78,6 +80,9 @@ function loadLegacyApp() {
         if ("cccdConflict" in state) zzCccdConflict = state.cccdConflict;
         if ("suspectHtnsg" in state) zzSuspectHtnsg = state.suspectHtnsg;
         if ("tier" in state) window.HEADTier = state.tier;
+        // Ngày chốt (z) và kỳ báo cáo (A), như ô ngày chốt và bộ chọn kỳ của giao diện.
+        if ("cutoff" in state) z = state.cutoff;
+        if ("period" in state) A = { ...pendingPeriod, ...state.period };
       },
     };
   })();`;

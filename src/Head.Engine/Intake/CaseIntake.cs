@@ -2,6 +2,7 @@ using Head.Domain.Tables;
 using Head.Engine.Columns;
 using Head.Engine.Dates;
 using Head.Engine.Geo;
+using Head.Engine.Quality;
 using Head.Engine.Records;
 
 namespace Head.Engine.Intake;
@@ -21,6 +22,7 @@ public sealed class IntakeException(string message) : Exception(message);
 /// <param name="Cccd">Trùng CCCD khác người, trên dữ liệu thô sau khi loại ca phụ.</param>
 /// <param name="RawRecords">Bản ghi chuẩn hóa của dữ liệu thô sau khi loại ca phụ (<c>dt</c> của HEAD 1.0), có 15 cờ lỗi logic.</param>
 /// <param name="DedupedRecords">Bản ghi chuẩn hóa của dữ liệu đã gộp trùng (<c>j</c> của HEAD 1.0).</param>
+/// <param name="DefaultCutoff">Ngày chốt mặc định: Ngày XNKĐ mới nhất trên dữ liệu đã gộp trùng.</param>
 public sealed record IntakeResult(
     IReadOnlyList<string> Columns,
     ColumnMap Map,
@@ -32,7 +34,8 @@ public sealed record IntakeResult(
     SuspectHtnsg Suspect,
     CccdConflicts Cccd,
     IReadOnlyList<CaseRecord> RawRecords,
-    IReadOnlyList<CaseRecord> DedupedRecords);
+    IReadOnlyList<CaseRecord> DedupedRecords,
+    DateOnly? DefaultCutoff);
 
 /// <summary>Tham số của các bước nạp dữ liệu.</summary>
 /// <param name="ExportDate">Ngày xuất dữ liệu: ngày sửa tệp theo giờ Việt Nam, không có thì ngày hiện tại (như HEAD 1.0).</param>
@@ -43,7 +46,8 @@ public sealed record IntakeOptions(DateOnly ExportDate, int CurrentYear, bool Ke
 
 /// <summary>
 /// Các bước đầu của hàm <c>Bi</c> trong HEAD 1.0: nhận diện cột, kiểm tra cột bắt buộc, loại ca phụ, cảnh báo định dạng
-/// ngày, gộp trùng 3 bước, tìm nhóm nghi trùng, tìm trùng CCCD khác người, chuẩn hóa bản ghi, cờ lỗi logic.
+/// ngày, gộp trùng 3 bước, tìm nhóm nghi trùng, tìm trùng CCCD khác người, chuẩn hóa bản ghi, cờ lỗi logic, ngày chốt
+/// mặc định.
 /// </summary>
 public static class CaseIntake
 {
@@ -101,6 +105,7 @@ public static class CaseIntake
             rec.Flags = flags.Evaluate(rec);
         }
 
+        var deduped = normalizer.NormalizeAll(dedup.Rows, dedup.Srcs);
         return new IntakeResult(
             cols,
             map,
@@ -112,6 +117,7 @@ public static class CaseIntake
             suspect,
             cccd,
             rawRecords,
-            normalizer.NormalizeAll(dedup.Rows, dedup.Srcs));
+            deduped,
+            QualityContext.DefaultCutoff(deduped));
     }
 }
