@@ -32,9 +32,23 @@ for run in 1 2; do
   code=$?
   set -e
   echo "Lần $run: mã thoát $code"
-  if [ -f "$report" ]; then cat "$report"; else echo "Không có báo cáo (trang có thể đã bị điều hướng đi)"; fi
-  [ "$code" -eq 0 ] || status=1
+  # Không dựa vào mã thoát: trên macOS Photino kết thúc tiến trình khi đóng cửa sổ, mã thoát luôn là 0 (đo ở P0).
+  if [ ! -f "$report" ]; then
+    echo "Không có báo cáo (trang có thể đã bị điều hướng đi)"
+    status=1
+  else
+    cat "$report"
+    grep -q '"failed": 0' "$report" || status=1
+  fi
 done
+
+# Thư mục tạm của webview còn sót sau khi đóng (lần chạy sau sẽ xóa; ở đây chỉ ghi nhận).
+case "$(uname -s)" in
+  Darwin) data_dir="$HOME/Library/Application Support/HEAD" ;;
+  Linux) data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/head" ;;
+  *) data_dir="$LOCALAPPDATA/HEAD" ;;
+esac
+echo "Thư mục tạm webview còn lại sau lần chạy thứ hai: $(ls "$data_dir/webview-tmp" 2>/dev/null | wc -l | tr -d ' ')"
 
 # Đối chứng: một yêu cầu thật phải được ghi nhận, để "0 yêu cầu" của ứng dụng có ý nghĩa.
 curl -s -o /dev/null "${probe}control" || true

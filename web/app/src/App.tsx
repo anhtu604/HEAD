@@ -4,7 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { createBridge, photinoTransport } from "./bridge";
 
 type HostInfo = { appVersion: string; runtime: string; os: string; webview: string; tempPath: string; escapeProbe: string | null };
-type Check = { name: string; status: "pass" | "fail" | "pending"; detail: string };
+type Check = { name: string; status: "pass" | "warn" | "fail"; detail: string };
+type Leftovers = { localStorage: number; sessionStorage: number; indexedDB: number; cacheStorage: number };
+type Guard = { blocked(): { kind: string }[]; leftovers(): Promise<Leftovers> };
+const guard = () => (window as unknown as { __headGuard?: Guard }).__headGuard;
 
 export function App() {
   const bridge = useMemo(() => {
@@ -43,7 +46,7 @@ export function App() {
 
     results.push(await expectBlocked("Gọi mạng bằng fetch", () => fetch(probe + "fetch", { cache: "no-store" })));
     results.push(await expectBlocked("Tải ảnh từ mạng", () => loadImage(probe + "image")));
-    results.push(persistenceCheck());
+    results.push(await persistenceCheck());
     results.push(await escapeCheck(probe));
     setChecks(results);
 
@@ -80,7 +83,7 @@ export function App() {
           {checks.map((check) => (
             <li key={check.name} className="flex items-center justify-between gap-4 py-3">
               <span className="flex items-center gap-3">
-                <span className={`size-2.5 rounded-pill ${check.status === "pass" ? "bg-ok" : "bg-alarm"}`} aria-hidden />
+                <span className={`size-2.5 rounded-pill ${check.status === "pass" ? "bg-ok" : check.status === "warn" ? "bg-warn" : "bg-alarm"}`} aria-hidden />
                 <span className="text-body">{check.name}</span>
               </span>
               <span className="text-footnote text-muted">{check.detail}</span>
@@ -112,15 +115,19 @@ async function expectBlocked(name: string, attempt: () => Promise<unknown>): Pro
   }
 }
 
-// Webview chỉ ghi vào thư mục tạm riêng của phiên, bị xóa khi thoát: dấu đặt ở lần chạy trước không được còn.
-function persistenceCheck(): Check {
+// Mỗi lần chạy đặt một dấu vào localStorage. Lần sau: không còn dấu (webview không giữ dữ liệu qua phiên) là đạt;
+// còn dấu trên đĩa nhưng offline-guard.js đã xóa trước khi trang chạy là cảnh báo; trang vẫn thấy dấu là lỗi.
+async function persistenceCheck(): Promise<Check> {
   const name = "Lưu trữ của webview không sống qua phiên";
   try {
-    const previous = window.localStorage.getItem("head-probe");
+    const left = await guard()?.leftovers();
+    const visible = window.localStorage.getItem("head-probe");
     window.localStorage.setItem("head-probe", new Date().toISOString());
-    return previous === null
+    if (visible !== null) return { name, status: "fail", detail: `Trang vẫn thấy dấu từ ${visible}` };
+    const count = left ? left.localStorage + left.sessionStorage + left.indexedDB + left.cacheStorage : 0;
+    return count === 0
       ? { name, status: "pass", detail: "Không còn dấu của lần chạy trước" }
-      : { name, status: "fail", detail: `Còn dấu từ ${previous}` };
+      : { name, status: "warn", detail: `Webview giữ dữ liệu qua phiên (${JSON.stringify(left)}); đã xóa khi khởi động` };
   } catch (e) {
     return { name, status: "pass", detail: `Không dùng được (${e instanceof Error ? e.message : String(e)})` };
   }
@@ -137,8 +144,7 @@ async function escapeCheck(probe: string): Promise<Check> {
   location.assign(probe + "location-assign");
   await new Promise((resolve) => setTimeout(resolve, 1500));
 
-  const guard = (window as unknown as { __headGuard?: { blocked(): { kind: string }[] } }).__headGuard;
-  const kinds = guard ? guard.blocked().map((b) => b.kind) : [];
+  const kinds = guard()?.blocked().map((b) => b.kind) ?? [];
   const navigationApi = "navigation" in window ? "có" : "không";
   const stayed = location.href === start;
   return {

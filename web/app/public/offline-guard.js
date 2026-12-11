@@ -25,9 +25,38 @@
     } catch (_) {}
   }
 
+  // Xóa kho lưu trữ của webview khi khởi động. Giao diện HEAD không dùng các kho này; trên macOS và Ubuntu chúng nằm ở
+  // thư mục mặc định của webview và sống qua phiên (đo ở P0), nên mọi thứ còn sót bị xóa trước khi trang chạy.
+  var found = { localStorage: 0, sessionStorage: 0, indexedDB: 0, cacheStorage: 0 };
+  try {
+    found.localStorage = localStorage.length;
+    localStorage.clear();
+  } catch (_) {}
+  try {
+    found.sessionStorage = sessionStorage.length;
+    sessionStorage.clear();
+  } catch (_) {}
+  var wiped = Promise.all([
+    window.indexedDB && typeof indexedDB.databases === "function"
+      ? indexedDB.databases().then(function (list) {
+          found.indexedDB = list.length;
+          list.forEach(function (db) { if (db.name) indexedDB.deleteDatabase(db.name); });
+        }, function () {})
+      : null,
+    window.caches
+      ? caches.keys().then(function (keys) {
+          found.cacheStorage = keys.length;
+          return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+        }, function () {})
+      : null,
+  ]).then(function () { return Object.freeze(found); });
+
   // Đọc được để giao diện kiểm tra, không sửa được từ bên ngoài.
   Object.defineProperty(window, "__headGuard", {
-    value: Object.freeze({ blocked: function () { return blocked.slice(); } }),
+    value: Object.freeze({
+      blocked: function () { return blocked.slice(); },
+      leftovers: function () { return wiped; },
+    }),
   });
 
   // 1. Mọi điều hướng của trang (gán location, bấm liên kết, gửi biểu mẫu) qua Navigation API, nếu webview có.

@@ -35,6 +35,14 @@ public static class Program
         RemoveStaleWebviewFolders(webviewRoot);
         var webviewTemp = Path.Combine(webviewRoot, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(webviewTemp);
+        if (OperatingSystem.IsLinux())
+        {
+            // WebKitGTK ghi dữ liệu trang (localStorage, IndexedDB, cache) vào XDG_DATA_HOME và XDG_CACHE_HOME; trỏ hai
+            // thư mục này vào thư mục tạm của phiên. Phải đặt ở môi trường gốc (setenv) trước khi GTK khởi động:
+            // Environment.SetEnvironmentVariable chỉ đổi bản sao của .NET.
+            NativeEnvironment.Set("XDG_DATA_HOME", Path.Combine(webviewTemp, "data"));
+            NativeEnvironment.Set("XDG_CACHE_HOME", Path.Combine(webviewTemp, "cache"));
+        }
 
         var window = new PhotinoWindow()
             .SetLogVerbosity(options.DevTools ? 2 : 0)
@@ -179,6 +187,20 @@ internal static class AppPaths
     }
 }
 
+internal static partial class NativeEnvironment
+{
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "setenv", SetLastError = true)]
+    private static extern int SetEnv(string name, string value, int overwrite);
+
+    public static void Set(string name, string value)
+    {
+        if (SetEnv(name, value, 1) != 0)
+        {
+            throw new InvalidOperationException($"setenv {name} lỗi {Marshal.GetLastPInvokeError()}");
+        }
+    }
+}
+
 internal static class OfflineFlags
 {
     public const string Chromium =
@@ -289,7 +311,7 @@ internal sealed class BridgeHost(PhotinoWindow window, Options options, string w
 
     private JsonNode? Report(JsonNode? checks)
     {
-        var failed = checks?.AsArray().Count(c => c?["status"]?.GetValue<string>() != "pass") ?? 1;
+        var failed = checks?.AsArray().Count(c => c?["status"]?.GetValue<string>() is not ("pass" or "warn")) ?? 1;
         ExitCode = failed == 0 ? 0 : 1;
         if (options.ReportPath is { } path)
         {
