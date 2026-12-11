@@ -3,7 +3,7 @@
 // Oracle cho lớp nạp dữ liệu của HEAD 1.0 (app.js, hàm Bi, trước bước chuẩn hóa bản ghi Ne): nhận diện cột (Ti), loại ca
 // phụ, cảnh báo định dạng ngày (inspectDateColumns), gộp trùng 3 bước (wi, có và không có quyết định gỡ trùng), nhóm
 // nghi trùng Họ tên + Năm sinh + Giới tính (findSuspectHtnsg), trùng CCCD khác người (Oi, zzBuildCccdConflictMap) và
-// chuẩn hóa bản ghi (Ne) trên dữ liệu thô và dữ liệu đã gộp trùng.
+// chuẩn hóa bản ghi (Ne) trên dữ liệu thô và dữ liệu đã gộp trùng, 15 cờ lỗi logic (Ri) trên dữ liệu thô.
 // Ghi oracle/out/pipeline.oracle.json.
 //
 //   node oracle/pipeline-probes.cjs [--out <thư mục>]
@@ -181,15 +181,20 @@ function intakeTables() {
 
 // Bộ giá trị cho các cột mà Ne đọc.
 const MAPROWS = require("../legacy/src/data/maprows.json");
-const NE_DATES = [...DATES, "45292", "2958465", "1", "29/02/2024", "29/02/2023", "01/01/1900", "31/12/1899", "15/06/1950", "1/1/49", "1/1/50"];
-const BIRTH_NUMBERS = ["1980", "1900", "1901", "0", "", "abc", "1980.5", " 1975 ", "0x7BC", "1e3", "2030", "-1980", "1,980", "1975" + NBSP, "Infinity", "2.5e3", "00001990", "1990."];
-const RISK_VALUES = ["Tình dục khác giới", "Nam có quan hệ tình dục đồng giới (MSM)", "msm", "Người nghiện chích ma túy (NCMT)", "PNMT. Thời kỳ mang thai",
+// Ngày xuất dữ liệu cố định (HEAD 1.0 lấy giờ sửa tệp), để cờ "ngày XNKĐ sau ngày xuất dữ liệu" lặp lại được.
+const EXPORT_DATE = new Date(2026, 11, 1, 15, 30);
+const NE_DATES = [...DATES, "30/11/2026", "01/12/2026", "02/12/2026", "15/01/2027", "45292", "2958465", "1", "29/02/2024", "29/02/2023", "01/01/1900", "31/12/1899", "15/06/1950", "1/1/49", "1/1/50"];
+const BIRTH_NUMBERS = ["1980", "1900", "1901", "0", "", "abc", "1980.5", " 1975 ", "0x7BC", "1e3", "2030", "-1980", "1,980", "1975" + NBSP, "Infinity", "2.5e3", "00001990", "1990.",
+  // Mốc trên của cờ "Năm sinh không hợp lệ" là năm hiện tại.
+  String(new Date().getFullYear()), String(new Date().getFullYear() + 1)];
+const ID_VALUES = ["", "Không rõ", "001080000001", "na", " ", "123456789"];
+const RISK_VALUES = ["Người tiêm chích ma túy", "NCMT", "Con của người nhiễm HIV mẹ", "Tình dục khác giới", "Nam có quan hệ tình dục đồng giới (MSM)", "msm", "Người nghiện chích ma túy (NCMT)", "PNMT. Thời kỳ mang thai",
   "Phụ nữ mang thai", "Vợ/chồng người nhiễm", "Người bán dâm", "Con của người nhiễm HIV", "Bệnh nhân lao", "Nghi AIDS", "Phạm nhân", "Khác", "", "Không rõ", "abc"];
 const ROUTE_VALUES = ["Mã 1 - Lây qua đường máu", "Mã 2 - Lây qua đường tình dục", "Mã 3 - Mẹ truyền sang con", "MA1", "Không rõ", "", "khác", "Tình dục khác giới"];
 const ETHNIC_VALUES = ["Kinh", "kinh", "KINH", " Kinh ", "Tày", "H'Mông", "", "Không rõ", "na", "N/A", "Khmer"];
 const FACILITIES = ["", "Không rõ", "n/a", "PXN số 1", " PXN số 2 ", "chưa xác định", "Tỉnh Đồng Nai"];
 const STATUS_VALUES = ["Còn sống", "Tử vong", "Đã tử vong", "Mất dấu", "", "Không rõ", "Alive"];
-const ART_VALUES = ["Đang điều trị", "ĐANG ĐIỀU TRỊ", "Đang điều trị".normalize("NFD"), " Chuyển đi", "Bỏ trị", "", "Chưa điều trị", "Tử vong", "đang điều trị ARV"];
+const ART_VALUES = ["Đã chết", "dead", "Tử vong (2020)", "Đang điều trị", "ĐANG ĐIỀU TRỊ", "Đang điều trị".normalize("NFD"), " Chuyển đi", "Bỏ trị", "", "Chưa điều trị", "Tử vong", "đang điều trị ARV"];
 const DEATH_CAUSES = ["1", "01", "1.0", "1.00", "1.5", "7", "14", "15", "99", "0", "-1", "1; 3", "Lao, 3", "Zona|7", "Zona | Lao", "4;1",
   "Mã 3 - Sốc do sử dụng ma túy quá liều", "ma 3 - soc do su dung ma tuy qua lieu", "MÃ 4 - TỰ TỬ", "Lao", "abc", "", ";", " , ", "Mã 6 - Khác (Ghi rõ)",
   "Mã 8 - x", "Mã 1x", "Mã 1_", "Mã 12", "Mã 7", "Viêm phổi, Mã 5 - Tai nạn", "01 - Tử vong do AIDS", "1e1", "0x1",
@@ -198,7 +203,8 @@ const SCREEN_VALUES = ["", "Nhiễm mới", "Nhiễm lâu", "RTRI+", "rtri", "NH
 const VL_VALUES = ["", "<200", "1000", "Không phát hiện"];
 const CONCLUSION_VALUES = ["", "Nhiễm mới", "nhiễm lâu", "RTRI", "NHIỄM MỚI", "Nhiễm mới".normalize("NFD"), "Không"];
 const AIDS_VALUES = ["Có", "Không", "Chưa", "AIDS", "giai đoạn AIDS", "No", "0", "1", "", "Có AIDS", "yes", "Chưa AIDS", "khong ro", "TRUE", "Giai đoạn AIDS", "Có thai", "10", "yes no", "Trueish", "AIDS?", "Cờ"];
-const RESIDENCE_VALUES = ["Có thực tế tại địa phương", "Không có thực tế tại địa phương", "", "Không tìm thấy"];
+const RESIDENCE_VALUES = ["Có thực tế tại địa phương", "Không có thực tế tại địa phương", "", "Không tìm thấy",
+  "Đang điều trị không yêu cầu rà soát", "ĐANG ĐIỀU TRỊ", "Không thực tế", "không có thực tế", "Chưa xác định", "KHÔNG CÓ THỰC TẾ"];
 
 function recordTables(rand) {
   const pick = (list) => list[Math.floor(rand() * list.length)];
@@ -222,6 +228,10 @@ function recordTables(rand) {
     ["detectionSite", ["Nơi phát hiện"], FACILITIES, 0.5],
     ["treatmentFacility", ["Cơ sở điều trị hiện tại"], FACILITIES, 0.5],
     ["resCurrent", ["Hiện trạng cư trú theo Tỉnh hiện tại"], RESIDENCE_VALUES, 0.8],
+    ["resPermanent", ["Hiện trạng cư trú theo Tỉnh thường trú"], RESIDENCE_VALUES, 0.6],
+    ["cccd", ["Số CCCD"], ID_VALUES, 0.6],
+    ["cmnd", ["Số CMND"], ID_VALUES, 0.5],
+    ["bhyt", ["Số thẻ BHYT"], ID_VALUES, 0.5],
     ["status", ["Trạng thái người nhiễm"], STATUS_VALUES, 0.8],
     ["artStatus", ["Trạng thái điều trị hiện tại"], ART_VALUES, 0.8],
     ["deathCause", ["Nguyên nhân tử vong"], DEATH_CAUSES, 0.8],
@@ -272,10 +282,14 @@ function recordTables(rand) {
   return tables;
 }
 
-// Bản ghi Ne, bỏ dòng gốc _raw (đã có ở đầu vào).
-function records(app, rows, srcs, colMap) {
+// Bản ghi Ne, bỏ dòng gốc _raw (đã có ở đầu vào); withFlags thêm 15 cờ Ri như HEAD 1.0 làm trên dữ liệu thô. Ri đọc cột
+// nhận diện (Xt) và ngày xuất dữ liệu (Dn) từ trạng thái toàn cục.
+function records(app, rows, srcs, colMap, withFlags) {
+  app.setState({ colMap, exportDate: EXPORT_DATE });
   return rows.map((row, i) => {
-    const { _raw, ...rest } = app.Ne(row, srcs[i], colMap);
+    const rec = app.Ne(row, srcs[i], colMap);
+    if (withFlags) rec.flags = app.Ri(rec);
+    const { _raw, ...rest } = rec;
     return rest;
   });
 }
@@ -309,8 +323,8 @@ function intake(app, rawAll, keepSecondary) {
     const dedup = app.wi(keptRows, cols, colMap, keptSrcs);
     const suspect = app.zzComputeSuspectHtnsg(dedup.rows, dedup.srcs, colMap);
     const cccd = cccdConflicts(app, keptRows, keptSrcs, colMap);
-    const recordsRaw = records(app, keptRows, keptSrcs, colMap);
-    const recordsDeduped = records(app, dedup.rows, dedup.srcs, colMap);
+    const recordsRaw = records(app, keptRows, keptSrcs, colMap, true);
+    const recordsDeduped = records(app, dedup.rows, dedup.srcs, colMap, false);
     return { columns: cols, colMap, secondary, keptSrcs, dateFormatWarnings, dedup, suspect, cccd, records: { raw: recordsRaw, deduped: recordsDeduped } };
   } catch (err) {
     return { error: err.message };
@@ -350,7 +364,7 @@ async function main() {
   });
 
   // Bộ ngẫu nhiên riêng cho Ne, để thêm bảng không làm đổi các bộ ở trên.
-  const recordCases = recordTables(rng(20261212)).map((t) => [t, records(app, t.rows, t.srcs, app.Ti(t.columns))]);
+  const recordCases = recordTables(rng(20261212)).map((t) => [t, records(app, t.rows, t.srcs, app.Ti(t.columns), true)]);
 
   const tables = intakeTables().map((t) => [t, intake(app, t.rows, false)]);
 
@@ -367,7 +381,14 @@ async function main() {
     }
   }
 
-  const result = { format: FORMAT, timezone: process.env.TZ, columns, dedup, records: recordCases, tables, files };
+  const result = {
+    format: FORMAT,
+    timezone: process.env.TZ,
+    // Cờ "Năm sinh không hợp lệ" so với năm hiện tại của máy chạy oracle.
+    currentYear: new Date().getFullYear(),
+    exportDate: EXPORT_DATE,
+    logicFlagNames: app.Tn,
+    columns, dedup, records: recordCases, tables, files };
   const outFile = path.join(args.out, "pipeline.oracle.json");
   fs.writeFileSync(outFile, toJson(result) + "\n");
   let groups = 0;

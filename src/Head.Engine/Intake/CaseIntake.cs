@@ -19,7 +19,7 @@ public sealed class IntakeException(string message) : Exception(message);
 /// <param name="Dedup">Kết quả gộp trùng 3 bước.</param>
 /// <param name="Suspect">Nhóm nghi trùng Họ tên + Năm sinh + Giới tính.</param>
 /// <param name="Cccd">Trùng CCCD khác người, trên dữ liệu thô sau khi loại ca phụ.</param>
-/// <param name="RawRecords">Bản ghi chuẩn hóa của dữ liệu thô sau khi loại ca phụ (<c>dt</c> của HEAD 1.0).</param>
+/// <param name="RawRecords">Bản ghi chuẩn hóa của dữ liệu thô sau khi loại ca phụ (<c>dt</c> của HEAD 1.0), có 15 cờ lỗi logic.</param>
 /// <param name="DedupedRecords">Bản ghi chuẩn hóa của dữ liệu đã gộp trùng (<c>j</c> của HEAD 1.0).</param>
 public sealed record IntakeResult(
     IReadOnlyList<string> Columns,
@@ -34,18 +34,24 @@ public sealed record IntakeResult(
     IReadOnlyList<CaseRecord> RawRecords,
     IReadOnlyList<CaseRecord> DedupedRecords);
 
+/// <summary>Tham số của các bước nạp dữ liệu.</summary>
+/// <param name="ExportDate">Ngày xuất dữ liệu: ngày sửa tệp theo giờ Việt Nam, không có thì ngày hiện tại (như HEAD 1.0).</param>
+/// <param name="CurrentYear">Năm hiện tại, mốc trên của năm sinh hợp lệ.</param>
+/// <param name="KeepSecondary">Giữ ca phụ (cờ <c>__HEAD_KEEP_SECONDARY__</c> của HEAD 1.0).</param>
+/// <param name="Communes">Danh mục xã; mặc định là danh mục nhúng.</param>
+public sealed record IntakeOptions(DateOnly ExportDate, int CurrentYear, bool KeepSecondary = false, CommuneLookup? Communes = null);
+
 /// <summary>
 /// Các bước đầu của hàm <c>Bi</c> trong HEAD 1.0: nhận diện cột, kiểm tra cột bắt buộc, loại ca phụ, cảnh báo định dạng
-/// ngày, gộp trùng 3 bước, tìm nhóm nghi trùng, tìm trùng CCCD khác người, chuẩn hóa bản ghi.
+/// ngày, gộp trùng 3 bước, tìm nhóm nghi trùng, tìm trùng CCCD khác người, chuẩn hóa bản ghi, cờ lỗi logic.
 /// </summary>
 public static class CaseIntake
 {
     private static readonly Lazy<CommuneLookup> DefaultCommunes = new(CommuneLookup.LoadDefault);
 
     /// <param name="table">Bảng đọc từ tệp.</param>
-    /// <param name="keepSecondary">Giữ ca phụ (cờ <c>__HEAD_KEEP_SECONDARY__</c> của HEAD 1.0).</param>
-    /// <param name="communes">Danh mục xã; mặc định là danh mục nhúng.</param>
-    public static IntakeResult Prepare(ImportedTable table, bool keepSecondary = false, CommuneLookup? communes = null)
+    /// <param name="options">Ngày xuất dữ liệu, năm hiện tại, chế độ giữ ca phụ, danh mục xã.</param>
+    public static IntakeResult Prepare(ImportedTable table, IntakeOptions options)
     {
         if (table.Rows.Count == 0)
         {
@@ -72,7 +78,7 @@ public static class CaseIntake
         for (var idx = 0; idx < table.Rows.Count; idx++)
         {
             var row = table.Rows[idx];
-            if (map.CaseType.Length > 0 && !keepSecondary && ViDateParser.IsSecondaryCase(lookup.Get(row, map.CaseType)))
+            if (map.CaseType.Length > 0 && !options.KeepSecondary && ViDateParser.IsSecondaryCase(lookup.Get(row, map.CaseType)))
             {
                 secondary.Add(idx + 2);
             }
@@ -87,7 +93,14 @@ public static class CaseIntake
         var dedup = Deduplicator.Run(table.Columns, cols, keptRows, map, keptSrcs);
         var suspect = SuspectHtnsg.Find(table.Columns, dedup.Rows, dedup.Srcs, map);
         var cccd = CccdConflicts.Find(table.Columns, keptRows, keptSrcs, map);
-        var normalizer = new RecordNormalizer(table.Columns, map, communes ?? DefaultCommunes.Value);
+        var normalizer = new RecordNormalizer(table.Columns, map, options.Communes ?? DefaultCommunes.Value);
+        var rawRecords = normalizer.NormalizeAll(keptRows, keptSrcs);
+        var flags = new LogicFlags(table.Columns, map, options.ExportDate, options.CurrentYear);
+        foreach (var rec in rawRecords)
+        {
+            rec.Flags = flags.Evaluate(rec);
+        }
+
         return new IntakeResult(
             cols,
             map,
@@ -98,7 +111,7 @@ public static class CaseIntake
             dedup,
             suspect,
             cccd,
-            normalizer.NormalizeAll(keptRows, keptSrcs),
+            rawRecords,
             normalizer.NormalizeAll(dedup.Rows, dedup.Srcs));
     }
 }

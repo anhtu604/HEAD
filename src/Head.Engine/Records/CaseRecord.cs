@@ -98,4 +98,10 @@ public sealed class CaseRecord
 
     /// <summary>"Có AIDS" hoặc "Không ghi nhận AIDS".</summary>
     public required string Aids { get; init; }
+
+    /// <summary>15 cờ lỗi logic (<see cref="LogicFlags"/>); chỉ bản ghi của dữ liệu thô có, null với dữ liệu đã gộp trùng.</summary>
+    public IReadOnlyList<bool>? Flags { get; set; }
+
+    /// <summary><c>anyLogic</c>: có ít nhất một cờ lỗi logic.</summary>
+    public bool AnyLogic => Flags?.Any(f => f) ?? false;
 }

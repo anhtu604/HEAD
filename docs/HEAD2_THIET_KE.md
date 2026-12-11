@@ -105,7 +105,7 @@
 2. **Đăng nhập:** Head.Security sinh khóa từ mật khẩu, mở phong bì lấy khóa dữ liệu, mở CSDL (mục 10).
 3. **Chọn tuyến và địa bàn:** đọc từ CSDL; lần đầu thì hiện màn chọn tuyến.
 4. **Nạp dữ liệu:** người dùng bấm nạp tệp. Head.App mở hộp thoại hệ điều hành, Head.Import đọc tệp, nhận diện cột, lưu dòng gốc vào CSDL trong một transaction.
-5. **Phân tích:** Head.Engine dựng tập dữ liệu trong bộ nhớ: loại ca phụ, gộp trùng 3 bước, chuẩn hóa, 14 cờ lỗi, tổng hợp. Kết quả trung gian được giữ trong bộ nhớ của phiên.
+5. **Phân tích:** Head.Engine dựng tập dữ liệu trong bộ nhớ: loại ca phụ, gộp trùng 3 bước, chuẩn hóa, 15 cờ lỗi logic, tổng hợp. Kết quả trung gian được giữ trong bộ nhớ của phiên.
 6. **Hiển thị:** giao diện gửi yêu cầu (tab, bộ lọc, kỳ báo cáo); Engine trả về số tổng hợp, đặc tả biểu đồ, dữ liệu bản đồ. Danh sách có định danh chỉ trả về theo trang, khi người dùng mở.
 7. **Xuất tệp:** giao diện gửi yêu cầu xuất; Head.App mở hộp thoại lưu; Head.Export tạo tệp và ghi.
 8. **Khóa phiên:** hết thời gian chờ hoặc người dùng bấm khóa. Head.App xóa dữ liệu ca và khóa dữ liệu khỏi bộ nhớ, đóng CSDL, giao diện chuyển sang màn mở khóa.
@@ -198,7 +198,7 @@ docs/                   Tài liệu (gồm tài liệu này)
 | `ColumnMap` | Ánh xạ trường chuẩn sang tên cột thực tế | `Ti`, `Xt` |
 | `HivRecord` | Bản ghi chuẩn hóa: địa bàn, khu vực, ngày, tuổi, đối tượng, đường lây, trạng thái, ARV, nguyên nhân tử vong, AIDS, cờ lỗi | `Ne` |
 | `DedupResult` | Nhóm trùng, bản ghi chính, dòng bị loại, nhật ký 3 bước | `wi`, `HEADDedup` |
-| `QualityFlags` | 14 cờ lỗi logic, các mục thiếu thông tin, CCCD | `Ri`, `Re` |
+| `QualityFlags` | 15 cờ lỗi logic, các mục thiếu thông tin, CCCD | `Ri`, `Re` |
 | `FilterState`, `ReportPeriod` | Bộ lọc chung, bộ lọc nâng cao, kỳ báo cáo, ngày chốt | `K`, `A`, `z` |
 | `Aggregate` | Kết quả tổng hợp dịch tễ và chất lượng | `Kn`, `Re`, `mn` |
 | `ChartSpec` | Đặc tả biểu đồ độc lập với cách vẽ | `ri` |
@@ -232,7 +232,8 @@ Các trường chuẩn hóa dùng tên tiếng Anh rõ nghĩa trong mã (theo b�
 | `SuspectHtnsg` | Nhóm nghi trùng Họ tên + Năm sinh + Giới tính sau gộp trùng (đã làm, khớp oracle) | `findSuspectHtnsg` |
 | `CccdConflicts` | Trùng CCCD khác người, kèm dòng liên quan và trường khác nhau (đã làm, khớp oracle) | `Oi`, `zzBuildCccdConflictMap` |
 | `RecordNormalizer` | Chuẩn hóa từng bản ghi (`CaseRecord`): khu vực, nhóm tuổi, thời gian bắt đầu ARV, nguyên nhân tử vong, giai đoạn nhiễm mới, AIDS (đã làm, khớp oracle trên dữ liệu thô và đã gộp trùng) | `Ne`, `Jn`, `$e`, `Ci`, `be`, `Je`, `lt`, `aidsFilterValue` |
-| `QualityRules` | 8 mục thiếu thông tin và CCCD, XNNM, 14 cờ lỗi logic, thời gian chuyển GSCB | `Re`, `Hi`, `Ri`, `Ee` |
+| `LogicFlags` | 15 cờ lỗi logic trên dữ liệu thô (danh sách tên `Tn` có 15 mục; bản trước ghi nhầm 14). Năm hiện tại và ngày xuất dữ liệu là tham số (đã làm, khớp oracle) | `Ri`, `Tn`, `unknownDeathDate` |
+| `QualityRules` | 8 mục thiếu thông tin và CCCD, XNNM, thời gian chuyển GSCB | `Re`, `Hi`, `Ee` |
 | `FilterEngine` | Bộ lọc chung, 9 bộ lọc nâng cao, kỳ báo cáo, ngày chốt, còn sống/tử vong tại ngày chốt | `ln`, `At`, `dn`, `Le`, `Ae`, `reportLifeCutoff` |
 | `EpiAggregator` | Tổng hợp dịch tễ và KPI | `Kn`, `kn` |
 | `QualityAggregator` | Tổng hợp chất lượng | `Re` |
@@ -477,7 +478,7 @@ Cách chia sẻ: trước mắt chép các component vào `web/ui` kèm ghi chú
 | Chọn tuyến và địa bàn | Thay màn chào hiện tại: thẻ 4 tuyến, chọn tỉnh, xã hoặc Viện, bản đồ minh họa | Mọi tuyến |
 | Nguồn dữ liệu | Danh sách bộ dữ liệu đã nạp theo nguồn (ngày xuất, số dòng, cảnh báo), nạp mới, thay, gỡ | Mọi tuyến |
 | Tình hình dịch | KPI, so sánh Cả nước, Khu vực, Tỉnh, 20 biểu đồ, bản đồ | Mọi tuyến |
-| Chất lượng dữ liệu | Thiếu thông tin, CCCD, XNNM, 14 cờ lỗi, bản đồ chất lượng, danh sách hồ sơ, gộp trùng | Mọi tuyến; danh sách định danh chỉ ở XA, TINH |
+| Chất lượng dữ liệu | Thiếu thông tin, CCCD, XNNM, 15 cờ lỗi, bản đồ chất lượng, danh sách hồ sơ, gộp trùng | Mọi tuyến; danh sách định danh chỉ ở XA, TINH |
 | Vấn đề | Cảnh báo Đỏ/Vàng, PHCR, tham số PHCR | Mọi tuyến |
 | Báo cáo | 19 bảng, xuất Excel, Word NĐ30, PowerPoint, HTML nhúng, biên bản V29 | Theo `tiers.json` |
 | TT05 | Báo cáo Thông tư 05 | TINH, VIEN, TW |
@@ -586,7 +587,7 @@ Nguồn phát hành: repo `anhtu604/HEAD` ở chế độ riêng tư, nên ứng
 ### 16.1. Oracle
 
 - `oracle/` chạy mã JS trong `legacy/` trên Node (giống các tệp `test-*.cjs` hiện có), với cùng múi giờ máy người dùng.
-- Xuất JSON cho từng bước: dòng sau loại ca phụ; nhóm trùng và bản ghi chính; bản ghi chuẩn hóa; 14 cờ theo dòng; các mục chất lượng; KPI; 20 đặc tả biểu đồ; 19 bảng; 11 chỉ số bản đồ theo xã; cảnh báo và PHCR; kết quả ghép nối, HMED, A6, TT05; dữ liệu HTML nhúng.
+- Xuất JSON cho từng bước: dòng sau loại ca phụ; nhóm trùng và bản ghi chính; bản ghi chuẩn hóa; 15 cờ theo dòng; các mục chất lượng; KPI; 20 đặc tả biểu đồ; 19 bảng; 11 chỉ số bản đồ theo xã; cảnh báo và PHCR; kết quả ghép nối, HMED, A6, TT05; dữ liệu HTML nhúng.
 - Bộ dữ liệu: dữ liệu giả từ `make-synth-linkage.cjs`, `make-synth-tt05.cjs`, `make-hmed-split.cjs`; bộ hồi quy hcm2 đang dùng; các bộ bổ sung cho từng trường hợp biên (ngày lỗi, CSV UTF-16, thiếu cột, ca phụ). Không dùng dữ liệu thật trong repo.
 - Ma trận chạy: 4 tuyến × các bộ lọc tiêu biểu × kỳ báo cáo × ngày chốt mặc định và tùy chọn.
 
@@ -649,7 +650,7 @@ Không đặt mục tiêu tỷ lệ chênh lệch giữa CSDL mã hóa và khôn
 | Giai đoạn | Nội dung | Điều kiện hoàn thành |
 |---|---|---|
 | **P0. Nền móng** | Sắp xếp repo (`legacy/`); oracle JSON; solution C# và gói web rỗng; CI ba hệ điều hành; thử nghiệm Photino (chặn mạng, tắt cache, cầu nối); thử nghiệm SQLite mã hóa và đo tốc độ; Argon2id và keystore | Bản rỗng chạy được trên cả ba hệ điều hành; số đo hiệu năng; các mục **[Xác minh P0]** được chốt |
-| **P1. Lõi dữ liệu** | Import, chuẩn hóa văn bản, ngày, nhận diện cột, ca phụ, gộp trùng, chuẩn hóa bản ghi, 14 cờ, KPI, 19 bảng | Khớp oracle 100% |
+| **P1. Lõi dữ liệu** | Import, chuẩn hóa văn bản, ngày, nhận diện cột, ca phụ, gộp trùng, chuẩn hóa bản ghi, 15 cờ, KPI, 19 bảng | Khớp oracle 100% |
 | **P2. Concept giao diện** | Mockup Chọn tuyến, Tình hình dịch, Chất lượng dữ liệu; tài khoản và phiên | Người dùng duyệt concept |
 | **P3. Ba tab chính và xuất** | Tình hình dịch, Chất lượng, Vấn đề, Báo cáo; PHCR; bản đồ; xuất xlsx, docx, pptx, HTML | Khớp oracle; tệp mở được trong Office |
 | **P4. Module mở rộng** | Ghép nối, HMED, A6, TT05, biên bản V29, trợ giúp | Khớp oracle |

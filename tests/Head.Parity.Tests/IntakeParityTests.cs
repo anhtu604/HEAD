@@ -13,13 +13,17 @@ namespace Head.Parity.Tests;
 
 /// <summary>
 /// So khớp lớp nạp dữ liệu (nhận diện cột, loại ca phụ, cảnh báo ngày, gộp trùng 3 bước, nhóm nghi trùng, trùng CCCD khác
-/// người, chuẩn hóa bản ghi) với HEAD 1.0
+/// người, chuẩn hóa bản ghi, 15 cờ lỗi logic) với HEAD 1.0
 /// (oracle/pipeline-probes.cjs → pipeline.oracle.json). Mỗi phần được viết thành JSON cùng dạng với oracle rồi so chuỗi;
 /// riêng dòng dữ liệu so theo từng cột (bỏ qua thứ tự khóa của đối tượng JS).
 /// </summary>
 public sealed class IntakeParityTests
 {
     private static JsonElement Root => Oracle.Load("pipeline.oracle.json");
+
+    /// <summary>Ngày xuất dữ liệu và năm hiện tại mà oracle đã dùng.</summary>
+    private static IntakeOptions Options(bool keepSecondary = false) => new(
+        Oracle.Date(Root.GetProperty("exportDate"))!.Value, Root.GetProperty("currentYear").GetInt32(), keepSecondary);
 
     private static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -165,6 +169,17 @@ public sealed class IntakeParityTests
         ["aids"] = r.Aids,
     };
 
+    private static JsonObject ShowRecordWithFlags(CaseRecord r)
+    {
+        var o = ShowRecord(r);
+        if (r.Flags is { } flags)
+        {
+            o["flags"] = new JsonArray(flags.Select(f => (JsonNode?)f).ToArray());
+        }
+
+        return o;
+    }
+
     /// <summary>
     /// Bản ghi của oracle với ngày {"$date": "yyyy-mm-ddTHH:MM…"} rút về yyyy-mm-dd: HEAD 1.0 giữ đối tượng Date lúc 0 giờ
     /// địa phương (1 giờ khi nửa đêm bị bỏ qua do đổi múi giờ trước 1975), HEAD 2.0 giữ ngày lịch.
@@ -194,7 +209,7 @@ public sealed class IntakeParityTests
         Check(miss, where, "số bản ghi", got.Count.ToString(), expected.Length.ToString());
         for (var k = 0; k < Math.Min(got.Count, expected.Length); k++)
         {
-            Check(miss, where + " · bản ghi " + k, "Ne", Text(ShowRecord(got[k])), Text(DatesToDays(JsonNode.Parse(expected[k].GetRawText()))));
+            Check(miss, where + " · bản ghi " + k, "Ne", Text(ShowRecordWithFlags(got[k])), Text(DatesToDays(JsonNode.Parse(expected[k].GetRawText()))));
         }
     }
 
@@ -332,6 +347,10 @@ public sealed class IntakeParityTests
     }
 
     [Fact]
+    public void LogicFlagNames() =>
+        Assert.Equal(Root.GetProperty("logicFlagNames").EnumerateArray().Select(e => e.GetString()!), LogicFlags.Names);
+
+    [Fact]
     public void RecordNormalization()
     {
         var miss = new Mismatches("Ne");
@@ -343,8 +362,16 @@ public sealed class IntakeParityTests
             var columns = Names(input.GetProperty("columns"));
             var table = Table(columns, input.GetProperty("rows"));
             var srcs = input.GetProperty("srcs").EnumerateArray().Select(x => x.GetInt32()).ToArray();
-            var normalizer = new RecordNormalizer(columns, ColumnMap.Detect(columns), communes);
-            CompareRecords(miss, "bảng " + n++, normalizer.NormalizeAll(table.Rows, srcs), pair[1]);
+            var map = ColumnMap.Detect(columns);
+            var records = new RecordNormalizer(columns, map, communes).NormalizeAll(table.Rows, srcs);
+            var options = Options();
+            var flags = new LogicFlags(columns, map, options.ExportDate, options.CurrentYear);
+            foreach (var r in records)
+            {
+                r.Flags = flags.Evaluate(r);
+            }
+
+            CompareRecords(miss, "bảng " + n++, records, pair[1]);
         }
 
         miss.AssertNone();
@@ -358,7 +385,7 @@ public sealed class IntakeParityTests
         {
             var input = pair[0];
             var table = Table(Names(input.GetProperty("columns")), input.GetProperty("rows"));
-            CompareIntake(miss, input.GetProperty("name").GetString()!, () => CaseIntake.Prepare(table), pair[1]);
+            CompareIntake(miss, input.GetProperty("name").GetString()!, () => CaseIntake.Prepare(table, Options()), pair[1]);
         }
 
         miss.AssertNone();
@@ -375,7 +402,7 @@ public sealed class IntakeParityTests
             var keep = pair[0].GetProperty("keepSecondary").GetBoolean();
             var path = Path.Combine(Oracle.OutDirectory(), "pipeline", file);
             var table = SpreadsheetImport.Read(File.ReadAllBytes(path), file);
-            CompareIntake(miss, file + (keep ? " (giữ ca phụ)" : ""), () => CaseIntake.Prepare(table, keep), pair[1]);
+            CompareIntake(miss, file + (keep ? " (giữ ca phụ)" : ""), () => CaseIntake.Prepare(table, Options(keep)), pair[1]);
             count++;
         }
 

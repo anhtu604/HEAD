@@ -72,9 +72,9 @@ trong `oracle/out/pipeline/`. `IntakeParityTests` so khớp:
 |---|---|---|
 | `columns` | `Ti` trên khoảng 850 bộ tiêu đề: mọi tên cột HEAD 1.0 chấp nhận (lấy từ mã `Ti`) và biến thể hoa thường, bỏ dấu, dạng tách dấu, khoảng trắng, dấu nháy | `ColumnMap.Detect` |
 | `dedup` | 800 bảng nhỏ ngẫu nhiên có nhiều dòng trùng (biến thể dấu, khoảng trắng, ô null, ô thiếu khóa, ngày trước 1970, ngày lỗi), 40% có quyết định gỡ trùng; số CCCD có khoảng trắng Unicode: `wi`, `inspectDateColumns`, `isSecondaryCaseValue`, `findSuspectHtnsg`, `Oi`, `zzBuildCccdConflictMap` | `Deduplicator`, `DateColumnCheck`, `SuspectHtnsg`, `CccdConflicts` |
-| `records` | 60 bảng ngẫu nhiên (khoảng 2.800 dòng) phủ mọi cột mà `Ne` đọc: tên và mã tỉnh, xã (cả mã chỉ sang xã khác), ngày, năm sinh dạng số lạ, đối tượng, đường lây, dân tộc, cơ sở, trạng thái điều trị, nguyên nhân tử vong (mã số, ghép nhiều phần), sàng lọc nhiễm mới, AIDS | `RecordNormalizer` |
+| `records` | 60 bảng ngẫu nhiên (khoảng 2.800 dòng) phủ mọi cột mà `Ne` đọc: tên và mã tỉnh, xã (cả mã chỉ sang xã khác), ngày, năm sinh dạng số lạ, đối tượng, đường lây, dân tộc, cơ sở, trạng thái điều trị, nguyên nhân tử vong (mã số, ghép nhiều phần), sàng lọc nhiễm mới, AIDS, hiện trạng cư trú, số giấy tờ; mỗi bản ghi kèm 15 cờ `Ri` (ngày xuất dữ liệu cố định 01/12/2026 15:30, năm hiện tại ghi ở `currentYear`) | `RecordNormalizer`, `LogicFlags` |
 | `tables` | Bảng rỗng, thiếu cột Tỉnh, thiếu cột Xã, chỉ có mã xã, toàn ca phụ, dòng đầu thiếu khóa | `CaseIntake.Prepare` |
-| `files` | Tệp HIV-INFO giả 2.000 và 300 dòng, bản xlsx và CSV UTF-16LE, có và không giữ ca phụ; gồm cả bản ghi `Ne` trên dữ liệu thô và đã gộp trùng | `SpreadsheetImport`, `CaseIntake.Prepare` |
+| `files` | Tệp HIV-INFO giả 2.000 và 300 dòng, bản xlsx và CSV UTF-16LE, có và không giữ ca phụ; gồm cả bản ghi `Ne` trên dữ liệu thô (kèm 15 cờ) và đã gộp trùng | `SpreadsheetImport`, `CaseIntake.Prepare` |
 
 Ngày trong bản ghi được so theo ngày lịch: HEAD 1.0 giữ đối tượng `Date` lúc 0 giờ địa phương, HEAD 2.0 giữ `DateOnly`.
 
