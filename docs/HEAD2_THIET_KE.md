@@ -1,0 +1,729 @@
+# Thiết kế chi tiết HEAD 2.0
+
+| Mục | Nội dung |
+|---|---|
+| Tài liệu | Thiết kế chi tiết HEAD 2.0 (C#, SQLite mã hóa, giao diện web nhúng) |
+| Phiên bản | 0.1, dự thảo |
+| Ngày | 11/12/2026 |
+| Phạm vi | Thay thế HEAD 1.0 (Electron) bằng ứng dụng độc lập cho Windows, macOS và Ubuntu |
+| Trạng thái | Chờ duyệt. Các mục ghi **[Xác minh P0]** cần thử nghiệm trước khi chốt |
+
+---
+
+## 1. Mục tiêu và phạm vi
+
+### 1.1. Mục tiêu
+
+1. Giữ nguyên toàn bộ logic nghiệp vụ của HEAD 1.0: mọi chỉ số, bảng, biểu đồ, cảnh báo và tệp xuất cho cùng kết quả trên cùng dữ liệu đầu vào.
+2. Chuyển logic nghiệp vụ sang một thư viện C# độc lập, có tên rõ nghĩa, có kiểm thử tự động. Mục đích là thay khối `src/app.js` khoảng 11.300 dòng dùng tên rút gọn.
+3. Lưu dữ liệu ca bệnh trên máy dưới dạng mã hóa, có đăng nhập và quản lý phiên làm việc.
+4. Phát hành dạng ứng dụng độc lập (không cần cài .NET) cho Windows, macOS và Ubuntu, có cơ chế cập nhật khi người dùng yêu cầu.
+5. Thiết kế lại giao diện theo ngôn ngữ thiết kế của PulseCheck (Data Quality Tool).
+
+### 1.2. Trong phạm vi
+
+- Toàn bộ chức năng của HEAD 1.0: màn chọn tuyến và địa bàn; các tab Tình hình dịch, Chất lượng dữ liệu, Vấn đề, Báo cáo, TT05, Ghép nối, Tử vong A6, Phân tích HMED; các tệp xuất Excel, Word, PowerPoint, HTML nhúng; biên bản hỗ trợ kỹ thuật V29; trợ giúp.
+- Cấu hình bốn tuyến XA, TINH, VIEN, TW theo `src/tiers/tiers.json`.
+- Tài khoản, mã hóa, phiên làm việc, cập nhật, đóng gói, ký số, CI.
+
+### 1.3. Ngoài phạm vi
+
+- Bộ công cụ Excel `excel-v2.4` (Power Query và VBA). Bộ này tiếp tục độc lập.
+- Bảy loại cảnh báo cần dữ liệu HTS/OPC đang ở trạng thái `NOT_IMPLEMENTED`. HEAD 2.0 giữ nguyên trạng thái này.
+- Đồng bộ dữ liệu giữa các máy, máy chủ trung tâm, nhiều người dùng trên một máy.
+
+---
+
+## 2. Nguyên tắc thiết kế
+
+| # | Nguyên tắc | Hệ quả thiết kế |
+|---|---|---|
+| NT1 | **Kết quả số không đổi.** HEAD 1.0 là chuẩn đối chiếu (oracle) cho đến khi HEAD 2.0 đạt khớp hoàn toàn | Mọi thay đổi logic phải qua bộ so khớp tự động (mục 16). Sai lệch đã biết của HEAD 1.0 được chuyển nguyên trạng, chỉ sửa sau khi được duyệt (Phụ lục B) |
+| NT2 | **Ngoại tuyến khi phân tích.** Không có thao tác phân tích nào dùng mạng | Thành phần duy nhất được kết nối mạng là bộ cập nhật, chỉ khi người dùng bấm nút, chỉ tới một máy chủ cố định (mục 13) |
+| NT3 | **Dữ liệu ca bệnh luôn mã hóa trên đĩa.** | SQLite mã hóa từng trang; khóa dữ liệu chỉ nằm trong bộ nhớ khi phiên đang mở (mục 10, 11) |
+| NT4 | **Lớp giao diện không đọc, ghi tệp.** | Chọn tệp, đọc tệp, ghi tệp đều do C# thực hiện qua hộp thoại hệ điều hành. Giao diện web chỉ nhận dữ liệu đã xử lý qua kênh nhắn tin |
+| NT5 | **Logic nghiệp vụ không phụ thuộc giao diện.** | `Head.Engine` là thư viện thuần, không truy cập tệp, CSDL hay giao diện, kiểm thử được hoàn toàn |
+| NT6 | **Cấu hình là dữ liệu.** | Ngưỡng cảnh báo, tab theo tuyến, phân công Viện giữ trong `tiers.json`, không viết cứng trong mã |
+| NT7 | **Duyệt concept trước khi dựng màn hình.** | Mỗi màn hình có mockup và nhận xét ngắn, được duyệt rồi mới lập trình (mục 12.5) |
+
+---
+
+## 3. Các quyết định đã chốt
+
+| Mã | Quyết định | Ngày | Lý do chính |
+|---|---|---|---|
+| QĐ-01 | Ngôn ngữ chính là C# trên .NET 10 (LTS) | 11/12/2026 | Bền vững, có kiểu tĩnh, hỗ trợ đến 11/2028 |
+| QĐ-02 | Giao diện web (React, TypeScript) chạy trong webview hệ điều hành, vỏ C# (phương án B) | 11/12/2026 | Dùng lại trực tiếp token và component của PulseCheck |
+| QĐ-03 | SQLite lưu cả dữ liệu ca bệnh, có mã hóa, ảnh hưởng tốc độ thấp | 11/12/2026 | Mở lại dữ liệu không cần nạp tệp |
+| QĐ-04 | Có đăng nhập và quản lý phiên | 11/12/2026 | Bảo vệ dữ liệu khi máy đang bật |
+| QĐ-05 | Mỗi bản cài một người dùng; không có tài khoản quản trị cố định; tài khoản tạo ở lần chạy đầu | 11/12/2026 | Máy cài HEAD là máy cá nhân |
+| QĐ-06 | Quên mật khẩu thì đặt lại ứng dụng và nạp lại dữ liệu; mã khôi phục là tùy chọn | 11/12/2026 | Dữ liệu ca bệnh chỉ là bản sao của HIV INFO |
+| QĐ-07 | Cập nhật chỉ từ máy chủ, chỉ khi người dùng bấm nút | 11/12/2026 | Giữ nguyên tắc ngoại tuyến |
+| QĐ-08 | Không dùng khóa khôi phục do đơn vị giữ | 11/12/2026 | Tránh một khóa mở được mọi máy |
+
+---
+
+## 4. Kiến trúc tổng thể
+
+### 4.1. Sơ đồ thành phần
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│ Tiến trình HEAD (một tiến trình .NET, tự chứa runtime)               │
+│                                                                     │
+│  ┌──────────────── Webview hệ điều hành ─────────────────────────┐  │
+│  │ web/ (React + TypeScript, theme PulseCheck)                   │  │
+│  │ Màn hình, bộ lọc, biểu đồ SVG, bản đồ SVG, bảng               │  │
+│  │ Không có mạng, không có quyền tệp, không lưu cache            │  │
+│  └──────────────▲───────────────────────────┬────────────────────┘  │
+│                 │ sự kiện                    │ yêu cầu (JSON)        │
+│  ┌──────────────┴───────────────────────────▼────────────────────┐  │
+│  │ Head.App: vỏ ứng dụng, cửa sổ, cầu nối, phiên, cập nhật        │  │
+│  └───┬───────────────┬───────────────┬───────────────┬───────────┘  │
+│      │               │               │               │              │
+│  ┌───▼─────────┐ ┌───▼─────────┐ ┌───▼─────────┐ ┌───▼───────────┐  │
+│  │ Head.Import │ │ Head.Engine │ │ Head.Export │ │ Head.Data     │  │
+│  │ Excel, CSV  │ │ logic thuần │ │ xlsx, docx, │ │ SQLite mã hóa │  │
+│  │ nhận diện   │ │ nghiệp vụ   │ │ pptx, HTML  │ │ keystore      │  │
+│  │ cột         │ │             │ │             │ │ Head.Security │  │
+│  └───┬─────────┘ └───┬─────────┘ └───┬─────────┘ └───┬───────────┘  │
+│      └───────────────┴───────┬───────┴───────────────┘              │
+│                      ┌───────▼────────┐                             │
+│                      │ Head.Domain    │ kiểu dữ liệu, danh mục,     │
+│                      │                │ tiers.json, địa giới        │
+│                      └────────────────┘                             │
+└─────────────────────────────────────────────────────────────────────┘
+          │ chỉ khi bấm "Kiểm tra cập nhật"
+          ▼
+   Máy chủ phát hành (HTTPS, một địa chỉ cố định)
+```
+
+### 4.2. Luồng xử lý chính
+
+1. **Khởi động:** Head.App đọc keystore. Chưa có tài khoản thì mở màn khởi tạo; có rồi thì mở màn đăng nhập.
+2. **Đăng nhập:** Head.Security sinh khóa từ mật khẩu, mở phong bì lấy khóa dữ liệu, mở CSDL (mục 10).
+3. **Chọn tuyến và địa bàn:** đọc từ CSDL; lần đầu thì hiện màn chọn tuyến.
+4. **Nạp dữ liệu:** người dùng bấm nạp tệp. Head.App mở hộp thoại hệ điều hành, Head.Import đọc tệp, nhận diện cột, lưu dòng gốc vào CSDL trong một transaction.
+5. **Phân tích:** Head.Engine dựng tập dữ liệu trong bộ nhớ: loại ca phụ, gộp trùng 3 bước, chuẩn hóa, 14 cờ lỗi, tổng hợp. Kết quả trung gian được giữ trong bộ nhớ của phiên.
+6. **Hiển thị:** giao diện gửi yêu cầu (tab, bộ lọc, kỳ báo cáo); Engine trả về số tổng hợp, đặc tả biểu đồ, dữ liệu bản đồ. Danh sách có định danh chỉ trả về theo trang, khi người dùng mở.
+7. **Xuất tệp:** giao diện gửi yêu cầu xuất; Head.App mở hộp thoại lưu; Head.Export tạo tệp và ghi.
+8. **Khóa phiên:** hết thời gian chờ hoặc người dùng bấm khóa. Head.App xóa dữ liệu ca và khóa dữ liệu khỏi bộ nhớ, đóng CSDL, giao diện chuyển sang màn mở khóa.
+
+---
+
+## 5. Công nghệ và thư viện
+
+Các lựa chọn dưới đây là đề xuất. Mục ghi **[Xác minh P0]** cần thử nghiệm trên cả ba hệ điều hành trước khi chốt.
+
+| Vai trò | Lựa chọn đề xuất | Giấy phép | Ghi chú |
+|---|---|---|---|
+| Nền tảng | .NET 10 LTS, C# 14 | MIT | Phát hành self-contained theo từng RID |
+| Vỏ webview | Photino.NET | Apache-2.0 | WebView2 (Windows), WKWebView (macOS), WebKitGTK (Ubuntu). **[Xác minh P0]**: chặn mạng, tắt cache, custom scheme trên cả ba hệ điều hành |
+| SQLite | Microsoft.Data.Sqlite trên SQLitePCLRaw | MIT | |
+| Mã hóa SQLite | SQLite3 Multiple Ciphers, lược đồ tương thích SQLCipher 4 (AES-256-CBC, HMAC-SHA512) | MIT | **[Xác minh P0]**: tên gói NuGet bundle, bản dựng cho osx-arm64 và linux-x64, tốc độ |
+| Sinh khóa, bọc khóa | NSec (libsodium): Argon2id, XChaCha20-Poly1305 | MIT, ISC | Cùng một cài đặt trên mọi hệ điều hành, không phụ thuộc AES-GCM của hệ điều hành |
+| Đọc Excel, CSV | Sylvan.Data.Excel, Sylvan.Data.Csv | MIT | **[Xác minh P0]**: cách đọc ô ngày, ô trống, số 0 đầu so với SheetJS |
+| Ghi xlsx, docx, pptx | DocumentFormat.OpenXml (Open XML SDK) | MIT | Chuyển thẳng cách sinh XML đang có trong `nd30-core.js` và phần biểu đồ Excel gốc |
+| Raster SVG sang PNG | Svg.Skia, SkiaSharp | MIT | Dùng cho bản đồ trong PowerPoint |
+| Cập nhật | Velopack | MIT | Windows, macOS, Linux (AppImage); cập nhật delta |
+| Nhật ký | Serilog, ghi tệp cục bộ | Apache-2.0 | Không ghi định danh (mục 14.4) |
+| Kiểm thử C# | xUnit v3 | Apache-2.0 | |
+| Giao diện | React 19, TypeScript 5, Vite 7, Tailwind CSS 4, TanStack Table và Virtual | MIT | Cùng phiên bản với PulseCheck |
+| Kiểm thử web | Vitest, Testing Library, Playwright (Chromium, cầu nối giả lập) | MIT, Apache-2.0 | |
+
+Không dùng thư viện biểu đồ bên ngoài. Biểu đồ là component SVG tự viết, theo cùng phong cách với `HealthRing`, `PulseBar`, `TrendChart` của PulseCheck (mục 12.3).
+
+---
+
+## 6. Cấu trúc mã nguồn
+
+### 6.1. Bố cục repo trên nhánh `develop` (đề xuất)
+
+```
+legacy/                 HEAD 1.0 (Electron), chuyển bằng git mv, chỉ dùng làm oracle
+oracle/                 Script Node chạy legacy/ và xuất JSON kết quả chuẩn
+  datasets/             Tham chiếu tới bộ dữ liệu giả (không chứa dữ liệu thật)
+src/
+  Head.Domain/          Kiểu dữ liệu, danh mục, tiers.json, địa giới
+  Head.Engine/          Logic nghiệp vụ thuần
+  Head.Import/          Đọc Excel, CSV, nhận diện cột
+  Head.Export/          xlsx, docx, pptx, HTML nhúng
+  Head.Data/            CSDL, migration, repository
+  Head.Security/        Keystore, sinh khóa, phiên
+  Head.App/             Vỏ Photino, cầu nối, cập nhật
+web/
+  app/                  Ứng dụng React chính
+  embed/                Runtime cho tệp HTML nhúng (gói riêng, một tệp)
+  ui/                   Component dùng chung với PulseCheck (mục 12.2)
+tests/
+  Head.Engine.Tests/
+  Head.Parity.Tests/    So khớp với oracle
+  Head.Import.Tests/
+  Head.Export.Tests/
+  Head.Security.Tests/
+build/                  Script đóng gói, ký số, Velopack
+docs/                   Tài liệu (gồm tài liệu này)
+.github/workflows/      CI
+```
+
+`master` giữ HEAD 1.0 và được gắn tag `v1.0.0-electron`. Sửa lỗi khẩn cho HEAD 1.0 làm trên `master` rồi merge sang `develop`.
+
+### 6.2. Quy ước phụ thuộc
+
+- `Head.Domain` không phụ thuộc dự án nào.
+- `Head.Engine` chỉ phụ thuộc `Head.Domain`.
+- `Head.Import`, `Head.Export`, `Head.Data`, `Head.Security` phụ thuộc `Head.Domain`; `Head.Export` được dùng `Head.Engine` để lấy đặc tả bảng và biểu đồ.
+- Chỉ `Head.App` được phụ thuộc tất cả.
+- Kiểm tra quy ước bằng kiểm thử kiến trúc trong CI.
+
+---
+
+## 7. Mô hình miền
+
+### 7.1. Nguồn dữ liệu
+
+| Nguồn | Mô tả | Đặc điểm |
+|---|---|---|
+| HIV INFO | Danh sách ca giám sát ca bệnh | Có thể có cột "Phân loại ca"; dòng "Ca phụ" bị loại trước gộp trùng |
+| HMED | Dữ liệu điều trị theo OPC | Nhiều tệp, mỗi tệp theo tài khoản một tỉnh cũ; các sheet `THONG_TIN_BENH_NHAN_`, `DOT_DIEU_TRI`, `LICH_SU_KHAM_`, `XET_NGHIEM_`, `DIEU_TRI_LAO_` |
+| Sổ A6 | Sổ tử vong tại trạm y tế xã | Chỉ dùng ở tuyến Xã |
+| TT05 | Dữ liệu báo cáo theo Thông tư 05 | Tuyến Tỉnh, Viện, Trung ương |
+
+### 7.2. Thực thể chính
+
+| Thực thể | Nội dung | Tương ứng HEAD 1.0 |
+|---|---|---|
+| `HivSourceRow` | Dòng gốc, giữ nguyên giá trị ô và số dòng trong tệp | `dt` trước chuẩn hóa |
+| `ColumnMap` | Ánh xạ trường chuẩn sang tên cột thực tế | `Ti`, `Xt` |
+| `HivRecord` | Bản ghi chuẩn hóa: địa bàn, khu vực, ngày, tuổi, đối tượng, đường lây, trạng thái, ARV, nguyên nhân tử vong, AIDS, cờ lỗi | `Ne` |
+| `DedupResult` | Nhóm trùng, bản ghi chính, dòng bị loại, nhật ký 3 bước | `wi`, `HEADDedup` |
+| `QualityFlags` | 14 cờ lỗi logic, các mục thiếu thông tin, CCCD | `Ri`, `Re` |
+| `FilterState`, `ReportPeriod` | Bộ lọc chung, bộ lọc nâng cao, kỳ báo cáo, ngày chốt | `K`, `A`, `z` |
+| `Aggregate` | Kết quả tổng hợp dịch tễ và chất lượng | `Kn`, `Re`, `mn` |
+| `ChartSpec` | Đặc tả biểu đồ độc lập với cách vẽ | `ri` |
+| `ReportTable` | Bảng báo cáo (19 bảng) | `ci`, `pi` |
+| `Alert` | Cảnh báo Đỏ/Vàng | `sa`, `HEADAlerts` |
+| `HmedPatient`, `LinkResult`, `DeathReconciliation` | Ghép nối và đối soát | `HEADLink` |
+| `TierSelection` | Tuyến và địa bàn | `HEADTier` |
+
+Các trường chuẩn hóa dùng tên tiếng Anh rõ nghĩa trong mã (theo bảng 94 định danh ở `legacy/docs/APP_MAP.md` mục 2). Nhãn hiển thị tiếng Việt nằm trong danh mục.
+
+### 7.3. Dữ liệu tham chiếu nhúng
+
+- `tiers.json`: giữ nguyên nội dung, thêm JSON Schema để kiểm tra khi build.
+- `geo.json`, `maprows.json`: ranh giới 34 tỉnh, 3.321 xã và bảng ánh xạ xã. Nhúng làm tài nguyên của `Head.Domain`.
+- Danh mục: 16 nhóm đối tượng và từ khóa, 15 mã nguyên nhân tử vong, 63 mã tỉnh trên CCCD, dân số 2025 của 34 tỉnh, phân công 4 Viện.
+
+---
+
+## 8. Lõi nghiệp vụ (Head.Engine)
+
+### 8.1. Danh sách thành phần cần chuyển
+
+| Thành phần C# | Nội dung | Nguồn HEAD 1.0 |
+|---|---|---|
+| `TextNormalizer` | Bỏ dấu, chuẩn hóa khóa `[a-z0-9]`, tên tỉnh, tên xã ba mức | `at`, `G`, `ne`, `ee`, `H` |
+| `CommuneLookup` | Tra xã và khu vực ba mức, đánh dấu nhập nhằng | `Dt` |
+| `ViDateParser` | Đọc ngày kiểu Việt Nam, serial Excel 1900/1904, cảnh báo định dạng | `HEADDateUtils.parseViDate`, `bt`, `inspectDateColumns` |
+| `HivColumnDetector` | Nhận diện 35+ trường HIV INFO theo tiêu đề | `Ti` |
+| `SecondaryCaseFilter` | Loại "Ca phụ" | `isSecondaryCaseValue` |
+| `Deduplicator` | Gộp trùng 3 bước (CCCD, CMND, XNKĐ), chọn bản ghi chính, điền ô trống, xem khóa gộp, gỡ trùng theo quyết định | `wi`, khối `@dedup-engine` |
+| `CccdConflictDetector` | Trùng CCCD khác người | `Oi` |
+| `RecordNormalizer` | Chuẩn hóa từng bản ghi, phân loại đối tượng, đường lây, nhóm tuổi, trạng thái, nguyên nhân tử vong | `Ne`, `Jn`, `$e`, `Ci`, `be`, `Je` |
+| `QualityRules` | 8 mục thiếu thông tin và CCCD, XNNM, 14 cờ lỗi logic, thời gian chuyển GSCB | `Re`, `Hi`, `Ri`, `Ee` |
+| `FilterEngine` | Bộ lọc chung, 9 bộ lọc nâng cao, kỳ báo cáo, ngày chốt, còn sống/tử vong tại ngày chốt | `ln`, `At`, `dn`, `Le`, `Ae`, `reportLifeCutoff` |
+| `EpiAggregator` | Tổng hợp dịch tễ và KPI | `Kn`, `kn` |
+| `QualityAggregator` | Tổng hợp chất lượng | `Re` |
+| `ChartSpecBuilder` | Đặc tả 20 biểu đồ tab Tình hình dịch, cascade XNNM | `ri`, `Sn` |
+| `ReportTableBuilder` | 19 bảng báo cáo phần I và II | `ci`, `pi` |
+| `MapEngine` | Giải mã địa giới, chiếu tọa độ, khung Côn Đảo, ghép xã, 11 chỉ số bản đồ | `Be`, `Xe`, `_e`, `Qi`, `Ji` |
+| `PhcrEngine` | Cảnh báo dịch xã theo dự thảo HD PHCR (4 cửa sổ 12 tháng, μ, σ, k, `minMonthly`) | khối `@phcr-engine`, `HEADAlerts` |
+| `AlertEngine` | 7 loại cảnh báo đang hoạt động, ngưỡng theo tuyến, sắp xếp | `sa`, `_n`, `getTierThreshold` |
+| `KvpnComparison` | So sánh Cả nước, Khu vực, Tỉnh; ngày tham chiếu lệch | `kvpnDateMeta` |
+| `HmedParser`, `HmedAnalyzer` | Đọc nhiều tệp HMED, gộp trong OPC, nối ca chuyển OPC, phân tích điều trị | `hmed.js`, `engine.js` (`parseHmed`, `mergeHmed`, `analyzeHmed`) |
+| `Linker` | Ghép HIV INFO với HMED theo 5 tầng, khớp nhiều, đối soát chéo, tập hợp nhất | `linkRecords`, `crossCheck`, `buildCombined` |
+| `A6Reconciler` | Đọc Sổ A6, đối soát tử vong TH1–TH6, ánh xạ nguyên nhân | `parseA6`, `reconcileDeaths`, `mapDeathCause` |
+| `Tt05Engine` | Báo cáo Thông tư 05 | `tt05.js`, `tt05-meta.js` |
+| `EmbedDataBuilder` | Ô tổng hợp 5 chiều, quét rò rỉ định danh | `fa`, `zn`, `ya` |
+| `TierPolicy` | Tab theo tuyến, quyền xuất định danh, đơn vị so sánh | `tiers.json`, `getTierMeta` |
+
+### 8.2. Quy tắc khi chuyển mã
+
+1. **Chuyển nguyên trạng trước, cải tiến sau.** Mỗi hàm C# phải cho kết quả bằng hàm JS tương ứng, kể cả các sai lệch đã biết (Phụ lục B).
+2. **Không có trạng thái toàn cục.** Hàm nhận đầu vào tường minh (dữ liệu, `ColumnMap`, ngày chốt, bộ lọc, tuyến) và trả kết quả mới.
+3. **Hàm thuần có thể chạy song song.** Engine không dùng đồng hồ hệ thống; "ngày hiện tại" và "ngày xuất tệp" được truyền vào.
+4. **Bẫy khác biệt giữa JS và C#** phải có kiểm thử riêng:
+
+| Bẫy | JS | C# cần làm |
+|---|---|---|
+| Làm tròn | `Math.round(2.5) = 3`, `Math.round(-2.5) = -2` | Viết hàm `JsMath.Round` tái hiện đúng; cấm dùng `Math.Round` mặc định (làm tròn kiểu ngân hàng) |
+| Định dạng số | `toLocaleString("vi-VN")`, `toFixed` | Hàm định dạng riêng, không phụ thuộc culture của hệ điều hành |
+| Ngày giờ | `new Date(y, m-1, d)` theo giờ địa phương; `toISOString()` theo UTC | Dùng `DateOnly` cho ngày lịch; tái hiện riêng các chỗ HEAD 1.0 chuyển sang UTC (LECH-01) |
+| Serial Excel | SheetJS xử lý hệ 1900 (có lỗi năm nhuận 1900) và 1904 | Tái hiện đúng quy tắc của SheetJS |
+| So sánh, sắp xếp chuỗi | `localeCompare("vi")` | `CompareInfo` với culture `vi-VN` cố định; kiểm thử thứ tự trên danh sách tỉnh, xã thật |
+| Chuẩn hóa Unicode | `normalize("NFD")` | `string.Normalize(NormalizationForm.FormD)`; kiểm tra chữ `đ`, `Đ` |
+| Biểu thức chính quy | Cú pháp JS, cờ `i`, `u` | Dùng `RegexOptions.CultureInvariant`; kiểm thử từng biểu thức |
+| Số thực | Thứ tự cộng dồn | Giữ cùng thứ tự duyệt; so sánh kết quả số thực với sai số 0 ở bước hiển thị |
+| Độ lệch chuẩn | SD mẫu (n − 1) hoặc SD tổng thể (n) | Hai hàm riêng, tên rõ ràng |
+
+### 8.3. Hiệu năng của Engine
+
+- Toàn bộ bước tiền xử lý (gộp trùng, chuẩn hóa, cờ lỗi) chạy một lần sau khi nạp hoặc mở dữ liệu, trên luồng nền.
+- Đổi bộ lọc chỉ tính lại tổng hợp. Dùng chỉ mục theo tỉnh, xã, năm để tránh duyệt toàn bộ.
+- Khắc phục các điểm nóng đã ghi trong `APP_MAP.md` mục 4.2 (vẽ lại toàn bộ bản đồ, danh sách xã O(K²), xuất HTML gọi tổng hợp cho từng ô) mà không đổi kết quả.
+
+---
+
+## 9. Đọc dữ liệu (Head.Import)
+
+1. Người dùng chọn tệp qua hộp thoại hệ điều hành; giao diện không nhận nội dung tệp.
+2. CSV: nhận diện BOM và mã hóa (UTF-8, UTF-16LE, UTF-16BE), giống HEAD 1.0.
+3. Excel: đọc sheet `DATA`, không có thì đọc sheet đầu (HIV INFO); đọc theo tên sheet cho HMED; tìm dòng tiêu đề trong 30 dòng đầu cho Sổ A6.
+4. Nhận diện cột theo các tên chấp nhận ở `legacy/docs/LINKAGE.md` và hàm `Ti`.
+5. Từ chối tệp sai cấu trúc kèm thông báo thiếu sheet hoặc cột cụ thể. Bỏ qua tệp trùng theo băm SHA-256 nội dung.
+6. "Ngày xuất tệp" lấy từ thời điểm sửa đổi tệp như HEAD 1.0; không có thì dùng ngày hiện tại.
+7. Toàn bộ dòng gốc được lưu vào CSDL trong một transaction. Lỗi giữa chừng thì không lưu gì.
+8. Tệp gốc không được chép vào thư mục dữ liệu của ứng dụng.
+
+---
+
+## 10. Lưu trữ và mã hóa (Head.Data, Head.Security)
+
+### 10.1. Thư mục dữ liệu
+
+| Hệ điều hành | Thư mục | Ghi chú |
+|---|---|---|
+| Windows | `%LOCALAPPDATA%\HEAD` | Không dùng `%APPDATA%` (Roaming) để CSDL không bị đồng bộ theo hồ sơ người dùng |
+| macOS | `~/Library/Application Support/HEAD` | |
+| Ubuntu | `$XDG_DATA_HOME/head`, mặc định `~/.local/share/head` | Quyền thư mục 700 |
+
+Tệp trong thư mục:
+
+| Tệp | Mã hóa | Nội dung |
+|---|---|---|
+| `head.db` (và `-wal`, `-shm`) | Có, từng trang | Toàn bộ dữ liệu ứng dụng |
+| `keystore.json` | Một phần (phong bì) | Tên người dùng, tham số Argon2id, muối, các phong bì khóa |
+| `logs/` | Không | Nhật ký kỹ thuật, không có định danh |
+| `backup/` | Có | Bản sao `head.db` trước mỗi lần nâng cấp lược đồ |
+
+### 10.2. Mã hóa CSDL
+
+- Dùng SQLite3 Multiple Ciphers với lược đồ tương thích SQLCipher 4: AES-256-CBC từng trang 4 KB, HMAC-SHA512 từng trang, IV ngẫu nhiên mỗi lần ghi trang.
+- Khóa dữ liệu (DEK) là 256 bit ngẫu nhiên, tạo một lần khi lập CSDL bằng bộ sinh số ngẫu nhiên an toàn của hệ điều hành.
+- Mở CSDL bằng khóa thô (`PRAGMA key = "x'…'"`) để bỏ bước sinh khóa nội bộ của SQLCipher.
+- Cấu hình: `journal_mode=WAL`, `synchronous=NORMAL`, `temp_store=MEMORY`, `foreign_keys=ON`. Tệp WAL cũng được mã hóa.
+- Ghi theo lô trong transaction, dùng câu lệnh chuẩn bị sẵn.
+
+### 10.3. Keystore và mô hình phong bì
+
+```
+Mật khẩu ──► Argon2id(muối, m, t, p) ──► KEK (32 byte, chỉ trong bộ nhớ)
+                                          │
+                                          ▼ XChaCha20-Poly1305
+keystore.json: phong bì "password" = { kdf, muối, nonce, DEK đã mã hóa }
+               phong bì "recovery" (tùy chọn) = cùng cấu trúc, KEK sinh từ mã khôi phục
+                                          │
+                                          ▼
+                              DEK ──► mở head.db
+```
+
+Cấu trúc `keystore.json`:
+
+```json
+{
+  "version": 1,
+  "user": { "name": "…", "createdAt": "2026-12-11T08:00:00Z" },
+  "envelopes": [
+    {
+      "kind": "password",
+      "kdf": { "alg": "argon2id", "memoryKiB": 65536, "iterations": 3, "parallelism": 1, "salt": "base64" },
+      "aead": { "alg": "xchacha20poly1305", "nonce": "base64" },
+      "wrappedKey": "base64"
+    }
+  ],
+  "lockout": { "failedCount": 0, "lockedUntil": null }
+}
+```
+
+- Tham số Argon2id lưu theo từng phong bì để nâng độ khó về sau mà không phá tương thích. Mức khởi điểm 64 MiB, 3 vòng, 1 luồng; hiệu chỉnh để mất khoảng 0,5–1 giây trên máy văn phòng phổ biến **[Xác minh P0]**.
+- Mở phong bì thất bại (thẻ xác thực Poly1305 không khớp) nghĩa là sai mật khẩu. Không lưu bản băm mật khẩu riêng.
+- Ghi `keystore.json` theo kiểu ghi tệp tạm rồi đổi tên, để không hỏng tệp khi mất điện.
+- Bộ đếm khóa tạm (`lockout`) có thể bị sửa vì tệp không mã hóa. Lớp bảo vệ chính chống dò mật khẩu là chi phí Argon2id; bộ đếm chỉ làm chậm người dùng tại chỗ.
+
+### 10.4. Lược đồ CSDL
+
+| Bảng | Nội dung chính |
+|---|---|
+| `meta` | Phiên bản lược đồ, phiên bản ứng dụng tạo CSDL |
+| `settings` | Khóa và giá trị JSON: tuyến và địa bàn, tham số PHCR, dân số nhập tay, số KVPN và cả nước kèm ngày tham chiếu, thời gian tự khóa, giao diện |
+| `datasets` | Mỗi lần nạp: loại nguồn, tên tệp (không lưu đường dẫn), băm SHA-256, ngày xuất tệp, thời điểm nạp, số dòng, `ColumnMap`, trạng thái đang dùng |
+| `source_rows` | Dòng gốc: `dataset_id`, `sheet`, `row_no`, giá trị ô dạng JSON |
+| `dedup_decisions` | Quyết định gỡ trùng: khóa nhóm băm HMAC, lựa chọn, thời điểm |
+| `analysis_runs` | Lịch sử phân tích: bộ dữ liệu, tuyến, bộ lọc, ngày chốt, phiên bản bộ quy tắc, KPI tổng hợp (không định danh) |
+| `audit_log` | Sự kiện: tạo tài khoản, đăng nhập, sai mật khẩu, khóa, nạp, xuất (chỉ tên tệp và loại), đặt lại |
+
+- Kết quả trung gian (bản ghi chuẩn hóa, cờ lỗi, tổng hợp) không lưu vào CSDL mà tính lại khi mở. Nhờ vậy, khi bộ quy tắc thay đổi qua bản cập nhật, dữ liệu cũ được phân tích lại theo quy tắc mới mà không cần nạp lại.
+- Khóa nhóm trong `dedup_decisions` là HMAC-SHA256 của khóa gộp, dùng khóa con sinh từ DEK. Tệp "Xuất cấu hình" vì vậy không chứa họ tên hay số giấy tờ.
+- Migration đánh số tuần tự, chạy trong transaction, sao lưu `head.db` vào `backup/` trước khi chạy.
+
+---
+
+## 11. Tài khoản và phiên làm việc
+
+### 11.1. Khởi tạo lần đầu
+
+1. Màn chào giới thiệu ngắn, rồi tạo tài khoản: tên hiển thị, mật khẩu, nhập lại mật khẩu.
+2. Quy tắc mật khẩu: tối thiểu 10 ký tự; không bắt buộc ký tự đặc biệt; từ chối mật khẩu nằm trong danh sách mật khẩu phổ biến nhúng sẵn.
+3. Tùy chọn tạo mã khôi phục: 24 ký tự Base32 chia nhóm 4, hiển thị một lần, yêu cầu gõ lại 2 nhóm để xác nhận đã lưu.
+4. Tạo DEK, tạo CSDL, đóng phong bì, ghi keystore.
+5. Chuyển sang chọn tuyến và địa bàn.
+
+### 11.2. Đăng nhập và mở khóa
+
+- Đăng nhập: nhập mật khẩu (tên người dùng hiện sẵn vì mỗi máy một người).
+- Sai mật khẩu: sau 5 lần sai liên tiếp, chờ 30 giây; mỗi 5 lần sai tiếp theo, thời gian chờ tăng gấp đôi, tối đa 15 phút.
+- Mở bằng mã khôi phục: mở được CSDL rồi bắt buộc đặt mật khẩu mới.
+
+### 11.3. Phiên làm việc
+
+| Sự kiện | Hành động |
+|---|---|
+| Không thao tác quá thời gian chờ (mặc định 15 phút, cho chọn 5–60 phút) | Khóa phiên |
+| Người dùng bấm "Khóa ngay" | Khóa phiên |
+| Máy ngủ hoặc khóa màn hình | Khóa phiên **[Xác minh P0]** theo từng hệ điều hành |
+| Đóng cửa sổ | Đóng CSDL, thoát |
+
+Khóa phiên gồm:
+1. Giao diện xóa toàn bộ dữ liệu đang hiển thị và chuyển sang màn mở khóa.
+2. Engine bỏ tham chiếu tới dữ liệu ca trong bộ nhớ.
+3. Đóng kết nối CSDL, xóa pool kết nối.
+4. Ghi đè DEK và KEK bằng số 0 (`CryptographicOperations.ZeroMemory`).
+
+Giới hạn cần nêu rõ: chuỗi .NET (họ tên, số giấy tờ) không ghi đè được ngay; bộ thu gom rác sẽ thu hồi sau. Vì vậy khuyến nghị người dùng bật mã hóa toàn ổ đĩa (BitLocker, FileVault, LUKS) để che cả tệp hoán đổi bộ nhớ.
+
+### 11.4. Đổi mật khẩu, xuất cấu hình, đặt lại
+
+- **Đổi mật khẩu:** nhập mật khẩu cũ, mật khẩu mới; mở phong bì bằng KEK cũ, đóng lại bằng KEK mới. CSDL không đổi.
+- **Tạo lại mã khôi phục:** thay phong bì `recovery`; mã cũ hết hiệu lực.
+- **Xuất cấu hình:** tệp JSON gồm tuyến, địa bàn, tham số PHCR, số nhập tay. Quyết định gỡ trùng chỉ được xuất khi người dùng đặt mật khẩu riêng cho tệp; phần này được mã hóa bằng khóa sinh từ mật khẩu đó.
+- **Nhập cấu hình:** áp các giá trị trên sau khi xác nhận.
+- **Đặt lại ứng dụng:** dành cho trường hợp quên mật khẩu. Yêu cầu gõ cụm xác nhận, sau đó xóa `head.db`, tệp WAL, `backup/`, `keystore.json`, rồi quay về khởi tạo lần đầu. Không xóa nhật ký kỹ thuật.
+
+---
+
+## 12. Giao diện
+
+### 12.1. Vỏ webview và cầu nối
+
+- Tài nguyên giao diện được nhúng trong tệp chạy và phục vụ qua custom scheme `app://head/`. Không mở cổng mạng cục bộ.
+- Chính sách bảo mật nội dung (CSP): `default-src app:; script-src app:; style-src app: 'unsafe-inline'; img-src app: data: blob:; connect-src 'none'; frame-src 'none'`.
+- Chặn mọi điều hướng ra ngoài `app://head/`. Chặn mọi yêu cầu mạng trong webview và ghi vào `audit_log`.
+- Tắt cache, `localStorage`, `IndexedDB` của webview; thư mục dữ liệu webview đặt trong thư mục tạm, xóa khi thoát **[Xác minh P0]** (WebView2 bắt buộc có thư mục dữ liệu người dùng).
+- Tắt DevTools ở bản phát hành.
+
+**Giao thức cầu nối:** tin nhắn JSON qua `window.external.sendMessage` và `receiveMessage` của Photino.
+
+```json
+{ "id": 42, "method": "dashboard.get", "params": { "filters": { … }, "period": { … } } }
+{ "id": 42, "result": { "kpi": { … }, "charts": [ … ] } }
+{ "id": 43, "method": "quality.listRecords", "params": { "item": "flag3", "page": 1, "pageSize": 200 } }
+{ "event": "session.locked" }
+```
+
+- Mỗi phương thức có kiểu tham số và kết quả khai báo bằng C#; kiểu TypeScript được sinh tự động từ C# khi build, để hai phía không lệch nhau.
+- Chỉ gửi số tổng hợp và đặc tả biểu đồ cho màn hình tổng quan. Danh sách có định danh chỉ gửi theo trang, khi người dùng mở, và chỉ khi tuyến cho phép.
+- Giao diện không giữ dữ liệu ca sau khi đóng danh sách.
+
+### 12.2. Dùng lại thiết kế PulseCheck
+
+| Thành phần | Cách dùng lại |
+|---|---|
+| Token màu sáng, tối (`--color-brand`, `--color-ink #3a4a5c`, `--color-muted`, `--color-canvas`, `--color-surface`, `--color-rail`, `--color-hud`, các cặp `ok`, `warn`, `alarm`, `stop` kèm `-wash`) | Chép nguyên khối token vào `web/ui`; giữ quy tắc dùng `surface`, `rail`, `hud`, không dùng `bg-white` |
+| Phông Quicksand với độ đậm tăng một bậc (400, 500, 600, 700) | **Nhúng tệp phông vào ứng dụng** (giấy phép SIL OFL), không tải từ Google Fonts vì HEAD chạy ngoại tuyến |
+| Thang chữ 9 bậc, không chữ in hoa giãn cách | Giữ nguyên. Thay các tiêu đề tab in hoa của HEAD 1.0 bằng chữ thường |
+| `HealthRing`, `StatusDot`, `StatStrip`, `PulseBar`, `PulseLine`, `TrendChart` | Dùng lại cho KPI, tỷ lệ, xếp hạng, xu hướng |
+| `DataTable` (TanStack, tự co cột, không cuộn ngang), `ListItem`, `KeyValueList` | Dùng cho mọi bảng và danh sách |
+| `Segmented`, `Tooltip`, `TabStrip`, `Dialog`, `Menu`, `SelectBox`, `Switch`, `Toast` | Dùng lại nguyên |
+| Chế độ Sáng, Tối, Tự động | Giữ nguyên cơ chế `data-theme` |
+
+Cách chia sẻ: trước mắt chép các component vào `web/ui` kèm ghi chú nguồn. Khi cả hai sản phẩm ổn định, tách thành gói dùng chung. Tên "PulseCheck" và biểu tượng của PulseCheck không xuất hiện trong HEAD; HEAD giữ tên, logo và `branding.json` riêng.
+
+### 12.3. Biểu đồ và bản đồ
+
+- Engine trả `ChartSpec` (loại biểu đồ, nhãn, chuỗi số, trục, chú giải). Một đặc tả dùng cho cả màn hình và tệp xuất.
+- Web vẽ bằng component SVG tự viết, đủ các loại HEAD 1.0 đang dùng: cột, cột ngang, tháp tuổi, cột chồng 100%, miền chồng 100%, kết hợp hai trục, treemap.
+- Bản đồ: Engine chiếu tọa độ và trả đường SVG theo xã (lưu đệm theo tỉnh); web chỉ đổi màu khi đổi chỉ số hoặc bộ lọc, không dựng lại toàn bộ.
+- Trong tệp Office, biểu đồ là biểu đồ gốc của Excel và PowerPoint (sửa được), sinh từ cùng `ChartSpec`. Bản đồ là ảnh PNG raster từ SVG bằng Svg.Skia.
+
+### 12.4. Danh sách màn hình
+
+| Màn hình | Nội dung | Tuyến |
+|---|---|---|
+| Khởi tạo lần đầu | Tạo tài khoản, mã khôi phục tùy chọn | Mọi tuyến |
+| Đăng nhập, mở khóa | Mật khẩu, mở bằng mã khôi phục, đặt lại ứng dụng | Mọi tuyến |
+| Chọn tuyến và địa bàn | Thay màn chào hiện tại: thẻ 4 tuyến, chọn tỉnh, xã hoặc Viện, bản đồ minh họa | Mọi tuyến |
+| Nguồn dữ liệu | Danh sách bộ dữ liệu đã nạp theo nguồn (ngày xuất, số dòng, cảnh báo), nạp mới, thay, gỡ | Mọi tuyến |
+| Tình hình dịch | KPI, so sánh Cả nước, Khu vực, Tỉnh, 20 biểu đồ, bản đồ | Mọi tuyến |
+| Chất lượng dữ liệu | Thiếu thông tin, CCCD, XNNM, 14 cờ lỗi, bản đồ chất lượng, danh sách hồ sơ, gộp trùng | Mọi tuyến; danh sách định danh chỉ ở XA, TINH |
+| Vấn đề | Cảnh báo Đỏ/Vàng, PHCR, tham số PHCR | Mọi tuyến |
+| Báo cáo | 19 bảng, xuất Excel, Word NĐ30, PowerPoint, HTML nhúng, biên bản V29 | Theo `tiers.json` |
+| TT05 | Báo cáo Thông tư 05 | TINH, VIEN, TW |
+| Ghép nối | HIV INFO và HMED, khớp nhiều, đối soát | XA, TINH |
+| Tử vong A6 | Đối soát Sổ A6 | XA |
+| Phân tích HMED | Đầy đủ hoặc tổng hợp | Mọi tuyến (VIEN, TW ở chế độ tổng hợp) |
+| Cài đặt | Giao diện, thời gian tự khóa, số nhập tay, đổi mật khẩu, mã khôi phục, xuất và nhập cấu hình, kiểm tra cập nhật | Mọi tuyến |
+| Giới thiệu, trợ giúp | Phiên bản, bản quyền, nội dung trợ giúp từ `help.js` và `tips.js` | Mọi tuyến |
+
+Bố cục: thanh điều hướng dọc (`rail`) bên trái nhóm các tab theo tuyến; vùng nội dung bên phải; thanh bộ lọc dùng chung ở đầu vùng nội dung. Kích thước cửa sổ tối thiểu 1100 × 700 như HEAD 1.0.
+
+### 12.5. Quy trình thiết kế màn hình
+
+1. Concept (mockup và nhận xét ngắn) cho ba màn hình đại diện: Chọn tuyến, Tình hình dịch, Chất lượng dữ liệu.
+2. Người dùng duyệt, rồi mới dựng.
+3. Các màn hình còn lại theo cùng quy trình, mỗi lần một nhóm.
+4. Lời văn trên giao diện: tiếng Việt trang trọng, ngắn; không có câu giới thiệu đầu trang; thuật ngữ giải thích bằng chú thích ở tiêu đề cột, tối đa một câu; nút hành động bắt đầu bằng "Chọn" khi phù hợp.
+
+---
+
+## 13. Xuất tệp (Head.Export)
+
+| Tệp | Tên tệp hiện tại | Cách làm trong HEAD 2.0 |
+|---|---|---|
+| Báo cáo 19 bảng | `Bao_cao_HIV_YYYYMMDD.xlsx` | Open XML SDK, sheet "Bo loc" đầu tiên |
+| Báo cáo theo tuyến (Word, Excel NĐ30) | `Bao_cao_HIV_tuyen_xa_…`, `…_tuyen_tinh_…`, `…_khu_vuc_…`, `…_toan_quoc_…` | Chuyển cách sinh XML của `nd30-core.js`, `report-xa.js`, `report-tier.js` |
+| Biểu đồ ra Excel | `HEAD_BieuDo_…` | Biểu đồ gốc Excel từ `ChartSpec` |
+| Danh sách chất lượng | `Danh_sach_chat_luong_du_lieu_…` | Nhiều sheet kèm "Muc luc"; chỉ khi tuyến cho phép xuất định danh |
+| Gộp trùng, quyết định gỡ trùng | `HEAD_DS_gop_trung_…`, `HEAD_quyet_dinh_go_trung_…` | Như trên |
+| Trình chiếu | `Trinh_chieu_HIV_…`, `Trinh_chieu_HMED_…` | Open XML SDK, 16:9, biểu đồ gốc, bản đồ dạng ảnh |
+| Tổng hợp HMED | `Tong_hop_HMED_…` | Open XML SDK |
+| TT05 | Theo `tt05.js` | Open XML SDK |
+| Ghép nối, đối soát | 4 workbook xác minh | Open XML SDK |
+| HTML nhúng | `HIV_Dashboard_Nhung_Web_…` | Runtime `web/embed` dựng thành một tệp; C# chèn dữ liệu ô tổng hợp, quét rò rỉ định danh, nén gzip và Base64 |
+| Biên bản V29 | Mẫu `bien_ban_v29.html` | Xem câu hỏi mở CH-04 |
+
+Quy tắc chung:
+- Tên tệp mặc định giữ như HEAD 1.0 để người dùng không phải làm quen lại.
+- Mọi tệp xuất đi qua tập dữ liệu đã lọc, giống HEAD 1.0.
+- Kiểm tra quyền xuất định danh ở C# (không chỉ ẩn nút trên giao diện).
+- Chỉ ghi vào ổ cục bộ; từ chối đường dẫn mạng UNC như HEAD 1.0.
+- Ghi `audit_log`: loại tệp, tên tệp, số dòng; không ghi đường dẫn đầy đủ.
+
+---
+
+## 14. Ngoại tuyến, mạng, nhật ký
+
+### 14.1. Chặn mạng
+
+- Engine, Import, Export, Data không có mã truy cập mạng. Kiểm thử kiến trúc trong CI chặn tham chiếu tới `System.Net.Http` ngoài thành phần cập nhật.
+- Webview: CSP `connect-src 'none'`, chặn yêu cầu và điều hướng (mục 12.1).
+- Bộ cập nhật chỉ gọi tới một địa chỉ cố định khai báo lúc build.
+
+### 14.2. Kiểm tra ngoại tuyến tự động
+
+Chuyển `offline-check.cjs` thành bước CI cho HEAD 2.0: quét gói web tìm URL và API mạng, kiểm tra CSP, chạy ứng dụng ở chế độ kiểm thử và xác nhận không có yêu cầu mạng nào.
+
+### 14.3. Nhật ký kiểm tra ngoại tuyến
+
+Mỗi yêu cầu mạng bị chặn ghi một dòng (thời gian UTC, giao thức, máy chủ), giống `offline-audit.log` hiện tại, nhưng lưu trong `audit_log` của CSDL.
+
+### 14.4. Nhật ký kỹ thuật
+
+Nhật ký Serilog chỉ ghi sự kiện, thời gian xử lý, số dòng, mã lỗi. Không ghi giá trị ô, họ tên, số giấy tờ, đường dẫn tệp đầy đủ. Kiểm thử tự động quét nhật ký sau khi chạy bộ dữ liệu giả để phát hiện định danh lọt vào.
+
+---
+
+## 15. Cập nhật, đóng gói và phát hành
+
+### 15.1. Cập nhật
+
+1. Người dùng mở Cài đặt, chọn "Kiểm tra cập nhật".
+2. Velopack tải tệp mô tả bản phát hành từ địa chỉ cố định qua HTTPS.
+3. Có bản mới: hiện phiên bản và ghi chú phát hành; người dùng chọn tải.
+4. Tải gói delta (hoặc gói đầy đủ), kiểm tra băm, áp dụng khi khởi động lại.
+5. Lần chạy đầu của bản mới: sao lưu `head.db` rồi chạy migration.
+6. Migration lỗi: khôi phục bản sao lưu, báo lỗi, giữ phiên bản cũ của CSDL.
+
+Nguồn phát hành: repo `anhtu604/HEAD` ở chế độ riêng tư, nên ứng dụng không tải trực tiếp được nếu không nhúng token. Cần chọn một repo công khai chỉ chứa bản phát hành, hoặc máy chủ tĩnh của đơn vị (câu hỏi mở CH-01).
+
+### 15.2. Gói phát hành
+
+| Hệ điều hành | RID | Định dạng | Ký số |
+|---|---|---|---|
+| Windows 10 22H2, Windows 11 | `win-x64` | Trình cài Velopack (`Setup.exe`), bản portable | Chứng thư ký mã Authenticode (OV hoặc EV, khóa trên HSM hoặc dịch vụ ký đám mây) |
+| macOS 13 trở lên | `osx-arm64`, `osx-x64` | `.pkg` hoặc ứng dụng nén, cập nhật qua Velopack | Developer ID và notarization (cần tài khoản Apple Developer) |
+| Ubuntu 22.04, 24.04 LTS | `linux-x64` | AppImage (cập nhật được); `.deb` khai báo phụ thuộc `libwebkit2gtk-4.1-0` | Ký gói bằng GPG |
+
+- Windows cần WebView2 Runtime. Windows 11 có sẵn; với máy Windows 10 không có, cần quyết định nhúng bản Fixed Version (tăng kích thước gói) hay yêu cầu cài trước (câu hỏi mở CH-02).
+- Phiên bản theo SemVer, bắt đầu `2.0.0`. Tên tệp phát hành `HEAD_<version>_<os>_<arch>`.
+
+### 15.3. CI trên GitHub Actions
+
+| Job | Runner | Nội dung |
+|---|---|---|
+| `engine` | ubuntu | Build, kiểm thử C#, kiểm thử kiến trúc |
+| `parity` | ubuntu | Chạy oracle (Node, `TZ=Asia/Ho_Chi_Minh`) và so khớp với Engine |
+| `web` | ubuntu | Typecheck, lint, Vitest, Playwright với cầu nối giả lập |
+| `package-*` | windows, macos, ubuntu | Đóng gói, ký số (khi có secret), chạy thử khởi động |
+| `release` | ubuntu | Khi gắn tag `v2.*`: đẩy gói lên nguồn phát hành |
+
+---
+
+## 16. Kiểm thử và đối chiếu với HEAD 1.0
+
+### 16.1. Oracle
+
+- `oracle/` chạy mã JS trong `legacy/` trên Node (giống các tệp `test-*.cjs` hiện có), với cùng múi giờ máy người dùng.
+- Xuất JSON cho từng bước: dòng sau loại ca phụ; nhóm trùng và bản ghi chính; bản ghi chuẩn hóa; 14 cờ theo dòng; các mục chất lượng; KPI; 20 đặc tả biểu đồ; 19 bảng; 11 chỉ số bản đồ theo xã; cảnh báo và PHCR; kết quả ghép nối, HMED, A6, TT05; dữ liệu HTML nhúng.
+- Bộ dữ liệu: dữ liệu giả từ `make-synth-linkage.cjs`, `make-synth-tt05.cjs`, `make-hmed-split.cjs`; bộ hồi quy hcm2 đang dùng; các bộ bổ sung cho từng trường hợp biên (ngày lỗi, CSV UTF-16, thiếu cột, ca phụ). Không dùng dữ liệu thật trong repo.
+- Ma trận chạy: 4 tuyến × các bộ lọc tiêu biểu × kỳ báo cáo × ngày chốt mặc định và tùy chọn.
+
+### 16.2. Tiêu chí khớp
+
+- Số đếm, chuỗi hiển thị, thứ tự sắp xếp: khớp tuyệt đối.
+- Số thực trung gian: khớp tuyệt đối sau khi làm tròn theo cách hiển thị.
+- Tệp Office: so khớp nội dung ô và bảng (không so từng byte).
+- Mọi khác biệt được chấp nhận phải nằm trong danh sách "khác biệt đã duyệt" có mã LECH tương ứng.
+
+### 16.3. Các lớp kiểm thử khác
+
+| Lớp | Nội dung |
+|---|---|
+| Đơn vị | Từng hàm Engine, đặc biệt các bẫy ở mục 8.2 |
+| Import | Mỗi định dạng tệp, mã hóa ký tự, ô ngày |
+| Bảo mật | Sai mật khẩu, đổi mật khẩu, mã khôi phục, keystore hỏng, CSDL bị sửa (HMAC trang báo lỗi), khóa phiên xóa dữ liệu |
+| Hiệu năng | Đo theo mục 17 trên CI và trên máy tham chiếu |
+| Giao diện | Component, luồng chính với cầu nối giả lập, kiểm tra cả hai chế độ sáng và tối |
+| Chạy song song | Giai đoạn P6: cùng dữ liệu thật trên HEAD 1.0 và HEAD 2.0, đối chiếu tại máy người dùng |
+
+---
+
+## 17. Mục tiêu hiệu năng
+
+Các con số dưới đây là mục tiêu khởi điểm, chốt lại sau khi đo ở P0 trên máy văn phòng phổ biến (4 nhân, 8 GB RAM, SSD) với 200.000 dòng HIV INFO giả.
+
+| Thao tác | Mục tiêu |
+|---|---|
+| Đăng nhập, mở khóa (gồm Argon2id) | ≤ 1,5 giây |
+| Nạp và ghi 200.000 dòng vào CSDL mã hóa | ≤ 10 giây |
+| Mở lại dữ liệu đã lưu và tiền xử lý | ≤ 8 giây |
+| Đổi bộ lọc, cập nhật tab Tình hình dịch | ≤ 300 mili giây |
+| Đổi chỉ số bản đồ | ≤ 150 mili giây |
+| Xuất báo cáo Excel 19 bảng | ≤ 3 giây |
+| Chênh lệch tốc độ giữa SQLite mã hóa và không mã hóa | ≤ 20% |
+| Bộ nhớ khi mở 200.000 dòng | ≤ 1,5 GB |
+
+---
+
+## 18. Bảo mật và quyền riêng tư
+
+| Mối đe dọa | Biện pháp | Phần còn lại |
+|---|---|---|
+| Mất máy, chép trộm `head.db` | Mã hóa từng trang, khóa sinh từ mật khẩu qua Argon2id | Mật khẩu yếu vẫn có thể bị dò; danh sách mật khẩu phổ biến giảm rủi ro |
+| Người khác dùng máy khi chủ máy rời đi | Tự khóa phiên, "Khóa ngay" | Khoảng thời gian trước khi tự khóa |
+| Dữ liệu rò qua cache webview | Tắt cache và lưu trữ webview, dữ liệu chỉ qua cầu nối | Cần xác minh trên cả ba hệ điều hành |
+| Dữ liệu trong bộ nhớ, tệp hoán đổi | Xóa khi khóa phiên; khuyến nghị mã hóa toàn ổ đĩa | Chuỗi .NET không ghi đè ngay được |
+| Phần mềm độc hại có quyền quản trị trên máy | Ngoài phạm vi | |
+| Tệp xuất có định danh | Chỉ tuyến XA, TINH được xuất; kiểm tra ở C#; ghi nhật ký | Tệp nằm ngoài sự quản lý của ứng dụng |
+| Gói cập nhật giả mạo | HTTPS, ký mã theo hệ điều hành, kiểm tra băm | |
+| Sửa `head.db` để thay số liệu | HMAC từng trang làm hỏng trang bị sửa | |
+| Quên mật khẩu | Mã khôi phục tùy chọn; đặt lại ứng dụng | Mất quyết định gỡ trùng và lịch sử nếu không có mã khôi phục và không xuất cấu hình |
+
+---
+
+## 19. Lộ trình
+
+| Giai đoạn | Nội dung | Điều kiện hoàn thành |
+|---|---|---|
+| **P0. Nền móng** | Sắp xếp repo (`legacy/`); oracle JSON; solution C# và gói web rỗng; CI ba hệ điều hành; thử nghiệm Photino (chặn mạng, tắt cache, cầu nối); thử nghiệm SQLite mã hóa và đo tốc độ; Argon2id và keystore | Bản rỗng chạy được trên cả ba hệ điều hành; số đo hiệu năng; các mục **[Xác minh P0]** được chốt |
+| **P1. Lõi dữ liệu** | Import, chuẩn hóa văn bản, ngày, nhận diện cột, ca phụ, gộp trùng, chuẩn hóa bản ghi, 14 cờ, KPI, 19 bảng | Khớp oracle 100% |
+| **P2. Concept giao diện** | Mockup Chọn tuyến, Tình hình dịch, Chất lượng dữ liệu; tài khoản và phiên | Người dùng duyệt concept |
+| **P3. Ba tab chính và xuất** | Tình hình dịch, Chất lượng, Vấn đề, Báo cáo; PHCR; bản đồ; xuất xlsx, docx, pptx, HTML | Khớp oracle; tệp mở được trong Office |
+| **P4. Module mở rộng** | Ghép nối, HMED, A6, TT05, biên bản V29, trợ giúp | Khớp oracle |
+| **P5. Phát hành** | Velopack, ký số, nguồn phát hành, trình cài | Cài, cập nhật, migration chạy đúng trên ba hệ điều hành |
+| **P6. Chạy song song** | Dùng thử với dữ liệu thật tại một số đơn vị, đối chiếu với HEAD 1.0 | Không còn khác biệt chưa giải thích; quyết định ngừng HEAD 1.0 |
+
+Trong suốt P0–P6, HEAD 1.0 vẫn là bản người dùng đang dùng.
+
+---
+
+## 20. Rủi ro
+
+| Rủi ro | Mức | Giảm thiểu |
+|---|---|---|
+| Kết quả số lệch âm thầm khi chuyển mã | Cao | Oracle cho từng bước; cấm sáp nhập mã khi bộ so khớp lỗi |
+| Webview khác nhau giữa ba hệ điều hành (Chromium và WebKit) | Trung bình | Chỉ dùng tính năng web phổ biến; kiểm thử hiển thị trên cả ba hệ điều hành ở mỗi giai đoạn |
+| Photino thiếu khả năng chặn mạng hoặc tắt cache trên một hệ điều hành | Trung bình | Thử nghiệm ở P0; phương án dự phòng là đổi vỏ webview, giữ nguyên Engine và web |
+| Gói SQLite mã hóa thiếu bản dựng cho một nền tảng | Trung bình | Thử nghiệm ở P0; phương án dự phòng là tự build SQLite3 Multiple Ciphers trong CI |
+| Đọc Excel bằng thư viện .NET khác SheetJS | Trung bình | Bộ kiểm thử Import riêng với tệp mẫu nhiều dạng |
+| Chưa có chứng thư ký mã và tài khoản Apple Developer | Trung bình | Chuẩn bị sớm; phát hành thử nội bộ không ký trong lúc chờ |
+| Khối lượng chuyển mã lớn (khoảng 30.000 dòng JS) | Cao | Chia theo thành phần ở mục 8.1; mỗi thành phần có tiêu chí khớp riêng |
+| Người dùng quên mật khẩu, mất dữ liệu làm việc | Thấp | Mã khôi phục tùy chọn; xuất cấu hình; nhắc định kỳ |
+
+---
+
+## 21. Câu hỏi mở
+
+| Mã | Câu hỏi | Cần trả lời trước |
+|---|---|---|
+| CH-01 | Nguồn phát hành: repo công khai chỉ chứa bản phát hành, hay máy chủ tĩnh của đơn vị? | P5 |
+| CH-02 | Windows 10 thiếu WebView2: nhúng bản Fixed Version hay yêu cầu cài trước? | P5 |
+| CH-03 | Đơn vị nào đứng tên chứng thư ký mã Windows và tài khoản Apple Developer? | P5 |
+| CH-04 | Biên bản V29 hiện là tệp HTML ngoài repo chứa biên bản thật. HEAD 2.0 chuyển thành mẫu trong ứng dụng (không chứa dữ liệu thật) hay giữ dạng tệp nạp ngoài? | P4 |
+| CH-05 | Sửa các sai lệch đã biết ở Phụ lục B ngay sau khi đạt khớp, hay giữ nguyên đến khi có yêu cầu nghiệp vụ? | Sau P3 |
+| CH-06 | Có cần giao diện tiếng Anh không? Thiết kế vẫn tách chuỗi ra tệp ngôn ngữ để bổ sung về sau | P2 |
+| CH-07 | Lịch sử phân tích (`analysis_runs`) giữ bao lâu? | P3 |
+
+---
+
+## Phụ lục A. Đối chiếu HEAD 1.0 với HEAD 2.0
+
+| HEAD 1.0 | HEAD 2.0 |
+|---|---|
+| `desktop/main.js`, `preload.js` | `Head.App` (vỏ, cầu nối, hộp thoại tệp) |
+| `desktop/offline-lock.js` | CSP, chặn yêu cầu webview, kiểm thử kiến trúc (mục 14) |
+| `preferences.json` | Bảng `settings` trong CSDL mã hóa |
+| `src/app.js` | `Head.Engine` (logic), `web/app` (giao diện) |
+| `src/welcome/` | Màn Chọn tuyến và địa bàn |
+| `src/modules/linkage/engine.js` | `Head.Engine`: `Linker`, `HmedParser`, `A6Reconciler` |
+| `src/modules/linkage/ui.js`, `hmed/hmed.js`, `tt05/tt05.js` | Phần logic vào `Head.Engine`, phần giao diện vào `web/app` |
+| `src/modules/report/*`, `report-xa`, `report-tier` | `Head.Export` |
+| `src/modules/help/*` | Nội dung trợ giúp trong `web/app` |
+| `src/tiers/tiers.json` | Giữ nguyên, nhúng vào `Head.Domain` |
+| `src/data/geo.json`, `maprows.json` | Nhúng vào `Head.Domain` |
+| `src/vendor/xlsx.js`, `chart.js`, `pptxgen.js` | Không dùng; thay bằng Sylvan, component SVG, Open XML SDK |
+| Chuỗi runtime HTML nhúng `pa` (bản sao thủ công) | `web/embed`, dựng tự động từ mã dùng chung |
+| `scripts/build.mjs`, `dist.cjs`, `verify.cjs` | `build/` (Velopack), CI |
+| `scripts/test-*.cjs`, `scripts/e2e/*` | Chuyển thành nguồn cho `oracle/`; kiểm thử mới ở `tests/` |
+
+## Phụ lục B. Sai lệch đã biết của HEAD 1.0
+
+Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tái hiện nguyên trạng để đạt khớp với oracle. Mỗi mục chỉ được sửa khi có quyết định riêng; khi sửa, cập nhật danh sách khác biệt đã duyệt.
+
+| Mã | Sai lệch | Vị trí HEAD 1.0 |
+|---|---|---|
+| LECH-01 | Gộp trùng bước 3 dùng ngày theo UTC trong khi ngày đọc theo giờ địa phương; ở UTC+7, ngày có thể lùi 1 ngày, cùng một ngày có thể tạo hai khóa | `wi` |
+| LECH-02 | Mẫu số "Sai định dạng CCCD" loại các giá trị "Không rõ", nhưng tử số vẫn tính, tỷ lệ có thể vượt 100% | `Re`, `Hi` |
+| LECH-03 | Top 10 nơi XNNM tách tên cơ sở và năm bằng dấu cách; tên cơ sở có dấu cách bị tách sai | `de` |
+| LECH-04 | Điều kiện năm XNKĐ từ 2017 ở mục B.3 không nêu trong hướng dẫn sử dụng | `Re` |
+| LECH-05 | Cờ 4 và cờ 10 không kiểm tra sự có mặt của cột; thiếu cột làm mọi hồ sơ bị gắn cờ | `Ri` |
+| LECH-06 | Cờ 2 và cờ 8 nhận diện MSM, NCMT hẹp hơn bảng phân loại đối tượng | `Li`, `Fi` |
+| LECH-07 | Số "Tử vong" ở KPI bằng tổng trừ còn sống, khác cách đếm ở một số biểu đồ và bản đồ | `kn` |
+| LECH-08 | Bảng 1 tab Báo cáo đếm "chưa xác định địa bàn" thiếu các ca có tên xã nhưng chưa ánh xạ khu vực | `ci` |
+| LECH-09 | Bản đồ chất lượng "thiếu giấy tờ" yêu cầu có cả hai cột CCCD và CMND, chặt hơn mục A.1; phụ đề in tháng thay vì ngày chốt | `St` |
+| LECH-10 | `XA_HTCT` không tính ô trống, "chưa rõ", "không rõ", khác cách tính ở bảng C1 | `sa` |
+| LECH-11 | Kiểm tra XNNM trong "Kiểm tra trước khi kết luận" dùng biểu thức không khớp giá trị "Nhiễm mới", "Nhiễm lâu" | `Gt` |
+| LECH-12 | Biên 12 tháng của `CHUA_ARV` đóng hai đầu, khác các chỉ số 12 tháng khác | `sa` |
+| LECH-13 | Thời gian chuyển GSCB đưa giá trị âm vào nhóm "≤ 7 ngày" | `Re` |
+
+## Phụ lục C. Thuật ngữ
+
+| Thuật ngữ | Nghĩa |
+|---|---|
+| Oracle | Bản HEAD 1.0 dùng để sinh kết quả chuẩn cho việc so khớp |
+| DEK | Khóa dữ liệu, dùng mã hóa CSDL |
+| KEK | Khóa mở phong bì, sinh từ mật khẩu hoặc mã khôi phục |
+| Phong bì | DEK đã được mã hóa bằng một KEK |
+| Argon2id | Hàm sinh khóa từ mật khẩu, tốn bộ nhớ và thời gian để chống dò mật khẩu |
+| Webview | Thành phần hiển thị web của hệ điều hành, nhúng trong ứng dụng |
+| Cầu nối | Kênh nhắn tin JSON giữa C# và giao diện web |
+| RID | Mã nền tảng đích của .NET, ví dụ `win-x64`, `osx-arm64` |
