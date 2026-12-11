@@ -1,0 +1,1419 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using System.Text.RegularExpressions;
+using Head.Domain.Js;
+using static Head.Import.Xlsx.XmlText;
+
+namespace Head.Import.Xlsx;
+
+/// <summary>Lỗi đọc tệp mà HEAD 1.0 báo cho người dùng (thông điệp giữ như SheetJS).</summary>
+public sealed class SpreadsheetReadException(string message) : Exception(message);
+
+/// <summary>Ngày kiểu Date của JS: số mili giây UTC, NaN là ngày không hợp lệ.</summary>
+internal readonly record struct JsDate(double Ms);
+
+/// <summary>Một ô sau khi SheetJS đọc: kiểu (t), giá trị (v: double, string, bool, JsDate; null là undefined), chữ (w).</summary>
+internal sealed class XCell
+{
+    public string? T;
+    public object? V;
+    public string? W;
+}
+
+/// <summary>Vùng ô kiểu SheetJS {s:{r,c}, e:{r,c}}; số thực để giữ NaN như JS.</summary>
+internal struct CellRange
+{
+    public double SR;
+    public double SC;
+    public double ER;
+    public double EC;
+}
+
+/// <summary>Sheet đã đọc: ô theo đúng chuỗi tham chiếu trong tệp, !ref, vùng siêu liên kết (tạo ô rỗng kiểu "z").</summary>
+internal sealed class XSheet
+{
+    public readonly Dictionary<string, XCell> Cells = new(StringComparer.Ordinal);
+    public string? Ref;
+    public readonly List<CellRange> HyperlinkRanges = [];
+
+    /// <summary>Bảng định dạng X của lần đọc (cho format_cell khi ô chưa có w).</summary>
+    public Dictionary<string, string> Formats = [];
+
+    private static readonly XCell Stub = new() { T = "z" };
+
+    public XCell? Get(string address)
+    {
+        if (Cells.TryGetValue(address, out var cell))
+        {
+            return cell;
+        }
+
+        if (HyperlinkRanges.Count > 0)
+        {
+            var a = Address.DecodeCell(address);
+            foreach (var r in HyperlinkRanges)
+            {
+                if (a.R >= r.SR && a.R <= r.ER && a.C >= r.SC && a.C <= r.EC && Address.EncodeCell(a.R, a.C) == address)
+                {
+                    return Stub;
+                }
+            }
+        }
+
+        return null;
+    }
+}
+
+/// <summary>Mã hóa, giải mã địa chỉ ô như SheetJS (encode_cell, decode_cell, decode_range, encode_range, encode_col).</summary>
+internal static class Address
+{
+    // Ra (encode_cell)
+    public static string EncodeCell(double r, double c)
+    {
+        var x = c + 1;
+        var t = "";
+        while (x != 0 && !double.IsNaN(x))
+        {
+            t = JsNumber.FromCharCode(((x - 1) % 26) + 65) + t;
+            x = JsNumber.ToInt32((x - 1) / 26);
+        }
+
+        return t + JsNumber.ToString(r + 1);
+    }
+
+    // Oa (decode_cell)
+    public static (double R, double C) DecodeCell(string e)
+    {
+        double r = 0, t = 0;
+        foreach (var ch in e)
+        {
+            if (ch is >= '0' and <= '9')
+            {
+                r = (10 * r) + (ch - 48);
+            }
+            else if (ch is >= 'A' and <= 'Z')
+            {
+                t = (26 * t) + (ch - 64);
+            }
+        }
+
+        return (r - 1, t - 1);
+    }
+
+    // Da (decode_range)
+    public static CellRange DecodeRange(string e)
+    {
+        var r = default(CellRange);
+        double t = 0;
+        var a = 0;
+        var n = 0;
+        var i = e.Length;
+        for (t = 0; a < i; ++a)
+        {
+            if ((n = e[a] - 64) < 1 || n > 26)
+            {
+                break;
+            }
+
+            t = (26 * t) + n;
+        }
+
+        r.SC = --t;
+        for (t = 0; a < i; ++a)
+        {
+            if ((n = e[a] - 48) < 0 || n > 9)
+            {
+                break;
+            }
+
+            t = (10 * t) + n;
+        }
+
+        r.SR = --t;
+        if (a == i || n != 10)
+        {
+            r.EC = r.SC;
+            r.ER = r.SR;
+            return r;
+        }
+
+        ++a;
+        for (t = 0; a != i; ++a)
+        {
+            if ((n = e[a] - 64) < 1 || n > 26)
+            {
+                break;
+            }
+
+            t = (26 * t) + n;
+        }
+
+        r.EC = --t;
+        for (t = 0; a != i; ++a)
+        {
+            if ((n = e[a] - 48) < 0 || n > 9)
+            {
+                break;
+            }
+
+            t = (10 * t) + n;
+        }
+
+        r.ER = --t;
+        return r;
+    }
+
+    // Na (encode_range)
+    public static string EncodeRange(CellRange r)
+    {
+        var s = EncodeCell(r.SR, r.SC);
+        var e = EncodeCell(r.ER, r.EC);
+        return s == e ? s : s + ":" + e;
+    }
+
+    // ya (encode_col)
+    public static string EncodeCol(double c)
+    {
+        if (c < 0)
+        {
+            throw new SpreadsheetReadException("invalid column " + JsNumber.ToString(c));
+        }
+
+        var r = "";
+        for (++c; c != 0 && !double.IsNaN(c); c = Math.Floor((c - 1) / 26))
+        {
+            r = JsNumber.FromCharCode(((c - 1) % 26) + 65) + r;
+        }
+
+        return r;
+    }
+}
+
+/// <summary>
+/// Đọc tệp xlsx như SheetJS 0.18.5 với <c>{type: "array", cellDates: true}</c>, rồi chọn sheet như HEAD 1.0 (sheet
+/// tên DATA nếu có, không thì sheet đầu). Chỉ dựng sheet được chọn: các sheet khác không ảnh hưởng kết quả.
+/// </summary>
+internal sealed class XlsxReader
+{
+    private const string NsContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
+
+    private static readonly string[] SpreadsheetNamespaces =
+    [
+        "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "http://purl.oclc.org/ooxml/spreadsheetml/main",
+        "http://schemas.microsoft.com/office/excel/2006/main", "http://schemas.microsoft.com/office/excel/2006/2",
+    ];
+
+    private static readonly string[] WorksheetRelTypes =
+    [
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet",
+        "http://purl.oclc.org/ooxml/officeDocument/relationships/worksheet",
+    ];
+
+    private static readonly Dictionary<string, string> ContentTypeKinds = new(StringComparer.Ordinal)
+    {
+        ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"] = "workbooks",
+        ["application/vnd.ms-excel.sheet.macroEnabled.main+xml"] = "workbooks",
+        ["application/vnd.ms-excel.sheet.binary.macroEnabled.main"] = "workbooks",
+        ["application/vnd.ms-excel.addin.macroEnabled.main+xml"] = "workbooks",
+        ["application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml"] = "workbooks",
+        ["application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"] = "strs",
+        ["application/vnd.ms-excel.sharedStrings"] = "strs",
+        ["application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"] = "styles",
+        ["application/vnd.ms-excel.styles"] = "styles",
+    };
+
+    private static readonly Dictionary<string, double> ErrorCodes = new(StringComparer.Ordinal)
+    {
+        ["#NULL!"] = 0, ["#DIV/0!"] = 7, ["#VALUE!"] = 15, ["#REF!"] = 23, ["#NAME?"] = 29, ["#NUM!"] = 36, ["#N/A"] = 42,
+        ["#GETTING_DATA"] = 43, ["#WTF?"] = 255,
+    };
+
+    internal static readonly Dictionary<double, string> ErrorTexts = new()
+    {
+        [0] = "#NULL!", [7] = "#DIV/0!", [15] = "#VALUE!", [23] = "#REF!", [29] = "#NAME?", [36] = "#NUM!", [42] = "#N/A",
+        [43] = "#GETTING_DATA", [255] = "#WTF?",
+    };
+
+    // 1899-12-30 00:00 giờ địa phương (sr) và getTimezoneOffset của nó; "bây giờ" có độ lệch −420 (cr).
+    private static readonly double BaseDate = JsLocalTime.FromLocal(1899, 11, 30);
+    private static readonly double BaseOffset = JsLocalTime.TimezoneOffset(BaseDate);
+    private const double NowOffset = -420;
+    private static readonly double LocalBase = BaseDate + ((NowOffset - BaseOffset) * 60000);
+
+    private readonly List<ZipArchiveEntry> entries;
+    private readonly Dictionary<string, string> formats; // X: bảng định dạng theo khóa JS
+    private List<string?> sharedStrings = [];
+    private List<object?>? cellXfNumFmt; // null: không có cellXfs (R sai)
+    private bool date1904;
+
+    private XlsxReader(List<ZipArchiveEntry> entries)
+    {
+        this.entries = entries;
+        formats = Ssf.Ssf.BuiltIn.ToDictionary(p => JsNumber.ToString(p.Key), p => p.Value, StringComparer.Ordinal);
+    }
+
+    /// <summary>Đọc và trả sheet được chọn (null nếu không có hoặc SheetJS bỏ sheet vì lỗi), kèm tên sheet.</summary>
+    public static (XSheet? Sheet, string? Name, bool Date1904) Read(byte[] data)
+    {
+        if (data.Length < 2 || data[0] != 0x50 || data[1] != 0x4B)
+        {
+            throw new SpreadsheetReadException("Định dạng tệp chưa được hỗ trợ (chỉ đọc xlsx và csv)");
+        }
+
+        using var archive = OpenZip(data);
+        var reader = new XlsxReader(archive.Entries.Where(e => !e.FullName.EndsWith('/')).ToList());
+        return reader.ReadWorkbook();
+    }
+
+    private static ZipArchive OpenZip(byte[] data)
+    {
+        try
+        {
+            return new ZipArchive(new MemoryStream(data, writable: false), ZipArchiveMode.Read);
+        }
+        catch (InvalidDataException ex)
+        {
+            throw new SpreadsheetReadException("Tệp zip hỏng: " + ex.Message);
+        }
+    }
+
+    // ---------------------------------------------------------------- zip
+
+    // _r: tìm tệp không phân biệt hoa thường, "/" và "\" như nhau.
+    private ZipArchiveEntry? Find(string path)
+    {
+        var a = JsString.ToLower(path).Replace('/', '\\');
+        var n = a.Replace('\\', '/');
+        foreach (var entry in entries)
+        {
+            var s = JsString.ToLower(entry.FullName);
+            if (s == a || s == n)
+            {
+                return entry;
+            }
+        }
+
+        return null;
+    }
+
+    // Or / Rr: nội dung tệp dạng chuỗi nhị phân; soft thì trả null khi thiếu.
+    private string? ReadText(string? path, bool soft = false)
+    {
+        if (path is null)
+        {
+            return soft ? null : throw new SpreadsheetReadException("Cannot find file undefined in zip");
+        }
+
+        var entry = Find(path);
+        if (entry is null)
+        {
+            return soft ? null : throw new SpreadsheetReadException("Cannot find file " + path + " in zip");
+        }
+
+        byte[] bytes;
+        try
+        {
+            using var stream = entry.Open();
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            bytes = ms.ToArray();
+        }
+        catch (InvalidDataException ex)
+        {
+            if (soft)
+            {
+                return null;
+            }
+
+            throw new SpreadsheetReadException("Tệp zip hỏng: " + ex.Message);
+        }
+
+        if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+        {
+            return Binary(Encoding.UTF8.GetBytes(Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2)));
+        }
+
+        if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+        {
+            return Binary(Encoding.UTF8.GetBytes(Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2)));
+        }
+
+        return Binary(bytes);
+    }
+
+    private static string StripSlash(string p) => p.Length > 0 && p[0] == '/' ? p[1..] : p;
+
+    // ---------------------------------------------------------------- workbook
+
+    private (XSheet? Sheet, string? Name, bool Date1904) ReadWorkbook()
+    {
+        if (Find("META-INF/manifest.xml") is not null || Find("objectdata.xml") is not null || Find("Index/Document.iwa") is not null)
+        {
+            throw new SpreadsheetReadException("Định dạng tệp chưa được hỗ trợ (ODS/Numbers)");
+        }
+
+        if (Find("[Content_Types].xml") is null)
+        {
+            throw new SpreadsheetReadException("Unsupported ZIP file");
+        }
+
+        var (workbooks, strs, styles) = ParseContentTypes(ReadText("[Content_Types].xml")!);
+        if (workbooks.Count == 0 && !string.IsNullOrEmpty(ReadText("xl/workbook.xml", soft: true)))
+        {
+            workbooks.Add("xl/workbook.xml");
+        }
+
+        if (workbooks.Count == 0 || workbooks[0].EndsWith("bin", StringComparison.Ordinal))
+        {
+            throw new SpreadsheetReadException("Định dạng tệp chưa được hỗ trợ (xlsb)");
+        }
+
+        if (strs.Count > 0)
+        {
+            try
+            {
+                sharedStrings = ParseSharedStrings(ReadText(StripSlash(strs[0]))!);
+            }
+            catch (Exception)
+            {
+                sharedStrings = [];
+            }
+        }
+
+        if (styles.Count > 0)
+        {
+            ParseStyles(ReadText(StripSlash(styles[0]))!);
+        }
+
+        var wbPath = workbooks[0];
+        var sheets = ParseWorkbook(ReadText(StripSlash(wbPath)));
+
+        var slash = wbPath.LastIndexOf('/');
+        var relsPath = StripSlash(wbPath[..(slash + 1)] + "_rels/" + wbPath[(slash + 1)..] + ".rels");
+
+        if (Find(relsPath) is null)
+        {
+            relsPath = "xl/_rels/workbook.xml.rels";
+        }
+
+        var rels = ParseRels(ReadText(relsPath, soft: true));
+        List<(string Target, string Kind)>? sheetRels = null;
+        try
+        {
+            sheetRels = [];
+            foreach (var s in sheets)
+            {
+                var id = string.IsNullOrEmpty(s.Id) ? s.StrRelId : s.Id;
+                if (!rels.TryGetValue(id ?? "undefined", out var rel))
+                {
+                    throw new KeyNotFoundException();
+                }
+
+                sheetRels.Add((rel.Target!, SheetKind(rel.Type)));
+            }
+
+            if (sheetRels.Count == 0)
+            {
+                sheetRels = null;
+            }
+        }
+        catch (KeyNotFoundException)
+        {
+            sheetRels = null;
+        }
+
+        if (sheetRels is not null && sheetRels.Any(r => r.Target is null))
+        {
+            // S[m][1].replace(...) trên Target undefined: lỗi ngoài khối try của từng sheet.
+            throw new SpreadsheetReadException("TypeError: Cannot read properties of undefined (reading 'replace')");
+        }
+
+        var names = sheets.Select(s => s.Name).ToList();
+        var chosen = names.Contains("DATA") ? "DATA" : names.Count > 0 ? names[0] : null;
+        if (chosen is null)
+        {
+            return (null, null, date1904);
+        }
+
+        var zeroBased = Find("xl/worksheets/sheet.xml") is not null ? 1 : 0;
+        XSheet? result = null;
+        for (var m = 0; m < sheets.Count; m++)
+        {
+            if (names[m] != chosen)
+            {
+                continue;
+            }
+
+            string path;
+            var kind = "sheet";
+            if (sheetRels is not null)
+            {
+                var target = sheetRels[m].Target;
+                path = "xl/" + XlPrefix.Replace(target, "", 1);
+                if (Find(path) is null)
+                {
+                    path = target;
+                }
+
+                if (Find(path) is null)
+                {
+                    path = RelsSuffix.Replace(relsPath, "", 1) + target;
+                }
+
+                kind = sheetRels[m].Kind;
+            }
+            else
+            {
+                path = "xl/worksheets/sheet" + (m + 1 - zeroBased) + ".xml";
+                path = path.Replace("sheet0.", "sheet.", StringComparison.Ordinal);
+            }
+
+            try
+            {
+                if (kind != "sheet")
+                {
+                    // Chartsheet, macro, dialog: SheetJS dựng sheet không có ô; kết quả sheet_to_json như sheet rỗng.
+                    throw new SpreadsheetReadException("Unrecognized sheet type " + kind);
+                }
+
+                result = ParseSheet(ReadText(path)!);
+            }
+            catch (Exception)
+            {
+                // Gb nuốt mọi lỗi khi đọc một sheet: sheet đó không có trong Sheets.
+            }
+        }
+
+        return (result, chosen, date1904);
+    }
+
+    private static readonly Regex XlPrefix = JsRegex.Create(@"[\/]?xl\/");
+    private static readonly Regex RelsSuffix = JsRegex.Create(@"_rels\/.*$");
+
+    private static string SheetKind(string? type)
+    {
+        if (type is not null && WorksheetRelTypes.Contains(type))
+        {
+            return "sheet";
+        }
+
+        return type switch
+        {
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet" => "chart",
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/dialogsheet" => "dialog",
+            "http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet" => "macro",
+            null or "" => "sheet",
+            _ => type,
+        };
+    }
+
+    private static readonly Regex AnyNsPrefix = JsRegex.Create(@"<\w*:");
+    private static readonly Regex TagPrefixName = JsRegex.Create(@"<(\w+):");
+
+    // Kn (parse_ct)
+    private static (List<string> Workbooks, List<string> Strs, List<string> Styles) ParseContentTypes(string data)
+    {
+        var lists = new Dictionary<string, List<string>>(StringComparer.Ordinal)
+        {
+            ["workbooks"] = [], ["strs"] = [], ["styles"] = [],
+        };
+        string? xmlns = "";
+        foreach (Match t in Tag.Matches(data))
+        {
+            var a = Attributes(t.Value);
+            switch (AnyNsPrefix.Replace(a["0"], "<", 1))
+            {
+                case "<Types":
+                    var pm = TagPrefixName.Match(a["0"]);
+                    xmlns = a.GetValueOrDefault("xmlns" + (pm.Success ? pm.Groups[1].Value : ""));
+                    break;
+                case "<Override":
+                    if (a.TryGetValue("ContentType", out var ct) && ContentTypeKinds.TryGetValue(ct, out var kind))
+                    {
+                        lists[kind].Add(a.GetValueOrDefault("PartName") ?? "undefined");
+                    }
+
+                    break;
+            }
+        }
+
+        if (xmlns != NsContentTypes)
+        {
+            throw new SpreadsheetReadException("Unknown Namespace: " + (xmlns ?? "undefined"));
+        }
+
+        return (lists["workbooks"], lists["strs"], lists["styles"]);
+    }
+
+    private sealed record Rel(string? Type, string? Target);
+
+    // Qn (parse_rels): chỉ cần bảng theo Id.
+    private static Dictionary<string, Rel> ParseRels(string? data)
+    {
+        var result = new Dictionary<string, Rel>(StringComparer.Ordinal);
+        if (string.IsNullOrEmpty(data))
+        {
+            return result;
+        }
+
+        foreach (Match t in Tag.Matches(data))
+        {
+            var n = Attributes(t.Value);
+            if (n["0"] == "<Relationship")
+            {
+                result[n.GetValueOrDefault("Id") ?? "undefined"] = new Rel(n.GetValueOrDefault("Type"), n.GetValueOrDefault("Target"));
+            }
+        }
+
+        return result;
+    }
+
+    private sealed record SheetEntry(string Name, string? Id, string? StrRelId);
+
+    private static readonly Regex PrefixedWorkbook = JsRegex.Create(@"<\w+:workbook");
+
+    // eg (parse_wb_xml): tên sheet, r:id, date1904.
+    private List<SheetEntry> ParseWorkbook(string? data)
+    {
+        if (string.IsNullOrEmpty(data))
+        {
+            throw new SpreadsheetReadException("Could not find file");
+        }
+
+        var sheets = new List<SheetEntry>();
+        string? xmlns = "";
+        var xmlnsKey = "xmlns";
+        var wbDate1904 = false;
+        foreach (Match t in Tag.Matches(data))
+        {
+            var o = t.Value;
+            var c = Attributes(o);
+            switch (StripNs(c["0"]))
+            {
+                case "<workbook":
+                    if (PrefixedWorkbook.IsMatch(o))
+                    {
+                        xmlnsKey = "xmlns" + TagPrefixName.Match(o).Groups[1].Value;
+                    }
+
+                    xmlns = c.GetValueOrDefault(xmlnsKey);
+                    break;
+                case "<workbookPr":
+                case "<workbookPr/>":
+                    if (c.TryGetValue("date1904", out var d1904))
+                    {
+                        wbDate1904 = ParseBool(d1904);
+                    }
+
+                    if (c.TryGetValue("codeName", out var codeName) && codeName.Length > 0)
+                    {
+                        _ = Utf8Read(codeName);
+                    }
+
+                    break;
+                case "<sheet":
+                    var name = Unescape(Utf8Read(c.GetValueOrDefault("name")));
+                    sheets.Add(new SheetEntry(name, c.GetValueOrDefault("id"), c.GetValueOrDefault("strRelID")));
+                    break;
+                case "<definedName":
+                    _ = Utf8Read(c.GetValueOrDefault("name"));
+                    break;
+            }
+        }
+
+        if (xmlns is null || !SpreadsheetNamespaces.Contains(xmlns))
+        {
+            throw new SpreadsheetReadException("Unknown Namespace: " + (xmlns ?? "undefined"));
+        }
+
+        date1904 = wbDate1904;
+        return sheets;
+    }
+
+    // ---------------------------------------------------------------- chuỗi dùng chung
+
+    private static readonly Regex SstRegex = JsRegex.Create(@"<(?:\w+:)?sst([^>]*)>([\s\S]*)<\/(?:\w+:)?sst>");
+    private static readonly Regex SiOpen = JsRegex.Create(@"<(?:\w+:)?(?:si|sstItem)>");
+    private static readonly Regex SiClose = JsRegex.Create(@"<\/(?:\w+:)?(?:si|sstItem)>");
+    private static readonly Regex PlainT = JsRegex.Create(@"^\s*<(?:\w+:)?t[^>]*>");
+    private static readonly Regex TClose = JsRegex.Create(@"<\/(?:\w+:)?t>");
+    private static readonly Regex RunOpen = JsRegex.Create(@"<(?:\w+:)?r>");
+    private static readonly Regex RunClose = JsRegex.Create(@"<\/(?:\w+:)?r>");
+    private static readonly Regex Phonetic = JsRegex.Create(@"<(?:\w+:)?rPh.*?>([\s\S]*?)<\/(?:\w+:)?rPh>");
+    private static readonly Regex RunText = JsRegex.Create(@"<(?:\w+:)?t[^>]*>([^<]*)<\/(?:\w+:)?t>");
+    private static readonly Regex TElement = JsRegex.Create(@"<(?:\w+:)?t(?: xml:space=""preserve"")?(?:[^>]*)>([\s\S]*?)<\/(?:\w+:)?t>");
+    private static readonly Regex RPrElement = JsRegex.Create(@"<(?:\w+:)?rPr(?: xml:space=""preserve"")?(?:[^>]*)>([\s\S]*?)<\/(?:\w+:)?rPr>");
+    private static readonly Regex AnyPrefixGlobal = JsRegex.Create(@"\w*:");
+
+    // Bo (parse_sst_xml)
+    private static List<string?> ParseSharedStrings(string data)
+    {
+        var result = new List<string?>();
+        var m = SstRegex.Match(data);
+        if (!m.Success)
+        {
+            return result;
+        }
+
+        foreach (var item in SiClose.Split(SiOpen.Replace(m.Groups[2].Value, "")))
+        {
+            result.Add(ParseStringItem(JsString.Trim(item)));
+        }
+
+        return result;
+    }
+
+    /// <summary>Po (parse_si): chữ của một mục chuỗi; null là undefined. Ném lỗi như SheetJS khi dựng HTML định dạng.</summary>
+    internal static string? ParseStringItem(string e)
+    {
+        if (e.Length == 0)
+        {
+            return "";
+        }
+
+        if (PlainT.IsMatch(e))
+        {
+            var after = e[(e.IndexOf('>') + 1)..];
+            var close = TClose.Match(after);
+            var first = close.Success ? after[..close.Index] : after;
+            return Unescape(Utf8Read(first));
+        }
+
+        if (RunOpen.IsMatch(e))
+        {
+            var rich = Utf8Read(e);
+            var texts = new StringBuilder();
+            foreach (Match t in RunText.Matches(Phonetic.Replace(e, "")))
+            {
+                texts.Append(t.Value);
+            }
+
+            var text = Unescape(Utf8Read(Tag.Replace(texts.ToString(), "")));
+            CheckRichRuns(rich);
+            return text;
+        }
+
+        return null;
+    }
+
+    // Ro + Oo (parse_rs, parse_rpr): chỉ giữ phần có thể ném lỗi.
+    private static readonly HashSet<string> KnownRunProperties =
+    [
+        "<condense", "<extend", "<shadow", "<shadow>", "<shadow/>", "</shadow>", "<charset", "<outline", "<outline>", "<outline/>",
+        "</outline>", "<rFont", "<sz", "<strike", "<strike>", "<strike/>", "</strike>", "<u", "<u>", "<u/>", "</u>", "<b", "<b>",
+        "<b/>", "</b>", "<i", "<i>", "<i/>", "</i>", "<color", "<color>", "<color/>", "</color>", "<family", "<family>",
+        "<family/>", "</family>", "<vertAlign", "<vertAlign>", "<vertAlign/>", "</vertAlign>", "<scheme", "<scheme>",
+        "<scheme/>", "</scheme>", "<extLst", "<extLst>", "</extLst>",
+    ];
+
+    private static void CheckRichRuns(string rich)
+    {
+        foreach (var run in RunClose.Split(RunOpen.Replace(rich, "")))
+        {
+            if (!TElement.IsMatch(run))
+            {
+                continue;
+            }
+
+            var rPr = RPrElement.Match(run);
+            if (!rPr.Success)
+            {
+                continue;
+            }
+
+            var inExt = false;
+            foreach (Match tag in Tag.Matches(rPr.Groups[1].Value))
+            {
+                var name = AnyPrefixGlobal.Replace(Attributes(tag.Value)["0"], "");
+                if (name == "<ext")
+                {
+                    inExt = true;
+                }
+                else if (name == "</ext>")
+                {
+                    inExt = false;
+                }
+                else if (!KnownRunProperties.Contains(name) && JsString.CodeAt(name, 1) != 47 && !inExt)
+                {
+                    throw new SpreadsheetReadException("Unrecognized rich format " + name);
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- styles
+
+    private static readonly Regex Comments = JsRegex.Create(@"<!--([\s\S]*?)-->");
+    private static readonly Regex Doctype = JsRegex.Create(@"<!DOCTYPE[^\[]*\[[^\]]*\]>");
+    private static readonly Regex NumFmtsBlock = JsRegex.Create(@"<(?:\w+:)?numFmts([^>]*)>[\S\s]*?<\/(?:\w+:)?numFmts>");
+    private static readonly Regex CellXfsBlock = JsRegex.Create(@"<(?:\w+:)?cellXfs([^>]*)>[\S\s]*?<\/(?:\w+:)?cellXfs>");
+
+    // Xl (parse_sty_xml): định dạng số tùy chỉnh và numFmtId của từng cellXfs.
+    private void ParseStyles(string data)
+    {
+        data = Doctype.Replace(Comments.Replace(data, ""), "");
+        Dictionary<string, string?>? numberFmt = null;
+        var nf = NumFmtsBlock.Match(data);
+        if (nf.Success)
+        {
+            numberFmt = formats.ToDictionary(p => p.Key, p => (string?)p.Value, StringComparer.Ordinal);
+            foreach (Match t in Tag.Matches(nf.Value))
+            {
+                var s = Attributes(t.Value);
+                if (StripNs(s["0"]) != "<numFmt")
+                {
+                    continue;
+                }
+
+                var f = Unescape(Utf8Read(s.GetValueOrDefault("formatCode")));
+                var o = JsNumber.ParseInt(s.GetValueOrDefault("numFmtId"), 10);
+                numberFmt[JsNumber.ToString(o)] = f;
+                if (o > 0)
+                {
+                    if (o > 392)
+                    {
+                        for (o = 392; o > 60; --o)
+                        {
+                            if (numberFmt.GetValueOrDefault(JsNumber.ToString(o)) is null)
+                            {
+                                break;
+                            }
+                        }
+
+                        numberFmt[JsNumber.ToString(o)] = f;
+                    }
+
+                    formats[JsNumber.ToString(o)] = f;
+                }
+            }
+        }
+
+        var xfs = CellXfsBlock.Match(data);
+        if (!xfs.Success)
+        {
+            return;
+        }
+
+        cellXfNumFmt = [];
+        foreach (Match t in Tag.Matches(xfs.Value))
+        {
+            var a = Attributes(t.Value);
+            var name = StripNs(a["0"]);
+            if (name is not ("<xf" or "<xf/>"))
+            {
+                continue;
+            }
+
+            object? id = null;
+            if (a.TryGetValue("numFmtId", out var raw))
+            {
+                id = raw.Length > 0 ? JsNumber.ParseInt(raw, 10) : raw;
+            }
+
+            if (numberFmt is not null && id is double d && d > 392)
+            {
+                var current = numberFmt.GetValueOrDefault(JsNumber.ToString(d));
+                for (var s = 392; s > 60; --s)
+                {
+                    if (current == numberFmt.GetValueOrDefault(JsNumber.ToString(s)))
+                    {
+                        id = (double)s;
+                        break;
+                    }
+                }
+            }
+
+            cellXfNumFmt.Add(id);
+        }
+    }
+
+    // ---------------------------------------------------------------- sheet
+
+    private static readonly Regex SheetData = JsRegex.Create(@"<(?:\w+:)?sheetData[^>]*>([\s\S]*)<\/(?:\w+:)?sheetData>");
+    private static readonly Regex Dimension = JsRegex.Create(@"<(?:\w*:)?dimension");
+    private static readonly Regex DimensionRef = JsRegex.Create(@"""(\w*:\w*)""");
+    private static readonly Regex Hyperlink = JsRegex.Create(@"<(?:\w:)?hyperlink [^>]*>");
+    private static readonly Regex RowClose = JsRegex.Create(@"<\/(?:\w+:)?row>");
+    private static readonly Regex CellOpen = JsRegex.Create(@"<(?:\w+:)?c[ \/>]");
+    private static readonly Regex RAttr = JsRegex.Create(@"r=[""']([^""']*)[""']");
+    private static readonly Regex InlineIs = JsRegex.Create(@"<(?:\w+:)?is>([\S\s]*?)<\/(?:\w+:)?is>");
+    private static readonly Regex RefAttr = JsRegex.Create(@"ref=[""']([^""']*)[""']");
+    private static readonly Regex VElement = JsRegex.Create(@"<(?:\w+:)?v(?: xml:space=""preserve"")?(?:[^>]*)>([\s\S]*?)<\/(?:\w+:)?v>");
+    private static readonly Regex FElement = JsRegex.Create(@"<(?:\w+:)?f(?: xml:space=""preserve"")?(?:[^>]*)>([\s\S]*?)<\/(?:\w+:)?f>");
+    private static readonly Regex FSelfClosing = JsRegex.Create(@"<f[^>]*\/>");
+
+    // Yd (parse_ws_xml)
+    private XSheet ParseSheet(string data)
+    {
+        var sheet = new XSheet { Formats = formats };
+        var bounds = new CellRange { SR = 2e6, SC = 2e6, ER = 0, EC = 0 };
+        string head, tail;
+        var h = SheetData.Match(data);
+        if (h.Success)
+        {
+            head = data[..h.Index];
+            tail = data[(h.Index + h.Length)..];
+        }
+        else
+        {
+            head = tail = data;
+        }
+
+        var dm = Dimension.Match(head);
+        if (dm.Success && dm.Index > 0)
+        {
+            var v = DimensionRef.Match(JsString.Slice(head, dm.Index, dm.Index + 50));
+            if (v.Success)
+            {
+                var t = Address.DecodeRange(v.Groups[1].Value);
+                if (t.SR <= t.ER && t.SC <= t.EC && t.SR >= 0 && t.SC >= 0)
+                {
+                    sheet.Ref = Address.EncodeRange(t);
+                }
+            }
+        }
+
+        if (h.Success)
+        {
+            ParseSheetData(h.Groups[1].Value, sheet, ref bounds);
+        }
+
+        foreach (Match link in Hyperlink.Matches(tail))
+        {
+            var a = Attributes(Utf8Read(link.Value), skipTag: true);
+            if (!a.TryGetValue("ref", out var refText) || refText.Length == 0)
+            {
+                break;
+            }
+
+            sheet.HyperlinkRanges.Add(Address.DecodeRange(refText));
+        }
+
+        if (sheet.Ref is null && bounds.EC >= bounds.SC && bounds.ER >= bounds.SR)
+        {
+            sheet.Ref = Address.EncodeRange(bounds);
+        }
+
+        return sheet;
+    }
+
+    // dv (parse_ws_xml_data)
+    private void ParseSheetData(string o, XSheet sheet, ref CellRange h)
+    {
+        double rowNum = 0;
+        double col;
+        var arrayRanges = new List<CellRange>();
+        var shared = new Dictionary<string, (string Formula, string Master)>(StringComparer.Ordinal);
+        foreach (var rowText in RowClose.Split(o))
+        {
+            var p = JsString.Trim(rowText);
+            var z = p.Length;
+            if (z == 0)
+            {
+                continue;
+            }
+
+            var tagStart = 0;
+            var v = 0;
+            for (; v < z; ++v)
+            {
+                if (p[v] == '>')
+                {
+                    if (v == 0 || p[v - 1] != '/')
+                    {
+                        ++v;
+                        break;
+                    }
+                }
+                else if (p[v] == '<')
+                {
+                    tagStart = v;
+                }
+            }
+
+            if (tagStart >= v)
+            {
+                break;
+            }
+
+            var rowAttrs = Attributes(p[tagStart..v], skipTag: true);
+            rowNum = rowAttrs.TryGetValue("r", out var rText) ? JsNumber.ParseInt(rText, 10) : rowNum + 1;
+            col = -1;
+            if (h.SR > rowNum - 1)
+            {
+                h.SR = rowNum - 1;
+            }
+
+            if (h.ER < rowNum - 1)
+            {
+                h.ER = rowNum - 1;
+            }
+
+            var pieces = CellOpen.Split(p[v..]);
+            var g = 0;
+            for (; g != pieces.Length; ++g)
+            {
+                if (JsString.CharAt(JsString.Trim(pieces[g]), 0) != "<")
+                {
+                    break;
+                }
+            }
+
+            for (var ci = g; ci < pieces.Length; ci++)
+            {
+                var cellText = JsString.Trim(pieces[ci]);
+                if (cellText.Length == 0)
+                {
+                    continue;
+                }
+
+                var rm = RAttr.Match(cellText);
+                cellText = "<c " + (JsString.Slice(cellText, 0, 1) == "<" ? ">" : "") + cellText;
+                if (rm.Success)
+                {
+                    double b = 0;
+                    var letters = rm.Groups[1].Value;
+                    for (var w = 0; w != letters.Length; ++w)
+                    {
+                        var k = letters[w] - 64;
+                        if (k < 1 || k > 26)
+                        {
+                            break;
+                        }
+
+                        b = (26 * b) + k;
+                    }
+
+                    col = b - 1;
+                }
+                else
+                {
+                    ++col;
+                }
+
+                var gt = cellText.IndexOf('>');
+                var w2 = (gt < 0 ? cellText.Length : gt) + 1;
+                var e = Attributes(JsString.Slice(cellText, 0, w2), skipTag: true);
+                var address = e.GetValueOrDefault("r");
+                if (string.IsNullOrEmpty(address))
+                {
+                    address = Address.EncodeCell(rowNum - 1, col);
+                }
+
+                var body = JsString.Slice(cellText, w2);
+                var cell = new XCell { T = "" };
+                var vm = VElement.Match(body);
+                if (vm.Success && vm.Groups[1].Value.Length > 0)
+                {
+                    cell.V = Unescape(vm.Groups[1].Value);
+                }
+
+                // A.f / A.F của SheetJS: chỉ cần biết có "truthy" hay không (ô chỉ có công thức thành số 0).
+                var hasFormula = false;
+                var fm = FElement.Match(body);
+                if (fm.Success && fm.Groups[1].Value.Length > 0)
+                {
+                    var formula = FormulaText(fm.Groups[1].Value);
+                    hasFormula = formula.Length > 0;
+                    if (fm.Value.Contains("t=\"array\"", StringComparison.Ordinal))
+                    {
+                        var refMatch = RefAttr.Match(body);
+                        if (!refMatch.Success)
+                        {
+                            throw new SpreadsheetReadException("TypeError: Cannot read properties of undefined (reading 'indexOf')");
+                        }
+
+                        hasFormula = refMatch.Groups[1].Value.Length > 0;
+                        if (refMatch.Groups[1].Value.Contains(':'))
+                        {
+                            arrayRanges.Add(Address.DecodeRange(refMatch.Groups[1].Value));
+                        }
+                    }
+                    else if (fm.Value.Contains("t=\"shared\"", StringComparison.Ordinal))
+                    {
+                        var fa = Attributes(fm.Value);
+                        shared[JsNumber.ToString(JsNumber.ParseInt(fa.GetValueOrDefault("si"), 10))] = (formula, address);
+                    }
+                }
+                else
+                {
+                    var fs = FSelfClosing.Match(body);
+                    if (fs.Success)
+                    {
+                        var fa = Attributes(fs.Value);
+                        if (shared.TryGetValue(fa.GetValueOrDefault("si") ?? "undefined", out var master))
+                        {
+                            CheckShift(master.Formula, master.Master, address);
+                            hasFormula = master.Formula.Length > 0;
+                        }
+                    }
+                }
+
+                if (arrayRanges.Count > 0)
+                {
+                    var here = Address.DecodeCell(address);
+                    foreach (var r in arrayRanges)
+                    {
+                        if (here.R >= r.SR && here.R <= r.ER && here.C >= r.SC && here.C <= r.EC)
+                        {
+                            hasFormula = true;
+                        }
+                    }
+                }
+
+                var type = e.GetValueOrDefault("t");
+                if (type is null && cell.V is null)
+                {
+                    if (!hasFormula)
+                    {
+                        continue;
+                    }
+
+                    cell.V = 0.0;
+                    cell.T = "n";
+                }
+                else
+                {
+                    cell.T = string.IsNullOrEmpty(type) ? "n" : type;
+                }
+
+                if (h.SC > col)
+                {
+                    h.SC = col;
+                }
+
+                if (h.EC < col)
+                {
+                    h.EC = col;
+                }
+
+                switch (cell.T)
+                {
+                    case "n":
+                        if (cell.V is null or 0.0 or "")
+                        {
+                            continue;
+                        }
+
+                        cell.V = JsNumber.ParseFloat((string)cell.V);
+                        break;
+                    case "s":
+                        if (cell.V is null)
+                        {
+                            continue;
+                        }
+
+                        var idx = JsNumber.ParseInt((string)cell.V, 10);
+                        if (double.IsNaN(idx) || idx < 0 || idx >= sharedStrings.Count || idx != Math.Floor(idx))
+                        {
+                            throw new SpreadsheetReadException("TypeError: Cannot read properties of undefined (reading 't')");
+                        }
+
+                        cell.V = sharedStrings[(int)idx];
+                        break;
+                    case "str":
+                        cell.T = "s";
+                        cell.V = cell.V is string sv ? Utf8Read(sv) : "";
+                        break;
+                    case "inlineStr":
+                        var im = InlineIs.Match(body);
+                        cell.T = "s";
+                        cell.V = im.Success ? ParseStringItem(im.Groups[1].Value) : "";
+                        break;
+                    case "b":
+                        cell.V = ParseBool(cell.V as string);
+                        break;
+                    case "d":
+                        cell.V = new JsDate(ParseDateString(cell.V as string));
+                        break;
+                    case "e":
+                        cell.W = cell.V as string;
+                        cell.V = cell.W is not null && ErrorCodes.TryGetValue(cell.W, out var code) ? code : null;
+                        break;
+                }
+
+                object numFmt = 0.0;
+                if (cellXfNumFmt is not null && e.TryGetValue("s", out var styleText) && IsArrayIndex(styleText, out var xf)
+                    && xf < cellXfNumFmt.Count && cellXfNumFmt[(int)xf] is { } id)
+                {
+                    numFmt = id;
+                }
+
+                SafeFormat(cell, numFmt);
+                if (IsDateCell(cell, numFmt))
+                {
+                    cell.T = "d";
+                    cell.V = new JsDate(NumberToDate((double)cell.V!));
+                }
+
+                sheet.Cells[address] = cell;
+            }
+        }
+    }
+
+    private static readonly Regex Xlfn = JsRegex.Create(@"_xlfn\.");
+
+    // Yr(lt(f)) rồi bỏ "_xlfn." (Nh); việc dời tham chiếu của công thức dùng chung không đổi độ rỗng.
+    private static string FormulaText(string raw) => Xlfn.Replace(Unescape(Utf8Read(raw)).Replace("\r\n", "\n", StringComparison.Ordinal), "");
+
+    private static readonly Regex FormulaRef = JsRegex.Create(
+        @"(^|[^._A-Z0-9])([$]?)([A-Z]{1,2}|[A-W][A-Z]{2}|X[A-E][A-Z]|XF[A-D])([$]?)(10[0-3]\d{4}|104[0-7]\d{3}|1048[0-4]\d{2}|10485[0-6]\d|104857[0-6]|[1-9]\d{0,5})(?![_.\(A-Za-z0-9])");
+
+    // Rh/Oh (dời công thức dùng chung sang ô khác): chỉ giữ chỗ có thể ném lỗi, cột tương đối bị dời sang trái cột A.
+    private static void CheckShift(string formula, string master, string target)
+    {
+        var from = Address.DecodeCell(master.Contains(':') ? master[..master.IndexOf(':')] : master);
+        var to = Address.DecodeCell(target);
+        var dc = to.C - from.C;
+        foreach (Match m in FormulaRef.Matches(formula))
+        {
+            if (m.Groups[2].Value == "$")
+            {
+                continue;
+            }
+
+            double c = 0;
+            foreach (var ch in m.Groups[3].Value)
+            {
+                c = (26 * c) + ch - 64;
+            }
+
+            _ = Address.EncodeCol(c - 1 + dc);
+        }
+    }
+
+    // gr(s, 1): new Date(s) rồi cộng getTimezoneOffset.
+    private static double ParseDateString(string? s)
+    {
+        var t = s is null ? double.NaN : JsDateParser.Parse(s);
+        return JsLocalTime.TimeClip(t + (JsLocalTime.TimezoneOffset(t) * 60000));
+    }
+
+    // hr (numdate)
+    internal static double NumberToDate(double v)
+    {
+        var r = JsLocalTime.TimeClip((v * JsLocalTime.MsPerDay) + LocalBase);
+        var tzo = JsLocalTime.TimezoneOffset(r);
+        if (tzo != NowOffset)
+        {
+            r = JsLocalTime.TimeClip(r + ((tzo - NowOffset) * 60000));
+        }
+
+        return r;
+    }
+
+    // fr (datenum) không có date1904.
+    internal static double DateToNumber(double t)
+    {
+        var a = BaseDate + ((JsLocalTime.TimezoneOffset(t) - BaseOffset) * 60000);
+        return (t - a) / JsLocalTime.MsPerDay;
+    }
+
+    private static bool IsArrayIndex(string s, out double index)
+    {
+        index = 0;
+        if (s.Length == 0 || s.Length > 10 || (s.Length > 1 && s[0] == '0'))
+        {
+            return false;
+        }
+
+        foreach (var ch in s)
+        {
+            if (ch is < '0' or > '9')
+            {
+                return false;
+            }
+
+            index = (index * 10) + (ch - '0');
+        }
+
+        return index < 4294967295;
+    }
+
+    private static string Key(object id) => id is double d ? JsNumber.ToString(d) : (string)id;
+
+    private string? FormatAt(object id) => formats.GetValueOrDefault(Key(id));
+
+    // Be với mã định dạng (số) hoặc chuỗi định dạng.
+    private string Format(object id, object? value)
+    {
+        if (id is string fmt)
+        {
+            return Ssf.Ssf.Format(fmt, value, date1904);
+        }
+
+        var d = (double)id;
+        var a = FormatAt(id);
+        if (a is null && d == Math.Floor(d) && d is >= int.MinValue and <= int.MaxValue
+            && Ssf.Ssf.DefaultMapOf((int)d) is { } alt)
+        {
+            a = formats.GetValueOrDefault(JsNumber.ToString(alt));
+        }
+
+        if (a is null && d == Math.Floor(d) && d is >= int.MinValue and <= int.MaxValue)
+        {
+            a = Ssf.Ssf.DefaultStringOf((int)d);
+        }
+
+        return Ssf.Ssf.Format(a ?? "General", value, date1904);
+    }
+
+    // We (SSF_load): mã số được gán thẳng; mã không phải số tìm ô trống hoặc ô cùng định dạng trong 0..391.
+    private void LoadFormat(string fmt, object id)
+    {
+        if (id is double d)
+        {
+            formats[JsNumber.ToString(d)] = fmt;
+            return;
+        }
+
+        // Mã không phải số chỉ có thể là "" (numFmtId="" không qua parseInt): +"" || -1 là -1.
+        var r = -1.0;
+        for (var t = 0; t < 392; ++t)
+        {
+            var existing = formats.GetValueOrDefault(JsNumber.ToString(t));
+            if (existing is null)
+            {
+                if (r < 0)
+                {
+                    r = t;
+                }
+
+                continue;
+            }
+
+            if (existing == fmt)
+            {
+                r = t;
+                break;
+            }
+        }
+
+        if (r < 0)
+        {
+            r = 391;
+        }
+
+        formats[JsNumber.ToString(r)] = fmt;
+    }
+
+    // Pd (safe_format) với cellText mặc định; lỗi bị nuốt, w giữ undefined.
+    private void SafeFormat(XCell cell, object numFmt)
+    {
+        if (cell.T == "z")
+        {
+            return;
+        }
+
+        try
+        {
+            if (FormatAt(numFmt) is null)
+            {
+                var implicitFmt = numFmt is double d && d == Math.Floor(d) && d is >= 0 and <= int.MaxValue
+                    ? Ssf.Ssf.Implicit.GetValueOrDefault((int)d)
+                    : null;
+                LoadFormat(implicitFmt ?? "General", numFmt);
+            }
+
+            if (cell.T == "e")
+            {
+                cell.W ??= cell.V is double code && ErrorTexts.TryGetValue(code, out var text) ? text : null;
+            }
+            else if (numFmt is 0.0)
+            {
+                switch (cell.T)
+                {
+                    case "n":
+                        var n = (double)cell.V!;
+                        cell.W = JsNumber.IsInt32(n) ? JsNumber.ToString(n) : Ssf.Ssf.GeneralNum(n);
+                        break;
+                    case "d":
+                        var f = DateToNumber(((JsDate)cell.V!).Ms);
+                        cell.W = JsNumber.IsInt32(f) ? JsNumber.ToString(f) : Ssf.Ssf.GeneralNum(f);
+                        break;
+                    default:
+                        if (cell.V is null)
+                        {
+                            return;
+                        }
+
+                        cell.W = Ssf.Ssf.General(cell.V, date1904);
+                        break;
+                }
+            }
+            else if (cell.T == "d")
+            {
+                cell.W = Format(numFmt, DateToNumber(((JsDate)cell.V!).Ms));
+            }
+            else
+            {
+                cell.W = Format(numFmt, cell.V);
+            }
+        }
+        catch (Exception)
+        {
+            // Pd nuốt lỗi định dạng.
+        }
+    }
+
+    // Sau Pd: cellDates và có cellXfs, ô số mang định dạng ngày thành Date. Fe(undefined) ném lỗi (mã định dạng rỗng).
+    private bool IsDateCell(XCell cell, object numFmt)
+    {
+        if (cellXfNumFmt is null || cell.T != "n")
+        {
+            return false;
+        }
+
+        var fmt = FormatAt(numFmt)
+            ?? throw new SpreadsheetReadException("TypeError: Cannot read properties of undefined (reading 'length')");
+        return Ssf.Ssf.IsDate(fmt);
+    }
+
+    /// <summary>Fa (format_cell khi chưa có w): Be(14 hoặc 0, giá trị) với bảng X của lần đọc.</summary>
+    internal static string? FormatFallback(XSheet sheet, XCell cell, object? r)
+    {
+        var isDate = cell.T == "d" && r is JsDate;
+        try
+        {
+            if (isDate)
+            {
+                var fmt = sheet.Formats.GetValueOrDefault("14") ?? "m/d/yy";
+                return Ssf.Ssf.Format(fmt, DateToNumber(((JsDate)r!).Ms), date1904: false);
+            }
+
+            return Ssf.Ssf.Format(sheet.Formats.GetValueOrDefault("0") ?? "General", r, date1904: false);
+        }
+        catch (Exception)
+        {
+            return r switch
+            {
+                null => "undefined",
+                double d => JsNumber.ToString(d),
+                bool b => b ? "true" : "false",
+                JsDate jd => DateString(jd.Ms),
+                _ => r.ToString(),
+            };
+        }
+    }
+
+    private static readonly string[] WeekDays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    private static readonly string[] Months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+    /// <summary>String(date) của V8 với TZ=Asia/Ho_Chi_Minh.</summary>
+    internal static string DateString(double ms)
+    {
+        if (double.IsNaN(ms))
+        {
+            return "Invalid Date";
+        }
+
+        var f = JsLocalTime.Fields(JsLocalTime.UtcToLocal(ms));
+        var year = f.Year < 0 ? "-" + Math.Abs(f.Year).ToString("0000", CultureInfo.InvariantCulture) : f.Year.ToString("0000", CultureInfo.InvariantCulture);
+        var off = (int)Math.Truncate(JsLocalTime.OffsetMinutes(ms));
+        var sign = off < 0 ? "-" : "+";
+        off = Math.Abs(off);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{WeekDays[f.WeekDay]} {Months[f.Month]} {f.Day:00} {year} {f.Hour:00}:{f.Minute:00}:{f.Second:00} GMT{sign}{off / 60:00}{off % 60:00} (Indochina Time)");
+    }
+}

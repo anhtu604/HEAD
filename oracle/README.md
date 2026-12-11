@@ -39,6 +39,26 @@ dữ liệu giả. `tests/Head.Parity.Tests` đọc tệp này (hoặc thư mụ
 | `parseDate`, `parseDate1904`, `parseSerial`, `parseSerial1904`, `dateIssue`, `isSecondary` | `parseViDate`, `detectDateFormatIssue`, `isSecondaryCaseValue` | `ViDateParser` |
 | `communeLookup`, `communeAmbiguousKeys`, `communeByCode` | `Dt`, `Te` | `CommuneLookup` |
 
+## Đọc tệp (`import-probes.cjs`)
+
+```
+node oracle/import-probes.cjs
+```
+
+Chạy SheetJS 0.18.5 bản vendor (`legacy/src/vendor/xlsx.js`) với đúng tùy chọn của hàm `ki` trong `app.js` và ghi
+`oracle/out/import.oracle.json` cùng các tệp mẫu trong `oracle/out/import/`. `ImportParityTests` so khớp:
+
+| Mục JSON | Nội dung | Hàm HEAD 2.0 |
+|---|---|---|
+| `jsNumber` | `Number#toString`, `toFixed`, `toPrecision`, `toExponential` | `JsNumber` |
+| `ssf` | `XLSX.SSF.format` trên các mã định dạng dựng sẵn và khoảng 150 định dạng tùy chỉnh, hệ 1900 và 1904 | `Ssf` |
+| `dates` | `Date.parse` của V8 (dạng ISO và dạng cũ), `fuzzydate`, `fuzzynum` của SheetJS trên khoảng 27.000 chuỗi | `JsDateParser`, `CsvReader` |
+| `files` | Tệp xlsx tự dựng (`lib/xlsx-cases.cjs`: kiểu ô, định dạng số, ngày, `<dimension>`, công thức, siêu liên kết, tệp thiếu phần, tiền tố namespace…) và tệp HIV-INFO giả do SheetJS ghi | `SpreadsheetImport` |
+| `csv` | Tệp CSV: dấu phân cách, dấu nháy, số, ngày, BOM, UTF-16, byte UTF-8 lỗi, tệp HIV-INFO giả UTF-16LE | `SpreadsheetImport` |
+
+Mỗi tệp được đọc bằng một bản SheetJS mới (bảng định dạng SSF là trạng thái toàn cục), như Worker của HEAD 1.0. Mục
+có trường `lech` là nội dung HEAD 2.0 cố ý báo lỗi thay vì đọc như HEAD 1.0 (thiết kế, Phụ lục B.1).
+
 ## Nội dung JSON (định dạng 1)
 
 | Mục | Nguồn trong HEAD 1.0 |
@@ -54,7 +74,7 @@ dữ liệu giả. `tests/Head.Parity.Tests` đọc tệp này (hoặc thư mụ
 Quy ước: ngày ghi `{"$date": "yyyy-mm-ddTHH:MM:SS.mmm"}` theo giờ địa phương; `Map` thành `{"$map": [[khóa, giá trị]…]}`;
 `Set` thành `{"$set": […]}`. Thứ tự phần tử giữ nguyên như HEAD 1.0.
 
-## Phạm vi hiện tại (P1, lớp hàm cơ bản)
+## Phạm vi hiện tại (P1, lớp hàm cơ bản và đọc tệp)
 
 Các bước dữ liệu của hàm `Bi()` đến ngày chốt. Các phần còn lại của mục 16.1 (KPI, 19 bảng, biểu đồ, bản đồ, cảnh
 báo, PHCR, ghép nối, HMED, A6, TT05, HTML nhúng) và ma trận tuyến × bộ lọc × kỳ báo cáo được thêm ở P1–P4, cùng lúc

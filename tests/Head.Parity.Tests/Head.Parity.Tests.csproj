@@ -10,5 +10,6 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\Head.Engine\Head.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Head.Import\Head.Import.csproj" />
   </ItemGroup>
 </Project>

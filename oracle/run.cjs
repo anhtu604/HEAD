@@ -50,6 +50,7 @@ function toJson(value) {
       if (tag(original) === "[object Map]") return { $map: [...original.entries()] };
       if (tag(original) === "[object Set]") return { $set: [...original] };
       if (typeof original === "number" && !Number.isFinite(original)) return { $number: String(original) };
+      if (Object.is(original, -0)) return { $number: "-0" };
       return v;
     },
     2,

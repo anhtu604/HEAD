@@ -33,6 +33,8 @@ internal static class Oracle
         }
     }
 
+    public static string OutDirectory() => Directory();
+
     private static string Directory()
     {
         var fromEnv = Environment.GetEnvironmentVariable("HEAD_ORACLE_DIR");
@@ -67,7 +69,7 @@ internal static class Oracle
             ? null
             : DateOnly.ParseExact(e.GetProperty("$date").GetString()![..10], "yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    /// <summary>Số theo quy ước của oracle: số JSON hoặc {"$number": "NaN" | "Infinity" | "-Infinity"}.</summary>
+    /// <summary>Số theo quy ước của oracle: số JSON hoặc {"$number": "NaN" | "Infinity" | "-Infinity" | "-0"}.</summary>
     public static double Number(JsonElement e) =>
         e.ValueKind == JsonValueKind.Number
             ? e.GetDouble()
@@ -75,6 +77,7 @@ internal static class Oracle
             {
                 "NaN" => double.NaN,
                 "Infinity" => double.PositiveInfinity,
+                "-0" => -0.0,
                 _ => double.NegativeInfinity,
             };
 

@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Head.Engine.Js;
+namespace Head.Domain.Js;
 
 /// <summary>
 /// Tái hiện các phép xử lý chuỗi của JavaScript mà HEAD 1.0 dùng, ở những chỗ .NET khác JS
@@ -97,6 +97,37 @@ public static partial class JsString
         CharUnicodeInfo.GetUnicodeCategory(c) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark
             or UnicodeCategory.Format or UnicodeCategory.ModifierLetter or UnicodeCategory.ModifierSymbol
         || c is '\'' or '.' or ':' or '·' or '’';
+
+    /// <summary><c>String.prototype.substr(start, length)</c>.</summary>
+    public static string Substr(string s, int start, int length = int.MaxValue)
+    {
+        if (start < 0)
+        {
+            start = Math.Max(s.Length + start, 0);
+        }
+
+        if (start >= s.Length || length <= 0)
+        {
+            return "";
+        }
+
+        return s.Substring(start, (int)Math.Min((long)length, s.Length - start));
+    }
+
+    /// <summary><c>String.prototype.slice(start, end)</c>.</summary>
+    public static string Slice(string s, int start, int? end = null)
+    {
+        var from = start < 0 ? Math.Max(s.Length + start, 0) : Math.Min(start, s.Length);
+        var e = end ?? s.Length;
+        var to = e < 0 ? Math.Max(s.Length + e, 0) : Math.Min(e, s.Length);
+        return to > from ? s[from..to] : "";
+    }
+
+    /// <summary><c>String.prototype.charAt(i)</c>: chuỗi rỗng khi ngoài phạm vi.</summary>
+    public static string CharAt(string s, int i) => i >= 0 && i < s.Length ? s[i].ToString() : "";
+
+    /// <summary>Mã ký tự tại i, hoặc -1 khi ngoài phạm vi (JS trả NaN, mọi phép so sánh đều sai).</summary>
+    public static int CodeAt(string s, int i) => i >= 0 && i < s.Length ? s[i] : -1;
 
     /// <summary><c>String.prototype.toUpperCase()</c> cho chữ Việt (đủ dùng cho dữ liệu HIV INFO).</summary>
     public static string ToUpper(string s) => s.ToUpperInvariant();

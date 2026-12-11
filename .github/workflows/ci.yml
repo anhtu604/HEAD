@@ -49,6 +49,10 @@ jobs:
       - name: Oracle hàm cơ bản HEAD 1.0
         run: node oracle/probes.cjs
 
+      # Kết quả chuẩn của lớp đọc tệp (SheetJS 0.18.5 của HEAD 1.0): định dạng số, ngày, tệp xlsx và CSV mẫu.
+      - name: Oracle đọc tệp HEAD 1.0
+        run: node oracle/import-probes.cjs
+
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 

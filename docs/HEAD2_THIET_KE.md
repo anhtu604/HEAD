@@ -122,7 +122,7 @@ Các lựa chọn dưới đây là đề xuất. Mục ghi **[Xác minh P0]** c
 | SQLite | Microsoft.Data.Sqlite trên SQLitePCLRaw | MIT | |
 | Mã hóa SQLite | SQLite3 Multiple Ciphers, lược đồ tương thích SQLCipher 4 (AES-256-CBC, HMAC-SHA512) | MIT | **[Xác minh P0]**: tên gói NuGet bundle, bản dựng cho osx-arm64 và linux-x64, tốc độ |
 | Sinh khóa, bọc khóa | NSec (libsodium): Argon2id, XChaCha20-Poly1305 | MIT, ISC | Cùng một cài đặt trên mọi hệ điều hành, không phụ thuộc AES-GCM của hệ điều hành |
-| Đọc Excel, CSV | Sylvan.Data.Excel, Sylvan.Data.Csv | MIT | **[Xác minh P0]**: cách đọc ô ngày, ô trống, số 0 đầu so với SheetJS |
+| Đọc Excel, CSV | Tự viết trong Head.Import: chép phần đọc xlsx và CSV của SheetJS 0.18.5 (zip bằng `System.IO.Compression`) | | Không dùng Sylvan: cách đọc ô ngày, ô trống, số 0 đầu, định dạng số của SheetJS không tái hiện được bằng thư viện khác. Khớp oracle 100% (P1, mục 9) |
 | Ghi xlsx, docx, pptx | DocumentFormat.OpenXml (Open XML SDK) | MIT | Chuyển thẳng cách sinh XML đang có trong `nd30-core.js` và phần biểu đồ Excel gốc |
 | Raster SVG sang PNG | Svg.Skia, SkiaSharp | MIT | Dùng cho bản đồ trong PowerPoint |
 | Cập nhật | Velopack | MIT | Windows, macOS, Linux (AppImage); cập nhật delta |
@@ -279,6 +279,9 @@ Các trường chuẩn hóa dùng tên tiếng Anh rõ nghĩa trong mã (theo b�
 1. Người dùng chọn tệp qua hộp thoại hệ điều hành; giao diện không nhận nội dung tệp.
 2. CSV: nhận diện BOM và mã hóa (UTF-8, UTF-16LE, UTF-16BE), giống HEAD 1.0.
 3. Excel: đọc sheet `DATA`, không có thì đọc sheet đầu (HIV INFO); đọc theo tên sheet cho HMED; tìm dòng tiêu đề trong 30 dòng đầu cho Sổ A6.
+   - Bộ đọc (`SpreadsheetImport`) là bản chép phần đọc của SheetJS 0.18.5 với đúng tùy chọn của HEAD 1.0 (`cellDates`, `sheet_to_json` với `defval: ""`, `raw: false`): XML của xlsx, bảng chuỗi dùng chung, định dạng số SSF, ngày theo múi giờ Việt Nam (kể cả các lần đổi múi trước 1975), bộ đọc DSV cho CSV và bộ đọc ngày của V8 (`JsDateParser`).
+   - Đã khớp oracle 100%: 54 tệp xlsx, 35 tệp CSV, khoảng 27.000 chuỗi ngày, 29.000 cặp định dạng SSF, 89.000 cặp định dạng số (`ImportParityTests`).
+   - Các quirk của HEAD 1.0 được tái hiện (LECH-14 đến LECH-18); các dạng tệp chưa đọc được ghi ở Phụ lục B.1.
 4. Nhận diện cột theo các tên chấp nhận ở `legacy/docs/LINKAGE.md` và hàm `Ti`.
 5. Từ chối tệp sai cấu trúc kèm thông báo thiếu sheet hoặc cột cụ thể. Bỏ qua tệp trùng theo băm SHA-256 nội dung.
 6. "Ngày xuất tệp" lấy từ thời điểm sửa đổi tệp như HEAD 1.0; không có thì dùng ngày hiện tại.
@@ -663,7 +666,7 @@ Trong suốt P0–P6, HEAD 1.0 vẫn là bản người dùng đang dùng.
 | Webview khác nhau giữa ba hệ điều hành (Chromium và WebKit) | Trung bình | Chỉ dùng tính năng web phổ biến; kiểm thử hiển thị trên cả ba hệ điều hành ở mỗi giai đoạn |
 | Photino thiếu khả năng chặn mạng hoặc tắt cache trên một hệ điều hành | Trung bình | Thử nghiệm ở P0; phương án dự phòng là đổi vỏ webview, giữ nguyên Engine và web |
 | Gói SQLite mã hóa thiếu bản dựng cho một nền tảng | Trung bình | Thử nghiệm ở P0; phương án dự phòng là tự build SQLite3 Multiple Ciphers trong CI |
-| Đọc Excel bằng thư viện .NET khác SheetJS | Trung bình | Bộ kiểm thử Import riêng với tệp mẫu nhiều dạng |
+| Đọc Excel khác SheetJS | Thấp | Đã chép bộ đọc của SheetJS 0.18.5 và so khớp oracle trên tệp mẫu nhiều dạng (mục 9) |
 | Chưa có chứng thư ký mã và tài khoản Apple Developer | Trung bình | Chuẩn bị sớm; phát hành thử nội bộ không ký trong lúc chờ |
 | Khối lượng chuyển mã lớn (khoảng 30.000 dòng JS) | Cao | Chia theo thành phần ở mục 8.1; mỗi thành phần có tiêu chí khớp riêng |
 | Người dùng quên mật khẩu, mất dữ liệu làm việc | Thấp | Mã khôi phục tùy chọn; xuất cấu hình; nhắc định kỳ |
@@ -699,7 +702,8 @@ Trong suốt P0–P6, HEAD 1.0 vẫn là bản người dùng đang dùng.
 | `src/modules/help/*` | Nội dung trợ giúp trong `web/app` |
 | `src/tiers/tiers.json` | Giữ nguyên, nhúng vào `Head.Domain` |
 | `src/data/geo.json`, `maprows.json` | Nhúng vào `Head.Domain` |
-| `src/vendor/xlsx.js`, `chart.js`, `pptxgen.js` | Không dùng; thay bằng Sylvan, component SVG, Open XML SDK |
+| `src/vendor/xlsx.js` | Phần đọc xlsx, CSV chép sang `Head.Import`; phần ghi thay bằng Open XML SDK |
+| `src/vendor/chart.js`, `pptxgen.js` | Không dùng; thay bằng component SVG, Open XML SDK |
 | Chuỗi runtime HTML nhúng `pa` (bản sao thủ công) | `web/embed`, dựng tự động từ mã dùng chung |
 | `scripts/build.mjs`, `dist.cjs`, `verify.cjs` | `build/` (Velopack), CI |
 | `scripts/test-*.cjs`, `scripts/e2e/*` | Chuyển thành nguồn cho `oracle/`; kiểm thử mới ở `tests/` |
@@ -723,6 +727,22 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-11 | Kiểm tra XNNM trong "Kiểm tra trước khi kết luận" dùng biểu thức không khớp giá trị "Nhiễm mới", "Nhiễm lâu" | `Gt` |
 | LECH-12 | Biên 12 tháng của `CHUA_ARV` đóng hai đầu, khác các chỉ số 12 tháng khác | `sa` |
 | LECH-13 | Thời gian chuyển GSCB đưa giá trị âm vào nhóm "≤ 7 ngày" | `Re` |
+| LECH-14 | CSV: ô dạng ngày được bộ đọc ngày của V8 hiểu theo tháng/ngày/năm rồi viết lại dạng m/d/yy: "03/04/2026" thành "3/4/26" (4 tháng 3), "2026-04-03" thành "4/3/26", "13/04/2026" giữ nguyên chữ; "1/2" thành năm 2001, "1.2.3" thành ngày | `ki`, SheetJS `fuzzydate` |
+| LECH-15 | xlsx: vùng đọc theo thẻ `<dimension>` của sheet; vùng khai báo rộng hơn dữ liệu sinh cột "__EMPTY…", hẹp hơn thì mất cột, dòng | SheetJS `sheet_to_json` |
+| LECH-16 | xlsx: ô lỗi `#NULL!` cho giá trị null, các mã lỗi khác cho chữ của mã lỗi; ô lỗi không làm dòng thành dòng có dữ liệu | SheetJS `sheet_to_json` |
+| LECH-17 | xlsx: số định dạng General hiển thị theo SSF: CCCD lưu dạng số thành "1.23457E+11", số lớn thành "1E+21" | SheetJS `safe_format` |
+| LECH-18 | xlsx: một ô lỗi cấu trúc (chỉ số chuỗi dùng chung vượt bảng, công thức mảng thiếu `ref`, công thức dùng chung dời ra trái cột A, thẻ định dạng chữ lạ) làm mất cả sheet, tệp được đọc như không có dòng nào | SheetJS `parse_ws_xml` |
+
+### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp (chờ duyệt)
+
+HEAD 2.0 báo lỗi rõ thay vì đọc như HEAD 1.0 ở các trường hợp sau. Oracle đánh dấu các tệp mẫu tương ứng bằng trường `lech`.
+
+| Mã | Khác biệt | HEAD 1.0 |
+|---|---|---|
+| KB-01 | Chưa đọc tệp `.xls` (BIFF), `.xlsb`, ODS, Numbers | SheetJS đọc được; ô `<input>` của HEAD 1.0 nhận `.xls` |
+| KB-02 | Tệp CSV có nội dung mở đầu như HTML (`<`), DIF (`TABL`), dBASE, BIFF, RTF, Lotus, SocialCalc bị từ chối | SheetJS đọc theo dạng đó, thường ra bảng rỗng hoặc lỗi |
+| KB-03 | Tệp không phải zip mà không có đuôi `.csv` bị từ chối | SheetJS thử đọc như văn bản theo bảng mã Latin-1 |
+| KB-04 | `utf8read` theo bản chạy trong Worker của trình duyệt (như HEAD 1.0 thật); oracle chạy Node dùng `Buffer`. Hai bản chỉ khác nhau với ô `t="str"` chứa thực thể số lớn hơn U+00FF, nên tệp mẫu tránh trường hợp này | |
 
 ## Phụ lục C. Thuật ngữ
 
@@ -811,4 +831,3 @@ Nhận xét:
 | Tham số Argon2id và các số đo ở D.3 | Đo trên máy văn phòng tham chiếu (4 nhân, 8 GB RAM) |
 | Khóa phiên khi máy ngủ hoặc khóa màn hình | Làm cùng phần phiên làm việc ở P1 |
 | Việc khi đóng cửa sổ trên macOS (khóa phiên, đóng CSDL, xóa thư mục tạm) | Chuyển vào trình xử lý sự kiện đóng cửa sổ ở P1; thêm kiểm tra vào `shell-smoke.sh` |
-| Sylvan.Data.Excel so với SheetJS | Làm cùng Head.Import ở P1, so khớp với trường `_raw` của oracle |

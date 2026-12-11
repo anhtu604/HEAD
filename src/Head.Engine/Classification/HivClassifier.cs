@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using Head.Engine.Js;
+using Head.Domain.Js;
 using Head.Engine.Text;
 
 namespace Head.Engine.Classification;
