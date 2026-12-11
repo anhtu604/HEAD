@@ -28,7 +28,7 @@
 
 ### 1.3. Ngoài phạm vi
 
-- Bộ công cụ Excel `excel-v2.4` (Power Query và VBA). Bộ này tiếp tục độc lập.
+- Bộ công cụ Excel `excel-v2.4` (Power Query và VBA). Đã gỡ khỏi nhánh `develop` ngày 11/12/2026; mã nguồn còn ở tag `v1.0.0-electron` và nhánh `master`.
 - Bảy loại cảnh báo cần dữ liệu HTS/OPC đang ở trạng thái `NOT_IMPLEMENTED`. HEAD 2.0 giữ nguyên trạng thái này.
 - Đồng bộ dữ liệu giữa các máy, máy chủ trung tâm, nhiều người dùng trên một máy.
 

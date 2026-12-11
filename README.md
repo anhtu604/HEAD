@@ -11,7 +11,6 @@ Nhánh `develop` chứa HEAD 2.0 đang xây dựng: lõi nghiệp vụ C# (.NET 
 | `src/` | Solution C# |
 | `web/` | Giao diện React + TypeScript |
 | `tests/` | Kiểm thử C# và so khớp với HEAD 1.0 |
-| `excel-v2.4/` | Bộ công cụ Excel (Power Query, VBA), độc lập với ứng dụng |
 | `docs/` | Tài liệu thiết kế HEAD 2.0 |
 
 ## Nhánh
