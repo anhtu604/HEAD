@@ -1,8 +1,9 @@
 "use strict";
 
 // Oracle cho lớp nạp dữ liệu của HEAD 1.0 (app.js, hàm Bi, trước bước chuẩn hóa bản ghi Ne): nhận diện cột (Ti), loại ca
-// phụ, cảnh báo định dạng ngày (inspectDateColumns), gộp trùng 3 bước (wi, có và không có quyết định gỡ trùng) và nhóm
-// nghi trùng Họ tên + Năm sinh + Giới tính (findSuspectHtnsg). Ghi oracle/out/pipeline.oracle.json.
+// phụ, cảnh báo định dạng ngày (inspectDateColumns), gộp trùng 3 bước (wi, có và không có quyết định gỡ trùng), nhóm
+// nghi trùng Họ tên + Năm sinh + Giới tính (findSuspectHtnsg) và trùng CCCD khác người (Oi, zzBuildCccdConflictMap).
+// Ghi oracle/out/pipeline.oracle.json.
 //
 //   node oracle/pipeline-probes.cjs [--out <thư mục>]
 //
@@ -21,6 +22,9 @@ const FORMAT = 1;
 const NBSP = String.fromCharCode(0xa0);
 const ZWSP = String.fromCharCode(0x200b);
 const BOM = String.fromCharCode(0xfeff);
+const EMSP = String.fromCharCode(0x2003);
+const IDSP = String.fromCharCode(0x3000);
+const LSEP = String.fromCharCode(0x2028);
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -71,7 +75,8 @@ const NAMES = ["Nguyễn Văn An", "nguyen van an", "NGUYỄN VĂN AN", " Nguy�
   "Trần Thị Bình", "Tran Thi Binh", "Lê Đức", "LE DUC", "Đỗ Thị Hà", "", " ", ZWSP, "Không rõ", "na", "N/A", "chưa rõ"];
 const SEXES = ["Nam", "nam", "NAM", " Nam", "Nữ", "nu", "NỮ", "", "Không rõ", "không xác định"];
 const BIRTHS = ["1980", "1980 ", "1980.0", "1990", "1965", "", "Không xác định", "n/a", "80"];
-const CCCDS = ["001080000001", "001 080 000 001", "001-080-000-001", "079090000002", "079090000002" + NBSP, "", " ", "0010800000O1"];
+const CCCDS = ["001080000001", "001 080 000 001", "001-080-000-001", "079090000002", "079090000002" + NBSP, "", " ", "0010800000O1",
+  "001080" + EMSP + "000001", "001080" + IDSP + "000001", "001080\t000001", "0790" + LSEP + "90000002", ZWSP + "079090000002", "khong ro"];
 const CMNDS = ["123456789", "123 456 789", "987654321", "", BOM + "987654321"];
 const DATES = ["03/04/2020", "3/4/2020", "2020-04-03", "03-04-2020", "43924", "43924.75", "03/04/20", "31/02/2020", "01/01/1965",
   "15/06/1969", "01/01/1970", "02/01/1970", "31/12/1969", "", "Không rõ", "abc", "1/1/1950", "04/25/2020", "2020-04-03 08:00",
@@ -173,7 +178,14 @@ function intakeTables() {
   ];
 }
 
-// Các bước của Bi() từ Ti tới findSuspectHtnsg, như oracle/run.cjs.
+// Oi và zzBuildCccdConflictMap chỉ đọc dòng gốc (_raw) qua cột nhận diện (Xt) và số dòng nguồn (_src) của bản ghi Ne.
+function cccdConflicts(app, rows, srcs, colMap) {
+  app.setState({ colMap });
+  const recs = rows.map((r, i) => ({ _raw: r, _src: srcs[i] }));
+  return { same: app.Oi(recs), conflicts: app.zzBuildCccdConflictMap(recs) };
+}
+
+// Các bước của Bi() từ Ti tới Oi, như oracle/run.cjs.
 function intake(app, rawAll, keepSecondary) {
   try {
     if (!rawAll.length) throw new Error("File không có dữ liệu");
@@ -194,7 +206,8 @@ function intake(app, rawAll, keepSecondary) {
     const dateFormatWarnings = app.dateUtils.inspectDateColumns(keptRows, colMap);
     const dedup = app.wi(keptRows, cols, colMap, keptSrcs);
     const suspect = app.zzComputeSuspectHtnsg(dedup.rows, dedup.srcs, colMap);
-    return { columns: cols, colMap, secondary, keptSrcs, dateFormatWarnings, dedup, suspect };
+    const cccd = cccdConflicts(app, keptRows, keptSrcs, colMap);
+    return { columns: cols, colMap, secondary, keptSrcs, dateFormatWarnings, dedup, suspect, cccd };
   } catch (err) {
     return { error: err.message };
   }
@@ -226,6 +239,7 @@ function main() {
         secondary: c.rows.map((r) => (colMap.caseType ? app.dateUtils.isSecondaryCaseValue(r[colMap.caseType]) : false)),
         dedup: result,
         suspect: app.zzComputeSuspectHtnsg(result.rows, result.srcs, colMap),
+        cccd: cccdConflicts(app, c.rows, c.srcs, colMap),
       },
     ];
   });
@@ -249,9 +263,13 @@ function main() {
   const outFile = path.join(args.out, "pipeline.oracle.json");
   fs.writeFileSync(outFile, toJson(result) + "\n");
   let groups = 0;
-  for (const [, r] of dedup) groups += r.dedup.audit.length;
+  let conflicts = 0;
+  for (const [, r] of dedup) {
+    groups += r.dedup.audit.length;
+    conflicts += r.cccd.same.size;
+  }
   console.log(
-    `${columns.length} bộ tiêu đề, ${dedup.length} bảng gộp trùng (${groups} nhóm), ${tables.length} bảng lỗi, ${files.length} lượt tệp → ${outFile}`,
+    `${columns.length} bộ tiêu đề, ${dedup.length} bảng gộp trùng (${groups} nhóm, ${conflicts} dòng trùng CCCD khác người), ${tables.length} bảng lỗi, ${files.length} lượt tệp → ${outFile}`,
   );
 }
 

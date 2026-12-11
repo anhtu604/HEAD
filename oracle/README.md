@@ -71,7 +71,7 @@ trong `oracle/out/pipeline/`. `IntakeParityTests` so khớp:
 | Mục JSON | Nội dung | Hàm HEAD 2.0 |
 |---|---|---|
 | `columns` | `Ti` trên khoảng 850 bộ tiêu đề: mọi tên cột HEAD 1.0 chấp nhận (lấy từ mã `Ti`) và biến thể hoa thường, bỏ dấu, dạng tách dấu, khoảng trắng, dấu nháy | `ColumnMap.Detect` |
-| `dedup` | 800 bảng nhỏ ngẫu nhiên có nhiều dòng trùng (biến thể dấu, khoảng trắng, ô null, ô thiếu khóa, ngày trước 1970, ngày lỗi), 40% có quyết định gỡ trùng: `wi`, `inspectDateColumns`, `isSecondaryCaseValue`, `findSuspectHtnsg` | `Deduplicator`, `DateColumnCheck`, `SuspectHtnsg` |
+| `dedup` | 800 bảng nhỏ ngẫu nhiên có nhiều dòng trùng (biến thể dấu, khoảng trắng, ô null, ô thiếu khóa, ngày trước 1970, ngày lỗi), 40% có quyết định gỡ trùng; số CCCD có khoảng trắng Unicode: `wi`, `inspectDateColumns`, `isSecondaryCaseValue`, `findSuspectHtnsg`, `Oi`, `zzBuildCccdConflictMap` | `Deduplicator`, `DateColumnCheck`, `SuspectHtnsg`, `CccdConflicts` |
 | `tables` | Bảng rỗng, thiếu cột Tỉnh, thiếu cột Xã, chỉ có mã xã, toàn ca phụ, dòng đầu thiếu khóa | `CaseIntake.Prepare` |
 | `files` | Tệp HIV-INFO giả 2.000 và 300 dòng, bản xlsx và CSV UTF-16LE, có và không giữ ca phụ | `SpreadsheetImport`, `CaseIntake.Prepare` |
 

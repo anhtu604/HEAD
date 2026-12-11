@@ -16,6 +16,7 @@ public sealed class IntakeException(string message) : Exception(message);
 /// <param name="DateFormatWarnings">Cảnh báo định dạng ngày.</param>
 /// <param name="Dedup">Kết quả gộp trùng 3 bước.</param>
 /// <param name="Suspect">Nhóm nghi trùng Họ tên + Năm sinh + Giới tính.</param>
+/// <param name="Cccd">Trùng CCCD khác người, trên dữ liệu thô sau khi loại ca phụ.</param>
 public sealed record IntakeResult(
     IReadOnlyList<string> Columns,
     ColumnMap Map,
@@ -24,11 +25,12 @@ public sealed record IntakeResult(
     IReadOnlyList<int> SecondarySrcs,
     IReadOnlyList<DateFormatWarning> DateFormatWarnings,
     DedupResult Dedup,
-    SuspectHtnsg Suspect);
+    SuspectHtnsg Suspect,
+    CccdConflicts Cccd);
 
 /// <summary>
 /// Các bước đầu của hàm <c>Bi</c> trong HEAD 1.0: nhận diện cột, kiểm tra cột bắt buộc, loại ca phụ, cảnh báo định dạng
-/// ngày, gộp trùng 3 bước, tìm nhóm nghi trùng.
+/// ngày, gộp trùng 3 bước, tìm nhóm nghi trùng, tìm trùng CCCD khác người.
 /// </summary>
 public static class CaseIntake
 {
@@ -75,6 +77,7 @@ public static class CaseIntake
         var warnings = DateColumnCheck.Inspect(table.Columns, keptRows, map);
         var dedup = Deduplicator.Run(table.Columns, cols, keptRows, map, keptSrcs);
         var suspect = SuspectHtnsg.Find(table.Columns, dedup.Rows, dedup.Srcs, map);
-        return new IntakeResult(cols, map, keptRows, keptSrcs, secondary, warnings, dedup, suspect);
+        var cccd = CccdConflicts.Find(table.Columns, keptRows, keptSrcs, map);
+        return new IntakeResult(cols, map, keptRows, keptSrcs, secondary, warnings, dedup, suspect, cccd);
     }
 }

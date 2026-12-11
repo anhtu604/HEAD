@@ -9,7 +9,8 @@ using Head.Import;
 namespace Head.Parity.Tests;
 
 /// <summary>
-/// So khớp lớp nạp dữ liệu (nhận diện cột, loại ca phụ, cảnh báo ngày, gộp trùng 3 bước, nhóm nghi trùng) với HEAD 1.0
+/// So khớp lớp nạp dữ liệu (nhận diện cột, loại ca phụ, cảnh báo ngày, gộp trùng 3 bước, nhóm nghi trùng, trùng CCCD khác
+/// người) với HEAD 1.0
 /// (oracle/pipeline-probes.cjs → pipeline.oracle.json). Mỗi phần được viết thành JSON cùng dạng với oracle rồi so chuỗi;
 /// riêng dòng dữ liệu so theo từng cột (bỏ qua thứ tự khóa của đối tượng JS).
 /// </summary>
@@ -103,6 +104,17 @@ public sealed class IntakeParityTests
         ["recordCount"] = s.RecordCount,
     };
 
+    private static JsonObject ShowCccd(CccdConflicts c) => new()
+    {
+        ["same"] = new JsonObject { ["$set"] = Ints(c.Same) },
+        ["conflicts"] = new JsonObject
+        {
+            ["$map"] = new JsonArray(c.BySrc.Select(e => (JsonNode?)new JsonArray(
+                e.Key,
+                new JsonObject { ["partners"] = Ints(e.Value.Partners), ["diffFields"] = Strings(e.Value.DiffFields) })).ToArray()),
+        },
+    };
+
     private const string MissingMark = "<không có khóa>";
 
     /// <summary>Dòng theo từng cột: giá trị, null, hoặc dấu khóa không có.</summary>
@@ -193,6 +205,8 @@ public sealed class IntakeParityTests
             Check(miss, where, "rows", Text(ShowRows(columns, result.Rows)), Text(ShowRows(columns, wantDedup.GetProperty("rows"))));
             Check(miss, where, "suspect",
                 Text(ShowSuspect(SuspectHtnsg.Find(columns, result.Rows, result.Srcs, map))), Text(want.GetProperty("suspect")));
+            Check(miss, where, "cccd",
+                Text(ShowCccd(CccdConflicts.Find(columns, table.Rows, srcs, map))), Text(want.GetProperty("cccd")));
         }
 
         miss.AssertNone();
@@ -229,6 +243,7 @@ public sealed class IntakeParityTests
         Check(miss, where, "rows",
             Text(ShowRows(got.Columns, got.Dedup.Rows)), Text(ShowRows(got.Columns, wantDedup.GetProperty("rows"))));
         Check(miss, where, "suspect", Text(ShowSuspect(got.Suspect)), Text(want.GetProperty("suspect")));
+        Check(miss, where, "cccd", Text(ShowCccd(got.Cccd)), Text(want.GetProperty("cccd")));
     }
 
     [Fact]
