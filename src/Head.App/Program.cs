@@ -84,7 +84,7 @@ public static class Program
             session.Database.Settings.Set("probe", "true", DateTimeOffset.UtcNow);
         }
 
-        var host = new BridgeHost(window, options, webviewTemp, new SessionBridge(session), new WorkBridge(session, dataDirectory));
+        var host = new BridgeHost(window, options, webviewTemp, new SessionBridge(session), new WorkBridge(session, dataDirectory), new AnalysisBridge(session));
         session.Locked += host.NotifyLocked;
         var lockMonitor = SystemLockMonitor.Start(reason => session.Lock(reason));
         window.RegisterWebMessageReceivedHandler((_, message) => host.Handle(message));
@@ -293,7 +293,8 @@ internal static class WebAssets
 }
 
 /// <summary>Xử lý tin nhắn từ giao diện: { id, method, params } → { id, result } hoặc { id, error }.</summary>
-internal sealed class BridgeHost(PhotinoWindow window, Options options, string webviewTemp, SessionBridge session, WorkBridge work)
+internal sealed class BridgeHost(
+    PhotinoWindow window, Options options, string webviewTemp, SessionBridge session, WorkBridge work, AnalysisBridge analysis)
 {
     public static string AppVersion =>
         typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
@@ -329,6 +330,18 @@ internal sealed class BridgeHost(PhotinoWindow window, Options options, string w
             return;
         }
 
+        if (AnalysisBridge.Handles(method))
+        {
+            Analyze(id, method, p);
+            return;
+        }
+
+        if (method is "data.remove" or "tier.set")
+        {
+            // Bộ dữ liệu hoặc phạm vi tuyến đổi: bỏ dữ liệu phân tích đang giữ trong bộ nhớ.
+            analysis.Forget();
+        }
+
         Respond(id, method, () =>
             session.Handles(method) ? session.Invoke(method, p)
             : work.Handles(method) ? work.Invoke(method, p)
@@ -362,6 +375,47 @@ internal sealed class BridgeHost(PhotinoWindow window, Options options, string w
     }
 
     private int importing;
+
+    /// <summary>
+    /// <c>analysis.*</c>: đọc tuyến và dòng gốc trên luồng giao diện, tính ở luồng nền, gửi kết quả trên luồng giao diện.
+    /// Các lần gọi độc lập với nhau; giao diện chỉ dùng kết quả của lần gọi mới nhất.
+    /// </summary>
+    private void Analyze(int id, string method, JsonNode? p)
+    {
+        Func<JsonNode?> compute;
+        try
+        {
+            compute = analysis.Begin(method, p, work.CurrentTier());
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Respond(id, method, () => throw ex);
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            Func<JsonNode?> finish;
+            try
+            {
+                var result = compute();
+                finish = () => result;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                finish = () => throw ex;
+            }
+
+            try
+            {
+                window.Invoke(() => Respond(id, method, finish));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+            {
+                // Cửa sổ đang đóng.
+            }
+        });
+    }
 
     /// <summary>
     /// <c>data.import</c>: mở hộp thoại chọn tệp, đọc và kiểm tra tệp ở luồng nền, rồi lưu vào CSDL trên luồng giao diện.
@@ -400,7 +454,11 @@ internal sealed class BridgeHost(PhotinoWindow window, Options options, string w
                 else
                 {
                     var plan = work.PrepareImport(kind, paths[0]);
-                    finish = () => work.CommitImport(plan);
+                    finish = () =>
+                    {
+                        analysis.Forget();
+                        return work.CommitImport(plan);
+                    };
                 }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)

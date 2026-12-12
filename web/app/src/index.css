@@ -89,6 +89,13 @@
   --color-surface-2: rgba(0, 94, 170, 0.07);
   --color-surface-3: rgba(0, 94, 170, 0.14);
 
+  /* Chuỗi số của biểu đồ (concept Tình hình dịch, 12/12/2026): a xanh CDC, b cam (tử vong), c xanh nhạt (nữ), d slate, e xám. */
+  --color-s-a: #005eaa;
+  --color-s-b: #bb4d00;
+  --color-s-c: #88c3ea;
+  --color-s-d: #29434e;
+  --color-s-e: #c9d3dc;
+
   /*
    * Phông chữ (19/11/2026): Quicksand thay cho Be Vietnam Pro, người dùng chọn sau khi so trên ứng dụng. Nét Quicksand mảnh
    * hơn, nên mỗi tên độ đậm nâng lên một nấc: `font-light` 400, `font-normal` (cả chữ không đặt độ đậm) 500,
@@ -212,6 +219,12 @@
 
   --color-surface-2: rgba(109, 181, 238, 0.1);
   --color-surface-3: rgba(109, 181, 238, 0.18);
+
+  --color-s-a: #6db5ee;
+  --color-s-b: #f2a865;
+  --color-s-c: #3a7bb0;
+  --color-s-d: #b9c8d3;
+  --color-s-e: #3a4756;
 }
 
 html {

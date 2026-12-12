@@ -578,7 +578,22 @@ Kiểm thử: `tests/Head.App.Tests` (kiểm tra địa bàn, nạp tệp CSV gi
 
 Máy chủ giả khi phát triển có danh mục tỉnh, xã bịa; thêm `&data=1` để có sẵn tuyến và tệp giả, `&import=invalid` để thử lỗi nạp tệp.
 
-Bước tiếp theo: Tình hình dịch và Chất lượng dữ liệu (cầu nối phân tích trên bộ HIV INFO đang dùng, giữ kết quả trong bộ nhớ của phiên).
+### 12.9. Tình hình dịch và Chất lượng dữ liệu (P3, bước 1, 12/12/2026)
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Cầu nối `analysis.run` | `src/Head.App/AnalysisBridge.cs`, `BridgeHost.Analyze` trong `Program.cs` | Tham số `{ filter, period, cutoff }`. Đọc dòng gốc của bộ HIV INFO đang dùng trên luồng giao diện, chạy các bước nạp và tổng hợp (`CaseIntake`, `FilteredRecords`, `AnalysisSummary`) ở luồng nền. Kết quả chỉ có số tổng hợp và nhãn, không có dòng hồ sơ. Bộ dữ liệu đã nạp giữ trong bộ nhớ của phiên; bỏ khi khóa phiên, nạp, gỡ tệp hoặc đổi tuyến. Phạm vi tuyến tính sẵn một lần cho mọi bản ghi |
+| Bộ lọc | `screens/analysis/FilterBar.tsx`, `ui/PillMenu.tsx` | Bộ lọc chung theo tuyến: tuyến xã không lọc địa bàn, tuyến tỉnh lọc khu vực và xã, tuyến Viện và trung ương lọc thêm tỉnh. Kỳ báo cáo (năm, tháng, Cùng kỳ hoặc Cả năm) ở Tình hình dịch; Ngày chốt ở Chất lượng. Một truy vấn dùng chung cho hai màn |
+| Tình hình dịch | `screens/analysis/Epidemic.tsx`, `ui/charts.tsx` | Lũy tích, còn sống (trên 100.000 dân khi địa bàn là tỉnh), tử vong, ca mới trong kỳ, tỷ lệ điều trị ARV; ca mới và tử vong theo năm; xã nhiều ca còn sống (tuyến xã: so với toàn tỉnh); ca mới trong kỳ theo nhóm tuổi, giới, đường lây, đối tượng; tháp tuổi và dân tộc của người còn sống |
+| Chất lượng dữ liệu | `screens/analysis/Quality.tsx` | Tỷ lệ hồ sơ còn sống không có vấn đề, gộp trùng, CCCD sai định dạng, trùng CCCD khác người, 8 mục thiếu thông tin (mục thiếu cột ghi "Tệp không có cột này"), 15 cờ lỗi logic, nhóm nghi trùng, ca phụ, chuỗi xét nghiệm nhiễm mới |
+
+Chưa có ở bước này (so với concept đã duyệt): bản đồ theo xã ở cả hai màn (cần `geo.json` của HEAD 1.0 và phép chiếu ở Engine, mục 12.3), bộ lọc nâng cao, bảng so với khu vực và cả nước ở tuyến tỉnh trở lên (cần số nhập tay, mục Cài đặt), danh sách hồ sơ khi bấm vào một mục, nút Xuất. Màn xếp hạng xã hiện tỷ lệ trong số còn sống của địa bàn thay cho tỷ lệ trên 100.000 dân, vì chưa có dân số theo xã.
+
+Số đo trên tệp giả 60.000 dòng, bản Release, máy phát triển: đổi bộ lọc 175–380 ms; mở lần đầu sau khi mở khóa khoảng 8 giây (đọc dòng gốc khoảng 0,9 giây, phần còn lại chủ yếu là các bước nạp của Engine: gộp trùng, chuẩn hóa, cờ lỗi khoảng 4,3 giây); nạp tệp CSV mới khoảng 15 giây. Hai số sau vượt mục tiêu ở mục 17 khi suy ra cho 200.000 dòng, cần tối ưu lớp đọc tệp và `CaseIntake`.
+
+Kiểm thử: `tests/Head.App.Tests/AnalysisBridgeTests.cs` (phạm vi tuyến, bộ lọc, kỳ, ngày chốt, so với tỉnh, kết quả không có trường định danh, khóa phiên xóa dữ liệu trong bộ nhớ), `web/app/src/work/analysis.test.ts`. Máy chủ giả có `analysis.run` với số bịa theo concept.
+
+Bước tiếp theo: bản đồ theo xã (Engine chiếu `geo.json`, web tô màu theo chỉ số), rồi danh sách hồ sơ của Chất lượng dữ liệu.
 
 ---
 

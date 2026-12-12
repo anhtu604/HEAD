@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { activeFilterCount, filterValue, niceTicks, percent, periodPill, setFilter, signedPercent } from "./analysis";
+
+describe("bộ lọc", () => {
+  const options = [
+    { value: "Nam", label: "Nam" },
+    { value: "Tỉnh A|Xã B", label: "Xã B" },
+  ];
+
+  it("giá trị trên viên lọc", () => {
+    expect(filterValue(undefined, options)).toBe("Tất cả");
+    expect(filterValue([], options)).toBe("Tất cả");
+    expect(filterValue(["Tỉnh A|Xã B"], options)).toBe("Xã B");
+    expect(filterValue(["Nam", "Tỉnh A|Xã B"], options)).toBe("2 mục");
+  });
+
+  it("đổi tỉnh hoặc khu vực thì bỏ xã đã chọn; bỏ hết thì xóa khóa", () => {
+    const f = setFilter({ communeKey: ["Tỉnh A|Xã B"], sex: ["Nam"] }, "province", ["Tỉnh A"]);
+    expect(f).toEqual({ province: ["Tỉnh A"], sex: ["Nam"] });
+    expect(setFilter(f, "sex", [])).toEqual({ province: ["Tỉnh A"] });
+    expect(activeFilterCount({ sex: [], age: ["50+"] })).toBe(1);
+  });
+});
+
+describe("định dạng số", () => {
+  it("phần trăm kiểu Việt Nam", () => {
+    expect(percent(5275, 6035)).toBe("87,4%");
+    expect(percent(1, 3, 0)).toBe("33%");
+    expect(percent(3, 6035, 2)).toBe("0,05%");
+    expect(percent(1, 0)).toBe("—");
+    expect(signedPercent(6.21)).toBe("+6,2%");
+    expect(signedPercent(-3)).toBe("−3,0%");
+    expect(signedPercent(0)).toBe("0%");
+  });
+
+  it("kỳ báo cáo trên viên", () => {
+    expect(periodPill({ y1: 2021, y2: 2025, m1: 1, m2: 12, full: false })).toBe("2021–2025 · tháng 1–12");
+    expect(periodPill({ y1: 2025, y2: 2025, m1: 6, m2: 6, full: true })).toBe("2025 · tháng 6");
+  });
+
+  it("vạch trục tròn số và phủ giá trị lớn nhất", () => {
+    expect(niceTicks(412)).toEqual([0, 200, 400, 600]);
+    expect(niceTicks(450)).toEqual([0, 200, 400, 600]);
+    expect(niceTicks(7)).toEqual([0, 2.5, 5, 7.5]);
+    expect(niceTicks(0)).toEqual([0, 1]);
+    for (const max of [1, 9, 99, 1234, 98410]) expect(niceTicks(max).at(-1)!).toBeGreaterThanOrEqual(max);
+  });
+});

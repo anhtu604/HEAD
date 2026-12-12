@@ -210,6 +210,19 @@ internal sealed class WorkBridge(SessionManager session, string dataDirectory, T
         return new JsonArray(province.Communes.Select(c => (JsonNode?)new JsonObject { ["code"] = c.Code, ["name"] = c.Name }).ToArray());
     }
 
+    /// <summary>Tuyến đã lưu, đổi lỗi phiên thành lỗi cầu nối.</summary>
+    public Tier? CurrentTier()
+    {
+        try
+        {
+            return ReadTier();
+        }
+        catch (SessionException ex)
+        {
+            throw new BridgeException(ex.Code, ex.Message);
+        }
+    }
+
     /// <summary>Tuyến đã lưu; chưa chọn hoặc giá trị hỏng thì null.</summary>
     internal Tier? ReadTier()
     {

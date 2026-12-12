@@ -1,0 +1,189 @@
+// Biểu đồ SVG tự vẽ theo concept Tình hình dịch, Chất lượng dữ liệu (thiết kế 12.3). Chỉ dùng token màu, không thư viện.
+import type { ReactNode } from "react";
+import { niceTicks } from "../work/analysis";
+import { formatNumber } from "../work/work";
+
+/** Vòng tỷ lệ: nền nhạt, cung màu theo phần trăm, chữ ở giữa (tùy chọn). */
+export function Ring({ part, whole, size = 68, stroke = 7, label, center, tone = "ok" }: {
+  part: number;
+  whole: number;
+  size?: number;
+  stroke?: number;
+  label: string;
+  center?: string | undefined;
+  tone?: "ok" | "warn" | "brand";
+}) {
+  const r = size / 2 - stroke / 2 - 1;
+  const c = 2 * Math.PI * r;
+  const share = whole > 0 ? Math.min(1, Math.max(0, part / whole)) : 0;
+  const color = tone === "ok" ? "var(--color-ok)" : tone === "warn" ? "var(--color-warn)" : "var(--color-brand)";
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} className="flex-none">
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--color-divider)" strokeWidth={stroke} />
+      {share > 0 ? (
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={`${(share * c).toFixed(1)} ${c.toFixed(1)}`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      ) : null}
+      {center ? (
+        <text x={size / 2} y={size / 2 + size * 0.07} textAnchor="middle" className="fill-ink font-semibold" style={{ fontSize: size * 0.2 }}>
+          {center}
+        </text>
+      ) : null}
+    </svg>
+  );
+}
+
+/** Thanh mảnh tỷ lệ (`.pb` của concept). */
+export function Meter({ share, className = "", tone = "brand" }: { share: number; className?: string; tone?: "brand" | "warn" }) {
+  const w = `${Math.max(0, Math.min(1, share)) * 100}%`;
+  return (
+    <span aria-hidden className={`block h-1 overflow-hidden rounded-[2px] bg-divider ${className}`}>
+      <span className={`block h-full rounded-[2px] ${tone === "warn" ? "bg-warn" : "bg-brand"}`} style={{ width: w }} />
+    </span>
+  );
+}
+
+/** Chú giải một chuỗi: ô màu hoặc vạch, nhãn. */
+export function Legend({ color, label, line }: { color: string; label: string; line?: boolean }) {
+  return (
+    <span className="flex items-center gap-1.5 text-footnote text-muted">
+      <span aria-hidden className={line ? "h-[3px] w-3.5 rounded-[2px]" : "size-2.5 rounded-[3px]"} style={{ background: color }} />
+      {label}
+    </span>
+  );
+}
+
+/** Cột ca mới theo năm và đường tử vong, chung một trục. */
+export function YearChart({ rows, label }: { rows: { label: string; bar: number; line: number }[]; label: string }) {
+  const W = 620;
+  const H = 250;
+  const left = 44;
+  const right = 8;
+  const base = 216;
+  const top = 16;
+  const max = Math.max(1, ...rows.map((r) => Math.max(r.bar, r.line)));
+  const ticks = niceTicks(max);
+  const scale = (base - top) / ticks[ticks.length - 1]!;
+  const slot = (W - left - right) / Math.max(1, rows.length);
+  const barW = Math.min(40, slot * 0.6);
+  const x = (i: number) => left + slot * i + slot / 2;
+  const y = (v: number) => base - v * scale;
+  const line = rows.map((r, i) => `${x(i).toFixed(1)},${y(r.line).toFixed(1)}`).join(" ");
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={label}>
+      {ticks.map((t) => (
+        <g key={t}>
+          <line x1={left} x2={W - right} y1={y(t)} y2={y(t)} stroke="var(--color-divider)" />
+          <text x={left - 8} y={y(t) + 4} textAnchor="end" className="fill-muted" style={{ fontSize: 11 }}>
+            {formatNumber(t)}
+          </text>
+        </g>
+      ))}
+      {rows.map((r, i) => (
+        <g key={r.label}>
+          <rect x={x(i) - barW / 2} y={y(r.bar)} width={barW} height={Math.max(0, base - y(r.bar))} rx={5} fill="var(--color-s-a)">
+            <title>{`${r.label}: ${formatNumber(r.bar)} ca mới, ${formatNumber(r.line)} tử vong`}</title>
+          </rect>
+          <text x={x(i)} y={H - 8} textAnchor="middle" className="fill-muted" style={{ fontSize: 11 }}>
+            {r.label}
+          </text>
+        </g>
+      ))}
+      {rows.length > 1 ? <polyline points={line} fill="none" stroke="var(--color-s-b)" strokeWidth={2.5} strokeLinejoin="round" /> : null}
+      {rows.map((r, i) => (
+        <circle key={r.label} cx={x(i)} cy={y(r.line)} r={3.5} fill="var(--color-surface)" stroke="var(--color-s-b)" strokeWidth={2} />
+      ))}
+    </svg>
+  );
+}
+
+/** Cột đứng theo nhóm (nhóm tuổi), số trên đầu cột. */
+export function Columns({ rows, label }: { rows: { label: string; value: number }[]; label: string }) {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return (
+    <div role="img" aria-label={label} className="flex h-[150px] items-end gap-3.5 pt-2">
+      {rows.map((r) => (
+        <div key={r.label} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
+          <span className="text-footnote font-semibold text-ink">{formatNumber(r.value)}</span>
+          <span className="w-full max-w-10 rounded-t-[6px] rounded-b-[2px] bg-s-a" style={{ height: `${(r.value / max) * 100}px` }} />
+          <span className="text-caption text-muted">{r.label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export const SERIES = ["var(--color-s-a)", "var(--color-s-c)", "var(--color-s-b)", "var(--color-s-d)", "var(--color-s-e)"];
+
+/** Thanh chồng 100% và danh sách nhãn, tỷ lệ bên dưới. */
+export function StackBar({ rows, label, format }: { rows: { label: string; value: number }[]; label: string; format: (v: number) => string }) {
+  const total = rows.reduce((s, r) => s + r.value, 0);
+  return (
+    <>
+      <div role="img" aria-label={label} className="flex h-3.5 gap-0.5 overflow-hidden rounded-[7px]">
+        {rows.map((r, i) =>
+          r.value > 0 ? <span key={r.label} style={{ width: `${(r.value / total) * 100}%`, background: SERIES[i % SERIES.length] }} /> : null,
+        )}
+      </div>
+      <div className="flex flex-col gap-2">
+        {rows.map((r, i) => (
+          <span key={r.label} className="flex items-center gap-2.5 text-body">
+            <span aria-hidden className="size-2.5 flex-none rounded-[3px]" style={{ background: SERIES[i % SERIES.length] }} />
+            <span className="flex-1">{r.label}</span>
+            <b className="font-semibold">{format(r.value)}</b>
+          </span>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** Danh sách thanh ngang: nhãn, số, thanh tỷ lệ so với dòng lớn nhất. */
+export function BarList({ rows, aside }: { rows: { label: string; value: number }[]; aside?: (v: number) => ReactNode }) {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return (
+    <div className="flex flex-col gap-3">
+      {rows.map((r) => (
+        <div key={r.label} className="flex flex-col gap-1.5">
+          <span className="flex items-baseline gap-2.5 text-body">
+            <span className="flex-1">{r.label}</span>
+            <b className="font-semibold">{formatNumber(r.value)}</b>
+            {aside ? aside(r.value) : null}
+          </span>
+          <Meter share={r.value / max} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Tháp tuổi: nam bên trái, nữ bên phải, cùng thang. */
+export function Pyramid({ rows, label }: { rows: { label: string; male: number; female: number }[]; label: string }) {
+  const max = Math.max(1, ...rows.flatMap((r) => [r.male, r.female]));
+  return (
+    <div role="img" aria-label={label} className="flex flex-col gap-[5px]">
+      {rows.map((r) => (
+        <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_64px_minmax(0,1fr)] items-center gap-2">
+          <span className="flex items-center justify-end gap-2">
+            <span className="text-footnote text-muted">{formatNumber(r.male)}</span>
+            <span className="h-4 rounded-l-[4px] rounded-r-[2px] bg-s-a" style={{ width: `${(r.male / max) * 85}%` }} />
+          </span>
+          <span className="text-center text-footnote text-muted">{r.label}</span>
+          <span className="flex items-center gap-2">
+            <span className="h-4 rounded-l-[2px] rounded-r-[4px] bg-s-c" style={{ width: `${(r.female / max) * 85}%` }} />
+            <span className="text-footnote text-muted">{formatNumber(r.female)}</span>
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}

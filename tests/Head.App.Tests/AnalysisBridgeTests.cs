@@ -1,0 +1,174 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using Head.App;
+using Head.Data;
+using Head.Engine.Geo;
+using Head.Security;
+using Head.Session;
+using Microsoft.Data.Sqlite;
+
+namespace Head.App.Tests;
+
+/// <summary>Cầu nối <c>analysis.run</c> trên tệp CSV giả: phạm vi tuyến, bộ lọc, kỳ báo cáo, bộ nhớ đệm, phiên khóa.</summary>
+public sealed class AnalysisBridgeTests : IDisposable
+{
+    private static readonly KdfParameters Fast = new(8 * 1024, 1);
+    private readonly DirectoryInfo dir = Directory.CreateTempSubdirectory("head-analysis-");
+    private readonly SessionManager session;
+    private readonly WorkBridge work;
+    private readonly AnalysisBridge analysis;
+    private readonly CatalogProvince province = AreaCatalog.Default.FindProvince("79")!;
+
+    public AnalysisBridgeTests()
+    {
+        session = new SessionManager(dir.FullName, "2.0.0-test", kdf: Fast);
+        session.CreateAccount("Cán bộ thử", "mat-khau-thu-nghiem-1", withRecovery: false);
+        work = new WorkBridge(session, dir.FullName);
+        analysis = new AnalysisBridge(session);
+    }
+
+    public void Dispose()
+    {
+        session.Dispose();
+        SqliteConnection.ClearAllPools();
+        dir.Delete(recursive: true);
+    }
+
+    /// <summary>
+    /// 6 hồ sơ bịa ở hai xã của tỉnh đang chọn và 1 hồ sơ ở tỉnh khác; 1 người tử vong; BN006 là bản ghi trùng CCCD của
+    /// BN005 nên bị gộp.
+    /// </summary>
+    private void ImportSample()
+    {
+        var a = province.Communes[0].Name;
+        var b = province.Communes[1].Name;
+        string[] lines =
+        [
+            "Mã bệnh nhân,Họ và tên,Năm sinh,Giới tính,Tỉnh/TP hiện tại,Xã/Phường hiện tại,Ngày XNKĐ,Ngày tử vong,Đối tượng,Đường lây,Dân tộc,Số CCCD",
+            $"BN001,Nguyễn Văn Thử,1990,Nam,{province.Name},{a},05/03/2024,,Nghiện chích ma túy,Tiêm chích ma túy,Kinh,079090000001",
+            $"BN002,Trần Thị Mẫu,1985,Nữ,{province.Name},{a},10/06/2025,,,Tình dục khác giới,Kinh,079185000002",
+            $"BN003,Lê Văn Giả,1970,Nam,{province.Name},{b},01/02/2023,15/08/2025,,Tình dục khác giới,Hoa,",
+            $"BN004,Phạm Văn Bịa,2001,Nam,{province.Name},{b},20/09/2025,,MSM,Tình dục đồng giới nam,Kinh,123",
+            $"BN005,Hoàng Thị Thử,1995,Nữ,{province.Name},{b},12/04/2025,,,Tình dục khác giới,,079195000005",
+            $"BN006,Hoàng Thị Thử,1995,Nữ,{province.Name},{b},12/04/2025,,,Tình dục khác giới,,079195000005",
+            "BN007,Đỗ Văn Ngoài,1980,Nam,Tỉnh Khác Xa,Xã Không Có,03/03/2025,,,Tình dục khác giới,Kinh,",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_thu.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+    }
+
+    private JsonNode Run(JsonObject? p = null) => analysis.Begin("analysis.run", p, work.CurrentTier())()!;
+
+    private void SetProvinceTier() =>
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TINH", ["area"] = new JsonObject { ["provinceCode"] = province.Code } });
+
+    [Fact]
+    public void Without_data_or_when_locked_it_refuses()
+    {
+        var e = Assert.Throws<BridgeException>(() => Run());
+        Assert.Equal("analysis.noData", e.Code);
+        session.Lock(LockReason.Manual);
+        e = Assert.Throws<BridgeException>(() => Run());
+        Assert.Equal("locked", e.Code);
+    }
+
+    [Fact]
+    public void Province_tier_counts_only_its_records_and_reports_quality()
+    {
+        ImportSample();
+        SetProvinceTier();
+        var r = Run();
+
+        Assert.Equal(5, r["inScope"]!.GetValue<int>());
+        Assert.Equal("2025-09-20", r["cutoff"]!.GetValue<string>());
+        var epi = r["epi"]!;
+        Assert.Equal(5, epi["total"]!.GetValue<int>());
+        Assert.Equal(4, epi["alive"]!.GetValue<int>());
+        Assert.Equal(1, epi["dead"]!.GetValue<int>());
+        Assert.NotNull(epi["population"]);
+        Assert.Equal(2, epi["communes"]!.AsArray().Count);
+        Assert.Null(epi["bench"]);
+        Assert.Equal(2023, r["period"]!["y1"]!.GetValue<int>());
+        Assert.Equal(2025, r["period"]!["y2"]!.GetValue<int>());
+        Assert.Equal(1, epi["periodDeaths"]!.GetValue<int>());
+
+        var q = r["quality"]!;
+        Assert.Equal(1, q["dedup"]!["cccd"]!.GetValue<int>());
+        Assert.True(q["cccdInvalid"]!.GetValue<int>() >= 1);
+        // Chất lượng tính trên dữ liệu thô: BN005 và bản ghi trùng BN006 đều thiếu dân tộc.
+        var missingEthnicity = q["missing"]!.AsArray().First(m => m!["label"]!.GetValue<string>() == "Thiếu thông tin dân tộc")!;
+        Assert.Equal(2, missingEthnicity["count"]!.GetValue<int>());
+        Assert.Equal(5, q["alive"]!.GetValue<int>());
+        Assert.Equal(15, q["logic"]!.AsArray().Count);
+
+        // Tuyến tỉnh lọc được theo xã, không lọc theo tỉnh.
+        var options = r["filters"]!["options"]!.AsObject();
+        Assert.False(options.ContainsKey("province"));
+        Assert.Equal(2, options["communeKey"]!.AsArray().Count);
+    }
+
+    [Fact]
+    public void Filters_and_period_change_the_numbers()
+    {
+        ImportSample();
+        SetProvinceTier();
+        var sex = Run(new JsonObject { ["filter"] = new JsonObject { ["sex"] = new JsonArray("Nam") } });
+        Assert.Equal(3, sex["epi"]!["total"]!.GetValue<int>());
+        Assert.Equal(["Nam"], sex["filters"]!["applied"]!["sex"]!.AsArray().Select(v => v!.GetValue<string>()));
+
+        var y2025 = Run(new JsonObject { ["period"] = new JsonObject { ["y1"] = 2025, ["y2"] = 2025, ["m1"] = 1, ["m2"] = 12, ["full"] = true } });
+        Assert.Equal(3, y2025["epi"]!["periodNew"]!.GetValue<int>());
+        Assert.Single(y2025["epi"]!["years"]!.AsArray());
+
+        var early = Run(new JsonObject { ["cutoff"] = "2024-12-31" });
+        Assert.Equal(2, early["epi"]!["total"]!.GetValue<int>());
+
+        Assert.Throws<BridgeException>(() => Run(new JsonObject { ["filter"] = new JsonObject { ["hoTen"] = new JsonArray("x") } }));
+        Assert.Throws<BridgeException>(() => Run(new JsonObject { ["period"] = new JsonObject { ["y1"] = 2025, ["y2"] = 2024, ["m1"] = 1, ["m2"] = 12 } }));
+        Assert.Throws<BridgeException>(() => Run(new JsonObject { ["cutoff"] = "31/12/2024" }));
+    }
+
+    [Fact]
+    public void Commune_tier_compares_with_the_province_and_hides_area_filters()
+    {
+        ImportSample();
+        work.Invoke("tier.set", new JsonObject
+        {
+            ["id"] = "XA",
+            ["area"] = new JsonObject { ["provinceCode"] = province.Code, ["communeCode"] = province.Communes[1].Code },
+        });
+        var r = Run(new JsonObject { ["filter"] = new JsonObject { ["communeKey"] = new JsonArray("x|y") } });
+        Assert.Equal(3, r["epi"]!["total"]!.GetValue<int>());
+        Assert.Equal(5, r["epi"]!["bench"]!["total"]!.GetValue<int>());
+        Assert.Null(r["epi"]!["population"]);
+        Assert.False(r["filters"]!["options"]!.AsObject().ContainsKey("communeKey"));
+        Assert.False(r["filters"]!["applied"]!.AsObject().ContainsKey("communeKey"));
+    }
+
+    [Fact]
+    public void Result_holds_no_personal_fields()
+    {
+        ImportSample();
+        SetProvinceTier();
+        var text = Run().ToJsonString();
+        foreach (var personal in new[] { "Nguyễn Văn Thử", "BN001", "079090000001", "Hoàng Thị Thử" })
+        {
+            Assert.DoesNotContain(personal, text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Lock_drops_the_cached_records()
+    {
+        ImportSample();
+        SetProvinceTier();
+        Run();
+        Assert.NotNull(CachedField());
+        session.Lock(LockReason.Manual);
+        Assert.Null(CachedField());
+    }
+
+    private object? CachedField() =>
+        typeof(AnalysisBridge).GetField("loaded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(analysis);
+}

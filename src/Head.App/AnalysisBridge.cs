@@ -1,0 +1,489 @@
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Head.Data;
+using Head.Domain.Js;
+using Head.Domain.Tables;
+using Head.Engine.Classification;
+using Head.Engine.Columns;
+using Head.Engine.Epi;
+using Head.Engine.Filters;
+using Head.Engine.Intake;
+using Head.Engine.Quality;
+using Head.Engine.Records;
+using Head.Engine.Reports;
+using Head.Engine.Tiers;
+using Head.Session;
+
+namespace Head.App;
+
+/// <summary>Bộ HIV INFO đang dùng đã chạy các bước nạp, giữ trong bộ nhớ của phiên cho tới khi khóa hoặc đổi tệp, đổi tuyến.</summary>
+internal sealed record LoadedAnalysis(
+    long DatasetId, DatasetInfo Info, Tier? Tier, IntakeResult Intake, DuplicateState State, QualityAggregator Quality,
+    EpiAggregator Epi, IReadOnlyList<CaseRecord> Scoped, IReadOnlyList<int> DataYears,
+    Func<CaseRecord, bool> InScope, Func<CaseRecord, bool> InBench);
+
+/// <summary>
+/// <c>analysis.run</c>: phân tích bộ HIV INFO đang dùng theo tuyến, bộ lọc chung, kỳ báo cáo và ngày chốt, cho màn Tình
+/// hình dịch và Chất lượng dữ liệu. Chia hai bước như nạp tệp: <see cref="Begin"/> đọc CSDL trên luồng giao diện, phần
+/// tính toán trả về chạy ở luồng nền. Kết quả chỉ có số tổng hợp và nhãn, không có dòng hồ sơ.
+/// </summary>
+internal sealed class AnalysisBridge
+{
+    private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
+
+    /// <summary>Các mục thiếu thông tin (bảng 14 của HEAD 1.0), theo thứ tự <see cref="QualitySummary.Missing"/>.</summary>
+    private static readonly string[] MissingLabels =
+    [
+        "Thiếu cả CMND/CCCD",
+        "Thiếu Xã/Phường hiện tại",
+        "Thiếu Hiện trạng cư trú – Tỉnh hiện tại",
+        "Thiếu Hiện trạng cư trú – Tỉnh thường trú",
+        "Thiếu thông tin dân tộc",
+        "Thiếu/Không rõ đối tượng",
+        "Thiếu/không có/không rõ đường lây hoặc đường lây không hợp lý",
+    ];
+
+    /// <summary>Cờ tính trên toàn bộ hồ sơ thô (bảng 17: cờ 6, 13–15), còn lại tính trên hồ sơ thô còn sống.</summary>
+    private static readonly HashSet<int> AllRecordFlags = [5, 12, 13, 14];
+
+    /// <summary>Sáu nhóm tuổi của người còn sống (<c>be</c>), theo thứ tự tháp tuổi.</summary>
+    private static readonly string[] AliveAgeGroups = ["<18", "18–29", "30–44", "45–59", "60–74", "75+"];
+
+    private static readonly string[] CascadeLabels =
+        ["Ca mới có ngày XNKĐ", "Đồng ý làm XN nhiễm mới", "Có kết quả XN nhanh", "XN nhanh: nhiễm mới", "Kết luận nhiễm mới"];
+
+    private readonly SessionManager session;
+    private readonly TimeProvider time;
+    private readonly object gate = new();
+    private LoadedAnalysis? loaded;
+
+    public AnalysisBridge(SessionManager session, TimeProvider? clock = null)
+    {
+        this.session = session;
+        time = clock ?? TimeProvider.System;
+        session.Locked += _ => Forget();
+    }
+
+    public static bool Handles(string method) => method.StartsWith("analysis.", StringComparison.Ordinal);
+
+    /// <summary>Bỏ bộ dữ liệu đang giữ trong bộ nhớ (khóa phiên, nạp hoặc gỡ tệp).</summary>
+    public void Forget()
+    {
+        lock (gate)
+        {
+            loaded = null;
+        }
+    }
+
+    /// <summary>Bước 1, trên luồng giao diện: kiểm tra tham số, đọc tuyến và (khi cần) dòng gốc từ CSDL.</summary>
+    /// <returns>Phần tính toán, chạy được ở luồng nền.</returns>
+    public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier)
+    {
+        if (method != "analysis.run")
+        {
+            throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
+        }
+
+        HeadDatabase db;
+        try
+        {
+            db = session.Database;
+        }
+        catch (SessionException ex)
+        {
+            throw new BridgeException(ex.Code, ex.Message);
+        }
+
+        var info = db.Datasets.Active(DatasetKinds.HivInfo) ?? throw new BridgeException("analysis.noData", "Chưa có tệp HIV INFO.");
+        var request = AnalysisRequest.Parse(p);
+        LoadedAnalysis? cached;
+        lock (gate)
+        {
+            cached = loaded is { } l && l.DatasetId == info.Id && TierScope.Key(l.Tier) == TierScope.Key(tier) ? l : null;
+        }
+
+        var table = cached is null ? db.Datasets.Load(info) : null;
+        var today = DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
+        return () =>
+        {
+            var data = cached ?? Prepare(info, tier, table!, today);
+            lock (gate)
+            {
+                loaded = data;
+            }
+
+            return Run(data, request, today);
+        };
+    }
+
+    private static LoadedAnalysis Prepare(DatasetInfo info, Tier? tier, ImportedTable table, DateOnly today)
+    {
+        var exportDate = DateOnly.TryParseExact(info.ExportDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : today;
+        IntakeResult intake;
+        try
+        {
+            intake = CaseIntake.Prepare(table, new IntakeOptions(exportDate, today.Year));
+        }
+        catch (IntakeException ex)
+        {
+            throw new BridgeException("analysis.invalid", ex.Message);
+        }
+
+        var flags = new LogicFlags(intake.Columns, intake.Map, exportDate, today.Year);
+
+        // Phạm vi tuyến so khớp tên, mã tỉnh, xã cho từng hồ sơ; tính một lần cho mọi bản ghi rồi dùng lại ở mỗi lần lọc.
+        var all = intake.DedupedRecords.Concat(intake.RawRecords).Concat(intake.SecondaryRecords).Distinct(ReferenceEqualityComparer.Instance).Cast<CaseRecord>();
+        var inScope = new HashSet<CaseRecord>(ReferenceEqualityComparer.Instance);
+        var inBench = new HashSet<CaseRecord>(ReferenceEqualityComparer.Instance);
+        foreach (var r in all)
+        {
+            if (TierScope.InScope(r, tier))
+            {
+                inScope.Add(r);
+            }
+
+            if (TierScope.InBenchScope(r, tier))
+            {
+                inBench.Add(r);
+            }
+        }
+
+        var scoped = intake.DedupedRecords.Where(inScope.Contains).ToList();
+        return new LoadedAnalysis(
+            info.Id, info, tier, intake, DuplicateState.From(intake), new QualityAggregator(intake.Columns, intake.Map, flags),
+            new EpiAggregator(intake.Columns, intake.Map, TierScope.InstituteVariant(tier, instituteBuild: false)),
+            scoped, ReportPeriods.DataYears(scoped), inScope.Contains, inBench.Contains);
+    }
+
+    private static JsonObject Run(LoadedAnalysis data, AnalysisRequest request, DateOnly today)
+    {
+        var tier = data.Tier;
+        var intake = data.Intake;
+        var cutoff = request.Cutoff ?? intake.DefaultCutoff;
+        var period = request.Period ?? ReportPeriods.Default(data.DataYears, cutoff, today.Year);
+        var areaKeys = AreaFilterKeys(tier);
+        var selection = request.Filter
+            .Where(e => !FilterKeys.Area.Contains(e.Key) || areaKeys.Contains(e.Key))
+            .ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
+        var filter = new CaseFilter(selection);
+        var records = new FilteredRecords(
+            intake.DedupedRecords, intake.RawRecords, intake.SecondaryRecords, filter, period, cutoff, data.InScope, data.InBench);
+        var summary = AnalysisSummary.Compute(
+            records, data.Epi, data.Quality, data.State, intake.SecondaryRecords.Count, today, withBench: tier?.Id == TierIds.Commune);
+
+        return new JsonObject
+        {
+            ["dataset"] = new JsonObject
+            {
+                ["fileName"] = data.Info.FileName,
+                ["exportDate"] = data.Info.ExportDate,
+                ["rowCount"] = data.Info.RowCount,
+            },
+            ["inScope"] = data.Scoped.Count,
+            ["cutoff"] = Iso(cutoff),
+            ["defaultCutoff"] = Iso(intake.DefaultCutoff),
+            ["lifeCutoff"] = Iso(summary.Context.LifeCutoff),
+            ["period"] = PeriodJson(period, cutoff),
+            ["dataYears"] = Array(data.DataYears.Select(y => (JsonNode?)y)),
+            ["filters"] = FiltersJson(data, selection, areaKeys),
+            ["epi"] = EpiJson(data, records, summary, selection, period, cutoff),
+            ["quality"] = QualityJson(intake.Map, records, summary, period, cutoff),
+        };
+    }
+
+    /// <summary>Bộ lọc địa bàn dùng được theo tuyến: tuyến xã đã cố định địa bàn, tuyến tỉnh không lọc theo tỉnh.</summary>
+    private static IReadOnlyList<string> AreaFilterKeys(Tier? tier) => tier?.Id switch
+    {
+        TierIds.Commune => [],
+        TierIds.Province => [FilterKeys.Region, FilterKeys.CommuneKey],
+        _ => [FilterKeys.Province, FilterKeys.Region, FilterKeys.CommuneKey],
+    };
+
+    private static JsonObject FiltersJson(LoadedAnalysis data, IReadOnlyDictionary<string, IReadOnlySet<string>> selection, IReadOnlyList<string> areaKeys)
+    {
+        var rows = data.Scoped;
+        var provinces = selection.GetValueOrDefault(FilterKeys.Province);
+        var regions = selection.GetValueOrDefault(FilterKeys.Region);
+        var options = new JsonObject();
+        if (areaKeys.Contains(FilterKeys.Province))
+        {
+            options[FilterKeys.Province] = Options(FilterOptions.Provinces(rows));
+        }
+
+        if (areaKeys.Contains(FilterKeys.Region))
+        {
+            options[FilterKeys.Region] = Options(FilterOptions.Regions(rows, provinces));
+        }
+
+        if (areaKeys.Contains(FilterKeys.CommuneKey))
+        {
+            options[FilterKeys.CommuneKey] = Array(FilterOptions.Communes(rows, provinces, regions).Select(c => (JsonNode?)new JsonObject
+            {
+                ["value"] = c.Key,
+                ["label"] = c.Name,
+                ["hint"] = c.Province.Length > 0 ? c.Province : null,
+            }));
+        }
+
+        options[FilterKeys.Residence] = Options(FilterOptions.Residences(rows));
+        options[FilterKeys.Sex] = Options(FilterOptions.Sexes(rows));
+        options[FilterKeys.Age] = Options(FilterOptions.Ages(rows));
+        options[FilterKeys.Risk] = Options(FilterOptions.Risks(rows));
+
+        var applied = new JsonObject();
+        foreach (var (key, values) in selection)
+        {
+            applied[key] = Array(values.Select(v => (JsonNode?)v));
+        }
+
+        return new JsonObject { ["options"] = options, ["applied"] = applied };
+    }
+
+    private static JsonObject EpiJson(
+        LoadedAnalysis data, FilteredRecords records, AnalysisSummary summary, IReadOnlyDictionary<string, IReadOnlySet<string>> selection,
+        ReportPeriod period, DateOnly? cutoff)
+    {
+        var a = summary.Epi;
+        var kpi = summary.Kpi;
+        var tier = data.Tier;
+
+        // Dân số chỉ có theo tỉnh: không tính tỷ lệ trên dân số khi địa bàn nhỏ hơn tỉnh.
+        JsonObject? population = null;
+        if (tier?.Id != TierIds.Commune && !selection.ContainsKey(FilterKeys.CommuneKey) && !selection.ContainsKey(FilterKeys.Region))
+        {
+            var estimate = Population.Estimate(Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped));
+            if (estimate.Value > 0 && estimate.Missing.Count == 0)
+            {
+                population = new JsonObject { ["value"] = estimate.Value, ["perHundredK"] = a.Alive * 100000.0 / estimate.Value };
+            }
+        }
+
+        var years = ReportPeriods.Years(period, cutoff);
+        var yearRows = years.Select(y => (JsonNode?)new JsonObject
+        {
+            ["year"] = y,
+            ["label"] = ReportPeriods.ComparisonYearLabel(y, period, cutoff),
+            ["newCases"] = a.NewCases.Get(y),
+            ["deaths"] = a.Deaths.Get(y),
+        });
+
+        JsonObject? change = null;
+        if (years.Count >= 2)
+        {
+            var last = a.NewCases.Get(years[^1]);
+            var previous = a.NewCases.Get(years[^2]);
+            if (previous > 0)
+            {
+                change = new JsonObject { ["year"] = years[^1], ["previous"] = years[^2], ["percent"] = (last - previous) * 100.0 / previous };
+            }
+        }
+
+        var communes = a.Communes
+            .Where(c => CommuneName(c.Key) != RecordNormalizer.UnknownPlace)
+            .Select(c => (JsonNode?)new JsonObject
+            {
+                ["key"] = c.Key,
+                ["name"] = CommuneName(c.Key),
+                ["province"] = c.Key.Split('|')[0],
+                ["total"] = c.Value[0],
+                ["alive"] = c.Value[1],
+                ["dead"] = c.Value[2],
+            });
+
+        JsonObject? bench = null;
+        if (summary.Bench is { } b)
+        {
+            bench = new JsonObject
+            {
+                ["label"] = tier?.Area.ProvinceName ?? "Toàn tỉnh",
+                ["total"] = b.Total,
+                ["alive"] = b.Alive,
+                ["dead"] = b.Dead,
+            };
+        }
+
+        var periodNew = records.PeriodNew;
+        var pyramid = Order(AliveAgeGroups, a.AlivePyramid.Select(e => e.Key.Split('|')[0]).Distinct())
+            .Select(g => (JsonNode?)new JsonObject
+            {
+                ["label"] = g,
+                ["male"] = a.AlivePyramid.Get(g + "|M"),
+                ["female"] = a.AlivePyramid.Get(g + "|F"),
+                ["unknown"] = a.AlivePyramid.Get(g + "|U"),
+            });
+
+        return new JsonObject
+        {
+            ["total"] = a.Total,
+            ["alive"] = a.Alive,
+            ["dead"] = a.Dead,
+            ["unknownDeath"] = a.UnknownDeath,
+            ["ratio"] = kpi.Ratio,
+            ["onArt"] = a.OnArt,
+            ["notes"] = kpi.Notes(),
+            ["firstYear"] = data.DataYears.Count > 0 ? data.DataYears[0] : null,
+            ["population"] = population,
+            ["periodNew"] = periodNew.Count,
+            ["periodDeaths"] = records.PeriodDeaths.Count,
+            ["change"] = change,
+            ["years"] = Array(yearRows),
+            ["communes"] = Array(communes),
+            ["bench"] = bench,
+            ["newAge"] = Counts(periodNew, r => r.Age, HivClassifier.AgeGroups),
+            ["newSex"] = Counts(periodNew, r => r.Sex, []),
+            ["newRoute"] = Counts(periodNew, r => r.Route, []),
+            ["newRisk"] = Counts(periodNew, r => r.Risk, []),
+            ["pyramid"] = Array(pyramid),
+            ["ethnicity"] = Array(a.AliveEthnicity.OrderByDescending(e => e.Value).Select(e => (JsonNode?)Pair(e.Key, e.Value))),
+        };
+    }
+
+    private static JsonObject QualityJson(ColumnMap map, FilteredRecords records, AnalysisSummary summary, ReportPeriod period, DateOnly? cutoff)
+    {
+        var q = summary.Quality;
+        bool Has(string col) => col.Length > 0;
+        bool[] available = [Has(map.Cmnd) || Has(map.Cccd), Has(map.CommuneCurrent), Has(map.ResCurrent), Has(map.ResPermanent),
+            Has(map.Ethnicity), Has(map.Risk), Has(map.Route)];
+        var missing = MissingLabels.Select((label, i) => (JsonNode?)new JsonObject
+        {
+            ["label"] = label,
+            ["count"] = available[i] ? q.Missing[i] : null,
+            ["base"] = q.Alive,
+        }).ToList();
+        missing.Add(new JsonObject { ["label"] = "Thiếu/sai ngày XNKĐ", ["count"] = summary.Epi.MissingDx, ["base"] = summary.Epi.Total });
+
+        var logic = LogicFlags.Names.Select((label, i) => (JsonNode?)new JsonObject
+        {
+            ["label"] = label,
+            ["count"] = AllRecordFlags.Contains(i) ? q.LogicTotal[i] : q.Logic[i],
+            ["allRecords"] = AllRecordFlags.Contains(i),
+        });
+
+        var years = ReportPeriods.Years(period, cutoff);
+        var cascade = new int[5];
+        foreach (var y in years)
+        {
+            if (summary.Epi.CascadeByYear.TryGetValue(y, out var c))
+            {
+                for (var i = 0; i < 5; i++)
+                {
+                    cascade[i] += c[i];
+                }
+            }
+        }
+
+        var hasXnnm = Has(map.RapidRecent) || Has(map.ConsentRecent) || Has(map.Recent);
+        return new JsonObject
+        {
+            ["records"] = q.Records,
+            ["alive"] = q.Alive,
+            ["aliveIssue"] = q.AliveAnyIssue,
+            ["anyIssue"] = q.AnyIssue,
+            ["dedup"] = new JsonObject { ["total"] = q.Dedup.Sum(), ["cccd"] = q.Dedup[0], ["cmnd"] = q.Dedup[1], ["xnkd"] = q.Dedup[2] },
+            ["cccdChecked"] = Has(map.Cccd),
+            ["cccdInvalid"] = q.CccdInvalid,
+            ["cccdPresent"] = q.CccdPresent,
+            ["cccdConflict"] = q.CccdConflict,
+            ["suspectAvailable"] = Has(map.Name) && Has(map.Birth) && Has(map.Sex),
+            ["suspect"] = q.SuspectHtnsg,
+            ["suspectGroups"] = q.SuspectHtnsgGroups,
+            ["secondary"] = records.Secondary.Count,
+            ["missing"] = new JsonArray([.. missing]),
+            ["logic"] = Array(logic),
+            ["logicAny"] = q.LogicAny,
+            ["xnnm"] = hasXnnm
+                ? new JsonObject
+                {
+                    ["years"] = ReportPeriods.YearRange(years),
+                    ["steps"] = Array(CascadeLabels.Select((l, i) => (JsonNode?)Pair(l, cascade[i]))),
+                }
+                : null,
+        };
+    }
+
+    private static JsonObject PeriodJson(ReportPeriod period, DateOnly? cutoff) => new()
+    {
+        ["y1"] = period.Y1,
+        ["y2"] = period.Y2,
+        ["m1"] = period.M1,
+        ["m2"] = period.M2,
+        ["full"] = period.Comparison == PeriodComparison.Full,
+        ["label"] = ReportPeriods.PeriodLabel(period, cutoff),
+        ["comparisonLabel"] = ReportPeriods.ComparisonLabel(period, cutoff),
+    };
+
+    /// <summary>Đếm theo nhóm; nhóm có thứ tự cố định đứng trước theo thứ tự đó, còn lại theo số giảm dần.</summary>
+    private static JsonArray Counts(IEnumerable<CaseRecord> rows, Func<CaseRecord, string> key, IReadOnlyList<string> order)
+    {
+        var counts = rows.GroupBy(key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        var known = order.Where(counts.ContainsKey);
+        var rest = counts.Keys.Where(k => !order.Contains(k)).OrderByDescending(k => counts[k]).ThenBy(k => k, StringComparer.Ordinal);
+        return Array(known.Concat(rest).Select(k => (JsonNode?)Pair(k, counts[k])));
+    }
+
+    private static IEnumerable<string> Order(IReadOnlyList<string> order, IEnumerable<string> present)
+    {
+        var set = present.ToHashSet(StringComparer.Ordinal);
+        return order.Where(set.Contains).Concat(set.Where(g => !order.Contains(g)).Order(StringComparer.Ordinal));
+    }
+
+    private static JsonObject Pair(string label, int value) => new() { ["label"] = label, ["value"] = value };
+
+    private static JsonArray Options(IEnumerable<string> values) =>
+        Array(values.Select(v => (JsonNode?)new JsonObject { ["value"] = v, ["label"] = v }));
+
+    private static JsonArray Array(IEnumerable<JsonNode?> items) => new([.. items]);
+
+    private static string CommuneName(string key) => key.IndexOf('|') is var i and >= 0 ? key[(i + 1)..] : key;
+
+    private static string? Iso(DateOnly? d) => d?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+}
+
+/// <summary>Tham số của <c>analysis.run</c>: { filter: { khóa: [giá trị] }, period: { y1, y2, m1, m2, full }, cutoff }.</summary>
+internal sealed record AnalysisRequest(
+    IReadOnlyDictionary<string, IReadOnlySet<string>> Filter, ReportPeriod? Period, DateOnly? Cutoff)
+{
+    public static AnalysisRequest Parse(JsonNode? p)
+    {
+        var filter = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
+        if (p?["filter"] is JsonObject f)
+        {
+            foreach (var (key, value) in f)
+            {
+                if (!FilterKeys.General.Contains(key))
+                {
+                    throw new BridgeException("invalid_params", "Bộ lọc không hỗ trợ: " + key);
+                }
+
+                if (value is JsonArray values && values.Count > 0)
+                {
+                    filter[key] = values.Select(v => v?.GetValue<string>() ?? "").ToHashSet(StringComparer.Ordinal);
+                }
+            }
+        }
+
+        ReportPeriod? period = null;
+        if (p?["period"] is JsonObject o)
+        {
+            int Int(string name) => o[name]?.GetValue<int>() ?? throw new BridgeException("invalid_params", "Thiếu kỳ báo cáo.");
+            var (y1, y2, m1, m2) = (Int("y1"), Int("y2"), Int("m1"), Int("m2"));
+            if (y1 < 1900 || y2 < y1 || y2 > 9999 || m1 is < 1 or > 12 || m2 is < 1 or > 12)
+            {
+                throw new BridgeException("invalid_params", "Kỳ báo cáo không hợp lệ.");
+            }
+
+            var full = o["full"]?.GetValue<bool>() ?? false;
+            period = new ReportPeriod(y1, y2, m1, m2, full ? PeriodComparison.Full : PeriodComparison.Same);
+        }
+
+        DateOnly? cutoff = null;
+        if (p?["cutoff"]?.GetValue<string>() is { Length: > 0 } c)
+        {
+            cutoff = DateOnly.TryParseExact(c, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+                ? d
+                : throw new BridgeException("invalid_params", "Ngày chốt không hợp lệ.");
+        }
+
+        return new AnalysisRequest(filter, period, cutoff);
+    }
+}

@@ -1,0 +1,136 @@
+// Kết quả của analysis.run (AnalysisBridge.cs) và các hàm định dạng cho màn Tình hình dịch, Chất lượng dữ liệu.
+import { formatDate, formatNumber } from "./work";
+
+export type FilterKey = "province" | "region" | "communeKey" | "residence" | "sex" | "age" | "risk";
+export type FilterSelection = Partial<Record<FilterKey, string[]>>;
+export type FilterOption = { value: string; label: string; hint?: string | null };
+export type PeriodQuery = { y1: number; y2: number; m1: number; m2: number; full: boolean };
+export type AnalysisQuery = { filter: FilterSelection; period: PeriodQuery | null; cutoff: string | null };
+
+export type Count = { label: string; value: number };
+
+export type EpiResult = {
+  total: number;
+  alive: number;
+  dead: number;
+  unknownDeath: number;
+  ratio: string;
+  onArt: number;
+  notes: string;
+  firstYear: number | null;
+  population: { value: number; perHundredK: number } | null;
+  periodNew: number;
+  periodDeaths: number;
+  change: { year: string; previous: string; percent: number } | null;
+  years: { year: string; label: string; newCases: number; deaths: number }[];
+  communes: { key: string; name: string; province: string; total: number; alive: number; dead: number }[];
+  bench: { label: string; total: number; alive: number; dead: number } | null;
+  newAge: Count[];
+  newSex: Count[];
+  newRoute: Count[];
+  newRisk: Count[];
+  pyramid: { label: string; male: number; female: number; unknown: number }[];
+  ethnicity: Count[];
+};
+
+export type QualityResult = {
+  records: number;
+  alive: number;
+  aliveIssue: number;
+  anyIssue: number;
+  dedup: { total: number; cccd: number; cmnd: number; xnkd: number };
+  cccdChecked: boolean;
+  cccdInvalid: number;
+  cccdPresent: number;
+  cccdConflict: number;
+  suspectAvailable: boolean;
+  suspect: number;
+  suspectGroups: number;
+  secondary: number;
+  missing: { label: string; count: number | null; base: number }[];
+  logic: { label: string; count: number; allRecords: boolean }[];
+  logicAny: number;
+  xnnm: { years: string; steps: Count[] } | null;
+};
+
+export type AnalysisResult = {
+  dataset: { fileName: string; exportDate: string | null; rowCount: number };
+  inScope: number;
+  cutoff: string | null;
+  defaultCutoff: string | null;
+  lifeCutoff: string;
+  period: PeriodQuery & { label: string; comparisonLabel: string };
+  dataYears: number[];
+  filters: { options: Partial<Record<FilterKey, FilterOption[]>>; applied: FilterSelection };
+  epi: EpiResult;
+  quality: QualityResult;
+};
+
+/** Thứ tự và nhãn của các bộ lọc chung trên thanh lọc (concept: Địa bàn, Khu vực, Cư trú, Giới tính, Nhóm tuổi, Đối tượng). */
+export const FILTERS: { key: FilterKey; label: string }[] = [
+  { key: "province", label: "Tỉnh" },
+  { key: "communeKey", label: "Địa bàn" },
+  { key: "region", label: "Khu vực" },
+  { key: "residence", label: "Cư trú" },
+  { key: "sex", label: "Giới tính" },
+  { key: "age", label: "Nhóm tuổi" },
+  { key: "risk", label: "Đối tượng" },
+];
+
+export const emptyQuery = (): AnalysisQuery => ({ filter: {}, period: null, cutoff: null });
+
+/** Giá trị hiện trên viên lọc: "Tất cả", tên mục đã chọn, hoặc "N mục". */
+export function filterValue(selected: string[] | undefined, options: FilterOption[] | undefined): string {
+  if (!selected || selected.length === 0) return "Tất cả";
+  if (selected.length === 1) return options?.find((o) => o.value === selected[0])?.label ?? selected[0]!;
+  return `${selected.length} mục`;
+}
+
+export const activeFilterCount = (f: FilterSelection) => Object.values(f).filter((v) => v && v.length > 0).length;
+
+/** Đổi tập giá trị của một bộ lọc; bỏ chọn hết thì xóa khóa. Đổi tỉnh, khu vực thì bỏ xã đã chọn (danh sách xã đổi theo). */
+export function setFilter(f: FilterSelection, key: FilterKey, values: string[]): FilterSelection {
+  const next: FilterSelection = { ...f };
+  if (values.length === 0) delete next[key];
+  else next[key] = values;
+  if (key === "province" || key === "region") delete next.communeKey;
+  return next;
+}
+
+/** "87,4%", một chữ số thập phân; mẫu số 0 là "—". */
+export function percent(part: number, whole: number, digits = 1): string {
+  if (!whole) return "—";
+  return `${(Math.round((part / whole) * 100 * 10 ** digits) / 10 ** digits).toLocaleString("vi-VN", { maximumFractionDigits: digits })}%`;
+}
+
+export const decimal = (n: number, digits = 1) => n.toLocaleString("vi-VN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+/** "+6,2%" hoặc "−3,0%". */
+export function signedPercent(p: number): string {
+  const v = decimal(Math.abs(p));
+  return p > 0 ? `+${v}%` : p < 0 ? `−${v}%` : "0%";
+}
+
+export const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
+
+/** "2021–2025 · tháng 1–12" cho viên Kỳ báo cáo. */
+export function periodPill(p: PeriodQuery): string {
+  const years = p.y1 === p.y2 ? String(p.y1) : `${p.y1}–${p.y2}`;
+  const months = p.m1 === p.m2 ? `tháng ${p.m1}` : `tháng ${p.m1}–${p.m2}`;
+  return `${years} · ${months}`;
+}
+
+export function headerLine(r: AnalysisResult): string {
+  return `HIV INFO xuất ${formatDate(r.dataset.exportDate)} · ${formatNumber(r.dataset.rowCount)} dòng`;
+}
+
+/** Thang tròn cho trục: 0, bước, 2 bước, 3 bước với bước là số "đẹp" (1, 2, 2,5, 5 × 10^n). */
+export function niceTicks(max: number, count = 3): number[] {
+  if (max <= 0) return [0, 1];
+  const raw = max / count;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = ([1, 2, 2.5, 5, 10].find((m) => m * mag >= raw) ?? 10) * mag;
+  const ticks: number[] = [];
+  for (let v = 0; v < max + step; v += step) ticks.push(Math.round(v * 100) / 100);
+  return ticks;
+}

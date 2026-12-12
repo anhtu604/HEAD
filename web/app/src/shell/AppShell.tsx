@@ -1,12 +1,17 @@
 // Khung chính sau khi mở khóa và chọn tuyến (concept 4–14): thanh điều hướng trái chia nhóm, vùng nội dung bên phải.
-// Các màn phân tích được dựng ở bước sau; đến lúc đó mục tương ứng hiện trạng thái trống.
-import { useState } from "react";
+// Tình hình dịch và Chất lượng dùng chung một truy vấn phân tích (bộ lọc, kỳ, ngày chốt); các màn chưa dựng hiện trạng thái trống.
+import { useState, type ReactNode } from "react";
 import type { Bridge } from "../bridge";
 import type { HostInfo } from "../host";
 import { initials, type SessionStatus, type Theme } from "../session/session";
 import { Avatar } from "../ui/controls";
 import { Mark, NavIcon, type IconName } from "../ui/icons";
 import { formatBytes, tierBadge, type DataList, type TierId, type TierSelection } from "../work/work";
+import { Epidemic } from "../screens/analysis/Epidemic";
+import { CutoffPill, FilterBar } from "../screens/analysis/FilterBar";
+import { Quality } from "../screens/analysis/Quality";
+import { headerLine, type AnalysisResult } from "../work/analysis";
+import { useAnalysis } from "../work/useAnalysis";
 import { Settings } from "./Settings";
 import { Sources } from "./Sources";
 
@@ -72,6 +77,10 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   const current = items.find((i) => i.id === chosen) ?? items[0]!;
   const screen = current.id;
   const badge = tierBadge(tier);
+  const activeId = data.datasets.find((d) => d.kind === "hivinfo" && d.active)?.id ?? null;
+  const analysis = useAnalysis(bridge, activeId);
+  const analytic = screen === "epi" || screen === "quality";
+  const result = analysis.result;
 
   return (
     <div className="flex min-h-screen bg-canvas">
@@ -134,7 +143,22 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
               Lưu mã hóa trên máy · {formatBytes(data.storageBytes)}
             </span>
           ) : null}
+          {analytic && analysis.busy ? (
+            <span role="status" className="text-footnote text-muted">
+              Đang tính…
+            </span>
+          ) : null}
+          {screen === "epi" && result ? (
+            <span className="flex items-center gap-2 text-footnote text-muted">
+              <span aria-hidden className="size-2 rounded-pill bg-ok" />
+              {headerLine(result)}
+            </span>
+          ) : null}
+          {screen === "quality" && result ? <CutoffPill result={result} query={analysis.query} update={analysis.update} /> : null}
         </header>
+        {analytic && result ? (
+          <FilterBar result={result} query={analysis.query} update={analysis.update} withPeriod={screen === "epi"} />
+        ) : null}
         {screen === "settings" ? (
           <Settings
             bridge={bridge}
@@ -148,12 +172,57 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
           />
         ) : screen === "sources" ? (
           <Sources bridge={bridge} tier={tier.id} data={data} onDataChanged={onDataChanged} />
+        ) : analytic ? (
+          <AnalysisBody
+            error={analysis.error}
+            result={result}
+            areaLabel={tier.areaLabel}
+            onRetry={() => analysis.update({})}
+          >
+            {result ? screen === "epi" ? <Epidemic result={result} tier={tier} /> : <Quality result={result} /> : null}
+          </AnalysisBody>
         ) : (
           <Empty />
         )}
       </main>
     </div>
   );
+}
+
+function AnalysisBody({ error, result, areaLabel, onRetry, children }: {
+  error: string | null;
+  result: AnalysisResult | null;
+  areaLabel: string;
+  onRetry: () => void;
+  children: ReactNode;
+}) {
+  if (error) {
+    return (
+      <div role="alert" className="flex items-center gap-3 rounded-card bg-alarm-wash px-6 py-5 text-body text-alarm">
+        <span className="flex-1">Không phân tích được tệp: {error}</span>
+        <button type="button" onClick={onRetry} className="press cursor-pointer font-semibold text-brand">
+          Thử lại
+        </button>
+      </div>
+    );
+  }
+  if (!result) {
+    return (
+      <div className="flex flex-col gap-2 rounded-card bg-surface px-6 py-8 shadow-[inset_0_0_0_1px_var(--color-divider)]">
+        <span className="text-headline font-semibold">Đang đọc tệp HIV INFO</span>
+        <span className="text-body text-muted">Lần đầu mở sau khi mở khóa, HEAD đọc lại và gộp trùng toàn bộ tệp; tệp lớn có thể mất vài chục giây.</span>
+      </div>
+    );
+  }
+  if (result.inScope === 0) {
+    return (
+      <div className="flex flex-col gap-2 rounded-card bg-surface px-6 py-8 shadow-[inset_0_0_0_1px_var(--color-divider)]">
+        <span className="text-headline font-semibold">Tệp không có hồ sơ thuộc {areaLabel}</span>
+        <span className="text-body text-muted">Kiểm tra lại tuyến công tác hoặc chọn tệp HIV INFO của địa bàn này ở mục Nguồn dữ liệu.</span>
+      </div>
+    );
+  }
+  return <>{children}</>;
 }
 
 function Empty() {
