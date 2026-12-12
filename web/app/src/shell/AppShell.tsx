@@ -1,4 +1,4 @@
-// Khung chính sau khi mở khóa (concept 4–14): thanh điều hướng trái chia nhóm, vùng nội dung bên phải.
+// Khung chính sau khi mở khóa và chọn tuyến (concept 4–14): thanh điều hướng trái chia nhóm, vùng nội dung bên phải.
 // Các màn phân tích được dựng ở bước sau; đến lúc đó mục tương ứng hiện trạng thái trống.
 import { useState } from "react";
 import type { Bridge } from "../bridge";
@@ -6,11 +6,12 @@ import type { HostInfo } from "../host";
 import { initials, type SessionStatus, type Theme } from "../session/session";
 import { Avatar } from "../ui/controls";
 import { Mark, NavIcon, type IconName } from "../ui/icons";
+import { formatBytes, tierBadge, type DataList, type TierId, type TierSelection } from "../work/work";
 import { Settings } from "./Settings";
+import { Sources } from "./Sources";
 
 export type ScreenId = "epi" | "quality" | "issues" | "reports" | "tt05" | "link" | "hmed" | "a6" | "sources" | "settings";
-type Tier = "XA" | "TINH" | "VIEN" | "TW";
-type NavItem = { id: ScreenId; name: string; icon: IconName; tiers?: Tier[] };
+type NavItem = { id: ScreenId; name: string; icon: IconName; tiers?: TierId[] };
 
 const NAV: { label: string; items: NavItem[] }[] = [
   {
@@ -46,16 +47,31 @@ const NAV: { label: string; items: NavItem[] }[] = [
 ];
 
 /** Mục điều hướng theo tuyến (TierPolicy); chưa chọn tuyến thì ẩn các mục chỉ dành cho một số tuyến. */
-export function navFor(tier: Tier | null) {
+export function navFor(tier: TierId | null) {
   return NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.tiers || (tier !== null && i.tiers.includes(tier))) })).filter((g) => g.items.length > 0);
 }
 
-type Props = { bridge: Bridge; status: SessionStatus; host: HostInfo | null; theme: Theme; onTheme: (t: Theme) => void; onStatusChanged: () => void };
+type Props = {
+  bridge: Bridge;
+  status: SessionStatus;
+  host: HostInfo | null;
+  theme: Theme;
+  onTheme: (t: Theme) => void;
+  onStatusChanged: () => void;
+  tier: TierSelection;
+  data: DataList;
+  onDataChanged: () => void;
+  onChangeTier: () => void;
+};
 
-export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged }: Props) {
-  const [screen, setScreen] = useState<ScreenId>("epi");
-  const nav = navFor(null);
-  const current = NAV.flatMap((g) => g.items).find((i) => i.id === screen)!;
+export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged, tier, data, onDataChanged, onChangeTier }: Props) {
+  const [chosen, setChosen] = useState<ScreenId>("epi");
+  const nav = navFor(tier.id);
+  const items = nav.flatMap((g) => g.items);
+  // Đổi sang tuyến không có màn đang mở (ví dụ TT05 ở tuyến xã) thì về Tình hình dịch.
+  const current = items.find((i) => i.id === chosen) ?? items[0]!;
+  const screen = current.id;
+  const badge = tierBadge(tier);
 
   return (
     <div className="flex min-h-screen bg-canvas">
@@ -64,10 +80,15 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
           <Mark size={32} />
           <span className="text-title3 font-semibold">HEAD</span>
         </div>
-        <div className="mx-0.5 mb-2.5 flex flex-col gap-0.5 rounded-[12px] bg-on-rail-wash px-3 py-2.5">
-          <span className="text-caption text-on-rail-dim">Tuyến công tác</span>
-          <span className="text-callout font-semibold">Chưa chọn</span>
-        </div>
+        <button
+          type="button"
+          onClick={onChangeTier}
+          aria-label={`Tuyến công tác: ${badge.title}${badge.sub ? ", " + badge.sub : ""}. Đổi tuyến`}
+          className="press mx-0.5 mb-2.5 flex cursor-pointer flex-col gap-0.5 rounded-[12px] bg-on-rail-wash px-3 py-2.5 text-left hover:shadow-[inset_0_0_0_1px_var(--color-on-rail-dim)]"
+        >
+          <span className="text-caption text-on-rail-dim">{badge.title}</span>
+          <span className="text-callout font-semibold">{badge.sub || badge.title}</span>
+        </button>
         <nav aria-label="Màn hình" className="flex flex-col gap-0.5">
           {nav.map((g) => (
             <div key={g.label} className="flex flex-col gap-0.5">
@@ -79,7 +100,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                     key={it.id}
                     type="button"
                     aria-current={on ? "page" : undefined}
-                    onClick={() => setScreen(it.id)}
+                    onClick={() => setChosen(it.id)}
                     className={`press flex min-h-10 cursor-pointer items-center gap-3 rounded-[10px] px-3 text-callout hover:bg-on-rail-wash ${on ? "bg-on-rail-wash font-semibold text-on-rail" : "text-on-rail-dim"}`}
                   >
                     <NavIcon name={it.icon} />
@@ -105,9 +126,28 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
         </div>
       </aside>
       <main key={screen} className="fade-in flex min-w-0 flex-1 flex-col gap-[22px] px-9 pt-[26px] pb-12">
-        <h1 className="text-title1 font-semibold">{current.name}</h1>
+        <header className="flex flex-wrap items-center gap-3.5">
+          <h1 className="flex-1 text-title1 font-semibold">{current.name}</h1>
+          {screen === "sources" ? (
+            <span className="flex items-center gap-2 text-footnote text-muted">
+              <NavIcon name="shield" size={15} />
+              Lưu mã hóa trên máy · {formatBytes(data.storageBytes)}
+            </span>
+          ) : null}
+        </header>
         {screen === "settings" ? (
-          <Settings bridge={bridge} status={status} host={host} theme={theme} onTheme={onTheme} onStatusChanged={onStatusChanged} />
+          <Settings
+            bridge={bridge}
+            status={status}
+            host={host}
+            theme={theme}
+            onTheme={onTheme}
+            onStatusChanged={onStatusChanged}
+            tier={tier}
+            onChangeTier={onChangeTier}
+          />
+        ) : screen === "sources" ? (
+          <Sources bridge={bridge} tier={tier.id} data={data} onDataChanged={onDataChanged} />
         ) : (
           <Empty />
         )}
@@ -119,8 +159,8 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
 function Empty() {
   return (
     <div className="flex flex-col items-start gap-2 rounded-card bg-surface px-6 py-8 shadow-[inset_0_0_0_1px_var(--color-divider)]">
-      <span className="text-headline font-semibold">Chưa có dữ liệu</span>
-      <span className="text-body text-muted">Màn này hiện số liệu sau khi chọn tuyến và nạp tệp HIV INFO.</span>
+      <span className="text-headline font-semibold">Chưa có màn này</span>
+      <span className="text-body text-muted">Màn này đang được dựng; tệp HIV INFO đã nạp sẽ được phân tích tại đây.</span>
     </div>
   );
 }

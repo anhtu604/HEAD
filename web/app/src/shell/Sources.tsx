@@ -1,0 +1,170 @@
+// Nguồn dữ liệu (concept 8, đã duyệt): mỗi nguồn của tuyến một thẻ (tệp đang dùng, nạp tệp mới, gỡ), rồi các lần nạp trước.
+// Lần nạp trước chỉ còn thông tin tệp: nạp tệp mới hoặc gỡ tệp thì dòng dữ liệu cũ bị xóa khỏi máy.
+import { useState } from "react";
+import { BridgeRequestError, type Bridge } from "../bridge";
+import { Button, Card, Dialog } from "../ui/controls";
+import { NavIcon } from "../ui/icons";
+import { ImportFeedback } from "../work/ImportFeedback";
+import { useImport } from "../work/useWork";
+import {
+  formatDate,
+  formatNumber,
+  formatStamp,
+  IMPORTABLE,
+  sourceName,
+  sourcesFor,
+  type DataList,
+  type Dataset,
+  type DatasetKind,
+  type TierId,
+} from "../work/work";
+
+type Props = { bridge: Bridge; tier: TierId | null; data: DataList; onDataChanged: () => void };
+
+export function Sources({ bridge, tier, data, onDataChanged }: Props) {
+  const history = data.datasets.filter((d) => !d.active);
+  return (
+    <div className="flex max-w-[980px] flex-col gap-[18px]">
+      {sourcesFor(tier).map((s) => (
+        <SourceCard
+          key={s.kind}
+          bridge={bridge}
+          kind={s.kind}
+          name={s.name}
+          use={s.use}
+          active={data.datasets.find((d) => d.kind === s.kind && d.active) ?? null}
+          onDataChanged={onDataChanged}
+        />
+      ))}
+      <Card title="Lần nạp trước" aside={<span className="text-footnote text-muted">Chỉ giữ thông tin tệp, không giữ dữ liệu</span>}>
+        {history.length === 0 ? (
+          <span className="text-body text-muted">Chưa có</span>
+        ) : (
+          <ul className="flex flex-col">
+            {history.map((h) => (
+              <li key={h.id} className="flex flex-wrap items-center gap-x-3.5 gap-y-1 border-b border-divider py-[11px] text-body last:border-b-0">
+                <span className="w-24 text-footnote text-muted">{sourceName(h.kind)}</span>
+                <span className="min-w-[200px] flex-1 truncate font-semibold">{h.fileName}</span>
+                <span className="w-[150px] text-footnote text-muted">Xuất {formatDate(h.exportDate)}</span>
+                <span className="w-[110px] text-right text-footnote text-muted">{formatNumber(h.rowCount)} dòng</span>
+                <span className="w-[150px] text-right text-footnote text-muted">Nạp {formatStamp(h.importedAt)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+type CardProps = { bridge: Bridge; kind: DatasetKind; name: string; use: string; active: Dataset | null; onDataChanged: () => void };
+
+function SourceCard({ bridge, kind, name, use, active, onDataChanged }: CardProps) {
+  const imp = useImport(bridge, kind, onDataChanged);
+  const [confirm, setConfirm] = useState(false);
+  const importable = IMPORTABLE.includes(kind);
+
+  const actions = active ? (
+    <span className="flex items-center gap-2">
+      <Button kind="link" className="px-3 text-muted hover:text-alarm" onClick={() => setConfirm(true)} disabled={imp.busy}>
+        Gỡ
+      </Button>
+      <Button kind="secondary" busy={imp.busy} onClick={() => void imp.run()}>
+        Chọn tệp mới
+      </Button>
+    </span>
+  ) : (
+    <Button kind={importable ? "compact" : "secondary"} busy={imp.busy} disabled={!importable} onClick={() => void imp.run()}>
+      Chọn tệp
+    </Button>
+  );
+
+  return (
+    <Card
+      title={name}
+      aside={
+        <>
+          <span className="hidden text-footnote text-muted sm:inline">{use}</span>
+          <span className="flex-1" />
+          {actions}
+        </>
+      }
+      className="gap-4"
+    >
+      {active ? (
+        <div className="flex flex-col gap-3.5">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-muted">
+              <NavIcon name="file" size={20} />
+            </span>
+            <span className="min-w-0 truncate text-callout font-semibold">{active.fileName}</span>
+            <span className="inline-flex items-center gap-1.5 rounded-pill bg-ok-wash px-2.5 py-0.5 text-footnote font-semibold text-ok">
+              <NavIcon name="tick" size={13} />
+              Đủ cột bắt buộc
+            </span>
+          </div>
+          <dl className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3.5">
+            <Meta label="Ngày xuất tệp" value={formatDate(active.exportDate)} />
+            <Meta label="Số dòng" value={formatNumber(active.rowCount)} />
+            <Meta label="Nạp lúc" value={formatStamp(active.importedAt)} />
+            <Meta label="Dấu vân tệp" value={active.fingerprint} mono />
+          </dl>
+        </div>
+      ) : (
+        <span className="text-body text-muted">{importable ? "Chưa nạp." : "Chưa nạp. Bản này chưa nạp được nguồn này."}</span>
+      )}
+      <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
+      {confirm && active ? <RemoveDialog bridge={bridge} dataset={active} onClose={() => setConfirm(false)} onRemoved={onDataChanged} /> : null}
+    </Card>
+  );
+}
+
+function Meta({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-footnote text-muted">{label}</dt>
+      <dd className={`text-callout font-semibold ${mono ? "tracking-[.04em]" : ""}`}>{value}</dd>
+    </div>
+  );
+}
+
+function RemoveDialog({ bridge, dataset, onClose, onRemoved }: { bridge: Bridge; dataset: Dataset; onClose: () => void; onRemoved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isHiv = dataset.kind === "hivinfo";
+
+  async function remove() {
+    setBusy(true);
+    try {
+      await bridge.call("data.remove", { id: dataset.id });
+      onClose();
+      onRemoved();
+    } catch (e) {
+      setError(e instanceof BridgeRequestError ? e.message : "Không gỡ được tệp.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title={`Gỡ tệp ${sourceName(dataset.kind)}?`} onClose={busy ? undefined : onClose}>
+      <p className="text-body">
+        Dữ liệu của tệp <b className="font-semibold">{dataset.fileName}</b> bị xóa khỏi máy. Thông tin tệp vẫn còn ở mục Lần nạp trước; muốn phân tích lại phải
+        nạp lại tệp.
+      </p>
+      {isHiv ? <p className="text-body text-muted">Sau khi gỡ, HEAD về màn Chọn tuyến để nạp tệp HIV INFO khác.</p> : null}
+      {error ? (
+        <p role="alert" className="text-footnote text-alarm">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex justify-end gap-2.5 pt-1">
+        <Button kind="secondary" className="min-h-11" onClick={onClose} disabled={busy}>
+          Hủy
+        </Button>
+        <Button kind="danger" className="min-h-11" busy={busy} onClick={() => void remove()}>
+          Gỡ tệp
+        </Button>
+      </div>
+    </Dialog>
+  );
+}

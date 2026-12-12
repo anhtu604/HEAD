@@ -10,6 +10,7 @@
     <Project Path="src/Head.Session/Head.Session.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Head.App.Tests/Head.App.Tests.csproj" />
     <Project Path="tests/Head.Data.Tests/Head.Data.Tests.csproj" />
     <Project Path="tests/Head.Parity.Tests/Head.Parity.Tests.csproj" />
     <Project Path="tests/Head.Security.Tests/Head.Security.Tests.csproj" />

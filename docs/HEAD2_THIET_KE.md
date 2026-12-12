@@ -376,7 +376,7 @@ Cấu trúc `keystore.json`:
 - Khóa nhóm trong `dedup_decisions` là HMAC-SHA256 của khóa gộp, dùng khóa con sinh từ DEK. Tệp "Xuất cấu hình" vì vậy không chứa họ tên hay số giấy tờ.
 - Migration đánh số tuần tự, chạy trong transaction, sao lưu `head.db` vào `backup/` trước khi chạy. Phiên bản lược đồ là `PRAGMA user_version`; CSDL có lược đồ mới hơn ứng dụng thì không mở (đã làm ở P1: `HeadDatabase`, migration 1 tạo 7 bảng trên).
 - `source_rows.cells` là JSON `{"v":[…],"m":[…]}`: `v` là giá trị ô theo thứ tự cột của `datasets.columns` (null là ô JS null), `m` là chỉ số các cột không có khóa trong đối tượng JS. Đọc lại cho đúng bảng như khi nạp (kiểm thử lưu rồi đọc lại toàn bộ tệp giả của oracle).
-- Nạp tệp mới cùng loại nguồn đặt bộ mới làm bộ đang dùng, bộ cũ vẫn giữ cho tới khi người dùng xóa.
+- Nạp tệp mới cùng loại nguồn đặt bộ mới làm bộ đang dùng và xóa dòng gốc của bộ cũ trong cùng transaction; bộ cũ chỉ còn thông tin tệp (tên, ngày xuất, số dòng, thời điểm nạp) để hiện ở mục "Lần nạp trước" (theo concept Nguồn dữ liệu đã duyệt 12/12/2026). Gỡ tệp cũng chỉ xóa dòng gốc và thôi dùng (`DatasetStore.Retire`).
 
 ---
 
@@ -563,7 +563,22 @@ Thay đổi phía C#: `SessionManager.LastLockReason`, `LastLockedAt`; cầu n�
 
 Phát triển giao diện: `npm run dev` trong `web/app` dùng máy chủ giả trong bộ nhớ (`src/dev/mockHost.ts`, không vào bản dựng) thay cho C#; thêm `?state=locked` hoặc `?state=unlocked` để bắt đầu ở trạng thái đó; Ctrl+Shift+L giả lập máy ngủ. Khi chạy dev, CSP được bỏ vì chặn mã nạp nóng của Vite; bản dựng giữ nguyên CSP.
 
-Bước tiếp theo: màn Chọn tuyến và địa bàn cùng cầu nối nạp dữ liệu (`data.*`), rồi Nguồn dữ liệu, Tình hình dịch, Chất lượng dữ liệu.
+### 12.8. Chọn tuyến và nguồn dữ liệu (P2, bước 2, 12/12/2026)
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Cầu nối `tier.*` | `src/Head.App/WorkBridge.cs` | `tier.catalog` (34 tỉnh, 4 Viện), `tier.communes` (xã của một tỉnh), `tier.get`, `tier.set`. Địa bàn được kiểm tra theo danh mục; tên tỉnh, xã lấy từ danh mục, không lấy từ giao diện. Lưu ở `settings` khóa `tier` |
+| Danh mục địa bàn | `src/Head.Engine/Geo/AreaCatalog.cs` | Đọc từ `maprows.json` nhúng (3.321 xã có mã); sắp theo tên riêng, bỏ tiền tố "Tỉnh", "Thành phố", "Xã", "Phường", "Đặc khu" |
+| Cầu nối `data.*` | `WorkBridge.cs`, `BridgeHost.Import` trong `Program.cs` | `data.list` (bộ dữ liệu, dung lượng CSDL), `data.remove` (gỡ: xóa dòng gốc, giữ thông tin tệp), `data.import`: hộp thoại chọn tệp của hệ điều hành (.xlsx, .csv), đọc và chạy các bước nạp của HEAD 1.0 ở luồng nền để kiểm tra, rồi lưu trên luồng giao diện. Tệp không phân tích được (thiếu cột Tỉnh/TP, Xã/Phường hiện tại, không có dòng) bị từ chối trước khi lưu. Ngày xuất tệp là ngày sửa tệp theo giờ Việt Nam. Mỗi lúc một lần nạp. Bản này chỉ nạp được HIV INFO |
+| Màn Chọn tuyến | `web/app/src/screens/tier/TierPicker.tsx`, `ui/Picker.tsx` | Thẻ 4 tuyến, địa bàn theo tuyến (ô chọn có tìm không dấu khi danh sách dài), thẻ tệp HIV INFO, "Vào phân tích" chỉ bật khi đủ địa bàn và có tệp. Mở khi chưa có tuyến hoặc chưa có tệp; đủ cả hai thì vào thẳng khung chính |
+| Màn Nguồn dữ liệu | `web/app/src/shell/Sources.tsx` | Thẻ theo nguồn của tuyến (HIV INFO; HMED; A6 ở tuyến xã; TT05 từ tuyến tỉnh), tệp đang dùng (ngày xuất, số dòng, thời điểm nạp, dấu vân tệp), nạp tệp mới, gỡ có hỏi lại, lần nạp trước. HMED, A6, TT05 hiện thẻ chỉ đọc cho tới khi có phần đọc tệp tương ứng |
+| Khung chính, Cài đặt | `shell/AppShell.tsx`, `shell/Settings.tsx` | Thanh điều hướng theo tuyến đã lưu; dải "Tuyến công tác" bấm được để đổi tuyến; Cài đặt có thẻ "Tuyến công tác" với nút Đổi tuyến (thêm so với concept, vì màn Chọn tuyến ghi "có thể đổi tuyến trong Cài đặt") |
+
+Kiểm thử: `tests/Head.App.Tests` (kiểm tra địa bàn, nạp tệp CSV giả, thay tệp, gỡ tệp, phiên khóa), `tests/Head.Data.Tests/DatasetHistoryTests.cs`, `web/app/src/work/work.test.ts`. Đã gọi thử `tier.*`, `data.list`, `data.import` (nguồn chưa hỗ trợ) trên cửa sổ HEAD thật qua cổng gỡ lỗi; hộp thoại chọn tệp thật chưa được bấm thử.
+
+Máy chủ giả khi phát triển có danh mục tỉnh, xã bịa; thêm `&data=1` để có sẵn tuyến và tệp giả, `&import=invalid` để thử lỗi nạp tệp.
+
+Bước tiếp theo: Tình hình dịch và Chất lượng dữ liệu (cầu nối phân tích trên bộ HIV INFO đang dùng, giữ kết quả trong bộ nhớ của phiên).
 
 ---
 

@@ -63,13 +63,17 @@ export function createBridge(transport: Transport, timeoutMs = 30_000) {
   });
 
   return {
-    call<T>(method: string, params?: unknown): Promise<T> {
+    /** `wait: "unbounded"` cho lệnh chờ người dùng (hộp thoại chọn tệp): không tự hết thời gian chờ. */
+    call<T>(method: string, params?: unknown, options?: { wait?: "unbounded" }): Promise<T> {
       const id = nextId++;
       return new Promise<T>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          pending.delete(id);
-          reject(new BridgeRequestError({ code: "timeout", message: `Hết thời gian chờ: ${method}` }));
-        }, timeoutMs);
+        const timer = setTimeout(
+          () => {
+            pending.delete(id);
+            reject(new BridgeRequestError({ code: "timeout", message: `Hết thời gian chờ: ${method}` }));
+          },
+          options?.wait === "unbounded" ? 2_147_483_647 : timeoutMs,
+        );
         pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
         transport.send(JSON.stringify({ id, method, params: params ?? null }));
       });

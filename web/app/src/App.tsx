@@ -1,7 +1,11 @@
-// Gốc giao diện HEAD 2.0: nối với C#, rồi chọn màn theo trạng thái phiên (thiết kế mục 11, 12).
-//   chưa có tài khoản → Khởi tạo; đã khóa → Mở khóa; mở bằng mã khôi phục → Đặt mật khẩu mới; đã mở → Khung chính.
+// Gốc giao diện HEAD 2.0: nối với C#, rồi chọn màn theo trạng thái phiên (thiết kế mục 4.2, 11, 12).
+//   chưa có tài khoản → Khởi tạo; đã khóa → Mở khóa; mở bằng mã khôi phục → Đặt mật khẩu mới;
+//   đã mở mà chưa chọn tuyến hoặc chưa có tệp HIV INFO → Chọn tuyến; đủ cả hai → Khung chính.
 // Khi C# được mở với --report (CI), chạy màn tự kiểm tra P0 thay cho giao diện sản phẩm.
 import { useEffect, useState } from "react";
+import { TierPicker } from "./screens/tier/TierPicker";
+import type { SessionStatus, Theme } from "./session/session";
+import { useWorkspace } from "./work/useWork";
 import type { Bridge } from "./bridge";
 import { connectHost, type HostInfo } from "./host";
 import { NewPassword, Unlock } from "./screens/auth/Unlock";
@@ -59,7 +63,59 @@ function Product({ bridge, host }: { bridge: Bridge; host: HostInfo | null }) {
       return status.passwordChangeRequired ? (
         <NewPassword key={epoch} bridge={bridge} status={status} onDone={done} />
       ) : (
-        <AppShell key={epoch} bridge={bridge} status={status} host={host} theme={theme} onTheme={setTheme} onStatusChanged={done} />
+        <Workspace key={epoch} bridge={bridge} status={status} host={host} theme={theme} onTheme={setTheme} onStatusChanged={done} />
       );
   }
+}
+
+type WorkspaceProps = { bridge: Bridge; status: SessionStatus; host: HostInfo | null; theme: Theme; onTheme: (t: Theme) => void; onStatusChanged: () => void };
+
+/** Phiên đã mở: vào thẳng phân tích khi đã có tuyến và tệp HIV INFO (concept đã duyệt), không thì màn Chọn tuyến. */
+function Workspace(props: WorkspaceProps) {
+  const { bridge, status } = props;
+  const ws = useWorkspace(bridge);
+  const [view, setView] = useState<"picker" | "shell" | null>(null);
+  const ready = ws.tier !== null && ws.active !== null;
+
+  useEffect(() => {
+    if (!ws.loaded) return;
+    // Lần đầu: chọn màn theo dữ liệu. Sau đó chỉ tự về Chọn tuyến khi mất điều kiện (gỡ tệp HIV INFO).
+    setView((v) => (v === null ? (ready ? "shell" : "picker") : v === "shell" && !ready ? "picker" : v));
+  }, [ws.loaded, ready]);
+
+  if (ws.error && !ws.loaded) {
+    return (
+      <div className="grid min-h-screen place-items-center p-8 text-body text-alarm" role="alert">
+        Không đọc được tuyến và nguồn dữ liệu: {ws.error}
+      </div>
+    );
+  }
+  if (view === null || !ws.data) return null;
+
+  if (view === "picker" || !ws.tier) {
+    return (
+      <TierPicker
+        bridge={bridge}
+        status={status}
+        tier={ws.tier}
+        active={ws.active}
+        onDataChanged={() => void ws.refresh()}
+        onEnter={(t) => {
+          ws.setTier(t);
+          setView("shell");
+        }}
+        onCancel={ready ? () => setView("shell") : undefined}
+      />
+    );
+  }
+
+  return (
+    <AppShell
+      {...props}
+      tier={ws.tier}
+      data={ws.data}
+      onDataChanged={() => void ws.refresh()}
+      onChangeTier={() => setView("picker")}
+    />
+  );
 }

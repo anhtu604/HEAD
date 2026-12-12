@@ -9,6 +9,9 @@
     <PackageReference Include="Photino.NET" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Head.App.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Head.Domain\Head.Domain.csproj" />
     <ProjectReference Include="..\Head.Engine\Head.Engine.csproj" />
     <ProjectReference Include="..\Head.Import\Head.Import.csproj" />

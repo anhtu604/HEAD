@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import {
+  datasetLine,
+  draftComplete,
+  draftFrom,
+  emptyDraft,
+  fold,
+  formatBytes,
+  formatDate,
+  formatStamp,
+  importErrorText,
+  placeTitle,
+  sourcesFor,
+  tierBadge,
+  type Dataset,
+  type TierSelection,
+} from "./work";
+
+const sel = (id: TierSelection["id"], areaLabel: string): TierSelection => ({
+  id,
+  area: { provinceCode: "90", provinceName: "Tỉnh An Hòa", communeCode: null, communeName: null, institute: null },
+  label: "Tuyến",
+  shortLabel: "Tuyến ngắn",
+  areaLabel,
+});
+
+describe("địa bàn", () => {
+  it("đủ địa bàn theo từng tuyến", () => {
+    expect(draftComplete(emptyDraft("TW"))).toBe(true);
+    expect(draftComplete(emptyDraft("TINH"))).toBe(false);
+    expect(draftComplete({ ...emptyDraft("TINH"), provinceCode: "90" })).toBe(true);
+    expect(draftComplete({ ...emptyDraft("XA"), provinceCode: "90" })).toBe(false);
+    expect(draftComplete({ ...emptyDraft("XA"), provinceCode: "90", communeCode: "90001" })).toBe(true);
+    expect(draftComplete({ ...emptyDraft("VIEN"), provinceCode: "90" })).toBe(false);
+    expect(draftComplete({ ...emptyDraft("VIEN"), institute: "IPHCM" })).toBe(true);
+  });
+
+  it("lấy lại địa bàn đã lưu, chưa có thì mặc định tuyến tỉnh", () => {
+    expect(draftFrom(null)).toEqual(emptyDraft("TINH"));
+    expect(draftFrom(sel("TINH", "Tỉnh An Hòa")).provinceCode).toBe("90");
+  });
+
+  it("tiêu đề dải trái", () => {
+    expect(placeTitle(emptyDraft("TW"), {})).toBe("Toàn quốc");
+    expect(placeTitle(emptyDraft("TINH"), {})).toBe("Chọn tỉnh, thành phố");
+    expect(placeTitle(emptyDraft("XA"), { province: "Tỉnh An Hòa" })).toBe("Tỉnh An Hòa");
+    expect(placeTitle(emptyDraft("XA"), { province: "Tỉnh An Hòa", commune: "Phường An Lạc" })).toBe("Phường An Lạc, Tỉnh An Hòa");
+  });
+
+  it("nhãn tuyến ở thanh điều hướng", () => {
+    expect(tierBadge(null).title).toBe("Chưa chọn");
+    expect(tierBadge(sel("TINH", "Tỉnh An Hòa"))).toEqual({ title: "Tuyến ngắn", sub: "Tỉnh An Hòa" });
+    expect(tierBadge(sel("TW", "Toàn quốc (34 tỉnh/TP · 4 Viện)")).sub).toBe("Toàn quốc");
+  });
+
+  it("tìm không dấu", () => {
+    expect(fold("  Phường Đông Hưng ")).toBe("phuong dong hung");
+    expect(fold("Tỉnh Quảng Yên").includes(fold("quang yen"))).toBe(true);
+  });
+});
+
+describe("nguồn dữ liệu", () => {
+  it("nguồn theo tuyến", () => {
+    expect(sourcesFor("XA").map((s) => s.kind)).toEqual(["hivinfo", "hmed", "a6"]);
+    expect(sourcesFor("TINH").map((s) => s.kind)).toEqual(["hivinfo", "hmed", "tt05"]);
+    expect(sourcesFor("TW").map((s) => s.kind)).toEqual(["hivinfo", "hmed", "tt05"]);
+  });
+
+  it("định dạng ngày, giờ, dung lượng", () => {
+    expect(formatDate("2026-12-01")).toBe("01/12/2026");
+    expect(formatDate(null)).toBe("—");
+    const now = new Date(2026, 11, 12, 21, 0);
+    expect(formatStamp(new Date(2026, 11, 12, 8, 14).toISOString(), now)).toBe("08:14 hôm nay");
+    expect(formatStamp(new Date(2026, 11, 1, 8, 14).toISOString(), now)).toBe("01/12/2026 08:14");
+    expect(formatBytes(300)).toBe("1 KB");
+    expect(formatBytes(5.25 * 1024 * 1024)).toBe("5,3 MB");
+    expect(formatBytes(41 * 1024 * 1024)).toBe("41 MB");
+  });
+
+  it("dòng mô tả tệp đang dùng", () => {
+    const d: Dataset = {
+      id: 1,
+      kind: "hivinfo",
+      fileName: "tep.xlsx",
+      fingerprint: "3f9a·c41e",
+      exportDate: "2026-12-01",
+      importedAt: new Date(2026, 11, 12, 8, 14).toISOString(),
+      rowCount: 18402,
+      active: true,
+    };
+    expect(datasetLine(d, new Date(2026, 11, 12, 20, 0))).toBe("Xuất ngày 01/12/2026 · 18.402 dòng · đã lưu trên máy từ 08:14 hôm nay");
+  });
+
+  it("thông báo lỗi nạp tệp", () => {
+    expect(importErrorText("file.invalid", "Không nhận diện được Tỉnh/TP hiện tại.")).toBe("Không nhận diện được Tỉnh/TP hiện tại.");
+    expect(importErrorText("data.busy", "")).toMatch(/^Đang nạp/);
+    expect(importErrorText("internal", "")).toBe("Không nạp được tệp.");
+  });
+});

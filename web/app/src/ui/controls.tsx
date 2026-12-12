@@ -1,10 +1,11 @@
 // Thành phần dùng chung của HEAD 2.0 (thiết kế 12.2, concept P2). Chỉ tô màu bằng token trong index.css.
 import { useEffect, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 
-type ButtonKind = "primary" | "secondary" | "danger" | "link";
+type ButtonKind = "primary" | "compact" | "secondary" | "danger" | "link";
 
 const BUTTON: Record<ButtonKind, string> = {
   primary: "min-h-12 rounded-pill bg-brand px-6 text-callout font-semibold text-on-brand shadow-cta hover:shadow-cta-hover",
+  compact: "min-h-9 rounded-pill bg-brand px-4 text-body font-semibold text-on-brand shadow-cta hover:shadow-cta-hover",
   secondary: "min-h-9 rounded-pill px-4 text-body font-semibold text-brand shadow-[inset_0_0_0_1px_var(--color-edge)] hover:bg-surface-2",
   danger: "min-h-12 rounded-pill bg-alarm px-6 text-callout font-semibold text-on-brand",
   link: "min-h-8 rounded-ctl px-1 text-body font-semibold text-brand hover:text-accent",

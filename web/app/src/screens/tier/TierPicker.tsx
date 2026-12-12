@@ -1,0 +1,283 @@
+// Chọn tuyến và địa bàn (concept 3, đã duyệt): thẻ 4 tuyến, địa bàn theo tuyến, tệp HIV INFO đang dùng, nút Vào phân tích.
+// Mở lần đầu sau khi tạo tài khoản, khi chưa có tệp HIV INFO, hoặc khi người dùng đổi tuyến.
+import { useCallback, useEffect, useState } from "react";
+import { BridgeRequestError, type Bridge } from "../../bridge";
+import { initials, type SessionStatus } from "../../session/session";
+import { Avatar, Button } from "../../ui/controls";
+import { Mark, NavIcon } from "../../ui/icons";
+import { Picker } from "../../ui/Picker";
+import { ImportFeedback } from "../../work/ImportFeedback";
+import { useImport } from "../../work/useWork";
+import {
+  datasetLine,
+  draftComplete,
+  draftFrom,
+  placeTitle,
+  TIER_CARDS,
+  type Catalog,
+  type Commune,
+  type Dataset,
+  type Draft,
+  type TierId,
+  type TierSelection,
+} from "../../work/work";
+
+type Props = {
+  bridge: Bridge;
+  status: SessionStatus;
+  tier: TierSelection | null;
+  active: Dataset | null;
+  onDataChanged: () => void;
+  onEnter: (tier: TierSelection) => void;
+  /** Có khi mở từ khung chính để đổi tuyến: quay lại mà không lưu. */
+  onCancel?: (() => void) | undefined;
+};
+
+const BARS = [8, 13, 18, 22];
+
+export function TierPicker({ bridge, status, tier, active, onDataChanged, onEnter, onCancel }: Props) {
+  const [draft, setDraft] = useState<Draft>(() => draftFrom(tier));
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [communes, setCommunes] = useState<{ province: string; list: Commune[] } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const imp = useImport(bridge, "hivinfo", onDataChanged);
+
+  useEffect(() => {
+    bridge
+      .call<Catalog>("tier.catalog")
+      .then(setCatalog)
+      .catch(() => setError("Không đọc được danh mục địa bàn."));
+  }, [bridge]);
+
+  const province = draft.provinceCode;
+  useEffect(() => {
+    if (draft.id !== "XA" || !province || communes?.province === province) return;
+    let stale = false;
+    bridge
+      .call<Commune[]>("tier.communes", { provinceCode: province })
+      .then((list) => {
+        if (!stale) setCommunes({ province, list });
+      })
+      .catch(() => setError("Không đọc được danh sách xã, phường."));
+    return () => {
+      stale = true;
+    };
+  }, [bridge, draft.id, province, communes?.province]);
+
+  const pickTier = (id: TierId) => setDraft((d) => ({ ...d, id }));
+  const pickProvince = (code: string) => setDraft((d) => (d.provinceCode === code ? d : { ...d, provinceCode: code, communeCode: null }));
+  const communeList = communes?.province === province ? communes.list : null;
+
+  const names = {
+    province: catalog?.provinces.find((p) => p.code === draft.provinceCode)?.name,
+    commune: communeList?.find((c) => c.code === draft.communeCode)?.name,
+    institute: catalog?.institutes.find((i) => i.id === draft.institute)?.name,
+  };
+
+  const enter = useCallback(async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const saved = await bridge.call<TierSelection>("tier.set", {
+        id: draft.id,
+        area: { provinceCode: draft.provinceCode, communeCode: draft.communeCode, institute: draft.institute },
+      });
+      onEnter(saved);
+    } catch (e) {
+      setError(e instanceof BridgeRequestError ? e.message : "Không lưu được tuyến.");
+      setSaving(false);
+    }
+  }, [bridge, draft, onEnter]);
+
+  const complete = draftComplete(draft);
+  const blocker = !complete ? "Chọn đủ địa bàn để vào phân tích" : !active ? "Chọn tệp HIV INFO để vào phân tích" : null;
+
+  return (
+    <div className="flex min-h-screen flex-wrap bg-canvas">
+      <aside className="flex max-w-[460px] flex-[1_1_380px] flex-col gap-7 bg-rail px-11 py-12 text-on-rail">
+        <div className="flex items-center gap-3.5">
+          <Mark size={44} />
+          <span className="flex flex-col">
+            <span className="text-title1 font-semibold">HEAD</span>
+            <span className="text-footnote text-on-rail-dim">Giám sát dịch HIV</span>
+          </span>
+        </div>
+        <div className="flex-1" />
+        <PlaceArt />
+        <div key={placeTitle(draft, names)} className="fade-in text-title2 font-semibold">
+          {placeTitle(draft, names)}
+        </div>
+        <div className="flex-1" />
+        <div className="flex flex-col gap-1.5 text-footnote text-on-rail-dim">
+          <span className="flex items-center gap-2">
+            <NavIcon name="shield" size={16} />
+            Ngoại tuyến hoàn toàn · dữ liệu không rời khỏi máy
+          </span>
+          <span>HEAD 2.0 · © 2026 Cục Phòng bệnh</span>
+        </div>
+      </aside>
+
+      <main className="fade-in flex min-w-0 flex-[999_1_560px] flex-col gap-8 px-14 pt-10 pb-12">
+        <div className="flex items-center justify-end gap-2.5">
+          <button
+            type="button"
+            onClick={() => void bridge.call("session.lock").catch(() => {})}
+            aria-label="Khóa ngay"
+            className="press grid size-10 cursor-pointer place-items-center rounded-pill text-muted shadow-[inset_0_0_0_1px_var(--color-edge)] hover:text-ink"
+          >
+            <NavIcon name="lock" size={18} />
+          </button>
+          <span role="img" aria-label={`Tài khoản: ${status.userName ?? ""}`}>
+            <Avatar text={initials(status.userName)} size={40} />
+          </span>
+        </div>
+
+        <section className="flex flex-col gap-4">
+          <h1 className="text-title1 font-semibold">Tuyến công tác</h1>
+          <div role="radiogroup" aria-label="Tuyến công tác" className="grid max-w-[1000px] grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3.5">
+            {TIER_CARDS.map((t) => {
+              const on = t.id === draft.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  aria-label={`${t.name}: ${t.sub}`}
+                  onClick={() => pickTier(t.id)}
+                  className={`press flex cursor-pointer flex-col gap-3.5 rounded-[16px] px-[18px] pt-[18px] pb-4 text-left transition-[box-shadow,background-color] ${
+                    on ? "bg-chosen shadow-[inset_0_0_0_2px_var(--color-brand)]" : "bg-surface shadow-[inset_0_0_0_1px_var(--color-edge)] hover:shadow-[inset_0_0_0_1px_var(--color-brand)]"
+                  }`}
+                >
+                  <span className="flex h-[22px] items-end gap-[3px]" aria-hidden>
+                    {BARS.map((h, i) => (
+                      <span key={h} className={`w-1.5 rounded-[3px] ${i < t.level ? "bg-brand" : "bg-edge"}`} style={{ height: h }} />
+                    ))}
+                  </span>
+                  <span className="flex flex-col gap-1">
+                    <span className="text-headline font-semibold">{t.name}</span>
+                    <span className="text-footnote text-muted">{t.sub}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="flex flex-col gap-4">
+          <h2 className="text-title2 font-semibold">Địa bàn</h2>
+          <div className="grid max-w-[760px] grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-3.5">
+            {draft.id === "XA" || draft.id === "TINH" ? (
+              <Picker
+                label="Tỉnh, thành phố"
+                placeholder="Chọn tỉnh, thành phố"
+                value={draft.provinceCode}
+                loading={!catalog}
+                disabled={!catalog}
+                options={(catalog?.provinces ?? []).map((p) => ({ value: p.code, label: p.name, hint: `${p.communes} xã` }))}
+                onChange={pickProvince}
+              />
+            ) : null}
+            {draft.id === "XA" ? (
+              <Picker
+                label="Xã, phường, đặc khu"
+                placeholder={draft.provinceCode ? "Chọn xã, phường" : "Chọn tỉnh trước"}
+                value={draft.communeCode}
+                loading={!!draft.provinceCode && !communeList}
+                disabled={!communeList}
+                options={(communeList ?? []).map((c) => ({ value: c.code, label: c.name }))}
+                onChange={(code) => setDraft((d) => ({ ...d, communeCode: code }))}
+              />
+            ) : null}
+            {draft.id === "TINH" ? (
+              <div className="flex items-end pb-3 text-footnote text-muted">So sánh với khu vực Viện phụ trách theo QĐ 1108/QĐ-BYT</div>
+            ) : null}
+            {draft.id === "VIEN" ? (
+              <Picker
+                label="Viện khu vực"
+                placeholder="Chọn Viện khu vực"
+                value={draft.institute}
+                loading={!catalog}
+                disabled={!catalog}
+                options={(catalog?.institutes ?? []).map((i) => ({ value: i.id, label: i.name, hint: `${i.provinces} tỉnh` }))}
+                onChange={(id) => setDraft((d) => ({ ...d, institute: id }))}
+              />
+            ) : null}
+            {draft.id === "TW" ? <div className="col-span-full text-callout text-muted">Toàn quốc · 34 tỉnh, thành phố · 4 Viện khu vực</div> : null}
+          </div>
+        </section>
+
+        <section className="flex max-w-[760px] flex-col gap-4">
+          <h2 className="text-title2 font-semibold">Dữ liệu HIV INFO</h2>
+          <div className="flex flex-wrap items-center gap-[18px] rounded-[16px] bg-surface px-[18px] py-4 shadow-[inset_0_0_0_1px_var(--color-edge)]">
+            <span className="grid size-11 flex-none place-items-center rounded-[12px] bg-surface-2 text-brand" aria-hidden>
+              <NavIcon name="file" size={22} />
+            </span>
+            <span className="flex min-w-0 flex-[1_1_300px] flex-col gap-0.5">
+              {imp.busy ? (
+                <>
+                  <span className="text-headline font-semibold">Đang đọc tệp</span>
+                  <span className="text-footnote text-muted">Chọn tệp trong hộp thoại; HEAD kiểm tra cột và gộp trùng trước khi lưu</span>
+                </>
+              ) : active ? (
+                <>
+                  <span className="truncate text-headline font-semibold">{active.fileName}</span>
+                  <span className="text-footnote text-muted">{datasetLine(active)}</span>
+                </>
+              ) : (
+                <>
+                  <span className="text-headline font-semibold">Chưa có tệp</span>
+                  <span className="text-footnote text-muted">Tệp .xlsx hoặc .csv xuất từ HIV INFO; dữ liệu được mã hóa và lưu trên máy này</span>
+                </>
+              )}
+            </span>
+            {active && !imp.busy ? (
+              <span className="flex items-center gap-2 text-footnote font-semibold text-ok">
+                <span className="size-2 rounded-pill bg-ok" aria-hidden />
+                Đủ cột bắt buộc
+              </span>
+            ) : null}
+            <Button kind="secondary" className="min-h-11 px-[18px]" busy={imp.busy} onClick={() => void imp.run()}>
+              {active ? "Chọn tệp khác" : "Chọn tệp"}
+            </Button>
+          </div>
+          <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
+        </section>
+
+        {error ? (
+          <div role="alert" className="max-w-[760px] rounded-[12px] bg-alarm-wash px-4 py-3 text-body">
+            {error}
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-center gap-[18px] pt-1">
+          <Button kind="primary" className="px-[26px] text-headline" busy={saving} disabled={!!blocker || imp.busy} onClick={() => void enter()}>
+            Vào phân tích
+            <NavIcon name="arrow" />
+          </Button>
+          {onCancel ? (
+            <Button kind="secondary" className="min-h-11" onClick={onCancel}>
+              Giữ tuyến cũ
+            </Button>
+          ) : null}
+          <span className="text-footnote text-muted">{blocker ?? "Có thể đổi tuyến bất cứ lúc nào trong Cài đặt"}</span>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+/** Hình minh họa địa bàn (không phải bản đồ thật): vùng giữa được tô đậm. */
+function PlaceArt() {
+  return (
+    <svg viewBox="0 0 300 260" className="w-full max-w-[300px] opacity-90" aria-hidden>
+      <path d="M60 40 L130 22 L178 48 L176 96 L120 104 L74 88 Z" fill="var(--color-on-rail-wash)" stroke="currentColor" strokeOpacity=".35" />
+      <path d="M178 48 L246 40 L270 92 L232 132 L176 96 Z" fill="var(--color-on-rail-wash)" stroke="currentColor" strokeOpacity=".35" />
+      <path d="M74 88 L120 104 L176 96 L232 132 L210 190 L140 214 L84 176 L52 130 Z" fill="currentColor" fillOpacity=".34" stroke="currentColor" strokeWidth="2" />
+      <path d="M84 176 L140 214 L128 246 L64 236 L40 196 Z" fill="var(--color-on-rail-wash)" stroke="currentColor" strokeOpacity=".35" />
+      <path d="M210 190 L268 178 L282 226 L230 246 L140 214 Z" fill="var(--color-on-rail-wash)" stroke="currentColor" strokeOpacity=".35" />
+      <circle cx="146" cy="150" r="5" fill="currentColor" />
+    </svg>
+  );
+}

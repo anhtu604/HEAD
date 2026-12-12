@@ -130,9 +130,24 @@ public sealed class DatasetStore(SqliteConnection connection)
     /// <summary>
     /// Lưu bảng đã đọc thành một bộ dữ liệu mới và đặt làm bộ đang dùng của loại nguồn đó (bộ cũ cùng loại thôi dùng).
     /// </summary>
-    public long Save(string kind, string fileName, string sha256, string? exportDate, ImportedTable table, string? columnMapJson, DateTimeOffset now)
+    /// <param name="dropPrevious">
+    /// Xóa luôn dòng gốc của các bộ cũ cùng loại, chỉ giữ thông tin tệp (màn Nguồn dữ liệu, "Lần nạp trước"); làm trong cùng
+    /// transaction với lần lưu.
+    /// </param>
+    public long Save(
+        string kind, string fileName, string sha256, string? exportDate, ImportedTable table, string? columnMapJson, DateTimeOffset now,
+        bool dropPrevious = false)
     {
         using var transaction = connection.BeginTransaction();
+        if (dropPrevious)
+        {
+            using var drop = connection.CreateCommand();
+            drop.Transaction = transaction;
+            drop.CommandText = "DELETE FROM source_rows WHERE dataset_id IN (SELECT id FROM datasets WHERE kind = $kind);";
+            drop.Parameters.AddWithValue("$kind", kind);
+            drop.ExecuteNonQuery();
+        }
+
         using (var off = connection.CreateCommand())
         {
             off.Transaction = transaction;
@@ -240,6 +255,34 @@ public sealed class DatasetStore(SqliteConnection connection)
         }
 
         return new ImportedTable(info.Sheet, info.Columns, rows);
+    }
+
+    /// <summary>
+    /// Gỡ một bộ dữ liệu: xóa các dòng gốc, thôi dùng, giữ thông tin tệp (tên, ngày xuất, số dòng) để hiện trong lịch sử nạp.
+    /// Trả về false khi không có bộ đó.
+    /// </summary>
+    public bool Retire(long id)
+    {
+        using var transaction = connection.BeginTransaction();
+        using (var drop = connection.CreateCommand())
+        {
+            drop.Transaction = transaction;
+            drop.CommandText = "DELETE FROM source_rows WHERE dataset_id = $id;";
+            drop.Parameters.AddWithValue("$id", id);
+            drop.ExecuteNonQuery();
+        }
+
+        int changed;
+        using (var off = connection.CreateCommand())
+        {
+            off.Transaction = transaction;
+            off.CommandText = "UPDATE datasets SET active = 0 WHERE id = $id;";
+            off.Parameters.AddWithValue("$id", id);
+            changed = off.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return changed > 0;
     }
 
     /// <summary>Xóa một bộ dữ liệu và các dòng gốc của nó.</summary>

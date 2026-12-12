@@ -84,7 +84,7 @@ public static class Program
             session.Database.Settings.Set("probe", "true", DateTimeOffset.UtcNow);
         }
 
-        var host = new BridgeHost(window, options, webviewTemp, new SessionBridge(session));
+        var host = new BridgeHost(window, options, webviewTemp, new SessionBridge(session), new WorkBridge(session, dataDirectory));
         session.Locked += host.NotifyLocked;
         var lockMonitor = SystemLockMonitor.Start(reason => session.Lock(reason));
         window.RegisterWebMessageReceivedHandler((_, message) => host.Handle(message));
@@ -293,7 +293,7 @@ internal static class WebAssets
 }
 
 /// <summary>Xử lý tin nhắn từ giao diện: { id, method, params } → { id, result } hoặc { id, error }.</summary>
-internal sealed class BridgeHost(PhotinoWindow window, Options options, string webviewTemp, SessionBridge session)
+internal sealed class BridgeHost(PhotinoWindow window, Options options, string webviewTemp, SessionBridge session, WorkBridge work)
 {
     public static string AppVersion =>
         typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
@@ -322,15 +322,31 @@ internal sealed class BridgeHost(PhotinoWindow window, Options options, string w
 
         var id = request?["id"]?.GetValue<int>() ?? 0;
         var method = request?["method"]?.GetValue<string>() ?? "";
-        try
+        var p = request?["params"];
+        if (method == "data.import")
         {
-            var result = session.Handles(method) ? session.Invoke(method, request?["params"]) : method switch
+            Import(id, p);
+            return;
+        }
+
+        Respond(id, method, () =>
+            session.Handles(method) ? session.Invoke(method, p)
+            : work.Handles(method) ? work.Invoke(method, p)
+            : method switch
             {
                 "host.info" => HostInfo(),
-                "host.report" => Report(request?["params"]),
-                "host.log" => Log(request?["params"]),
+                "host.report" => Report(p),
+                "host.log" => Log(p),
                 _ => throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}"),
-            };
+            });
+    }
+
+    /// <summary>Chạy lệnh và gửi kết quả hoặc lỗi. Phải gọi trên luồng giao diện.</summary>
+    private void Respond(int id, string method, Func<JsonNode?> run)
+    {
+        try
+        {
+            var result = run();
             Reply(new JsonObject { ["id"] = id, ["result"] = result });
         }
         catch (BridgeException ex)
@@ -343,6 +359,75 @@ internal sealed class BridgeHost(PhotinoWindow window, Options options, string w
             Console.Error.WriteLine($"[bridge] {method}: {ex.GetType().Name}");
             Reply(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = "internal", ["message"] = "Lỗi nội bộ." } });
         }
+    }
+
+    private int importing;
+
+    /// <summary>
+    /// <c>data.import</c>: mở hộp thoại chọn tệp, đọc và kiểm tra tệp ở luồng nền, rồi lưu vào CSDL trên luồng giao diện.
+    /// Hộp thoại mở sau khi trình xử lý tin nhắn trả về (Photino tự chuyển lời gọi về luồng giao diện), để không chặn webview
+    /// trong lúc xử lý sự kiện. Mỗi lúc chỉ một lần nạp.
+    /// </summary>
+    private void Import(int id, JsonNode? p)
+    {
+        var kind = p?["kind"]?.GetValue<string>() ?? "";
+        try
+        {
+            work.EnsureCanImport(kind);
+        }
+        catch (BridgeException ex)
+        {
+            Respond(id, "data.import", () => throw ex);
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref importing, 1, 0) != 0)
+        {
+            Respond(id, "data.import", () => throw new BridgeException("data.busy", "Đang nạp một tệp khác."));
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            Func<JsonNode?> finish;
+            try
+            {
+                var paths = window.ShowOpenFile("Chọn tệp HIV INFO", null, false, [("Bảng tính HIV INFO (.xlsx, .csv)", ["*.xlsx", "*.csv"])]);
+                if (paths is not { Length: > 0 } || string.IsNullOrEmpty(paths[0]))
+                {
+                    finish = () => new JsonObject { ["cancelled"] = true };
+                }
+                else
+                {
+                    var plan = work.PrepareImport(kind, paths[0]);
+                    finish = () => work.CommitImport(plan);
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                finish = () => throw ex;
+            }
+
+            try
+            {
+                window.Invoke(() =>
+                {
+                    try
+                    {
+                        Respond(id, "data.import", finish);
+                    }
+                    finally
+                    {
+                        Volatile.Write(ref importing, 0);
+                    }
+                });
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+            {
+                // Cửa sổ đang đóng.
+                Volatile.Write(ref importing, 0);
+            }
+        });
     }
 
     private JsonNode HostInfo() => new JsonObject

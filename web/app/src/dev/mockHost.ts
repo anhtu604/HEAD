@@ -1,11 +1,40 @@
 // Máy chủ giả cho `npm run dev`: mô phỏng các phương thức host.*, session.*, prefs.* của C# trong bộ nhớ, đủ để xem và thử
 // giao diện trong trình duyệt. Không có mã hóa hay lưu trữ thật. Chỉ được nạp khi import.meta.env.DEV.
 // Thêm ?state=locked hoặc ?state=unlocked vào địa chỉ để bắt đầu ở trạng thái đó (mật khẩu thử: matkhau-thu-1).
+// Thêm &data=1 để có sẵn tuyến tỉnh và một tệp HIV INFO giả (vào thẳng khung chính); &import=invalid để thử lỗi nạp tệp.
+// Tỉnh, xã, tên tệp đều bịa; không có tệp thật nào được đọc.
 import type { Transport } from "../bridge";
 
 type Account = { name: string; password: string; recovery: string | null };
 
 const RESET_PHRASE = "XÓA TOÀN BỘ DỮ LIỆU";
+
+/** Danh mục giả: 8 tỉnh, mỗi tỉnh 6–20 xã, tên bịa. */
+const PROVINCES = ["Tỉnh An Hòa", "Tỉnh Bình Sơn", "Thành phố Hải Đông", "Tỉnh Lam Thủy", "Tỉnh Phú Lâm", "Tỉnh Quảng Yên", "Thành phố Tân Cảng", "Tỉnh Vĩnh Hà"].map(
+  (name, i) => {
+    const code = String(90 + i);
+    const stems = ["An Lạc", "Bình Yên", "Cẩm Phú", "Đông Hưng", "Gia Thịnh", "Hòa Bình", "Khánh Lợi", "Long Điền", "Minh Đức", "Nghĩa Hưng", "Phước Thạnh", "Quang Trung", "Sơn Thủy", "Tân Lập", "Thạch Bàn", "Trung Sơn", "Văn Lâm", "Xuân Đỉnh", "Yên Thế", "Đặc khu Hòn Mây"];
+    const communes = stems.slice(0, 6 + ((i * 5) % 15)).map((stem, j) => ({
+      code: `${code}${String(j + 1).padStart(3, "0")}`,
+      name: stem.startsWith("Đặc khu") ? stem : `${j % 3 === 0 ? "Phường" : "Xã"} ${stem}`,
+    }));
+    return { code, name, communes };
+  },
+);
+const INSTITUTES = [
+  { id: "NIHE", name: "Viện Vệ sinh dịch tễ Trung ương", shortName: "Viện VSDT Trung ương", regionLabel: "Miền Bắc", provinces: 18 },
+  { id: "IPNT", name: "Viện Pasteur Nha Trang", shortName: "Viện Pasteur Nha Trang", regionLabel: "Miền Trung", provinces: 5 },
+  { id: "TIHE", name: "Viện Vệ sinh dịch tễ Tây Nguyên", shortName: "Viện VSDT Tây Nguyên", regionLabel: "Tây Nguyên", provinces: 3 },
+  { id: "IPHCM", name: "Viện Pasteur TP. Hồ Chí Minh", shortName: "Viện Pasteur TP.HCM", regionLabel: "Miền Nam", provinces: 8 },
+];
+const TIER_LABELS: Record<string, [string, string]> = {
+  XA: ["Tuyến Xã / Phường", "Tuyến xã"],
+  TINH: ["Tuyến Tỉnh / Thành phố", "Tuyến tỉnh"],
+  VIEN: ["Tuyến Viện (Khu vực)", "Tuyến Viện"],
+  TW: ["Tuyến Trung ương", "Tuyến Trung ương"],
+};
+
+type MockDataset = { id: number; kind: string; fileName: string; fingerprint: string; exportDate: string; importedAt: string; rowCount: number; active: boolean };
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 class SessionError extends Error {
@@ -29,6 +58,27 @@ export function mockTransport(): Transport {
   let idle = 15;
   let lastLock: { reason: string; at: string } | null = start === "locked" ? { reason: "SystemSleep", at: new Date().toISOString() } : null;
   const prefs = new Map<string, unknown>();
+  const params = new URLSearchParams(location.search);
+  let tier: Record<string, unknown> | null = null;
+  const datasets: MockDataset[] = [];
+  let nextDataset = 1;
+  const addDataset = (fileName: string, exportDate: string, rowCount: number, importedAt = new Date().toISOString()) => {
+    for (const d of datasets) if (d.kind === "hivinfo") d.active = false;
+    const fingerprint = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("");
+    datasets.unshift({ id: nextDataset++, kind: "hivinfo", fileName, fingerprint: `${fingerprint.slice(0, 4)}·${fingerprint.slice(4)}`, exportDate, importedAt, rowCount, active: true });
+  };
+  const tierJson = (id: string, area: Record<string, string | null>) => {
+    const [label, shortLabel] = TIER_LABELS[id]!;
+    const inst = INSTITUTES.find((i) => i.id === area.institute);
+    const areaLabel =
+      id === "XA" ? `${area.communeName}, ${area.provinceName}` : id === "TINH" ? String(area.provinceName) : id === "VIEN" ? (inst?.name ?? "") : "Toàn quốc (34 tỉnh/TP · 4 Viện)";
+    return { id, area, label, shortLabel, areaLabel };
+  };
+  if (params.get("data") === "1") {
+    tier = tierJson("TINH", { provinceCode: "90", provinceName: "Tỉnh An Hòa", communeCode: null, communeName: null, institute: null });
+    addDataset("GSCB_AnHoa_31102026.xlsx", "2026-10-31", 9071, "2026-11-03T02:10:00.000Z");
+    addDataset("GSCB_AnHoa_30112026.xlsx", "2026-11-30", 9126, "2026-12-01T01:14:00.000Z");
+  }
 
   const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => ALPHABET[b % 32]).join("");
   const fmt = (c: string) => c.match(/.{4}/g)!.join("-");
@@ -145,7 +195,80 @@ export function mockTransport(): Transport {
       prefs.set(String(p.key), p.value);
       return null;
     },
+    "tier.catalog": () => {
+      requireOpen();
+      return { provinces: PROVINCES.map((p) => ({ code: p.code, name: p.name, communes: p.communes.length })), institutes: INSTITUTES };
+    },
+    "tier.communes": (p) => {
+      requireOpen();
+      const prov = PROVINCES.find((x) => x.code === p.provinceCode);
+      if (!prov) throw new SessionError("tier.area", "Không có tỉnh, thành phố này trong danh mục.");
+      return prov.communes;
+    },
+    "tier.get": () => {
+      requireOpen();
+      return tier;
+    },
+    "tier.set": (p) => {
+      requireOpen();
+      const id = String(p.id);
+      const a = (p.area ?? {}) as Record<string, string | null>;
+      const prov = PROVINCES.find((x) => x.code === a.provinceCode);
+      const comm = prov?.communes.find((c) => c.code === a.communeCode);
+      const inst = INSTITUTES.find((i) => i.id === a.institute);
+      const missing = () => new SessionError("tier.area", "Chưa chọn đủ địa bàn cho tuyến này.");
+      const none = { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: null };
+      let area: Record<string, string | null>;
+      if (id === "XA") {
+        if (!prov || !comm) throw missing();
+        area = { ...none, provinceCode: prov.code, provinceName: prov.name, communeCode: comm.code, communeName: comm.name };
+      } else if (id === "TINH") {
+        if (!prov) throw missing();
+        area = { ...none, provinceCode: prov.code, provinceName: prov.name };
+      } else if (id === "VIEN") {
+        if (!inst) throw missing();
+        area = { ...none, institute: inst.id };
+      } else if (id === "TW") area = none;
+      else throw new SessionError("invalid_params", "Tuyến không hợp lệ.");
+      tier = tierJson(id, area);
+      return tier;
+    },
+    "data.list": () => {
+      requireOpen();
+      return { datasets: datasets.map((d) => ({ ...d })), storageBytes: 1_200_000 + datasets.filter((d) => d.active).reduce((n, d) => n + d.rowCount * 4400, 0) };
+    },
+    "data.remove": (p) => {
+      requireOpen();
+      const d = datasets.find((x) => x.id === p.id);
+      if (!d) throw new SessionError("data.missing", "Không có bộ dữ liệu này.");
+      d.active = false;
+      return null;
+    },
   };
+
+  /** Giả lập hộp thoại chọn tệp và thời gian đọc tệp: trả lời sau gần 1 giây. */
+  const importAsync = (p: Record<string, unknown>): Promise<unknown> =>
+    new Promise((resolve, reject) => {
+      setTimeout(() => {
+        try {
+          requireOpen();
+          if (p.kind !== "hivinfo") throw new SessionError("data.unsupported", "Bản này chưa nạp được nguồn dữ liệu này.");
+          if (params.get("import") === "invalid") throw new SessionError("file.invalid", "Không nhận diện được Tỉnh/TP hiện tại. Cần tệp danh sách ca xuất từ HIV INFO có cột này.");
+          const today = new Date();
+          const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+          const rows = 18_000 + Math.floor(Math.random() * 900);
+          addDataset(`hivinfo_an-hoa_${iso}.xlsx`, iso, rows);
+          resolve({
+            dataset: { ...datasets[0]! },
+            cases: rows - 412,
+            secondary: 37,
+            warnings: ["Ngày điều trị ARV (cột “Ngày ARV”): 3 ô không đọc được ngày."],
+          });
+        } catch (e) {
+          reject(e);
+        }
+      }, 900);
+    });
 
   // Phím tắt khi phát triển: Ctrl+Shift+L giả lập máy ngủ (khóa phiên như C# làm).
   window.addEventListener("keydown", (e) => {
@@ -155,14 +278,21 @@ export function mockTransport(): Transport {
   return {
     send(raw) {
       const { id, method, params } = JSON.parse(raw) as { id: number; method: string; params: Record<string, unknown> | null };
+      const fail = (e: unknown) => {
+        const err = e instanceof SessionError ? { code: e.code, message: e.message } : { code: "internal", message: "Lỗi nội bộ." };
+        handler(JSON.stringify({ id, error: err }));
+      };
+      if (method === "data.import") {
+        importAsync(params ?? {}).then((result) => handler(JSON.stringify({ id, result })), fail);
+        return;
+      }
       setTimeout(() => {
         const fn = methods[method];
         try {
           if (!fn) throw new SessionError("unknown_method", `Phương thức không tồn tại: ${method}`);
           handler(JSON.stringify({ id, result: fn(params ?? {}) ?? null }));
         } catch (e) {
-          const err = e instanceof SessionError ? { code: e.code, message: e.message } : { code: "internal", message: "Lỗi nội bộ." };
-          handler(JSON.stringify({ id, error: err }));
+          fail(e);
         }
       }, 120);
     },

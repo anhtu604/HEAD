@@ -38,6 +38,9 @@ export const ICON_PATHS = {
   monitor: "M2 3h14v9.5H2Zm4.5 12.5h5",
   tick: "m3.5 9.5 3.5 3.5 7.5-8",
   dot: "M9 8.9v.2",
+  warn: "M9 2.5 1.8 15h14.4Z M9 7v3.8m0 2.2v.2",
+  file: "M5 2.5h6.5l3.5 3.5v9.5H5Z M11.5 2.5V6H15 M7.5 9.5h5m-5 3h5",
+  arrow: "M3.5 9h11m-4-4 4 4-4 4",
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

@@ -6,8 +6,18 @@ import type { HostInfo } from "../host";
 import { IDLE_CHOICES, passwordChecks, recoveryGroups, sessionErrorText, type SessionStatus, type Theme } from "../session/session";
 import { Button, Card, Dialog, Field, Segmented } from "../ui/controls";
 import { NavIcon } from "../ui/icons";
+import type { TierSelection } from "../work/work";
 
-type Props = { bridge: Bridge; status: SessionStatus; host: HostInfo | null; theme: Theme; onTheme: (t: Theme) => void; onStatusChanged: () => void };
+type Props = {
+  bridge: Bridge;
+  status: SessionStatus;
+  host: HostInfo | null;
+  theme: Theme;
+  onTheme: (t: Theme) => void;
+  onStatusChanged: () => void;
+  tier: TierSelection;
+  onChangeTier: () => void;
+};
 
 function Row({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
   return (
@@ -23,7 +33,7 @@ function Row({ title, sub, children }: { title: string; sub?: ReactNode; childre
 
 const errorText = (e: unknown) => sessionErrorText(e instanceof BridgeRequestError ? e.code : "", e instanceof Error ? e.message : "");
 
-export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged }: Props) {
+export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged, tier, onChangeTier }: Props) {
   const [idle, setIdle] = useState(status.idleMinutes);
   const [dialog, setDialog] = useState<null | "password" | "recovery" | "removeRecovery" | "reset">(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -58,6 +68,12 @@ export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged
           </Button>
         </div>
       ) : null}
+
+      <Card title="Tuyến công tác" className="gap-0 pb-1.5">
+        <Row title={tier.label} sub={tier.areaLabel || undefined}>
+          <Button onClick={onChangeTier}>Đổi tuyến</Button>
+        </Row>
+      </Card>
 
       <Card title="Giao diện" className="gap-0 pb-1.5">
         <Row title="Chế độ màu" sub={theme === "auto" ? "Theo cài đặt của hệ điều hành" : undefined}>
