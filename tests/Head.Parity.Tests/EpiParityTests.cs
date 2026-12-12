@@ -8,6 +8,7 @@ using Head.Engine.Geo;
 using Head.Engine.Intake;
 using Head.Engine.Quality;
 using Head.Engine.Records;
+using Head.Engine.Reports;
 using Head.Import;
 
 namespace Head.Parity.Tests;
@@ -122,6 +123,29 @@ public sealed partial class IntakeParityTests
         ["artPct"] = k.ArtPercent,
     };
 
+    /// <summary>Bảng báo cáo cùng dạng với đối tượng JS <c>{ title, headers, rows }</c>.</summary>
+    private static JsonArray ShowReports(IEnumerable<ReportTable> tables) =>
+    [
+        .. tables.Select(t => (JsonNode)new JsonObject
+        {
+            ["title"] = t.Title,
+            ["headers"] = Strings(t.Headers),
+            ["rows"] = new JsonArray([.. t.Rows.Select(r => (JsonNode)new JsonArray([.. r.Select(c => c.Number is { } n
+                ? (n == Math.Floor(n) && Math.Abs(n) < 1e15 ? JsonValue.Create((long)n) : JsonValue.Create(n))
+                : (JsonNode?)JsonValue.Create(c.Text))]))]),
+        }),
+    ];
+
+    private static JsonObject ShowPopulation(PopulationEstimate p) => new()
+    {
+        ["ps"] = Strings(p.Provinces),
+        ["k"] = p.Key,
+        ["def"] = (long)p.Default,
+        ["miss"] = Strings(p.Missing),
+        ["ov"] = p.Overridden,
+        ["val"] = (long)p.Value,
+    };
+
     private static void CompareEpi(
         Mismatches miss,
         string where,
@@ -153,6 +177,21 @@ public sealed partial class IntakeParityTests
             Check(miss, at, "theo tháng", Text(ShowEpi(epi.Compute(records.Analysis, summary.Context, monthly: true))), Text(run.GetProperty("monthly")));
             var same = cutoff is null ? null : ShowEpi(epi.Compute(records.Analysis, summary.Context, monthly: true, exportSameDay: true));
             Check(miss, at, "đến cùng ngày", Text(same), Text(run.GetProperty("same")));
+
+            // Dân số (zzPopVal) và 19 bảng báo cáo (ci, pi).
+            var selection = run.GetProperty("selection");
+            IReadOnlySet<string>? provinces = selection.TryGetProperty(FilterKeys.Province, out var sel) && sel.ValueKind == JsonValueKind.Array
+                ? Names(sel).ToHashSet(StringComparer.Ordinal)
+                : null;
+            var overrides = run.GetProperty("popOverride").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetDouble());
+            var population = Population.Estimate(Population.Provinces(provinces, deduped), overrides);
+            Check(miss, at, "dân số", Text(ShowPopulation(population)), Text(run.GetProperty("population")));
+            var context = EpiReportContext.Create(PeriodOf(run.GetProperty("period")), cutoff, vien, map, population.Value);
+            var reportState = new ReportTables.QualityReportState(run.GetProperty("secKeep").GetBoolean(), run.GetProperty("unmerged").GetInt32());
+            var reports = run.GetProperty("reports");
+            Check(miss, at, "bảng 1–12", Text(ShowReports(ReportTables.Epidemic(summary.Epi, context))), Text(reports.GetProperty("epi")));
+            Check(miss, at, "bảng 13–19", Text(ShowReports(ReportTables.Quality(summary, map, ReportTables.RegionsByCommune(raw), reportState))),
+                Text(reports.GetProperty("q")));
         }
     }
 

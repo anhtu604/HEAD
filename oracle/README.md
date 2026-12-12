@@ -107,8 +107,8 @@ Ghi `oracle/out/epi.oracle.json` và tệp HIV-INFO giả (xlsx) trong `oracle/o
 mỗi tệp) và 20 bảng ngẫu nhiên chia thành dữ liệu thô, đã gộp trùng, ca phụ (8 lượt mỗi bảng); lượt đầu là ngày chốt và
 kỳ mặc định, lượt 2 và 3 là ngày chốt 31/12/2024 và 29/02/2024, các lượt sau lấy bộ lọc, kỳ, ngày chốt ngẫu nhiên như
 `filter-probes`, bản TỈNH và bản VIỆN xen kẽ. Bảng ngẫu nhiên được bổ sung (bộ ngẫu nhiên riêng) cột kết quả sinh phẩm
-nhanh, giới "Female", trạng thái ARV ngừng/mất dấu, hồ sơ có ngày kết thúc ARV đúng ngày chốt, mã dân tộc dạng số và đối
-tượng "Nghi ngờ". Mỗi lượt gọi thẳng `mn()` của HEAD 1.0 rồi ghi:
+nhanh, giới "Female", trạng thái ARV ngừng/mất dấu, hồ sơ có ngày kết thúc ARV đúng ngày chốt, mã dân tộc dạng số, đối
+tượng "Nghi ngờ", nơi lấy máu của nhóm lao/nghi AIDS đồng ý XNNM qua nhiều năm, cột họ tên và bảng không có cột giới. Mỗi lượt gọi thẳng `mn()` của HEAD 1.0 rồi ghi:
 
 | Mục JSON | Nội dung | Hàm HEAD 2.0 |
 |---|---|---|
@@ -117,8 +117,10 @@ tượng "Nghi ngờ". Mỗi lượt gọi thẳng `mn()` của HEAD 1.0 rồi g
 | `bench` | `Kn` trên dữ liệu so sánh (`Le`) | `EpiAggregator` |
 | `monthly`, `same` | `Kn` theo tháng và theo tháng đến cùng ngày (`exportSameDay`) như trang HTML nhúng | `EpiAggregator` |
 | `numbers` | Định dạng số `w` (vi-VN) | `Kpi.Number` |
+| `population` | `zzPopVal` (dân số theo tập tỉnh đang xem; một phần ba số lượt có số nhập tay `popOverride`, kể cả số 0) | `Population` |
+| `reports` | 19 bảng của tab Báo cáo: `ci(A, En(bench, A))` và `pi(Q, pn(), Rn(raw))`; các lượt xen kẽ chế độ giữ ca phụ (`secKeep`) và số hồ sơ đã gỡ khỏi gộp trùng (`unmerged`) | `ReportTables` |
 
-Chưa gồm phạm vi tuyến và phần so sánh với số tham chiếu khu vực, cả nước.
+Chưa gồm phạm vi tuyến, bảng 12b (so sánh 4 Viện) và phần so sánh với số tham chiếu khu vực, cả nước.
 
 ## Nội dung JSON của `run.cjs` (định dạng 1)
 

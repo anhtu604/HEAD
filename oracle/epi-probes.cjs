@@ -56,7 +56,8 @@ function enrich(t, rand) {
   };
   const newColumns = [...columns];
   if (!cols.arvEnd1 && rand() < 0.5) newColumns.push((cols.arvEnd1 = "Ngày kết thúc điều trị"));
-  const rapid = rand() < 0.6 ? "Kết quả XN bằng sinh phẩm nhanh" : null;
+  // Bảng không có cột đối tượng luôn có cột sinh phẩm nhanh (bảng 15: dòng cần cả hai cột hiện "Không có trường").
+  const rapid = !cols.risk || rand() < 0.6 ? "Kết quả XN bằng sinh phẩm nhanh" : null;
   if (rapid) newColumns.push(rapid);
   const pick = (list) => list[Math.floor(rand() * list.length)];
   const newRows = rows.map((row) => {
@@ -76,7 +77,33 @@ function enrich(t, rand) {
     }
     return out;
   });
-  return { ...t, columns: newColumns, rows: newRows };
+  // Nơi lấy máu của nhóm lao/nghi AIDS đồng ý XNNM qua nhiều năm (bảng 16), cột họ tên, bảng không có cột giới (dòng
+  // "Nghi trùng Họ tên + Năm sinh + Giới" của bảng 13 chỉ hiện khi có đủ ba cột).
+  const consent = colMap("consent", ["Đồng ý làm XNNM"]) || (rand() < 0.5 ? "Đồng ý làm XNNM" : null);
+  const site = colMap("site", ["Nơi lấy máu"]) || (consent ? "Nơi lấy máu" : null);
+  for (const c of [consent, site]) if (c && !newColumns.includes(c)) newColumns.push(c);
+  const name = rand() < 0.5 ? "Họ và tên" : null;
+  if (name) newColumns.push(name);
+  const dropSex = rand() < 0.3;
+  const sexCols = dropSex ? newColumns.filter((c) => c === "Giới tính" || c === "Giới") : [];
+  for (const row of newRows) {
+    if (consent && site && cols.risk && dates.dx && rand() < 0.3) {
+      row[cols.risk] = pick(["LAO PHỔI", "Bệnh nhân lao", "Người có triệu chứng nghi ngờ AIDS"]);
+      row[consent] = pick(["Có", "có", "Không", "1"]);
+      row[site] = pick(["BV Phổi", "TTYT Quận 1", "Bệnh viện Đa khoa", "BV Phổi", "Không rõ", ""]);
+      row[dates.dx] = pick(["10/05/2018", "03/03/2021", "20/08/2023", "15/01/2024", "02/02/2016"]);
+    }
+    // Hồ sơ còn sống, đã bắt đầu ARV, trạng thái mất dấu, không có ngày kết thúc (ARV tại ngày chốt theo trạng thái).
+    if (cols.artStatus && dates.dx && rand() < 0.1) {
+      row[cols.artStatus] = pick(["Mất dấu", "Đã mất dấu", "mất dấu"]);
+      row[dates.dx] = "15/03/2019";
+      if (dates.arv) row[dates.arv] = "01/04/2019";
+      for (const c of [cols.arvEnd1, dates.arvEnd2, dates.arvEnd3, dates.death]) if (c) row[c] = "";
+    }
+    if (name) row[name] = pick(["Nguyễn Văn A", "Trần Thị B", "Lê Văn C", "", "Phạm Thị D"]);
+    for (const c of sexCols) delete row[c];
+  }
+  return { ...t, columns: newColumns.filter((c) => !sexCols.includes(c)), rows: newRows };
 }
 
 function withFlags(app, recs) {
@@ -88,6 +115,7 @@ function withFlags(app, recs) {
 }
 
 function runs(app, rand, dataset, count) {
+  const pick = (list) => list[Math.floor(rand() * list.length)];
   const f = app.filters;
   const epi = app.epi;
   app.setState({ colMap: dataset.colMap, exportDate: EXPORT_DATE, data: dataset, filters: {}, cutoff: null, period: {} });
@@ -109,6 +137,12 @@ function runs(app, rand, dataset, count) {
     const period = k < 3 ? { ...fallback } : randomPeriod(rand, years, fallback);
     const selection = k < 3 ? {} : randomSelection(rand, opts);
     const vien = k % 2 === 1;
+    const secKeep = k % 5 === 4;
+    const unmerged = k % 3 === 2 ? 1 + Math.floor(rand() * 9) : 0;
+    app.setState({ filters: selection, cutoff, period });
+    // Dân số nhập tay cho tập tỉnh của lượt (khóa như zzPopVal), ở một phần ba số lượt; có lượt nhập số 0.
+    const popKey = app.reports.zzPopVal().k;
+    const popOverride = k % 3 === 1 ? { [popKey]: pick([1234567, 250000, 0, 9876543]) } : {};
     app.setState({
       colMap: dataset.colMap,
       exportDate: EXPORT_DATE,
@@ -120,8 +154,13 @@ function runs(app, rand, dataset, count) {
       cutoff,
       period,
       filters: selection,
+      secKeep,
+      unmerged,
+      popOverride,
     });
     const agg = epi.mn();
+    const rep = app.reports;
+    const reports = { epi: rep.ci(agg.A, rep.En(agg.bench, agg.A)), q: rep.pi(agg.Q, rep.pn(), rep.Rn(dataset.raw)) };
     const kpi = epi.kn(agg.A);
     const ee = app.Ee();
     out.push({
@@ -135,6 +174,11 @@ function runs(app, rand, dataset, count) {
       bench: epi.Kn(f.Le(), ee),
       monthly: epi.Kn(f.At(), ee, true),
       same: cutoff ? epi.Kn(f.At(), { ...ee, exportSameDay: true }, true) : null,
+      secKeep,
+      unmerged,
+      popOverride,
+      population: app.reports.zzPopVal(),
+      reports,
     });
   }
   return out;

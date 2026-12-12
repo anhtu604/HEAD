@@ -78,6 +78,8 @@ function loadLegacyApp() {
       },
       // Tổng hợp dịch tễ và KPI (oracle/epi-probes.cjs).
       epi: { Kn, kn, mn, reportKpiNotes, classifyArvAtCutoff, w },
+      // 19 bảng báo cáo (tab Báo cáo, hàm ca): ci(A, En(bench, A)), pi(Q, pn(), Rn(dt)).
+      reports: { ci, pi, En, pn, Rn, zzPopVal },
       dateUtils: HEADDateUtils,
       // Hàm cơ bản cho phép so khớp từng hàm (oracle/probes.cjs).
       fn: { H, G, at, ne, ee, xe, P, Rt, Jn, Ce, $i, $e, wt, ke, ie, Ci, be },
@@ -114,6 +116,10 @@ function loadLegacyApp() {
           ht = state.vien;
         }
         if ("secTotal" in state) secRemovedTotal = state.secTotal;
+        // Chế độ giữ ca phụ, số hồ sơ đã gỡ khỏi gộp trùng, dân số nhập tay (khóa: các tỉnh nối bằng "|").
+        if ("secKeep" in state) secKeepMode = state.secKeep;
+        if ("unmerged" in state) dedupUnmergedCount = state.unmerged;
+        if ("popOverride" in state) zzPopOv = state.popOverride;
         // Kết quả lọc được nhớ trong Q; mọi thay đổi trạng thái xóa bộ nhớ này như refreshAppliedFilters.
         Q = {};
       },
