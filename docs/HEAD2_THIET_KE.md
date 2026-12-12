@@ -531,8 +531,9 @@ Canvas thiết kế (riêng tư, số liệu minh họa của "Tỉnh An Hòa" g
 |---|---|---|
 | Tài khoản, phiên | Khởi tạo lần đầu, Mở khóa (kèm mã khôi phục, đặt lại ứng dụng), Chọn tuyến và địa bàn | Đã duyệt 12/12/2026 |
 | Phân tích đại diện | Tình hình dịch, Chất lượng dữ liệu | Đã duyệt 12/12/2026 |
-| Các màn còn lại | Vấn đề, Báo cáo, Nguồn dữ liệu, Cài đặt | Chờ duyệt |
-| Chưa vẽ | TT05, Ghép nối, Tử vong A6, Phân tích HMED, Giới thiệu và trợ giúp, khung trượt danh sách hồ sơ | Nhóm sau |
+| Các màn còn lại | Vấn đề, Báo cáo, Nguồn dữ liệu, Cài đặt | Đã duyệt 12/12/2026 |
+| Đối chiếu, TT05 | TT05, Ghép nối HMED, Tử vong A6 (vẽ ở tuyến xã), Phân tích HMED, khung trượt danh sách hồ sơ | Chờ duyệt |
+| Chưa vẽ | Giới thiệu và trợ giúp | Theo khung các màn trên |
 
 Quyết định đi kèm:
 
@@ -543,6 +544,9 @@ Quyết định đi kèm:
 - Bấm một mục chất lượng hoặc cảnh báo mở danh sách hồ sơ ở khung trượt bên phải, chỉ ở tuyến có quyền xem định danh (XA, TINH).
 - Cờ lỗi logic không có hồ sơ được gấp lại sau nút "Hiện … cờ không có hồ sơ".
 - Biên bản V29 chưa có trên màn Báo cáo cho đến khi trả lời CH-04.
+- Màn TT05 có phần "Kiểm tra, đối chiếu": so số đang điều trị ARV ở Bảng 4 với số đang quản lý sau ghép HIV INFO – HMED, và báo quý thiếu số (tỷ lệ để trống, không tính bằng 0).
+- Màn Ghép nối mở đầu bằng "Việc cần làm ưu tiên" (đối soát tử vong, khớp nhiều, lệch trạng thái, CCCD OPC, chưa ghép được); tầng 2–5 hiện màu cảnh báo vì là nghi trùng.
+- Khung trượt danh sách hồ sơ: tìm theo mã hoặc họ tên, chép mã hồ sơ, xuất danh sách có định danh kèm lời nhắc; bấm một dòng hiện chi tiết và các mục chất lượng khác của hồ sơ đó.
 
 ---
 
