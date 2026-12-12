@@ -145,6 +145,9 @@
   --radius-menu: 8px;
   --radius-float: 12px;
   --radius-pill: 999px;
+  /* Thẻ nội dung và tấm nổi của HEAD (concept P2, 12/12/2026): bo lớn hơn PulseCheck cho màn ít bảng. */
+  --radius-card: 18px;
+  --radius-sheet: 24px;
 
   --spacing-sidebar: 240px;
   --spacing-rail: 72px;
@@ -227,4 +230,33 @@ body {
 :focus-visible {
   outline: none;
   box-shadow: var(--shadow-focus);
+}
+
+/* Nhấn nút: thu nhẹ rồi trả về (quy tắc tương tác của PulseCheck). Tắt khi người dùng giảm chuyển động. */
+.press {
+  transition: transform 120ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out, opacity 150ms ease-out;
+}
+.press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Màn mới hiện dần; không trượt để khỏi chóng mặt khi đổi màn liên tục. */
+@keyframes head-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.fade-in {
+  animation: head-fade-in 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press,
+  .fade-in {
+    transition: none;
+    animation: none;
+  }
+  .press:active:not(:disabled) {
+    transform: none;
+  }
 }

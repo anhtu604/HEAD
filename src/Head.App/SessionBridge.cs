@@ -4,8 +4,8 @@ using Head.Session;
 namespace Head.App;
 
 /// <summary>
-/// Các phương thức <c>session.*</c> của cầu nối (thiết kế mục 11, 12.1). Giao diện tài khoản và màn mở khóa dựng ở bước
-/// giao diện; ở đây chỉ có phần lõi.
+/// Các phương thức <c>session.*</c> (thiết kế mục 11, 12.1) và <c>prefs.*</c> (tùy chọn giao diện lưu trong CSDL, chỉ đọc,
+/// ghi được khi phiên mở) của cầu nối.
 /// </summary>
 internal sealed class SessionBridge(SessionManager session)
 {
@@ -20,7 +20,14 @@ internal sealed class SessionBridge(SessionManager session)
         session.TryAudit(Head.Data.AuditKinds.NetworkBlocked, detail.ToJsonString());
     }
 
-    public bool Handles(string method) => method.StartsWith("session.", StringComparison.Ordinal);
+    /// <summary>Tùy chọn giao diện được phép đọc, ghi qua <c>prefs.*</c>, kèm các giá trị hợp lệ.</summary>
+    private static readonly Dictionary<string, string[]> Preferences = new(StringComparer.Ordinal)
+    {
+        ["ui.theme"] = ["light", "dark", "auto"],
+    };
+
+    public bool Handles(string method) =>
+        method.StartsWith("session.", StringComparison.Ordinal) || method.StartsWith("prefs.", StringComparison.Ordinal);
 
     public JsonNode? Invoke(string method, JsonNode? p)
     {
@@ -40,6 +47,8 @@ internal sealed class SessionBridge(SessionManager session)
                 "session.touch" => Done(session.Touch),
                 "session.lock" => Done(() => session.Lock(LockReason.Manual)),
                 "session.reset" => Done(() => session.Reset(Required(p, "confirmation"))),
+                "prefs.get" => GetPreference(Required(p, "key")),
+                "prefs.set" => Done(() => SetPreference(Required(p, "key"), Required(p, "value"))),
                 _ => throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}"),
             };
         }
@@ -57,7 +66,29 @@ internal sealed class SessionBridge(SessionManager session)
         ["passwordChangeRequired"] = session.PasswordChangeRequired,
         ["idleMinutes"] = (int)session.IdleTimeout.TotalMinutes,
         ["resetPhrase"] = SessionManager.ResetPhrase,
+        ["lastLockReason"] = session.LastLockReason?.ToString(),
+        ["lastLockedAt"] = session.LastLockedAt?.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
     };
+
+    private JsonNode? GetPreference(string key)
+    {
+        AllowedValues(key);
+        var stored = session.Database.Settings.Get(key);
+        return stored is null ? null : JsonNode.Parse(stored);
+    }
+
+    private void SetPreference(string key, string value)
+    {
+        if (!AllowedValues(key).Contains(value, StringComparer.Ordinal))
+        {
+            throw new BridgeException("invalid_params", $"Giá trị không hợp lệ cho {key}.");
+        }
+
+        session.Database.Settings.Set(key, JsonValue.Create(value).ToJsonString(), DateTimeOffset.UtcNow);
+    }
+
+    private static string[] AllowedValues(string key) =>
+        Preferences.TryGetValue(key, out var values) ? values : throw new BridgeException("invalid_params", $"Không có tùy chọn {key}.");
 
     private JsonObject Create(JsonNode? p) => new()
     {

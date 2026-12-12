@@ -1,0 +1,260 @@
+// Cài đặt (concept 9): phần đã có lõi C# — giao diện, tự khóa, tài khoản, mã khôi phục, phiên bản, đặt lại ứng dụng.
+// Số nhập tay, cấu hình và cập nhật được thêm khi có phần lõi tương ứng.
+import { useState, type FormEvent, type ReactNode } from "react";
+import { BridgeRequestError, type Bridge } from "../bridge";
+import type { HostInfo } from "../host";
+import { IDLE_CHOICES, passwordChecks, recoveryGroups, sessionErrorText, type SessionStatus, type Theme } from "../session/session";
+import { Button, Card, Dialog, Field, Segmented } from "../ui/controls";
+import { NavIcon } from "../ui/icons";
+
+type Props = { bridge: Bridge; status: SessionStatus; host: HostInfo | null; theme: Theme; onTheme: (t: Theme) => void; onStatusChanged: () => void };
+
+function Row({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-4 border-b border-divider py-3.5 last:border-b-0">
+      <span className="flex min-w-[220px] flex-1 flex-col gap-0.5">
+        <span className="text-callout font-semibold">{title}</span>
+        {sub ? <span className="text-footnote text-muted">{sub}</span> : null}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+const errorText = (e: unknown) => sessionErrorText(e instanceof BridgeRequestError ? e.code : "", e instanceof Error ? e.message : "");
+
+export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged }: Props) {
+  const [idle, setIdle] = useState(status.idleMinutes);
+  const [dialog, setDialog] = useState<null | "password" | "recovery" | "removeRecovery" | "reset">(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function changeIdle(minutes: number) {
+    const before = idle;
+    setIdle(minutes);
+    try {
+      await bridge.call("session.setIdleMinutes", { minutes });
+      onStatusChanged();
+    } catch {
+      setIdle(before);
+    }
+  }
+
+  const close = (message?: string) => {
+    setDialog(null);
+    if (message) setNotice(message);
+    onStatusChanged();
+  };
+
+  return (
+    <div className="flex max-w-[820px] flex-col gap-[18px]">
+      {notice ? (
+        <div role="status" className="fade-in flex items-center gap-3 rounded-[12px] bg-ok-wash px-4 py-3 text-body">
+          <span className="text-ok">
+            <NavIcon name="tick" />
+          </span>
+          <span className="flex-1">{notice}</span>
+          <Button kind="link" onClick={() => setNotice(null)}>
+            Đóng
+          </Button>
+        </div>
+      ) : null}
+
+      <Card title="Giao diện" className="gap-0 pb-1.5">
+        <Row title="Chế độ màu" sub={theme === "auto" ? "Theo cài đặt của hệ điều hành" : undefined}>
+          <Segmented<Theme>
+            label="Chế độ màu"
+            value={theme}
+            onChange={onTheme}
+            options={[
+              { value: "light", label: "Sáng", icon: <NavIcon name="sun" size={14} /> },
+              { value: "dark", label: "Tối", icon: <NavIcon name="moon" size={14} /> },
+              { value: "auto", label: "Tự động", icon: <NavIcon name="monitor" size={14} /> },
+            ]}
+          />
+        </Row>
+      </Card>
+
+      <Card title="Phiên làm việc" className="gap-0 pb-1.5">
+        <Row title="Tự khóa khi không thao tác" sub="Khi khóa, dữ liệu đang mở được bỏ khỏi bộ nhớ">
+          <Segmented<number> label="Tự khóa sau" value={idle} onChange={(m) => void changeIdle(m)} options={IDLE_CHOICES.map((m) => ({ value: m, label: `${m} phút` }))} />
+        </Row>
+        <Row title="Khóa khi máy ngủ hoặc khóa màn hình" sub="Luôn bật" />
+      </Card>
+
+      <Card title="Tài khoản" className="gap-0 pb-1.5">
+        <Row title={status.userName ?? ""} sub="Tài khoản duy nhất trên máy này" />
+        <Row title="Mật khẩu">
+          <Button onClick={() => setDialog("password")}>Đổi mật khẩu</Button>
+        </Row>
+        <Row title="Mã khôi phục" sub={status.hasRecovery ? "Đã tạo. Tạo mã mới thì mã cũ hết hiệu lực." : "Chưa có. Quên mật khẩu thì phải đặt lại ứng dụng."}>
+          <span className="flex gap-2">
+            {status.hasRecovery ? <Button onClick={() => setDialog("removeRecovery")}>Bỏ mã</Button> : null}
+            <Button onClick={() => setDialog("recovery")}>{status.hasRecovery ? "Tạo mã mới" : "Tạo mã"}</Button>
+          </span>
+        </Row>
+      </Card>
+
+      <Card title="Phiên bản" className="gap-0 pb-1.5">
+        <Row title={`HEAD ${host?.appVersion ?? ""}`} sub={host ? `${host.runtime} · ${host.webview}` : undefined} />
+      </Card>
+
+      <section className="flex flex-col rounded-card bg-surface px-6 pt-4 pb-1.5 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-alarm)_35%,transparent)]">
+        <Row title="Đặt lại ứng dụng" sub="Xóa dữ liệu đã nạp, cài đặt và tài khoản trên máy này. Không hoàn tác được.">
+          <Button className="text-alarm" onClick={() => setDialog("reset")}>
+            Đặt lại…
+          </Button>
+        </Row>
+      </section>
+
+      {dialog === "password" ? <ChangePassword bridge={bridge} userName={status.userName ?? ""} onClose={close} /> : null}
+      {dialog === "recovery" ? <NewRecovery bridge={bridge} onClose={close} /> : null}
+      {dialog === "removeRecovery" ? <RemoveRecovery bridge={bridge} onClose={close} /> : null}
+      {dialog === "reset" ? <ResetApp bridge={bridge} phrase={status.resetPhrase} onClose={close} /> : null}
+    </div>
+  );
+}
+
+type DialogProps = { bridge: Bridge; onClose: (message?: string) => void };
+
+function ChangePassword({ bridge, userName, onClose }: DialogProps & { userName: string }) {
+  const [current, setCurrent] = useState("");
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ field: "current" | "password"; text: string } | null>(null);
+  const checks = passwordChecks(password, userName);
+  const ready = current !== "" && checks.longEnough && checks.noName && password === again;
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!ready) return;
+    setBusy(true);
+    try {
+      await bridge.call("session.changePassword", { current, password });
+      onClose("Đã đổi mật khẩu.");
+    } catch (err) {
+      const code = err instanceof BridgeRequestError ? err.code : "";
+      setError({ field: code === "password.wrong" ? "current" : "password", text: errorText(err) });
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title="Đổi mật khẩu" onClose={() => onClose()}>
+      <form className="flex flex-col gap-4" onSubmit={submit}>
+        <Field label="Mật khẩu hiện tại" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoFocus autoComplete="current-password" error={error?.field === "current" ? error.text : null} />
+        <Field label="Mật khẩu mới" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" error={error?.field === "password" ? error.text : null} hint="Ít nhất 10 ký tự, không chứa tên hiển thị." />
+        <Field label="Nhập lại mật khẩu mới" type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" error={again && again !== password ? "Hai lần nhập không giống nhau." : null} />
+        <div className="flex justify-end gap-2">
+          <Button onClick={() => onClose()}>Hủy</Button>
+          <Button kind="primary" type="submit" className="min-h-9 px-5 text-body" disabled={!ready} busy={busy}>
+            Đổi mật khẩu
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function NewRecovery({ bridge, onClose }: DialogProps) {
+  const [code, setCode] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function create() {
+    setBusy(true);
+    try {
+      setCode((await bridge.call<{ recoveryCode: string }>("session.regenerateRecovery")).recoveryCode);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (code) {
+    return (
+      <Dialog title="Mã khôi phục mới" width={460}>
+        <p className="text-body">Mã chỉ hiện một lần. Ghi ra giấy và cất ở nơi an toàn, tách khỏi máy này. Mã cũ đã hết hiệu lực.</p>
+        <div className="grid grid-cols-3 gap-2 select-text">
+          {recoveryGroups(code).map((g, i) => (
+            <span key={i} className="rounded-[10px] bg-surface-2 py-2.5 text-center font-mono text-title3 font-semibold tracking-[.08em]">
+              {g}
+            </span>
+          ))}
+        </div>
+        <div className="flex justify-end">
+          <Button kind="primary" className="min-h-9 px-5 text-body" onClick={() => onClose("Đã tạo mã khôi phục mới.")}>
+            Đã ghi lại
+          </Button>
+        </div>
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog title="Tạo mã khôi phục" onClose={() => onClose()}>
+      <p className="text-body">Mã mới thay cho mã cũ (nếu có). Mã cũ hết hiệu lực ngay.</p>
+      {error ? <span className="text-footnote text-alarm">{error}</span> : null}
+      <div className="flex justify-end gap-2">
+        <Button onClick={() => onClose()}>Hủy</Button>
+        <Button kind="primary" className="min-h-9 px-5 text-body" busy={busy} onClick={() => void create()}>
+          Tạo mã
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+function RemoveRecovery({ bridge, onClose }: DialogProps) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog title="Bỏ mã khôi phục" onClose={() => onClose()}>
+      <p className="text-body">Sau khi bỏ, quên mật khẩu thì chỉ còn cách đặt lại ứng dụng và nạp lại dữ liệu.</p>
+      <div className="flex justify-end gap-2">
+        <Button onClick={() => onClose()}>Hủy</Button>
+        <Button
+          kind="danger"
+          className="min-h-9 px-5 text-body"
+          busy={busy}
+          onClick={() => {
+            setBusy(true);
+            bridge.call("session.removeRecovery").then(() => onClose("Đã bỏ mã khôi phục."), () => setBusy(false));
+          }}
+        >
+          Bỏ mã
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+function ResetApp({ bridge, phrase, onClose }: DialogProps & { phrase: string }) {
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ok = typed.trim().normalize("NFC").toLocaleUpperCase("vi") === phrase;
+  return (
+    <Dialog title="Đặt lại ứng dụng" onClose={() => onClose()}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!ok) return;
+          setBusy(true);
+          bridge.call("session.reset", { confirmation: typed }).then(
+            () => onClose(),
+            (err: unknown) => {
+              setError(errorText(err));
+              setBusy(false);
+            },
+          );
+        }}
+      >
+        <p className="text-body">Xóa toàn bộ dữ liệu đã nạp, cài đặt và tài khoản trên máy này. Không hoàn tác được.</p>
+        <Field label={`Gõ “${phrase}” để xác nhận`} value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus autoComplete="off" spellCheck={false} error={error} />
+        <div className="flex justify-end gap-2">
+          <Button onClick={() => onClose()}>Hủy</Button>
+          <Button kind="danger" type="submit" className="min-h-9 px-5 text-body" disabled={!ok} busy={busy}>
+            Đặt lại ứng dụng
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

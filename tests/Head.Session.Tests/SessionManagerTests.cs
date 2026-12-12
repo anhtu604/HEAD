@@ -301,4 +301,20 @@ public sealed class SessionManagerTests : IDisposable
             Assert.Equal(-1, bytes.AsSpan().IndexOf("NGUYEN-VAN-MAU"u8));
         }
     }
+
+    [Fact]
+    public void Last_lock_reason_and_time_are_kept_until_the_next_lock()
+    {
+        using var session = NewSession();
+        Assert.Null(session.LastLockReason);
+        session.CreateAccount("A", Password, false);
+        clock.Advance(TimeSpan.FromMinutes(3));
+        session.Lock(LockReason.SystemSleep);
+        Assert.Equal(LockReason.SystemSleep, session.LastLockReason);
+        Assert.Equal(clock.GetUtcNow(), session.LastLockedAt);
+
+        // Khóa khi đã khóa không đổi lý do đã ghi.
+        Assert.False(session.Lock(LockReason.Manual));
+        Assert.Equal(LockReason.SystemSleep, session.LastLockReason);
+    }
 }

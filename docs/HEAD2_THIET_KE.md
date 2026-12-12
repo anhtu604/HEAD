@@ -532,7 +532,7 @@ Canvas thiết kế (riêng tư, số liệu minh họa của "Tỉnh An Hòa" g
 | Tài khoản, phiên | Khởi tạo lần đầu, Mở khóa (kèm mã khôi phục, đặt lại ứng dụng), Chọn tuyến và địa bàn | Đã duyệt 12/12/2026 |
 | Phân tích đại diện | Tình hình dịch, Chất lượng dữ liệu | Đã duyệt 12/12/2026 |
 | Các màn còn lại | Vấn đề, Báo cáo, Nguồn dữ liệu, Cài đặt | Đã duyệt 12/12/2026 |
-| Đối chiếu, TT05 | TT05, Ghép nối HMED, Tử vong A6 (vẽ ở tuyến xã), Phân tích HMED, khung trượt danh sách hồ sơ | Chờ duyệt |
+| Đối chiếu, TT05 | TT05, Ghép nối HMED, Tử vong A6 (vẽ ở tuyến xã), Phân tích HMED, khung trượt danh sách hồ sơ | Đã duyệt 12/12/2026 |
 | Chưa vẽ | Giới thiệu và trợ giúp | Theo khung các màn trên |
 
 Quyết định đi kèm:
@@ -547,6 +547,23 @@ Quyết định đi kèm:
 - Màn TT05 có phần "Kiểm tra, đối chiếu": so số đang điều trị ARV ở Bảng 4 với số đang quản lý sau ghép HIV INFO – HMED, và báo quý thiếu số (tỷ lệ để trống, không tính bằng 0).
 - Màn Ghép nối mở đầu bằng "Việc cần làm ưu tiên" (đối soát tử vong, khớp nhiều, lệch trạng thái, CCCD OPC, chưa ghép được); tầng 2–5 hiện màu cảnh báo vì là nghi trùng.
 - Khung trượt danh sách hồ sơ: tìm theo mã hoặc họ tên, chép mã hồ sơ, xuất danh sách có định danh kèm lời nhắc; bấm một dòng hiện chi tiết và các mục chất lượng khác của hồ sơ đó.
+
+### 12.7. Giao diện đã dựng (P2, bước 1, 12/12/2026)
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Thành phần dùng chung | `web/app/src/ui/controls.tsx`, `ui/icons.tsx` | Button, Field (ô mật khẩu có nút hiện/ẩn), Switch, Segmented, Card, Dialog, Avatar; biểu tượng HEAD và biểu tượng điều hướng. Token `--radius-card` 18px, `--radius-sheet` 24px; lớp `press`, `fade-in` (tắt khi giảm chuyển động) |
+| Khởi tạo lần đầu | `screens/auth/Setup.tsx` | Gọi `session.create`; điều kiện mật khẩu hiện ngay khi gõ; mã khôi phục hiện một lần, xác nhận bằng nhóm 2 và 5. Không có nút "Chép mã" vì webview tắt quyền ghi clipboard |
+| Mở khóa | `screens/auth/Unlock.tsx` | Dòng "Phiên đã khóa lúc … vì …" từ `lastLockReason`, `lastLockedAt`; báo số lần còn thử; đếm lùi khi phải chờ; mã khôi phục; đặt lại ứng dụng; đặt mật khẩu mới sau khi mở bằng mã khôi phục |
+| Khung chính | `shell/AppShell.tsx` | Thanh điều hướng theo nhóm, mục theo tuyến (`navFor`); chưa chọn tuyến thì ẩn TT05, Ghép nối, Tử vong A6; nút Khóa ngay. Các màn phân tích hiện trạng thái trống đến khi dựng |
+| Cài đặt | `shell/Settings.tsx` | Chế độ màu (lưu `prefs` `ui.theme`), tự khóa 5–60 phút, đổi mật khẩu, tạo hoặc bỏ mã khôi phục, phiên bản, đặt lại ứng dụng |
+| Trạng thái phiên | `session/session.ts`, `session/useSession.ts` | Nghe sự kiện `session.locked` (dựng lại màn từ đầu), báo `session.touch` tối đa 20 giây một lần khi người dùng thao tác |
+
+Thay đổi phía C#: `SessionManager.LastLockReason`, `LastLockedAt`; cầu nối `prefs.get`, `prefs.set` (chỉ khóa `ui.theme`); sự kiện `session.locked` gửi đúng khuôn `{ event, payload }`; `host.info` có `selfCheck` (bật khi chạy với `--report`), để màn tự kiểm tra P0 chỉ chạy trong shell-smoke.
+
+Phát triển giao diện: `npm run dev` trong `web/app` dùng máy chủ giả trong bộ nhớ (`src/dev/mockHost.ts`, không vào bản dựng) thay cho C#; thêm `?state=locked` hoặc `?state=unlocked` để bắt đầu ở trạng thái đó; Ctrl+Shift+L giả lập máy ngủ. Khi chạy dev, CSP được bỏ vì chặn mã nạp nóng của Vite; bản dựng giữ nguyên CSP.
+
+Bước tiếp theo: màn Chọn tuyến và địa bàn cùng cầu nối nạp dữ liệu (`data.*`), rồi Nguồn dữ liệu, Tình hình dịch, Chất lượng dữ liệu.
 
 ---
 

@@ -115,6 +115,12 @@ public sealed class SessionManager : IDisposable
     /// <summary>Phiên mở bằng mã khôi phục: phải đặt mật khẩu mới (<see cref="SetNewPassword"/>) trước khi làm việc.</summary>
     public bool PasswordChangeRequired { get; private set; }
 
+    /// <summary>Lý do của lần khóa gần nhất trong lần chạy này (màn mở khóa ghi "đã khóa lúc … vì …"); chưa khóa lần nào thì null.</summary>
+    public LockReason? LastLockReason { get; private set; }
+
+    /// <summary>Thời điểm của lần khóa gần nhất trong lần chạy này.</summary>
+    public DateTimeOffset? LastLockedAt { get; private set; }
+
     /// <summary>Thời gian không thao tác trước khi tự khóa.</summary>
     public TimeSpan IdleTimeout { get; private set; } = TimeSpan.FromMinutes(DefaultIdleMinutes);
 
@@ -416,6 +422,8 @@ public sealed class SessionManager : IDisposable
                 // Khóa phiên vẫn phải hoàn tất dù không ghi được nhật ký.
             }
 
+            LastLockReason = reason;
+            LastLockedAt = clock.GetUtcNow();
             CloseInternal();
         }
 

@@ -353,6 +353,8 @@ internal sealed class BridgeHost(PhotinoWindow window, Options options, string w
         ["webview"] = OperatingSystem.IsWindows() ? "WebView2" : OperatingSystem.IsMacOS() ? "WKWebView" : "WebKitGTK",
         ["tempPath"] = webviewTemp,
         ["escapeProbe"] = options.EscapeProbe,
+        // Có --report: giao diện chạy màn tự kiểm tra P0 (shell-smoke) thay cho giao diện sản phẩm.
+        ["selfCheck"] = options.ReportPath is not null,
     };
 
     private JsonNode? Report(JsonNode? checks)
@@ -398,7 +400,11 @@ internal sealed class BridgeHost(PhotinoWindow window, Options options, string w
     /// <summary>Báo giao diện phiên vừa khóa để xóa dữ liệu đang hiển thị và chuyển sang màn mở khóa (thiết kế 11.3).</summary>
     public void NotifyLocked(LockReason reason)
     {
-        var message = new JsonObject { ["event"] = "session.locked", ["reason"] = reason.ToString() }.ToJsonString();
+        var message = new JsonObject
+        {
+            ["event"] = "session.locked",
+            ["payload"] = new JsonObject { ["reason"] = reason.ToString() },
+        }.ToJsonString();
         try
         {
             window.Invoke(() => window.SendWebMessage(message));
