@@ -523,6 +523,27 @@ Bố cục: thanh điều hướng dọc (`rail`) bên trái nhóm các tab theo
 3. Các màn hình còn lại theo cùng quy trình, mỗi lần một nhóm.
 4. Lời văn trên giao diện: tiếng Việt trang trọng, ngắn; không có câu giới thiệu đầu trang; thuật ngữ giải thích bằng chú thích ở tiêu đề cột, tối đa một câu; nút hành động bắt đầu bằng "Chọn" khi phù hợp.
 
+### 12.6. Concept đã duyệt (12/12/2026)
+
+Canvas thiết kế (riêng tư, số liệu minh họa của "Tỉnh An Hòa" giả): https://claude.ai/artifact/Tq9jD3u2mAqJMt4wFU1WYx
+
+| Nhóm | Màn hình | Trạng thái |
+|---|---|---|
+| Tài khoản, phiên | Khởi tạo lần đầu, Mở khóa (kèm mã khôi phục, đặt lại ứng dụng), Chọn tuyến và địa bàn | Đã duyệt 12/12/2026 |
+| Phân tích đại diện | Tình hình dịch, Chất lượng dữ liệu | Đã duyệt 12/12/2026 |
+| Các màn còn lại | Vấn đề, Báo cáo, Nguồn dữ liệu, Cài đặt | Chờ duyệt |
+| Chưa vẽ | TT05, Ghép nối, Tử vong A6, Phân tích HMED, Giới thiệu và trợ giúp, khung trượt danh sách hồ sơ | Nhóm sau |
+
+Quyết định đi kèm:
+
+- Giao diện dùng token màu, phông Quicksand và kiểu hiển thị của PulseCheck (dải chỉ số, vòng tỷ lệ, thanh xếp hạng mảnh), có giao diện sáng, tối và tự động. Không hiện tên hay biểu tượng PulseCheck.
+- Thanh điều hướng bên trái chia nhóm: Theo dõi (Tình hình dịch, Chất lượng dữ liệu, Vấn đề), Báo cáo (Báo cáo, TT05), Đối chiếu (Ghép nối, Phân tích HMED, Tử vong A6), Máy này (Nguồn dữ liệu, Cài đặt). Tab hiện theo `TierPolicy`.
+- Bộ lọc dùng chung dạng viên lọc, áp dụng ngay khi chọn; bỏ nút "Áp dụng lọc" của HEAD 1.0. Viên đã khác mặc định được tô màu.
+- Màn Chọn tuyến kiêm luôn bước chọn tệp: bộ dữ liệu đang dùng hiện ngay trên màn này; mở lại ứng dụng thì vào thẳng phân tích.
+- Bấm một mục chất lượng hoặc cảnh báo mở danh sách hồ sơ ở khung trượt bên phải, chỉ ở tuyến có quyền xem định danh (XA, TINH).
+- Cờ lỗi logic không có hồ sơ được gấp lại sau nút "Hiện … cờ không có hồ sơ".
+- Biên bản V29 chưa có trên màn Báo cáo cho đến khi trả lời CH-04.
+
 ---
 
 ## 13. Xuất tệp (Head.Export)
