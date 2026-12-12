@@ -7,6 +7,7 @@ using Head.Engine.Filters;
 using Head.Engine.Quality;
 using Head.Engine.Records;
 using Head.Engine.Text;
+using Head.Engine.Tiers;
 
 namespace Head.Engine.Reports;
 
@@ -31,6 +32,7 @@ public sealed record ReportTable(string Title, IReadOnlyList<string> Headers, IR
 /// <param name="Institute">Bản VIỆN: bảng 7, 8 theo tỉnh thay vì theo xã.</param>
 /// <param name="HasDeathCause">Tệp có cột nguyên nhân tử vong.</param>
 /// <param name="Population">Dân số dùng tính tỷ lệ/100.000; 0 là chưa có.</param>
+/// <param name="InstituteRows">Dòng so sánh 4 Viện, chỉ có ở tuyến trung ương (bảng 12b).</param>
 public sealed record EpiReportContext(
     IReadOnlyList<string> Years,
     string LifeDate,
@@ -38,10 +40,15 @@ public sealed record EpiReportContext(
     Func<string, string> YearLabel,
     bool Institute,
     bool HasDeathCause,
-    double Population)
+    double Population,
+    IReadOnlyList<InstituteRow>? InstituteRows = null)
 {
-    /// <summary>Ngữ cảnh từ kỳ báo cáo, ngày chốt, bản dựng, cột của tệp và dân số.</summary>
-    public static EpiReportContext Create(ReportPeriod period, DateOnly? cutoff, bool institute, ColumnMap map, double population) =>
+    /// <summary>
+    /// Ngữ cảnh từ kỳ báo cáo, ngày chốt, bản dựng (theo tuyến, <see cref="TierScope.InstituteVariant"/>), cột của tệp, dân số
+    /// và dòng so sánh 4 Viện (tuyến trung ương, <see cref="InstituteComparison.Rows"/>).
+    /// </summary>
+    public static EpiReportContext Create(
+        ReportPeriod period, DateOnly? cutoff, bool institute, ColumnMap map, double population, IReadOnlyList<InstituteRow>? instituteRows = null) =>
         new(
             ReportPeriods.Years(period, cutoff),
             QualityContext.ReportLifeCutoff(cutoff, period) is { } d ? d.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture) : "—",
@@ -49,7 +56,8 @@ public sealed record EpiReportContext(
             year => ReportPeriods.ComparisonYearLabel(year, period, cutoff),
             institute,
             map.DeathCause.Length > 0,
-            population);
+            population,
+            instituteRows);
 }
 
 /// <summary>19 bảng của tab Báo cáo (hàm <c>ci</c>: bảng 1–12, hàm <c>pi</c>: bảng 13–19).</summary>
@@ -93,7 +101,7 @@ public static class ReportTables
 
     private static IReadOnlyList<ReportCell> Row(params ReportCell[] cells) => cells;
 
-    /// <summary><c>ci</c>: bảng 1–12 (tình hình dịch). Bảng 12b (so sánh 4 Viện) thuộc tuyến trung ương, chưa gồm ở đây.</summary>
+    /// <summary><c>ci</c>: bảng 1–12 (tình hình dịch), bảng 12b (so sánh 4 Viện) ở tuyến trung ương.</summary>
     public static IReadOnlyList<ReportTable> Epidemic(EpiAggregate t, EpiReportContext e)
     {
         var n = e.Years;
@@ -195,6 +203,14 @@ public static class ReportTables
             [.. Shares(t.DeadRisk).Select(x => Row(HivClassifier.RiskGroup(x.Key), x.Count, x.Share))]));
         s.Add(new ReportTable("12. Tử vong theo nguyên nhân tử vong", ["Nguyên nhân tử vong", "Số ca", "Tỷ lệ"],
             e.HasDeathCause ? [.. Shares(t.DeathCauses).Select(x => Row(x.Key, x.Count, x.Share))] : []));
+        if (e.InstituteRows is { } rows)
+        {
+            s.Add(new ReportTable(
+                "12b. So sánh 4 khu vực Viện (theo QĐ 1108/QĐ-BYT ngày 21/4/2026)",
+                ["Viện khu vực", "Số tỉnh/TP phụ trách", "Số tỉnh có dữ liệu", "Lũy tích", "Còn sống", "Tử vong", "Tỷ trọng (%)"],
+                [.. rows.Select(r => Row(r.Name, r.AssignedProvinces, r.ActiveProvinces, r.Total, r.Alive, r.Dead, Ut(r.Total, i.Total)))]));
+        }
+
         return s;
     }
 

@@ -35,6 +35,20 @@ internal static class Oracle
 
     public static string OutDirectory() => Directory();
 
+    /// <summary>Thư mục gốc repo (chứa Head.slnx).</summary>
+    public static string RepoRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "Head.slnx")))
+            {
+                return dir.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("Không tìm thấy thư mục gốc repo (Head.slnx).");
+    }
+
     private static string Directory()
     {
         var fromEnv = Environment.GetEnvironmentVariable("HEAD_ORACLE_DIR");

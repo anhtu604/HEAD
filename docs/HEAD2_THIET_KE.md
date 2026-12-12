@@ -236,9 +236,9 @@ Các trường chuẩn hóa dùng tên tiếng Anh rõ nghĩa trong mã (theo b�
 | `QualityContext` | Ngày chốt mặc định (Ngày XNKĐ mới nhất sau gộp trùng), ngày tính còn sống/tử vong theo kỳ báo cáo, khoảng 12 tháng tính thời gian chuyển GSCB. Ngày hiện tại là tham số (đã làm, khớp oracle) | `Ee`, `reportLifeCutoff`, `priorYearDate` |
 | `QualityAggregator` | Tổng hợp chất lượng dữ liệu: trùng lặp, 7 mục thiếu thông tin, CCCD sai định dạng, cờ logic theo hồ sơ còn sống, XNNM nhóm lao/nghi AIDS, thời gian chuyển GSCB, chất lượng theo xã (đã làm, khớp oracle) | `Re`, `Gi`, `Hi`, `De`, `zzRt`, `An`, `classifyLifeAtCutoff` |
 | `FilterOptions`, `CaseFilter`, `FilteredRecords`, `ReportPeriods` | Lựa chọn của 7 bộ lọc chung và 7 bộ lọc nâng cao theo cột HIV INFO, điều kiện lọc, kỳ báo cáo mặc định, nhãn kỳ, điều kiện thuộc kỳ, các tập sau lọc; thứ tự so sánh tiếng Việt `ViCollation` (ICU, số theo giá trị). Còn sống/tử vong tại ngày chốt ở `CaseLife`. Phạm vi tuyến là tham số; 2 bộ lọc HMED làm cùng phần ghép nối (đã làm, khớp oracle) | `ln`, `Hn`, `At`, `dn`, `Le`, `Ae`, `Sa`, `_i`, `In`, `advancedFilterDefinitions`, `setDefaultPeriod`, `periodMatcher`, `jt`, `gn`, `comparisonLabel`, `rt`, `classifyLifeAtCutoff`, `validDeathEvent` |
-| `EpiAggregator`, `Kpi`, `AnalysisSummary` | Tổng hợp dịch tễ (còn sống, tử vong, ARV, kết nối điều trị, theo xã, tỉnh, khu vực, ca mới và tử vong theo năm hoặc tháng, giới, tuổi, đường lây, đối tượng, tháp tuổi, nguyên nhân tử vong, chuỗi XNNM), KPI và ghi chú KPI, ghép với tổng hợp chất lượng. Điều trị ARV tại ngày chốt ở `CaseLife`; thứ tự khóa như đối tượng JS ở `JsObject` (đã làm, khớp oracle; phần so sánh với số tham chiếu khu vực, cả nước làm cùng tuyến) | `Kn`, `kn`, `mn`, `reportKpiNotes`, `classifyArvAtCutoff` |
+| `EpiAggregator`, `Kpi`, `AnalysisSummary` | Tổng hợp dịch tễ (còn sống, tử vong, ARV, kết nối điều trị, theo xã, tỉnh, khu vực, ca mới và tử vong theo năm hoặc tháng, giới, tuổi, đường lây, đối tượng, tháp tuổi, nguyên nhân tử vong, chuỗi XNNM), KPI và ghi chú KPI, ghép với tổng hợp chất lượng. Điều trị ARV tại ngày chốt ở `CaseLife`; thứ tự khóa như đối tượng JS ở `JsObject` (đã làm, khớp oracle) | `Kn`, `kn`, `mn`, `reportKpiNotes`, `classifyArvAtCutoff` |
 | `ChartSpecBuilder` | Đặc tả 20 biểu đồ tab Tình hình dịch, cascade XNNM | `ri`, `Sn` |
-| `ReportTables`, `Population` | 19 bảng báo cáo phần I (tình hình dịch, bảng 1–12) và II (chất lượng dữ liệu, bảng 13–19); dân số theo tập tỉnh đang xem và số người dùng nhập, dùng cho tỷ lệ/100.000 (đã làm, khớp oracle; bảng 12b so sánh 4 Viện làm cùng tuyến) | `ci`, `pi`, `Rn`, `zzPopVal`, `zzPopProvs` |
+| `ReportTables`, `Population` | 19 bảng báo cáo phần I (tình hình dịch, bảng 1–12) và II (chất lượng dữ liệu, bảng 13–19); dân số theo tập tỉnh đang xem và số người dùng nhập, dùng cho tỷ lệ/100.000 và bảng 12b so sánh 4 Viện ở tuyến trung ương (đã làm, khớp oracle) | `ci`, `pi`, `Rn`, `zzPopVal`, `zzPopProvs` |
 | `MapEngine` | Giải mã địa giới, chiếu tọa độ, khung Côn Đảo, ghép xã, 11 chỉ số bản đồ | `Be`, `Xe`, `_e`, `Qi`, `Ji` |
 | `PhcrEngine` | Cảnh báo dịch xã theo dự thảo HD PHCR (4 cửa sổ 12 tháng, μ, σ, k, `minMonthly`) | khối `@phcr-engine`, `HEADAlerts` |
 | `AlertEngine` | 7 loại cảnh báo đang hoạt động, ngưỡng theo tuyến, sắp xếp | `sa`, `_n`, `getTierThreshold` |
@@ -248,7 +248,8 @@ Các trường chuẩn hóa dùng tên tiếng Anh rõ nghĩa trong mã (theo b�
 | `A6Reconciler` | Đọc Sổ A6, đối soát tử vong TH1–TH6, ánh xạ nguyên nhân | `parseA6`, `reconcileDeaths`, `mapDeathCause` |
 | `Tt05Engine` | Báo cáo Thông tư 05 | `tt05.js`, `tt05-meta.js` |
 | `EmbedDataBuilder` | Ô tổng hợp 5 chiều, quét rò rỉ định danh | `fa`, `zn`, `ya` |
-| `TierPolicy` | Tab theo tuyến, quyền xuất định danh, đơn vị so sánh | `tiers.json`, `getTierMeta` |
+| `TierPolicy` | Tab theo tuyến, quyền xuất định danh | `tiers.json` |
+| `TierRegistry`, `TierScope`, `InstituteComparison`, `Kvpn` | Cấu hình tuyến và phân công 4 Viện; phạm vi hồ sơ theo tuyến và phạm vi so sánh (tuyến xã so với cả tỉnh), áp vào bộ lọc; bản TỈNH/VIỆN theo tuyến; nhãn tuyến; cách so sánh (toàn tỉnh, khu vực và cả nước, cả nước); dòng so sánh 4 Viện; khối số tham chiếu KVPN, cả nước và ghi chú lệch ngày (đã làm, khớp oracle; phần khóa bộ lọc tỉnh, xã theo tuyến làm cùng giao diện bộ lọc) | `isInTierScope`, `isInTierBenchScope`, `getCompareInfo`, `getTierMeta`, `getTierKey`, `buildInstituteComparisonRows`, `En().kvpn`, `kvpnDateMeta`, `kvpnComposeDateNotes`, `syncAutoRefDate` |
 
 ### 8.2. Quy tắc khi chuyển mã
 
@@ -703,7 +704,7 @@ Trong suốt P0–P6, HEAD 1.0 vẫn là bản người dùng đang dùng.
 | `src/modules/linkage/ui.js`, `hmed/hmed.js`, `tt05/tt05.js` | Phần logic vào `Head.Engine`, phần giao diện vào `web/app` |
 | `src/modules/report/*`, `report-xa`, `report-tier` | `Head.Export` |
 | `src/modules/help/*` | Nội dung trợ giúp trong `web/app` |
-| `src/tiers/tiers.json` | Giữ nguyên, nhúng vào `Head.Domain` |
+| `src/tiers/tiers.json` | Giữ nguyên, nhúng vào `Head.Engine` (`src/Head.Engine/Data/tiers.json`, như danh mục xã; kiểm thử so khớp kiểm tra hai tệp giống hệt) |
 | `src/data/geo.json`, `maprows.json` | Nhúng vào `Head.Domain` |
 | `src/vendor/xlsx.js` | Phần đọc xlsx, CSV chép sang `Head.Import`; phần ghi thay bằng Open XML SDK |
 | `src/vendor/chart.js`, `pptxgen.js` | Không dùng; thay bằng component SVG, Open XML SDK |

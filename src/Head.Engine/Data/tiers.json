@@ -1,0 +1,1690 @@
+{
+  "schemaVersion": "1.0.0",
+  "reviewStatus": "ADOPTED",
+  "reviewNote": "Phân công 4 Viện → 34 tỉnh/TP theo QĐ 1108/QĐ-BYT ngày 21/4/2026 (Điều 1). Các ngưỡng XU_HUONG_TONG, CHUA_ARV, TV_SOM, XA_HTCT, LOI_LOGIC, TRUNG đã chốt (ADOPTED — Người dùng giao Claude quyết định 08/12/2026). Tiêu chí PHCR_XA theo dự thảo HD PHCR 01/12/2026 (chưa ban hành). Các loại cảnh báo cần dữ liệu HTS/OPC giữ trạng thái chưa triển khai.",
+  "tierOrder": [
+    "XA",
+    "TINH",
+    "VIEN",
+    "TW"
+  ],
+  "alertCatalog": {
+    "XU_HUONG_TONG": {
+      "label": "Xu hướng ca mới chung",
+      "group": "Xu hướng",
+      "weight": 60,
+      "implementedInApp": true
+    },
+    "XA_CUM_NM": {
+      "label": "Cụm nhiễm mới",
+      "group": "Ở đâu",
+      "weight": 55,
+      "implementedInApp": false
+    },
+    "PHCR_XA": {
+      "label": "Cảnh báo dịch xã/phường (PHCR)",
+      "group": "Ở đâu",
+      "weight": 50,
+      "implementedInApp": true,
+      "status": "DRAFT_GUIDELINE",
+      "statusLabel": "Theo dự thảo HD PHCR 01/12/2026 (chưa ban hành)",
+      "source": "Bản tổng hợp ý kiến về tiêu chí cảnh báo dịch HIV trong dự thảo Hướng dẫn PHCR (Cục Phòng bệnh, 01/12/2026 — chưa ban hành); phương pháp gốc: CDC 2019 (novel method on mean plus 2 SD).",
+      "defaults": {
+        "excessOverMean": 2,
+        "minExcess": 2,
+        "excessOperator": ">",
+        "draftMinExcessNote": "Người dùng chốt 08/12/2026: điều kiện thứ hai theo đúng dự thảo HD PHCR 01/12/2026 ('cao hơn trung bình 2 trường hợp') và bài CDC 2019 ('>2 diagnoses') là X > μ + k (so sánh lớn hơn chặt), mặc định k = 2 và cho phép sửa.",
+        "sdMode": "sample",
+        "sdModeOptions": [
+          "sample",
+          "population"
+        ],
+        "minBaselineMonths": 48,
+        "evalMonthRule": "end_of_month_or_prev_full_month",
+        "minMonthlySuggestionLabel": "Gợi ý theo dự thảo HD PHCR 01/12/2026 – chưa ban hành",
+        "minMonthlyByProvince": {
+          "ho chi minh": 3,
+          "thanh hoa": 2,
+          "nghe an": 2,
+          "ha tinh": 2,
+          "quang tri": 2,
+          "hue": 2,
+          "lao cai": 2,
+          "lai chau": 2,
+          "dien bien": 2,
+          "son la": 2,
+          "tuyen quang": 2,
+          "cao bang": 2,
+          "lang son": 2,
+          "thai nguyen": 2,
+          "phu tho": 2
+        }
+      }
+    },
+    "CHUA_ARV": {
+      "label": "Ca mới chưa kết nối ARV",
+      "group": "Điều trị",
+      "weight": 40,
+      "implementedInApp": true
+    },
+    "CO_CAU": {
+      "label": "Thay đổi cơ cấu đối tượng",
+      "group": "Ai",
+      "weight": 40,
+      "implementedInApp": false
+    },
+    "CD_MUON": {
+      "label": "Chẩn đoán muộn",
+      "group": "Phát hiện muộn",
+      "weight": 35,
+      "implementedInApp": false
+    },
+    "TV_SOM": {
+      "label": "Tử vong sớm sau chẩn đoán",
+      "group": "Phát hiện muộn",
+      "weight": 35,
+      "implementedInApp": true
+    },
+    "MAT_DAU_DT": {
+      "label": "Mất dấu điều trị",
+      "group": "Điều trị",
+      "weight": 30,
+      "implementedInApp": false
+    },
+    "TLVR_QUA_HAN": {
+      "label": "Tải lượng virus quá hạn",
+      "group": "Điều trị",
+      "weight": 30,
+      "implementedInApp": false
+    },
+    "TRE_NHAP": {
+      "label": "Trễ nhập liệu",
+      "group": "Chất lượng",
+      "weight": 25,
+      "implementedInApp": false
+    },
+    "XA_HTCT": {
+      "label": "Xã/phường nhiều HTCT cần rà soát",
+      "group": "Chất lượng",
+      "weight": 20,
+      "implementedInApp": true
+    },
+    "THIEU_TT": {
+      "label": "Thiếu thông tin",
+      "group": "Chất lượng",
+      "weight": 20,
+      "implementedInApp": false
+    },
+    "LOI_LOGIC": {
+      "label": "Lỗi logic dữ liệu",
+      "group": "Chất lượng",
+      "weight": 20,
+      "implementedInApp": true
+    },
+    "TRUNG": {
+      "label": "Bản ghi trùng",
+      "group": "Chất lượng",
+      "weight": 15,
+      "implementedInApp": true
+    }
+  },
+  "tiers": {
+    "XA": {
+      "id": "XA",
+      "label": "Tuyến Xã / Phường",
+      "shortLabel": "Tuyến xã",
+      "cardTitle": "Xã / Phường",
+      "cardMeta": "Cơ sở · so với tỉnh",
+      "description": "Giám sát ca bệnh, rà soát chất lượng hồ sơ, ghép nối OPC/A6 và điều trị ARV tại một xã/phường/đặc khu; đối chiếu với tỉnh và các xã khác cùng tỉnh.",
+      "scope": {
+        "areaSelector": "province-commune",
+        "areaSelectorLabel": "Chọn Tỉnh/TP → Xã/Phường",
+        "primaryUnit": "commune",
+        "primaryUnitLabel": "Xã/Phường/Đặc khu",
+        "compareUnit": "province_and_peer_communes",
+        "compareUnitLabel": "So với tỉnh và các xã/phường khác trong tỉnh",
+        "legacyVariant": "TINH"
+      },
+      "tabs": [
+        "dash",
+        "quality",
+        "problem",
+        "report",
+        "linkage",
+        "a6",
+        "hmed"
+      ],
+      "allowIdentifiedExports": true,
+      "hideCascade959595": true,
+      "hmedMode": "full",
+      "reports": {
+        "available": [
+          {
+            "id": "bien_ban_v29",
+            "label": "Biên bản hỗ trợ kỹ thuật (V29)",
+            "note": "Dùng tạm bản V29 hiện có; nên bổ sung mẫu rút gọn riêng cho tuyến xã."
+          },
+          {
+            "id": "excel_report",
+            "label": "Báo cáo tổng hợp Excel (19 bảng)"
+          },
+          {
+            "id": "quality_list_xlsx",
+            "label": "Danh sách hồ sơ chất lượng dữ liệu (.xlsx)"
+          },
+          {
+            "id": "pptx_deck",
+            "label": "Trình chiếu PowerPoint (.pptx)"
+          },
+          {
+            "id": "html_embed",
+            "label": "HTML tổng hợp chia sẻ nội bộ"
+          }
+        ],
+        "missing": [
+          {
+            "id": "bien_ban_ra_soat_xa",
+            "label": "Biên bản rà soát ca bệnh & HTCT tuyến xã (rút gọn)",
+            "status": "MISSING"
+          },
+          {
+            "id": "phieu_doi_soat_a6_xa",
+            "label": "Phiếu đối soát tử vong Sổ A6 – HIV INFO cấp xã",
+            "status": "MISSING"
+          }
+        ]
+      },
+      "thresholdsStatus": "ADOPTED",
+      "thresholdsNote": "Người dùng giao Claude quyết định 08/12/2026 (áp dụng cho XU_HUONG_TONG, CHUA_ARV, TV_SOM, XA_HTCT, LOI_LOGIC, TRUNG). Riêng PHCR_XA theo dự thảo HD PHCR 01/12/2026 (chưa ban hành).",
+      "thresholds": {
+        "XU_HUONG_TONG": {
+          "status": "ADOPTED",
+          "mode": "small_sample_hybrid",
+          "minDenomForPct": 10,
+          "smallSample": {
+            "yellow": {
+              "minAbsDiff": 3,
+              "minCurr": 5
+            },
+            "red": {
+              "minAbsDiff": 5,
+              "minCurr": 8
+            }
+          },
+          "yellow": {
+            "absPct": 25,
+            "minAbsDiff": 3
+          },
+          "red": {
+            "absPct": 50,
+            "minAbsDiff": 5
+          },
+          "summaryYellow": "Mẫu số <10: chênh ≥3 ca (tổng ≥5); mẫu số ≥10: thay đổi ≥25% và ≥3 ca",
+          "summaryRed": "Mẫu số <10: chênh ≥5 ca (tổng ≥8); mẫu số ≥10: thay đổi ≥50% và ≥5 ca",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "PHCR_XA": {
+          "status": "DRAFT_GUIDELINE",
+          "statusLabel": "Theo dự thảo HD PHCR 01/12/2026 (chưa ban hành)",
+          "mode": "phcr_mean_2sd",
+          "unit": "commune",
+          "sdMode": "sample",
+          "excessOverMean": 2,
+          "minExcess": 2,
+          "minBaselineMonths": 48,
+          "yellow": {
+            "criterion": "monthly_min",
+            "minMonthlyByProvinceDefault": true
+          },
+          "red": {
+            "criterion": "mean_plus_2sd_and_excess",
+            "sdMultiplier": 2,
+            "excessOverMean": 2,
+            "minExcess": 2,
+            "excessOperator": ">"
+          },
+          "summaryYellow": "Ca tháng T ≥ ngưỡng tháng của tỉnh (minMonthly, nếu nhập)",
+          "summaryRed": "X > μ + 2σ và X > μ + 2 (so sánh lớn hơn chặt; đủ 48 tháng nền)"
+        },
+        "CHUA_ARV": {
+          "status": "ADOPTED",
+          "mode": "small_sample_hybrid",
+          "minDenomForPct": 10,
+          "smallSample": {
+            "yellow": {
+              "minCount": 2
+            },
+            "red": {
+              "minCount": 4
+            }
+          },
+          "yellow": {
+            "pct": 20,
+            "minCount": 2
+          },
+          "red": {
+            "pct": 50,
+            "minCount": 4
+          },
+          "summaryYellow": "Mẫu số <10: ≥2 ca; mẫu số ≥10: ≥20% (và ≥2 ca)",
+          "summaryRed": "Mẫu số <10: ≥4 ca; mẫu số ≥10: ≥50% (và ≥4 ca)",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "TV_SOM": {
+          "status": "ADOPTED",
+          "mode": "count",
+          "yellow": {
+            "minCount": 1
+          },
+          "red": {
+            "minCount": 3
+          },
+          "summaryYellow": "≥1 người (trong 24 tháng gần nhất)",
+          "summaryRed": "≥3 người (trong 24 tháng gần nhất)",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "XA_HTCT": {
+          "status": "ADOPTED",
+          "mode": "small_sample_hybrid",
+          "minDenomForPct": 10,
+          "smallSample": {
+            "yellow": {
+              "minCount": 3
+            },
+            "red": {
+              "minCount": 5
+            }
+          },
+          "yellow": {
+            "pct": 25,
+            "minCount": 3
+          },
+          "red": {
+            "pct": 50,
+            "minCount": 5
+          },
+          "summaryYellow": "Mẫu số <10: ≥3 người; mẫu số ≥10: ≥25%",
+          "summaryRed": "Mẫu số <10: ≥5 người; mẫu số ≥10: ≥50%",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "LOI_LOGIC": {
+          "status": "ADOPTED",
+          "mode": "small_sample_hybrid",
+          "minDenomForPct": 10,
+          "smallSample": {
+            "yellow": {
+              "minCount": 1
+            },
+            "red": {
+              "minCount": 3
+            }
+          },
+          "yellow": {
+            "minCount": 1
+          },
+          "red": {
+            "pct": 10,
+            "minCount": 3
+          },
+          "summaryYellow": "≥1 hồ sơ có cờ logic",
+          "summaryRed": "Mẫu số <10: ≥3 hồ sơ; mẫu số ≥10: ≥10% (và ≥3 hồ sơ)",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "TRUNG": {
+          "status": "ADOPTED",
+          "mode": "count",
+          "yellow": {
+            "minCount": 1
+          },
+          "red": {
+            "minCount": 5
+          },
+          "summaryYellow": "≥1 bản ghi trùng",
+          "summaryRed": "≥5 bản ghi trùng",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "XA_CUM_NM": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "count",
+          "yellow": {
+            "minCount": 2
+          },
+          "red": {
+            "minCount": 4
+          },
+          "summaryYellow": "≥2 ca nhiễm mới (RITA+) trong 12 tháng (chưa bật trong sa)",
+          "summaryRed": "≥4 ca nhiễm mới (RITA+) trong 12 tháng (chưa bật trong sa)"
+        },
+        "CO_CAU": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "small_sample_hybrid",
+          "minDenomForPct": 10,
+          "yellow": {
+            "pctPoint": 15,
+            "minCount": 3
+          },
+          "red": {
+            "pctPoint": 25,
+            "minCount": 5
+          },
+          "summaryYellow": "Mẫu số ≥10: dịch chuyển cơ cấu ≥15 điểm % và ≥3 ca (chưa bật trong sa)",
+          "summaryRed": "Mẫu số ≥10: dịch chuyển cơ cấu ≥25 điểm % và ≥5 ca (chưa bật trong sa)"
+        },
+        "CD_MUON": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "small_sample_hybrid",
+          "minDenomForPct": 10,
+          "smallSample": {
+            "yellow": {
+              "minCount": 2
+            },
+            "red": {
+              "minCount": 4
+            }
+          },
+          "yellow": {
+            "pct": 30,
+            "minCount": 2
+          },
+          "red": {
+            "pct": 50,
+            "minCount": 4
+          },
+          "summaryYellow": "Mẫu số <10: ≥2 ca; mẫu số ≥10: ≥30% (chưa bật trong sa)",
+          "summaryRed": "Mẫu số <10: ≥4 ca; mẫu số ≥10: ≥50% (chưa bật trong sa)"
+        },
+        "MAT_DAU_DT": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "small_sample_hybrid",
+          "minDenomForPct": 10,
+          "smallSample": {
+            "yellow": {
+              "minCount": 2
+            },
+            "red": {
+              "minCount": 4
+            }
+          },
+          "yellow": {
+            "pct": 10,
+            "minCount": 2
+          },
+          "red": {
+            "pct": 20,
+            "minCount": 4
+          },
+          "summaryYellow": "Mẫu số <10: ≥2 người; mẫu số ≥10: ≥10% (chưa bật trong sa)",
+          "summaryRed": "Mẫu số <10: ≥4 người; mẫu số ≥10: ≥20% (chưa bật trong sa)"
+        },
+        "TLVR_QUA_HAN": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "small_sample_hybrid",
+          "minDenomForPct": 10,
+          "smallSample": {
+            "yellow": {
+              "minCount": 3
+            },
+            "red": {
+              "minCount": 5
+            }
+          },
+          "yellow": {
+            "pct": 20,
+            "minCount": 3
+          },
+          "red": {
+            "pct": 35,
+            "minCount": 5
+          },
+          "summaryYellow": "Mẫu số <10: ≥3 người; mẫu số ≥10: ≥20% (chưa bật trong sa)",
+          "summaryRed": "Mẫu số <10: ≥5 người; mẫu số ≥10: ≥35% (chưa bật trong sa)"
+        },
+        "TRE_NHAP": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "small_sample_hybrid",
+          "minDenomForPct": 10,
+          "smallSample": {
+            "yellow": {
+              "minCount": 2
+            },
+            "red": {
+              "minCount": 4
+            }
+          },
+          "yellow": {
+            "pct": 20,
+            "minCount": 2
+          },
+          "red": {
+            "pct": 40,
+            "minCount": 4
+          },
+          "summaryYellow": "Mẫu số <10: ≥2 ca trễ >30 ngày; mẫu số ≥10: ≥20% (chưa bật trong sa)",
+          "summaryRed": "Mẫu số <10: ≥4 ca trễ >30 ngày; mẫu số ≥10: ≥40% (chưa bật trong sa)"
+        },
+        "THIEU_TT": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "small_sample_hybrid",
+          "minDenomForPct": 10,
+          "smallSample": {
+            "yellow": {
+              "minCount": 3
+            },
+            "red": {
+              "minCount": 6
+            }
+          },
+          "yellow": {
+            "pct": 15,
+            "minCount": 3
+          },
+          "red": {
+            "pct": 30,
+            "minCount": 6
+          },
+          "summaryYellow": "Mẫu số <10: ≥3 hồ sơ; mẫu số ≥10: ≥15% (chưa bật trong sa)",
+          "summaryRed": "Mẫu số <10: ≥6 hồ sơ; mẫu số ≥10: ≥30% (chưa bật trong sa)"
+        }
+      }
+    },
+    "TINH": {
+      "id": "TINH",
+      "label": "Tuyến Tỉnh / Thành phố",
+      "shortLabel": "Tuyến tỉnh",
+      "cardTitle": "Tỉnh / Thành phố",
+      "cardMeta": "CDC tỉnh · so với khu vực & cả nước",
+      "description": "Đầy đủ toàn bộ chức năng giám sát dịch tễ, chất lượng dữ liệu, lập biên bản V29, TT05, ghép nối HIV INFO – OPC (HMED) và phân tích HMED cấp tỉnh/thành phố.",
+      "scope": {
+        "areaSelector": "province",
+        "areaSelectorLabel": "Chọn Tỉnh/Thành phố",
+        "primaryUnit": "commune",
+        "primaryUnitLabel": "Xã/Phường trong tỉnh",
+        "compareUnit": "region_and_national",
+        "compareUnitLabel": "So với khu vực (Viện phụ trách theo QĐ 1108) và cả nước",
+        "legacyVariant": "TINH"
+      },
+      "tabs": [
+        "dash",
+        "quality",
+        "problem",
+        "report",
+        "tt05",
+        "linkage",
+        "hmed"
+      ],
+      "allowIdentifiedExports": true,
+      "hideCascade959595": false,
+      "hmedMode": "full",
+      "reports": {
+        "available": [
+          {
+            "id": "bien_ban_v29",
+            "label": "Biên bản hỗ trợ kỹ thuật (V29)"
+          },
+          {
+            "id": "excel_report",
+            "label": "Báo cáo tổng hợp Excel (19 bảng)"
+          },
+          {
+            "id": "chart_excel",
+            "label": "Xuất biểu đồ ra Excel"
+          },
+          {
+            "id": "pptx_deck",
+            "label": "Trình chiếu PowerPoint (.pptx)"
+          },
+          {
+            "id": "quality_list_xlsx",
+            "label": "Danh sách hồ sơ chất lượng dữ liệu (.xlsx)"
+          },
+          {
+            "id": "tt05_export",
+            "label": "Biểu mẫu Thông tư 05 (TT05)"
+          },
+          {
+            "id": "linkage_exports",
+            "label": "Bộ dữ liệu ghép nối"
+          },
+          {
+            "id": "hmed_report",
+            "label": "Báo cáo phân tích HMED đầy đủ"
+          },
+          {
+            "id": "bao_cao_dinh_ky_cdc_word",
+            "label": "Mẫu báo cáo tình hình dịch định kỳ CDC tỉnh (Word .docx / Excel theo NĐ30)"
+          },
+          {
+            "id": "html_embed",
+            "label": "HTML tổng hợp nhúng web"
+          }
+        ],
+        "missing": []
+      },
+      "thresholdsStatus": "ADOPTED",
+      "thresholdsNote": "Người dùng giao Claude quyết định 08/12/2026 (áp dụng cho XU_HUONG_TONG, CHUA_ARV, TV_SOM, XA_HTCT, LOI_LOGIC, TRUNG). Riêng PHCR_XA theo dự thảo HD PHCR 01/12/2026 (chưa ban hành).",
+      "thresholds": {
+        "XU_HUONG_TONG": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "minPrev": 1,
+          "yellow": {
+            "absPct": 10
+          },
+          "red": {
+            "absPct": 20
+          },
+          "summaryYellow": "Thay đổi ≥10%",
+          "summaryRed": "Thay đổi ≥20%",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "PHCR_XA": {
+          "status": "DRAFT_GUIDELINE",
+          "statusLabel": "Theo dự thảo HD PHCR 01/12/2026 (chưa ban hành)",
+          "mode": "phcr_mean_2sd",
+          "unit": "commune",
+          "sdMode": "sample",
+          "excessOverMean": 2,
+          "minExcess": 2,
+          "minBaselineMonths": 48,
+          "yellow": {
+            "criterion": "monthly_min",
+            "minMonthlyByProvinceDefault": true
+          },
+          "red": {
+            "criterion": "mean_plus_2sd_and_excess",
+            "sdMultiplier": 2,
+            "excessOverMean": 2,
+            "minExcess": 2,
+            "excessOperator": ">"
+          },
+          "summaryYellow": "Ca tháng T ≥ ngưỡng tháng của tỉnh (minMonthly, nếu nhập)",
+          "summaryRed": "X > μ + 2σ và X > μ + 2 (so sánh lớn hơn chặt; đủ 48 tháng nền)"
+        },
+        "CHUA_ARV": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "minDenom": 20,
+          "yellow": {
+            "pct": 20
+          },
+          "red": {
+            "pct": 50
+          },
+          "summaryYellow": "≥20% (mẫu số ≥20 ca mới)",
+          "summaryRed": "≥50% (mẫu số ≥20 ca mới)",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "TV_SOM": {
+          "status": "ADOPTED",
+          "mode": "count",
+          "yellow": {
+            "minCount": 10
+          },
+          "red": {
+            "minCount": 50
+          },
+          "summaryYellow": "≥10 người",
+          "summaryRed": "≥50 người",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "XA_HTCT": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "minDenom": 20,
+          "yellow": {
+            "pct": 30
+          },
+          "red": {
+            "pct": 60
+          },
+          "summaryYellow": "≥30% (xã ≥20 người còn sống)",
+          "summaryRed": "≥60% (xã ≥20 người còn sống)",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "LOI_LOGIC": {
+          "status": "ADOPTED",
+          "mode": "count_yellow_percent_red",
+          "yellow": {
+            "minCount": 1
+          },
+          "red": {
+            "pct": 10
+          },
+          "summaryYellow": "Có hồ sơ (≥1)",
+          "summaryRed": "≥10%",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "TRUNG": {
+          "status": "ADOPTED",
+          "mode": "count",
+          "yellow": {
+            "minCount": 1
+          },
+          "red": {
+            "minCount": 100
+          },
+          "summaryYellow": "≥1 bản ghi",
+          "summaryRed": "≥100 bản ghi",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "XA_CUM_NM": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "count",
+          "yellow": {
+            "minCount": 3
+          },
+          "red": {
+            "minCount": 5
+          },
+          "summaryYellow": "≥3 ca nhiễm mới (RITA+)/xã trong 12 tháng (chưa bật trong sa)",
+          "summaryRed": "≥5 ca nhiễm mới (RITA+)/xã trong 12 tháng (chưa bật trong sa)"
+        },
+        "CO_CAU": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent_point",
+          "minDenom": 30,
+          "yellow": {
+            "pctPoint": 10
+          },
+          "red": {
+            "pctPoint": 20
+          },
+          "summaryYellow": "Tỷ trọng nhóm đối tượng thay đổi ≥10 điểm % (chưa bật trong sa)",
+          "summaryRed": "Tỷ trọng nhóm đối tượng thay đổi ≥20 điểm % (chưa bật trong sa)"
+        },
+        "CD_MUON": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 20,
+          "yellow": {
+            "pct": 30
+          },
+          "red": {
+            "pct": 50
+          },
+          "summaryYellow": "≥30% ca mới chẩn đoán muộn (chưa bật trong sa)",
+          "summaryRed": "≥50% ca mới chẩn đoán muộn (chưa bật trong sa)"
+        },
+        "MAT_DAU_DT": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 20,
+          "yellow": {
+            "pct": 10
+          },
+          "red": {
+            "pct": 20
+          },
+          "summaryYellow": "≥10% từng điều trị bị mất dấu (chưa bật trong sa)",
+          "summaryRed": "≥20% từng điều trị bị mất dấu (chưa bật trong sa)"
+        },
+        "TLVR_QUA_HAN": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 20,
+          "yellow": {
+            "pct": 20
+          },
+          "red": {
+            "pct": 35
+          },
+          "summaryYellow": "≥20% đang điều trị chưa có TLVR 12 tháng (chưa bật trong sa)",
+          "summaryRed": "≥35% đang điều trị chưa có TLVR 12 tháng (chưa bật trong sa)"
+        },
+        "TRE_NHAP": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 20,
+          "yellow": {
+            "pct": 20
+          },
+          "red": {
+            "pct": 40
+          },
+          "summaryYellow": "≥20% nhập/chuyển GSCB trễ >30 ngày (chưa bật trong sa)",
+          "summaryRed": "≥40% nhập/chuyển GSCB trễ >30 ngày (chưa bật trong sa)"
+        },
+        "THIEU_TT": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 20,
+          "yellow": {
+            "pct": 15
+          },
+          "red": {
+            "pct": 30
+          },
+          "summaryYellow": "≥15% hồ sơ thiếu trường trọng yếu (chưa bật trong sa)",
+          "summaryRed": "≥30% hồ sơ thiếu trường trọng yếu (chưa bật trong sa)"
+        }
+      }
+    },
+    "VIEN": {
+      "id": "VIEN",
+      "label": "Tuyến Viện (Khu vực)",
+      "shortLabel": "Tuyến Viện",
+      "cardTitle": "Viện khu vực",
+      "cardMeta": "4 Viện · so với cả nước",
+      "description": "Tổng hợp, so sánh chỉ số dịch tễ, chất lượng dữ liệu, TT05 và HMED tổng hợp giữa các tỉnh/thành phố thuộc phạm vi phụ trách của Viện; không xuất danh sách định danh.",
+      "scope": {
+        "areaSelector": "institute",
+        "areaSelectorLabel": "Chọn Viện khu vực",
+        "primaryUnit": "province",
+        "primaryUnitLabel": "Tỉnh/TP trong khu vực phụ trách",
+        "compareUnit": "national",
+        "compareUnitLabel": "Khu vực của Viện so với cả nước",
+        "legacyVariant": "VIEN"
+      },
+      "tabs": [
+        "dash",
+        "quality",
+        "problem",
+        "report",
+        "tt05",
+        "hmed"
+      ],
+      "allowIdentifiedExports": false,
+      "hideCascade959595": false,
+      "hmedMode": "aggregate",
+      "reports": {
+        "available": [
+          {
+            "id": "excel_report",
+            "label": "Báo cáo tổng hợp Excel (chỉ số tổng hợp, không định danh)"
+          },
+          {
+            "id": "pptx_deck",
+            "label": "Trình chiếu PowerPoint khu vực (.pptx)"
+          },
+          {
+            "id": "tt05_aggregate",
+            "label": "Tổng hợp Thông tư 05 khu vực"
+          },
+          {
+            "id": "hmed_aggregate",
+            "label": "Phân tích HMED tổng hợp khu vực"
+          },
+          {
+            "id": "bao_cao_tong_hop_vien",
+            "label": "Mẫu báo cáo tổng hợp giám sát HIV khu vực (Viện — Word .docx / Excel theo NĐ30)"
+          },
+          {
+            "id": "html_embed",
+            "label": "HTML tổng hợp khu vực"
+          }
+        ],
+        "missing": [
+          {
+            "id": "bien_ban_giam_sat_tinh",
+            "label": "Biên bản giám sát hỗ trợ tuyến tỉnh (tổng hợp, không định danh)",
+            "status": "MISSING"
+          }
+        ]
+      },
+      "thresholdsStatus": "ADOPTED",
+      "thresholdsNote": "Người dùng giao Claude quyết định 08/12/2026 (áp dụng cho XU_HUONG_TONG, CHUA_ARV, TV_SOM, XA_HTCT, LOI_LOGIC, TRUNG). Riêng PHCR_XA theo dự thảo HD PHCR 01/12/2026 (chưa ban hành).",
+      "thresholds": {
+        "XU_HUONG_TONG": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "minPrev": 50,
+          "yellow": {
+            "absPct": 8
+          },
+          "red": {
+            "absPct": 15
+          },
+          "summaryYellow": "Thay đổi ≥8% (mẫu số ≥50 ca)",
+          "summaryRed": "Thay đổi ≥15% (mẫu số ≥50 ca)",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "PHCR_XA": {
+          "status": "DRAFT_GUIDELINE",
+          "statusLabel": "Theo dự thảo HD PHCR 01/12/2026 (chưa ban hành)",
+          "mode": "phcr_mean_2sd",
+          "unit": "commune",
+          "sdMode": "sample",
+          "excessOverMean": 2,
+          "minExcess": 2,
+          "minBaselineMonths": 48,
+          "yellow": {
+            "criterion": "monthly_min",
+            "minMonthlyByProvinceDefault": true
+          },
+          "red": {
+            "criterion": "mean_plus_2sd_and_excess",
+            "sdMultiplier": 2,
+            "excessOverMean": 2,
+            "minExcess": 2,
+            "excessOperator": ">"
+          },
+          "summaryYellow": "Ca tháng T ≥ ngưỡng tháng của tỉnh (minMonthly, nếu nhập)",
+          "summaryRed": "X > μ + 2σ và X > μ + 2 (so sánh lớn hơn chặt; đủ 48 tháng nền)"
+        },
+        "CHUA_ARV": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "minDenom": 50,
+          "yellow": {
+            "pct": 15
+          },
+          "red": {
+            "pct": 35
+          },
+          "summaryYellow": "≥15% (mẫu số ≥50 ca mới)",
+          "summaryRed": "≥35% (mẫu số ≥50 ca mới)",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "TV_SOM": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "minDenom": 50,
+          "yellow": {
+            "pct": 5
+          },
+          "red": {
+            "pct": 10
+          },
+          "summaryYellow": "≥5% ca chẩn đoán 24 tháng tử vong sớm (mẫu số ≥50)",
+          "summaryRed": "≥10% ca chẩn đoán 24 tháng tử vong sớm (mẫu số ≥50)",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "XA_HTCT": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "unit": "province",
+          "minDenom": 100,
+          "yellow": {
+            "pct": 20
+          },
+          "red": {
+            "pct": 40
+          },
+          "summaryYellow": "≥20% người còn sống cần rà soát HTCT (tỉnh ≥100 ca)",
+          "summaryRed": "≥40% người còn sống cần rà soát HTCT (tỉnh ≥100 ca)",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "LOI_LOGIC": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "minDenom": 100,
+          "yellow": {
+            "pct": 2
+          },
+          "red": {
+            "pct": 8
+          },
+          "summaryYellow": "≥2% hồ sơ còn sống có cờ logic",
+          "summaryRed": "≥8% hồ sơ còn sống có cờ logic",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "TRUNG": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "minDenom": 100,
+          "yellow": {
+            "pct": 1
+          },
+          "red": {
+            "pct": 5
+          },
+          "summaryYellow": "≥1% bản ghi trùng trên tổng hồ sơ thô",
+          "summaryRed": "≥5% bản ghi trùng trên tổng hồ sơ thô",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "XA_CUM_NM": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 30,
+          "yellow": {
+            "pct": 15
+          },
+          "red": {
+            "pct": 25
+          },
+          "summaryYellow": "Tỷ lệ RITA+ ≥15% ở tỉnh có ≥30 xét nghiệm (chưa bật trong sa)",
+          "summaryRed": "Tỷ lệ RITA+ ≥25% ở tỉnh có ≥30 xét nghiệm (chưa bật trong sa)"
+        },
+        "CO_CAU": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent_point",
+          "minDenom": 100,
+          "yellow": {
+            "pctPoint": 8
+          },
+          "red": {
+            "pctPoint": 15
+          },
+          "summaryYellow": "Dịch chuyển tỷ trọng đối tượng ≥8 điểm % (chưa bật trong sa)",
+          "summaryRed": "Dịch chuyển tỷ trọng đối tượng ≥15 điểm % (chưa bật trong sa)"
+        },
+        "CD_MUON": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 50,
+          "yellow": {
+            "pct": 25
+          },
+          "red": {
+            "pct": 40
+          },
+          "summaryYellow": "≥25% chẩn đoán muộn (chưa bật trong sa)",
+          "summaryRed": "≥40% chẩn đoán muộn (chưa bật trong sa)"
+        },
+        "MAT_DAU_DT": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 100,
+          "yellow": {
+            "pct": 8
+          },
+          "red": {
+            "pct": 15
+          },
+          "summaryYellow": "≥8% mất dấu điều trị (chưa bật trong sa)",
+          "summaryRed": "≥15% mất dấu điều trị (chưa bật trong sa)"
+        },
+        "TLVR_QUA_HAN": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 100,
+          "yellow": {
+            "pct": 15
+          },
+          "red": {
+            "pct": 30
+          },
+          "summaryYellow": "≥15% quá hạn TLVR 12 tháng (chưa bật trong sa)",
+          "summaryRed": "≥30% quá hạn TLVR 12 tháng (chưa bật trong sa)"
+        },
+        "TRE_NHAP": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 50,
+          "yellow": {
+            "pct": 15
+          },
+          "red": {
+            "pct": 30
+          },
+          "summaryYellow": "≥15% chuyển GSCB trễ >30 ngày (chưa bật trong sa)",
+          "summaryRed": "≥30% chuyển GSCB trễ >30 ngày (chưa bật trong sa)"
+        },
+        "THIEU_TT": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 100,
+          "yellow": {
+            "pct": 10
+          },
+          "red": {
+            "pct": 25
+          },
+          "summaryYellow": "≥10% thiếu trường trọng yếu (chưa bật trong sa)",
+          "summaryRed": "≥25% thiếu trường trọng yếu (chưa bật trong sa)"
+        }
+      }
+    },
+    "TW": {
+      "id": "TW",
+      "label": "Tuyến Trung ương",
+      "shortLabel": "Tuyến Trung ương",
+      "cardTitle": "Trung ương",
+      "cardMeta": "Toàn quốc · liên vùng",
+      "description": "Tổng hợp toàn quốc trên 34 tỉnh/thành phố, so sánh giữa 4 vùng/Viện khu vực; chỉ số tổng hợp, TT05 và HMED tổng hợp, không xuất danh sách định danh.",
+      "scope": {
+        "areaSelector": "national",
+        "areaSelectorLabel": "Toàn quốc (34 tỉnh/TP · 4 Viện)",
+        "primaryUnit": "province",
+        "primaryUnitLabel": "Tỉnh/TP và Vùng/Viện",
+        "compareUnit": "inter_institute_regions",
+        "compareUnitLabel": "So sánh giữa 4 vùng/Viện khu vực",
+        "legacyVariant": "VIEN"
+      },
+      "tabs": [
+        "dash",
+        "quality",
+        "problem",
+        "report",
+        "tt05",
+        "hmed"
+      ],
+      "allowIdentifiedExports": false,
+      "hideCascade959595": false,
+      "hmedMode": "aggregate",
+      "reports": {
+        "available": [
+          {
+            "id": "excel_report",
+            "label": "Báo cáo tổng hợp Excel toàn quốc (không định danh)"
+          },
+          {
+            "id": "pptx_deck",
+            "label": "Trình chiếu PowerPoint toàn quốc (.pptx)"
+          },
+          {
+            "id": "tt05_national",
+            "label": "Tổng hợp Thông tư 05 toàn quốc"
+          },
+          {
+            "id": "hmed_national",
+            "label": "Phân tích HMED tổng hợp toàn quốc"
+          },
+          {
+            "id": "bao_cao_tong_hop_quoc_gia",
+            "label": "Mẫu báo cáo tổng hợp quốc gia (Cục Phòng bệnh / Bộ Y tế — Word .docx / Excel theo NĐ30)"
+          },
+          {
+            "id": "html_embed",
+            "label": "HTML tổng hợp toàn quốc"
+          }
+        ],
+        "missing": [
+          {
+            "id": "so_sanh_4_vien",
+            "label": "Mẫu bảng đối chiếu liên vùng giữa 4 Viện khu vực",
+            "status": "MISSING"
+          }
+        ]
+      },
+      "thresholdsStatus": "ADOPTED",
+      "thresholdsNote": "Người dùng giao Claude quyết định 08/12/2026 (áp dụng cho XU_HUONG_TONG, CHUA_ARV, TV_SOM, XA_HTCT, LOI_LOGIC, TRUNG). Riêng PHCR_XA theo dự thảo HD PHCR 01/12/2026 (chưa ban hành).",
+      "thresholds": {
+        "XU_HUONG_TONG": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "minPrev": 200,
+          "yellow": {
+            "absPct": 5
+          },
+          "red": {
+            "absPct": 12
+          },
+          "summaryYellow": "Thay đổi ≥5% (mẫu số ≥200 ca)",
+          "summaryRed": "Thay đổi ≥12% (mẫu số ≥200 ca)",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "PHCR_XA": {
+          "status": "DRAFT_GUIDELINE",
+          "statusLabel": "Theo dự thảo HD PHCR 01/12/2026 (chưa ban hành)",
+          "mode": "phcr_mean_2sd",
+          "unit": "commune",
+          "sdMode": "sample",
+          "excessOverMean": 2,
+          "minExcess": 2,
+          "minBaselineMonths": 48,
+          "yellow": {
+            "criterion": "monthly_min",
+            "minMonthlyByProvinceDefault": true
+          },
+          "red": {
+            "criterion": "mean_plus_2sd_and_excess",
+            "sdMultiplier": 2,
+            "excessOverMean": 2,
+            "minExcess": 2,
+            "excessOperator": ">"
+          },
+          "summaryYellow": "Ca tháng T ≥ ngưỡng tháng của tỉnh (minMonthly, nếu nhập)",
+          "summaryRed": "X > μ + 2σ và X > μ + 2 (so sánh lớn hơn chặt; đủ 48 tháng nền)"
+        },
+        "CHUA_ARV": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "minDenom": 100,
+          "yellow": {
+            "pct": 15
+          },
+          "red": {
+            "pct": 30
+          },
+          "summaryYellow": "≥15% (mẫu số ≥100 ca mới)",
+          "summaryRed": "≥30% (mẫu số ≥100 ca mới)",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "TV_SOM": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "minDenom": 200,
+          "yellow": {
+            "pct": 4
+          },
+          "red": {
+            "pct": 8
+          },
+          "summaryYellow": "≥4% ca chẩn đoán 24 tháng tử vong sớm (mẫu số ≥200)",
+          "summaryRed": "≥8% ca chẩn đoán 24 tháng tử vong sớm (mẫu số ≥200)",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "XA_HTCT": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "unit": "province",
+          "minDenom": 200,
+          "yellow": {
+            "pct": 15
+          },
+          "red": {
+            "pct": 30
+          },
+          "summaryYellow": "≥15% người còn sống cần rà soát HTCT (tỉnh/vùng ≥200 ca)",
+          "summaryRed": "≥30% người còn sống cần rà soát HTCT (tỉnh/vùng ≥200 ca)",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "LOI_LOGIC": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "minDenom": 500,
+          "yellow": {
+            "pct": 1
+          },
+          "red": {
+            "pct": 5
+          },
+          "summaryYellow": "≥1% hồ sơ còn sống có cờ logic",
+          "summaryRed": "≥5% hồ sơ còn sống có cờ logic",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "TRUNG": {
+          "status": "ADOPTED",
+          "mode": "percent",
+          "minDenom": 500,
+          "yellow": {
+            "pct": 0.5
+          },
+          "red": {
+            "pct": 3
+          },
+          "summaryYellow": "≥0,5% bản ghi trùng trên tổng hồ sơ thô",
+          "summaryRed": "≥3% bản ghi trùng trên tổng hồ sơ thô",
+          "statusNote": "Người dùng giao Claude quyết định 08/12/2026"
+        },
+        "XA_CUM_NM": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 100,
+          "yellow": {
+            "pct": 12
+          },
+          "red": {
+            "pct": 20
+          },
+          "summaryYellow": "Tỷ lệ RITA+ ≥12% ở vùng/tỉnh có ≥100 xét nghiệm (chưa bật trong sa)",
+          "summaryRed": "Tỷ lệ RITA+ ≥20% ở vùng/tỉnh có ≥100 xét nghiệm (chưa bật trong sa)"
+        },
+        "CO_CAU": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent_point",
+          "minDenom": 300,
+          "yellow": {
+            "pctPoint": 5
+          },
+          "red": {
+            "pctPoint": 10
+          },
+          "summaryYellow": "Dịch chuyển tỷ trọng đối tượng ≥5 điểm % (chưa bật trong sa)",
+          "summaryRed": "Dịch chuyển tỷ trọng đối tượng ≥10 điểm % (chưa bật trong sa)"
+        },
+        "CD_MUON": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 200,
+          "yellow": {
+            "pct": 20
+          },
+          "red": {
+            "pct": 35
+          },
+          "summaryYellow": "≥20% chẩn đoán muộn (chưa bật trong sa)",
+          "summaryRed": "≥35% chẩn đoán muộn (chưa bật trong sa)"
+        },
+        "MAT_DAU_DT": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 200,
+          "yellow": {
+            "pct": 6
+          },
+          "red": {
+            "pct": 12
+          },
+          "summaryYellow": "≥6% mất dấu điều trị (chưa bật trong sa)",
+          "summaryRed": "≥12% mất dấu điều trị (chưa bật trong sa)"
+        },
+        "TLVR_QUA_HAN": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 200,
+          "yellow": {
+            "pct": 12
+          },
+          "red": {
+            "pct": 25
+          },
+          "summaryYellow": "≥12% quá hạn TLVR 12 tháng (chưa bật trong sa)",
+          "summaryRed": "≥25% quá hạn TLVR 12 tháng (chưa bật trong sa)"
+        },
+        "TRE_NHAP": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 200,
+          "yellow": {
+            "pct": 10
+          },
+          "red": {
+            "pct": 25
+          },
+          "summaryYellow": "≥10% chuyển GSCB trễ >30 ngày (chưa bật trong sa)",
+          "summaryRed": "≥25% chuyển GSCB trễ >30 ngày (chưa bật trong sa)"
+        },
+        "THIEU_TT": {
+          "status": "NOT_IMPLEMENTED",
+          "implementedInApp": false,
+          "mode": "percent",
+          "minDenom": 500,
+          "yellow": {
+            "pct": 8
+          },
+          "red": {
+            "pct": 20
+          },
+          "summaryYellow": "≥8% thiếu trường trọng yếu (chưa bật trong sa)",
+          "summaryRed": "≥20% thiếu trường trọng yếu (chưa bật trong sa)"
+        }
+      }
+    }
+  },
+  "institutes": {
+    "reviewStatus": "CONFIRMED",
+    "reviewNote": "Đã xác nhận chính thức theo Quyết định số 1108/QĐ-BYT ngày 21/4/2026 của Bộ trưởng Bộ Y tế (Điều 1: phân công chỉ đạo tuyến lĩnh vực bệnh truyền nhiễm; HIV/AIDS).",
+    "legalBasis": {
+      "number": "1108/QĐ-BYT",
+      "date": "2026-04-21",
+      "dateVi": "21/4/2026",
+      "issuer": "Bộ trưởng Bộ Y tế",
+      "summary": "Về việc phân công chỉ đạo tuyến trong lĩnh vực phòng bệnh",
+      "article": "Điều 1 (lĩnh vực bệnh truyền nhiễm; HIV/AIDS)",
+      "referenceFile": "docs/references/QD_1108_QD-BYT_2026-04-21_phan_cong_chi_dao_tuyen.pdf"
+    },
+    "list": [
+      {
+        "id": "NIHE",
+        "name": "Viện Vệ sinh dịch tễ Trung ương",
+        "shortName": "Viện VSDT Trung ương",
+        "regionLabel": "Miền Bắc",
+        "provinces": [
+          {
+            "code": "01",
+            "name": "Hà Nội",
+            "oldRegions": [
+              "KV Hà Nội"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "04",
+            "name": "Cao Bằng",
+            "oldRegions": [
+              "KV Cao Bằng"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "08",
+            "name": "Tuyên Quang",
+            "oldRegions": [
+              "KV Tuyên Quang",
+              "KV Hà Giang"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "11",
+            "name": "Điện Biên",
+            "oldRegions": [
+              "KV Điện Biên"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "12",
+            "name": "Lai Châu",
+            "oldRegions": [
+              "KV Lai Châu"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "14",
+            "name": "Sơn La",
+            "oldRegions": [
+              "KV Sơn La"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "15",
+            "name": "Lào Cai",
+            "oldRegions": [
+              "KV Lào Cai",
+              "KV Yên Bái"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "19",
+            "name": "Thái Nguyên",
+            "oldRegions": [
+              "KV Thái Nguyên",
+              "KV Bắc Kạn"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "20",
+            "name": "Lạng Sơn",
+            "oldRegions": [
+              "KV Lạng Sơn"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "22",
+            "name": "Quảng Ninh",
+            "oldRegions": [
+              "KV Quảng Ninh"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "24",
+            "name": "Bắc Ninh",
+            "oldRegions": [
+              "KV Bắc Ninh",
+              "KV Bắc Giang"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "25",
+            "name": "Phú Thọ",
+            "oldRegions": [
+              "KV Phú Thọ",
+              "KV Vĩnh Phúc",
+              "KV Hoà Bình"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "31",
+            "name": "Hải Phòng",
+            "oldRegions": [
+              "KV Hải Phòng",
+              "KV Hải Dương"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "33",
+            "name": "Hưng Yên",
+            "oldRegions": [
+              "KV Hưng Yên",
+              "KV Thái Bình"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "37",
+            "name": "Ninh Bình",
+            "oldRegions": [
+              "KV Ninh Bình",
+              "KV Hà Nam",
+              "KV Nam Định"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "38",
+            "name": "Thanh Hóa",
+            "oldRegions": [
+              "KV Thanh Hóa"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "40",
+            "name": "Nghệ An",
+            "oldRegions": [
+              "KV Nghệ An"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "42",
+            "name": "Hà Tĩnh",
+            "oldRegions": [
+              "KV Hà Tĩnh"
+            ],
+            "uncertain": false
+          }
+        ]
+      },
+      {
+        "id": "IPNT",
+        "name": "Viện Pasteur Nha Trang",
+        "shortName": "Viện Pasteur Nha Trang",
+        "regionLabel": "Miền Trung / Nam Trung Bộ",
+        "provinces": [
+          {
+            "code": "44",
+            "name": "Quảng Trị",
+            "oldRegions": [
+              "KV Quảng Bình",
+              "KV Quảng Trị"
+            ],
+            "uncertain": false,
+            "note": "Trước 2025 cả Quảng Bình và Quảng Trị thuộc Viện Pasteur Nha Trang (11 tỉnh miền Trung)."
+          },
+          {
+            "code": "46",
+            "name": "Huế",
+            "oldRegions": [
+              "KV Huế"
+            ],
+            "uncertain": false,
+            "note": "Trước 2025 Thừa Thiên Huế thuộc Viện Pasteur Nha Trang."
+          },
+          {
+            "code": "48",
+            "name": "Đà Nẵng",
+            "oldRegions": [
+              "KV Đà Nẵng",
+              "KV Quảng Nam"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "51",
+            "name": "Quảng Ngãi",
+            "oldRegions": [
+              "KV Quảng Ngãi",
+              "KV Kon Tum"
+            ],
+            "uncertain": false,
+            "note": "Theo Điều 1 QĐ 1108/QĐ-BYT ngày 21/4/2026: phân công Viện Pasteur Nha Trang phụ trách."
+          },
+          {
+            "code": "56",
+            "name": "Khánh Hòa",
+            "oldRegions": [
+              "KV Khánh Hòa",
+              "KV Ninh Thuận"
+            ],
+            "uncertain": false
+          }
+        ]
+      },
+      {
+        "id": "TIHE",
+        "name": "Viện Vệ sinh dịch tễ Tây Nguyên",
+        "shortName": "Viện VSDT Tây Nguyên",
+        "regionLabel": "Tây Nguyên",
+        "provinces": [
+          {
+            "code": "52",
+            "name": "Gia Lai",
+            "oldRegions": [
+              "KV Gia Lai",
+              "KV Bình Định"
+            ],
+            "uncertain": false,
+            "note": "Theo Điều 1 QĐ 1108/QĐ-BYT ngày 21/4/2026: phân công Viện VSDT Tây Nguyên phụ trách."
+          },
+          {
+            "code": "66",
+            "name": "Đắk Lắk",
+            "oldRegions": [
+              "KV Đắk Lắk",
+              "KV Phú Yên"
+            ],
+            "uncertain": false,
+            "note": "Theo Điều 1 QĐ 1108/QĐ-BYT ngày 21/4/2026: phân công Viện VSDT Tây Nguyên phụ trách."
+          },
+          {
+            "code": "68",
+            "name": "Lâm Đồng",
+            "oldRegions": [
+              "KV Lâm Đồng",
+              "KV Bình Thuận",
+              "KV Đắk Nông"
+            ],
+            "uncertain": false,
+            "note": "Theo Điều 1 QĐ 1108/QĐ-BYT ngày 21/4/2026: phân công Viện VSDT Tây Nguyên phụ trách."
+          }
+        ]
+      },
+      {
+        "id": "IPHCM",
+        "name": "Viện Pasteur TP. Hồ Chí Minh",
+        "shortName": "Viện Pasteur TP.HCM",
+        "regionLabel": "Miền Nam",
+        "provinces": [
+          {
+            "code": "75",
+            "name": "Đồng Nai",
+            "oldRegions": [
+              "KV Đồng Nai",
+              "KV Bình Phước"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "79",
+            "name": "TP. Hồ Chí Minh",
+            "oldRegions": [
+              "KV Hồ Chí Minh",
+              "KV Bình Dương",
+              "KV Bà Rịa - Vũng Tàu"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "80",
+            "name": "Tây Ninh",
+            "oldRegions": [
+              "KV Tây Ninh",
+              "KV Long An"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "82",
+            "name": "Đồng Tháp",
+            "oldRegions": [
+              "KV Đồng Tháp",
+              "KV Tiền Giang"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "86",
+            "name": "Vĩnh Long",
+            "oldRegions": [
+              "KV Vĩnh Long",
+              "KV Bến Tre",
+              "KV Trà Vinh"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "91",
+            "name": "An Giang",
+            "oldRegions": [
+              "KV An Giang",
+              "KV Kiên Giang"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "92",
+            "name": "Cần Thơ",
+            "oldRegions": [
+              "KV Cần Thơ",
+              "KV Sóc Trăng",
+              "KV Hậu Giang"
+            ],
+            "uncertain": false
+          },
+          {
+            "code": "96",
+            "name": "Cà Mau",
+            "oldRegions": [
+              "KV Cà Mau",
+              "KV Bạc Liêu"
+            ],
+            "uncertain": false
+          }
+        ]
+      }
+    ]
+  },
+  "deprecatedAlerts": {
+    "XA_TANG": {
+      "label": "Xã/phường tăng ca mới",
+      "status": "REPLACED",
+      "replacedBy": "PHCR_XA",
+      "note": "thay bằng PHCR_XA"
+    },
+    "THANG_BAT_THUONG": {
+      "label": "Tháng bất thường",
+      "status": "REMOVED",
+      "note": "Bỏ đề xuất TB36 + 2SD theo tháng. Lý do: Cục đã bỏ phương pháp đánh giá riêng theo tháng/quý."
+    }
+  }
+}

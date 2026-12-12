@@ -32,7 +32,8 @@ function loadLegacyApp() {
     }
     return nodes.get(id);
   };
-  const window = {};
+  // Cấu hình tuyến và phân công Viện, như trang chào nạp vào window.__HEAD_TIERS_DATA__.
+  const window = { __HEAD_TIERS_DATA__: JSON.parse(fs.readFileSync(path.join(LEGACY, "src", "tiers", "tiers.json"), "utf8")) };
   const sandbox = {
     window,
     document: {
@@ -80,6 +81,15 @@ function loadLegacyApp() {
       epi: { Kn, kn, mn, reportKpiNotes, classifyArvAtCutoff, w },
       // 19 bảng báo cáo (tab Báo cáo, hàm ca): ci(A, En(bench, A)), pi(Q, pn(), Rn(dt)).
       reports: { ci, pi, En, pn, Rn, zzPopVal },
+      // Tuyến: phạm vi, thông tin so sánh, bảng 12b, số tham chiếu KVPN (oracle/epi-probes.cjs).
+      tiersData: window.__HEAD_TIERS_DATA__,
+      input: (id) => document.getElementById(id).value,
+      tiers: {
+        getCompareInfo, getTierMeta, getTierKey, isInTierScope, isInTierBenchScope, buildInstituteComparisonRows,
+        kvpnDateMeta, kvpnComposeDateNotes, matchProvinceNameOrCode, matchCommuneNameOrCode, me,
+        variant: () => ({ fi, ht }),
+        autoDates: () => ({ reg: kvpnAutoDate, nat: natAutoDate }),
+      },
       dateUtils: HEADDateUtils,
       // Hàm cơ bản cho phép so khớp từng hàm (oracle/probes.cjs).
       fn: { H, G, at, ne, ee, xe, P, Rt, Jn, Ce, $i, $e, wt, ke, ie, Ci, be },
@@ -93,7 +103,25 @@ function loadLegacyApp() {
         if ("cccdSame" in state) Mn = state.cccdSame;
         if ("cccdConflict" in state) zzCccdConflict = state.cccdConflict;
         if ("suspectHtnsg" in state) zzSuspectHtnsg = state.suspectHtnsg;
-        if ("tier" in state) window.HEADTier = state.tier;
+        // Tuyến đang chọn: như applyTierUiToShell (activeTier, bản TỈNH/VIỆN theo scope.legacyVariant của tuyến),
+        // phần giao diện bỏ qua.
+        if ("tier" in state) {
+          window.HEADTier = state.tier;
+          activeTier = state.tier;
+          const legacy = state.tier?.config?.scope?.legacyVariant;
+          if (legacy === "TINH" || legacy === "VIEN") {
+            fi = legacy;
+            ht = fi === "VIEN";
+          }
+        }
+        // Ô nhập số tham chiếu KVPN và cả nước (giá trị, ngày) và ngày tự điền trước đó.
+        if ("kvpnInputs" in state) {
+          for (const [id, value] of Object.entries(state.kvpnInputs)) document.getElementById(id).value = value;
+        }
+        if ("kvpnAuto" in state) {
+          kvpnAutoDate = state.kvpnAuto.reg;
+          natAutoDate = state.kvpnAuto.nat;
+        }
         // Ngày chốt (z) và kỳ báo cáo (A), như ô ngày chốt và bộ chọn kỳ của giao diện.
         if ("cutoff" in state) z = state.cutoff;
         if ("period" in state) A = { ...pendingPeriod, ...state.period };

@@ -118,9 +118,12 @@ tượng "Nghi ngờ", nơi lấy máu của nhóm lao/nghi AIDS đồng ý XNNM
 | `monthly`, `same` | `Kn` theo tháng và theo tháng đến cùng ngày (`exportSameDay`) như trang HTML nhúng | `EpiAggregator` |
 | `numbers` | Định dạng số `w` (vi-VN) | `Kpi.Number` |
 | `population` | `zzPopVal` (dân số theo tập tỉnh đang xem; một phần ba số lượt có số nhập tay `popOverride`, kể cả số 0) | `Population` |
+| `tier`, `variant`, `tierKey`, `meta`, `compare`, `scope`, `benchScope` | Tuyến của lượt (từ lượt 4: tỉnh, xã, Viện, trung ương hoặc không chọn; tên/mã tỉnh, xã lấy từ dữ liệu hoặc danh sách phân công Viện, có biến thể và địa bàn không có), bản dựng theo tuyến, `getTierKey`, `getTierMeta`, `getCompareInfo`, hồ sơ trong phạm vi `isInTierScope` và `isInTierBenchScope` | `TierScope` |
+| `kvpnInputs`, `kvpnAuto`, `kvpn`, `kvpnAfter` | Ô nhập số tham chiếu khu vực, cả nước và ngày tự điền trước đó (ngẫu nhiên, có giá trị không phải số); khối `En().kvpn`; ô nhập và ngày tự điền sau `syncAutoRefDate` | `Kvpn` |
+| `instituteRows` | `buildInstituteComparisonRows` ở tuyến trung ương (bảng 12b) | `InstituteComparison` |
 | `reports` | 19 bảng của tab Báo cáo: `ci(A, En(bench, A))` và `pi(Q, pn(), Rn(raw))`; các lượt xen kẽ chế độ giữ ca phụ (`secKeep`) và số hồ sơ đã gỡ khỏi gộp trùng (`unmerged`) | `ReportTables` |
 
-Chưa gồm phạm vi tuyến, bảng 12b (so sánh 4 Viện) và phần so sánh với số tham chiếu khu vực, cả nước.
+Chưa gồm phần khóa bộ lọc tỉnh, xã theo tuyến (`applyTierScopeToControls`), thuộc giao diện bộ lọc.
 
 ## Nội dung JSON của `run.cjs` (định dạng 1)
 

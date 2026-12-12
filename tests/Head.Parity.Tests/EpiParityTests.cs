@@ -9,6 +9,7 @@ using Head.Engine.Intake;
 using Head.Engine.Quality;
 using Head.Engine.Records;
 using Head.Engine.Reports;
+using Head.Engine.Tiers;
 using Head.Import;
 
 namespace Head.Parity.Tests;
@@ -165,10 +166,15 @@ public sealed partial class IntakeParityTests
         foreach (var run in want.EnumerateArray())
         {
             var at = where + " · lượt " + k++;
-            var vien = run.GetProperty("vien").GetBoolean();
+            // Tuyến: bản dựng theo tuyến, phạm vi tuyến và phạm vi so sánh áp vào bộ lọc (Hn).
+            var tier = TierOf(run.GetProperty("tier"));
+            var vien = TierScope.InstituteVariant(tier, run.GetProperty("vien").GetBoolean());
             var epi = new EpiAggregator(columns, map, vien);
             var cutoff = Oracle.Date(run.GetProperty("cutoff"));
-            var records = new FilteredRecords(deduped, raw, secondary, FilterOf(run.GetProperty("selection")), PeriodOf(run.GetProperty("period")), cutoff);
+            var records = tier is null
+                ? new FilteredRecords(deduped, raw, secondary, FilterOf(run.GetProperty("selection")), PeriodOf(run.GetProperty("period")), cutoff)
+                : new FilteredRecords(deduped, raw, secondary, FilterOf(run.GetProperty("selection")), PeriodOf(run.GetProperty("period")), cutoff,
+                    r => TierScope.InScope(r, tier), r => TierScope.InBenchScope(r, tier));
             var summary = AnalysisSummary.Compute(records, epi, quality, state, secondary.Count, today, withBench: true);
             Check(miss, at, "A", Text(ShowEpi(summary.Epi)), Text(run.GetProperty("A")));
             Check(miss, at, "kpi", Text(ShowKpi(summary.Kpi)), Text(run.GetProperty("kpi")));
@@ -184,9 +190,11 @@ public sealed partial class IntakeParityTests
                 ? Names(sel).ToHashSet(StringComparer.Ordinal)
                 : null;
             var overrides = run.GetProperty("popOverride").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetDouble());
-            var population = Population.Estimate(Population.Provinces(provinces, deduped), overrides);
+            var population = Population.Estimate(
+                Population.Provinces(provinces, tier is null ? deduped : [.. deduped.Where(r => TierScope.InScope(r, tier))]), overrides);
             Check(miss, at, "dân số", Text(ShowPopulation(population)), Text(run.GetProperty("population")));
-            var context = EpiReportContext.Create(PeriodOf(run.GetProperty("period")), cutoff, vien, map, population.Value);
+            var instituteRows = CompareTier(miss, at, run, tier, vien, deduped, records.LifeCutoff, summary);
+            var context = EpiReportContext.Create(PeriodOf(run.GetProperty("period")), cutoff, vien, map, population.Value, instituteRows);
             var reportState = new ReportTables.QualityReportState(run.GetProperty("secKeep").GetBoolean(), run.GetProperty("unmerged").GetInt32());
             var reports = run.GetProperty("reports");
             Check(miss, at, "bảng 1–12", Text(ShowReports(ReportTables.Epidemic(summary.Epi, context))), Text(reports.GetProperty("epi")));

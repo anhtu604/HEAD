@@ -114,6 +114,71 @@ function withFlags(app, recs) {
   return recs;
 }
 
+// Tuyến của lượt (như đối tượng window.HEADTier mà trang chào dựng): tên/mã tỉnh, xã lấy từ dữ liệu hoặc từ danh sách
+// phân công Viện, có biến thể tên (tiền tố, chỉ có mã, không khớp); Viện có hoặc không có selectedInstitute, có mã Viện
+// không tồn tại.
+const TIER_IDS = ["TINH", "XA", "VIEN", "TW", null];
+function randomTier(app, rand, deduped, k) {
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  const id = TIER_IDS[(k + Math.floor(rand() * 5)) % 5];
+  if (!id) return null;
+  const reg = app.tiersData;
+  const insts = reg.institutes.list;
+  const area = { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: null };
+  const rec = pick(deduped);
+  const instProv = pick(pick(insts).provinces);
+  const province = pick([
+    () => [rec.province, rec.provinceCode || null],
+    () => [instProv.name, instProv.code],
+    () => [null, rec.provinceCode || instProv.code],
+    () => ["Tỉnh " + String(rec.province).replace(/^(Tỉnh|Thành phố)\s+/i, ""), null],
+    () => ["Tỉnh Không Có", "99"],
+    // Mã không đệm số 0 của một hồ sơ không có tên tỉnh (hồ sơ như vậy so theo mã, mã đệm 2 chữ số).
+    () => {
+      const noName = deduped.filter((r) => (!r.province || r.province === "Không xác định") && /^\s*0\d\s*$/.test(r.provinceCode || ""));
+      return [null, String(Number((noName.length ? pick(noName) : rec).provinceCode || instProv.code))];
+    },
+  ])();
+  if (id === "TINH" || id === "XA") [area.provinceName, area.provinceCode] = province;
+  if (id === "XA") {
+    [area.communeName, area.communeCode] = pick([
+      () => [rec.commune, rec.communeCode || null],
+      () => [rec.commune, null],
+      () => [null, rec.communeCode || "00000"],
+      () => [String(rec.commune).normalize("NFD"), null],
+      () => ["Xã Không Có", null],
+      // Khác tiền tố (trùng khóa thứ hai) và bỏ dấu (trùng khóa thứ ba).
+      () => [String(rec.commune).replace(/^(Xã|Phường|Thị trấn|Đặc khu)\s+/i, "Phường "), null],
+      () => [String(rec.commune).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D"), null],
+    ])();
+  }
+  let selected = null;
+  if (id === "VIEN") {
+    const inst = pick([...insts, { id: "XYZ" }]);
+    area.institute = inst.id;
+    if (inst.provinces && rand() < 0.5) selected = inst;
+  }
+  const config = { ...reg.tiers[id] };
+  if (selected) config.selectedInstitute = JSON.parse(JSON.stringify(selected));
+  return { id, area, config };
+}
+
+const KVPN_NUMBERS = ["", "12345", "0", "abc", " 800 ", "1e3", "-5", "12.5", "4000", "Infinity"];
+function kvpnState(rand, cutoffIso) {
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  const dates = ["", cutoffIso, "2024-06-30", "31/12/2024", "01/09/2026", "xyz", "2026-12-01"];
+  const auto = { reg: pick(["", cutoffIso, "2024-06-30"]), nat: pick(["", cutoffIso, "2024-06-30"]) };
+  const inputs = {
+    natAlive: pick(KVPN_NUMBERS),
+    natDead: pick(KVPN_NUMBERS),
+    natDate: pick([...dates, auto.nat]),
+    kvpnAlive: pick(KVPN_NUMBERS),
+    kvpnDead: pick(KVPN_NUMBERS),
+    kvpnDate: pick([...dates, auto.reg]),
+  };
+  return { inputs, auto };
+}
+
 function runs(app, rand, dataset, count) {
   const pick = (list) => list[Math.floor(rand() * list.length)];
   const f = app.filters;
@@ -139,7 +204,9 @@ function runs(app, rand, dataset, count) {
     const vien = k % 2 === 1;
     const secKeep = k % 5 === 4;
     const unmerged = k % 3 === 2 ? 1 + Math.floor(rand() * 9) : 0;
-    app.setState({ filters: selection, cutoff, period });
+    // Lượt 3 trở đi có tuyến (bốn tuyến xen kẽ, có lượt không chọn tuyến).
+    const tier = k < 3 ? null : randomTier(app, rand, dataset.deduped, k);
+    app.setState({ filters: selection, cutoff, period, vien, tier });
     // Dân số nhập tay cho tập tỉnh của lượt (khóa như zzPopVal), ở một phần ba số lượt; có lượt nhập số 0.
     const popKey = app.reports.zzPopVal().k;
     const popOverride = k % 3 === 1 ? { [popKey]: pick([1234567, 250000, 0, 9876543]) } : {};
@@ -158,9 +225,16 @@ function runs(app, rand, dataset, count) {
       unmerged,
       popOverride,
     });
+    app.setState({ tier });
+    const tiers = app.tiers;
+    const lifeCutoff = app.reportLifeCutoff();
+    const kvpnIn = kvpnState(rand, lifeCutoff ? tiers.me(lifeCutoff) : "");
+    app.setState({ kvpnInputs: kvpnIn.inputs, kvpnAuto: kvpnIn.auto });
     const agg = epi.mn();
     const rep = app.reports;
-    const reports = { epi: rep.ci(agg.A, rep.En(agg.bench, agg.A)), q: rep.pi(agg.Q, rep.pn(), rep.Rn(dataset.raw)) };
+    const ctx = rep.En(agg.bench, agg.A);
+    const reports = { epi: rep.ci(agg.A, ctx), q: rep.pi(agg.Q, rep.pn(), rep.Rn(dataset.raw)) };
+    const compare = tiers.getCompareInfo(tier);
     const kpi = epi.kn(agg.A);
     const ee = app.Ee();
     out.push({
@@ -179,6 +253,21 @@ function runs(app, rand, dataset, count) {
       popOverride,
       population: app.reports.zzPopVal(),
       reports,
+      tier: tier && { id: tier.id, area: tier.area, selectedInstitute: tier.config.selectedInstitute?.id ?? null },
+      variant: tiers.variant().fi,
+      tierKey: tiers.getTierKey(tier),
+      meta: tiers.getTierMeta(tier),
+      compare: { ...compare, inst: compare.inst?.id ?? null },
+      scope: dataset.deduped.filter((r) => tiers.isInTierScope(r, tier)).map((r) => r._src),
+      benchScope: dataset.deduped.filter((r) => tiers.isInTierBenchScope(r, tier)).map((r) => r._src),
+      kvpnInputs: kvpnIn.inputs,
+      kvpnAuto: kvpnIn.auto,
+      kvpn: ctx.kvpn,
+      kvpnAfter: {
+        auto: tiers.autoDates(),
+        inputs: Object.fromEntries(Object.keys(kvpnIn.inputs).map((id) => [id, app.input(id)])),
+      },
+      instituteRows: ctx.instituteRows,
     });
   }
   return out;
