@@ -97,19 +97,43 @@ public static class CaseIntake
             }
         }
 
-        var warnings = DateColumnCheck.Inspect(table.Columns, keptRows, map);
-        var dedup = Deduplicator.Run(table.Columns, cols, keptRows, map, keptSrcs);
-        var suspect = SuspectHtnsg.Find(table.Columns, dedup.Rows, dedup.Srcs, map);
-        var cccd = CccdConflicts.Find(table.Columns, keptRows, keptSrcs, map);
-        var normalizer = new RecordNormalizer(table.Columns, map, options.Communes ?? DefaultCommunes.Value);
-        var rawRecords = normalizer.NormalizeAll(keptRows, keptSrcs);
-        var flags = new LogicFlags(table.Columns, map, options.ExportDate, options.CurrentYear);
-        foreach (var rec in rawRecords)
-        {
-            rec.Flags = flags.Evaluate(rec);
-        }
+        // Các bước dưới chỉ đọc dòng đầu vào (gộp trùng chép giá trị trước khi sửa) nên chạy đồng thời; Await lấy kết quả
+        // theo đúng thứ tự của HEAD 1.0, nên nếu có bước lỗi thì lỗi được ném lại như khi chạy tuần tự.
+        var tWarnings = Task.Run(() => DateColumnCheck.Inspect(table.Columns, keptRows, map));
+        var tDedup = Task.Run(() => Deduplicator.Run(table.Columns, cols, keptRows, map, keptSrcs));
+        var tSuspect = tDedup.ContinueWith(t => SuspectHtnsg.Find(table.Columns, t.Result.Rows, t.Result.Srcs, map), TaskScheduler.Default);
+        var tCccd = Task.Run(() => CccdConflicts.Find(table.Columns, keptRows, keptSrcs, map));
+        var tNormalizer = Task.Run(() => new RecordNormalizer(table.Columns, map, options.Communes ?? DefaultCommunes.Value));
+        var tRaw = tNormalizer.ContinueWith(t => t.Result.NormalizeAll(keptRows, keptSrcs), TaskScheduler.Default);
+        var tFlags = Task.Run(() => new LogicFlags(table.Columns, map, options.ExportDate, options.CurrentYear));
+        var tEvaluated = Task.WhenAll(tRaw, tFlags).ContinueWith(
+            _ =>
+            {
+                var flags = tFlags.Result;
+                var raw = tRaw.Result;
+                var evaluated = Concurrent.Map(raw, (rec, _) => flags.Evaluate(rec));
+                for (var i = 0; i < raw.Count; i++)
+                {
+                    raw[i].Flags = evaluated[i];
+                }
 
-        var deduped = normalizer.NormalizeAll(dedup.Rows, dedup.Srcs);
+                return raw;
+            },
+            TaskScheduler.Default);
+        var tDeduped = Task.WhenAll(tNormalizer, tDedup).ContinueWith(
+            _ => tNormalizer.Result.NormalizeAll(tDedup.Result.Rows, tDedup.Result.Srcs), TaskScheduler.Default);
+        var tSecondary = tNormalizer.ContinueWith(t => t.Result.NormalizeAll(secondaryRows, secondary), TaskScheduler.Default);
+
+        var warnings = Concurrent.Get(tWarnings);
+        var dedup = Concurrent.Get(tDedup);
+        var suspect = Concurrent.Get(tSuspect);
+        var cccd = Concurrent.Get(tCccd);
+        Concurrent.Get(tNormalizer);
+        Concurrent.Get(tRaw);
+        Concurrent.Get(tFlags);
+        var rawRecords = Concurrent.Get(tEvaluated);
+        var deduped = Concurrent.Get(tDeduped);
+        var secondaryRecords = Concurrent.Get(tSecondary);
         return new IntakeResult(
             cols,
             map,
@@ -122,7 +146,7 @@ public static class CaseIntake
             cccd,
             rawRecords,
             deduped,
-            normalizer.NormalizeAll(secondaryRows, secondary),
+            secondaryRecords,
             QualityContext.DefaultCutoff(deduped));
     }
 }

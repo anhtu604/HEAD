@@ -2,9 +2,14 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
+    <!-- Server GC (.NET 10 bật DATAS: số heap tự co giãn theo tải): nạp và phân tích tệp lớn chạy song song, cấp phát nhiều;
+         GC một luồng dừng mọi luồng lâu. Đo ở mục 17 của docs/HEAD2_THIET_KE.md. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Head.Data\Head.Data.csproj" />
     <ProjectReference Include="..\..\src\Head.Security\Head.Security.csproj" />
+    <ProjectReference Include="..\..\src\Head.Engine\Head.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Head.Import\Head.Import.csproj" />
   </ItemGroup>
 </Project>

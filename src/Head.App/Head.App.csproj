@@ -4,6 +4,9 @@
     <AssemblyName>HEAD</AssemblyName>
     <RootNamespace>Head.App</RootNamespace>
     <WebDist>$(MSBuildThisFileDirectory)..\..\web\app\dist\</WebDist>
+    <!-- Server GC (.NET 10 bật DATAS: số heap tự co giãn theo tải): nạp và phân tích tệp lớn chạy song song, cấp phát nhiều;
+         GC một luồng dừng mọi luồng lâu. Đo ở mục 17 của docs/HEAD2_THIET_KE.md. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Photino.NET" />

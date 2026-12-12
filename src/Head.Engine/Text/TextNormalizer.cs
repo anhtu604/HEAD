@@ -8,11 +8,19 @@ namespace Head.Engine.Text;
 public static partial class TextNormalizer
 {
     /// <summary><c>H</c>: bỏ BOM, ký tự rộng 0; đổi khoảng trắng không ngắt thành khoảng trắng; cắt hai đầu.</summary>
+    private static readonly System.Buffers.SearchValues<char> CleanChars = System.Buffers.SearchValues.Create("\ufeff\u200b\u200c\u200d\u00a0");
+
     public static string Clean(string? s)
     {
         if (string.IsNullOrEmpty(s))
         {
             return "";
+        }
+
+        // Không có ký tự cần bỏ hoặc đổi: chỉ còn cắt khoảng trắng hai đầu.
+        if (s.AsSpan().IndexOfAny(CleanChars) < 0)
+        {
+            return JsString.Trim(s);
         }
 
         var sb = new StringBuilder(s.Length);

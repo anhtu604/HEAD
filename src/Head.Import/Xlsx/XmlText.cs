@@ -14,7 +14,7 @@ internal static class XmlText
     public static readonly Regex Tag = JsRegex.Create(
         @"<[\/\?]?[a-zA-Z0-9:_-]+(?:\s+[^""\s?>\/]+\s*=\s*(?:""[^""]*""|'[^']*'|[^'"">\s=]+))*\s*[\/\?]?>");
 
-    private static readonly Regex AttrRegex = JsRegex.Create(
+    internal static readonly Regex AttrRegex = JsRegex.Create(
         @"([^""\s?>\/]+)\s*=\s*((?:"")([^""]*)(?:"")|(?:')([^']*)(?:')|([^'"">\s]+))");
 
     private static readonly Regex NsPrefix = JsRegex.Create(@"<(\/?)\w+:");
@@ -33,6 +33,12 @@ internal static class XmlText
         if (e is null)
         {
             throw new InvalidOperationException("TypeError: Cannot read properties of undefined (reading 'length')");
+        }
+
+        // Chuỗi toàn ký tự dưới 128 đọc ra chính nó.
+        if (!e.AsSpan().ContainsAnyExceptInRange('\0', '\u007f'))
+        {
+            return e;
         }
 
         var sb = new StringBuilder(e.Length);
@@ -76,6 +82,12 @@ internal static class XmlText
     /// <summary>Yr (unescapexml): thực thể XML (không phân biệt hoa thường), _xHHHH_, đoạn CDATA giữ nguyên.</summary>
     public static string Unescape(string n)
     {
+        // Không có "&", "_" (thực thể, _xHHHH_) và "<" (CDATA): không có gì để thay.
+        if (n.AsSpan().IndexOfAny('&', '_', '<') < 0)
+        {
+            return n;
+        }
+
         var i = n.IndexOf("<![CDATA[", StringComparison.Ordinal);
         if (i == -1)
         {
@@ -136,9 +148,9 @@ internal static class XmlText
             return a;
         }
 
-        foreach (Match match in AttrRegex.Matches(e))
+        for (var from = 0; XmlScan.NextAttribute(e, from, out var start, out var stop); from = stop)
         {
-            var h = match.Value;
+            var h = e[start..stop];
             var i = 0;
             for (; i != h.Length; ++i)
             {

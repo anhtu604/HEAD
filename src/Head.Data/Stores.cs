@@ -138,6 +138,7 @@ public sealed class DatasetStore(SqliteConnection connection)
         string kind, string fileName, string sha256, string? exportDate, ImportedTable table, string? columnMapJson, DateTimeOffset now,
         bool dropPrevious = false)
     {
+        using var bulk = EncryptedDatabase.BulkWrite(connection);
         using var transaction = connection.BeginTransaction();
         if (dropPrevious)
         {
@@ -186,11 +187,21 @@ public sealed class DatasetStore(SqliteConnection connection)
             var no = row.Parameters.Add("$no", SqliteType.Integer);
             var cells = row.Parameters.Add("$cells", SqliteType.Text);
             row.Prepare();
-            for (var i = 0; i < table.Rows.Count; i++)
+
+            // Mã hóa JSON từng khối dòng song song (mỗi dòng độc lập), rồi chèn tuần tự theo đúng thứ tự dòng.
+            const int block = 4096;
+            var encoded = new string[block];
+            for (var from = 0; from < table.Rows.Count; from += block)
             {
-                no.Value = i;
-                cells.Value = EncodeRow(table.Rows[i]);
-                row.ExecuteNonQuery();
+                var count = Math.Min(block, table.Rows.Count - from);
+                var start = from;
+                Unwrapped(() => Parallel.For(0, count, k => encoded[k] = EncodeRow(table.Rows[start + k])));
+                for (var k = 0; k < count; k++)
+                {
+                    no.Value = from + k;
+                    cells.Value = encoded[k];
+                    row.ExecuteNonQuery();
+                }
             }
         }
 
@@ -248,12 +259,15 @@ public sealed class DatasetStore(SqliteConnection connection)
         command.CommandText = "SELECT cells FROM source_rows WHERE dataset_id = $id ORDER BY sheet, row_no;";
         command.Parameters.AddWithValue("$id", info.Id);
         using var reader = command.ExecuteReader();
-        var rows = new List<ImportedRow>(info.RowCount);
+        var json = new List<string>(info.RowCount);
         while (reader.Read())
         {
-            rows.Add(DecodeRow(reader.GetString(0), info.Columns.Count));
+            json.Add(reader.GetString(0));
         }
 
+        // Giải mã JSON song song; thứ tự dòng giữ nguyên.
+        var rows = new ImportedRow[json.Count];
+        Unwrapped(() => Parallel.For(0, json.Count, i => rows[i] = DecodeRow(json[i], info.Columns.Count)));
         return new ImportedTable(info.Sheet, info.Columns, rows);
     }
 
@@ -297,6 +311,19 @@ public sealed class DatasetStore(SqliteConnection connection)
     /// <summary>
     /// Dòng dạng JSON: <c>{"v":[…]}</c>, thêm <c>"m":[chỉ số…]</c> cho các cột không có khóa trong đối tượng JS.
     /// </summary>
+    // Lỗi trong Parallel.For bị bọc trong AggregateException; ném lại lỗi gốc để nơi gọi nhận đúng loại lỗi như khi chạy tuần tự.
+    private static void Unwrapped(Action work)
+    {
+        try
+        {
+            work();
+        }
+        catch (AggregateException ex)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerExceptions[0]).Throw();
+        }
+    }
+
     internal static string EncodeRow(ImportedRow row)
     {
         using var buffer = new MemoryStream();

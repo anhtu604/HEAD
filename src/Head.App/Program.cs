@@ -336,9 +336,10 @@ internal sealed class BridgeHost(
             return;
         }
 
-        if (method is "data.remove" or "tier.set")
+        if (method is "data.remove")
         {
-            // Bộ dữ liệu hoặc phạm vi tuyến đổi: bỏ dữ liệu phân tích đang giữ trong bộ nhớ.
+            // Bộ dữ liệu đổi: bỏ dữ liệu phân tích đang giữ trong bộ nhớ. Đổi tuyến thì không cần: analysis.run so tuyến
+            // và chỉ tính lại phần theo tuyến.
             analysis.Forget();
         }
 
@@ -457,7 +458,13 @@ internal sealed class BridgeHost(
                     finish = () =>
                     {
                         analysis.Forget();
-                        return work.CommitImport(plan);
+                        var result = work.CommitImport(plan);
+                        if (result["dataset"]?["id"]?.GetValue<long>() is { } datasetId)
+                        {
+                            analysis.Adopt(datasetId, plan.CurrentYear, plan.Intake);
+                        }
+
+                        return result;
                     };
                 }
             }

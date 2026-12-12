@@ -21,6 +21,10 @@ public sealed class RecordNormalizer(IReadOnlyList<string> columns, ColumnMap ma
     /// <summary>Khu vực khi không tra được xã.</summary>
     public const string Unmapped = "Chưa mapping";
 
+    // Khu vực theo (tỉnh, xã, mã tỉnh, mã xã) đã làm sạch: tra danh mục qua nhiều bước chuẩn hóa chữ, mà các cặp tỉnh, xã
+    // lặp lại rất nhiều. Bảng thuộc lần chuẩn hóa này (không giữ sau khi nạp xong).
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Province, string Commune, string ProvinceCode, string CommuneCode), string> regions = new();
+
     private static readonly Regex RecentText = JsRegex.Create("nhiễm mới|rtri", ignoreCase: true);
 
     private readonly Dictionary<string, int> index = columns
@@ -53,9 +57,10 @@ public sealed class RecordNormalizer(IReadOnlyList<string> columns, ColumnMap ma
         var s = map.ProvinceCode.Length > 0 ? TextNormalizer.Clean(Cell(t, map.ProvinceCode)) : "";
         var a = map.Commune.Length > 0 ? TextNormalizer.Clean(Cell(t, map.Commune)) : "";
         var r = map.CommuneCode.Length > 0 ? TextNormalizer.Clean(Cell(t, map.CommuneCode)) : "";
-        var region = (a.Length > 0 ? communes.Find(TextNormalizer.ProvinceKey(i), a) : null)
-            ?? (s.Length > 0 && r.Length > 0 ? communes.FindByCode(s + "|" + r) : null)
-            ?? Unmapped;
+        var region = regions.GetOrAdd((i, a, s, r), static (k, c) =>
+            (k.Commune.Length > 0 ? c.Find(TextNormalizer.ProvinceKey(k.Province), k.Commune) : null)
+            ?? (k.ProvinceCode.Length > 0 && k.CommuneCode.Length > 0 ? c.FindByCode(k.ProvinceCode + "|" + k.CommuneCode) : null)
+            ?? Unmapped, communes);
         var commune = a.Length > 0 ? a : r.Length > 0 ? "Mã " + r : UnknownPlace;
         var province = i.Length > 0 ? i : UnknownPlace;
         var h = Date(t, map.Dx);
@@ -151,9 +156,12 @@ public sealed class RecordNormalizer(IReadOnlyList<string> columns, ColumnMap ma
         };
     }
 
-    /// <summary>Chuẩn hóa nhiều dòng với số dòng nguồn tương ứng.</summary>
+    /// <summary>
+    /// Chuẩn hóa nhiều dòng với số dòng nguồn tương ứng. Mỗi dòng độc lập và <see cref="Normalize"/> chỉ đọc bảng tra,
+    /// nên chạy song song; thứ tự kết quả theo thứ tự dòng.
+    /// </summary>
     public IReadOnlyList<CaseRecord> NormalizeAll(IReadOnlyList<ImportedRow> rows, IReadOnlyList<int> srcs) =>
-        rows.Select((row, k) => Normalize(row, srcs[k])).ToArray();
+        Intake.Concurrent.Map(rows, (row, k) => Normalize(row, srcs[k]));
 
     private static string NonEmptyOr(string s, string fallback) => s.Length > 0 ? s : fallback;
 }

@@ -38,7 +38,10 @@ public sealed class AnalysisBridgeTests : IDisposable
     /// 6 hồ sơ bịa ở hai xã của tỉnh đang chọn và 1 hồ sơ ở tỉnh khác; 1 người tử vong; BN006 là bản ghi trùng CCCD của
     /// BN005 nên bị gộp.
     /// </summary>
-    private void ImportSample()
+    private void ImportSample() => Adopt(false);
+
+    /// <summary>Nạp tệp mẫu; adopt: chuyển kết quả nạp sang phần phân tích như khi nhập từ giao diện.</summary>
+    private void Adopt(bool adopt)
     {
         var a = province.Communes[0].Name;
         var b = province.Communes[1].Name;
@@ -55,7 +58,12 @@ public sealed class AnalysisBridgeTests : IDisposable
         ];
         var path = Path.Combine(dir.FullName, "hivinfo_thu.csv");
         File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
-        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        var plan = work.PrepareImport(DatasetKinds.HivInfo, path);
+        var result = work.CommitImport(plan);
+        if (adopt)
+        {
+            analysis.Adopt(result["dataset"]!["id"]!.GetValue<long>(), plan.CurrentYear, plan.Intake);
+        }
     }
 
     private JsonNode Run(JsonObject? p = null) => analysis.Begin("analysis.run", p, work.CurrentTier())()!;
@@ -158,17 +166,61 @@ public sealed class AnalysisBridgeTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Kết quả nạp chuyển từ bước nhập và kết quả nạp lại từ dòng gốc trong CSDL cho cùng một kết quả phân tích; đổi tuyến
+    /// dùng lại kết quả nạp mà số liệu vẫn như tính mới.
+    /// </summary>
+    [Fact]
+    public void Adopted_intake_and_tier_changes_give_the_same_results_as_a_fresh_load()
+    {
+        SetProvinceTier();
+        Adopt(true);
+        var filter = new JsonObject { ["filter"] = new JsonObject { ["sex"] = new JsonArray("Nam") } };
+        var adopted = Run().ToJsonString();
+        var adoptedFiltered = Run(filter.DeepClone().AsObject()).ToJsonString();
+
+        work.Invoke("tier.set", new JsonObject
+        {
+            ["id"] = "XA",
+            ["area"] = new JsonObject { ["provinceCode"] = province.Code, ["communeCode"] = province.Communes[1].Code },
+        });
+        var commune = Run().ToJsonString();
+        SetProvinceTier();
+        Assert.Equal(adopted, Run().ToJsonString());
+
+        analysis.Forget();
+        Assert.Equal(adopted, Run().ToJsonString());
+        Assert.Equal(adoptedFiltered, Run(filter.DeepClone().AsObject()).ToJsonString());
+        work.Invoke("tier.set", new JsonObject
+        {
+            ["id"] = "XA",
+            ["area"] = new JsonObject { ["provinceCode"] = province.Code, ["communeCode"] = province.Communes[1].Code },
+        });
+        analysis.Forget();
+        Assert.Equal(commune, Run().ToJsonString());
+    }
+
     [Fact]
     public void Lock_drops_the_cached_records()
     {
         ImportSample();
         SetProvinceTier();
         Run();
-        Assert.NotNull(CachedField());
+        Assert.NotNull(CachedField("loaded"));
         session.Lock(LockReason.Manual);
-        Assert.Null(CachedField());
+        Assert.Null(CachedField("loaded"));
     }
 
-    private object? CachedField() =>
-        typeof(AnalysisBridge).GetField("loaded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(analysis);
+    [Fact]
+    public void Lock_drops_an_adopted_intake()
+    {
+        SetProvinceTier();
+        Adopt(true);
+        Assert.NotNull(CachedField("adopted"));
+        session.Lock(LockReason.Manual);
+        Assert.Null(CachedField("adopted"));
+    }
+
+    private object? CachedField(string name) =>
+        typeof(AnalysisBridge).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(analysis);
 }

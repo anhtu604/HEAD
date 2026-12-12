@@ -130,6 +130,45 @@ public static class EncryptedDatabase
         }
     }
 
+    /// <summary>
+    /// Chế độ ghi lớn khi nhập (phụ lục D.3): nhật ký DELETE với bộ đệm 256 MB thay cho WAL, để mỗi trang mã hóa và ghi
+    /// một lần thay vì ghi vào WAL rồi checkpoint. Trong lúc đó synchronous = FULL (nhật ký DELETE với NORMAL có rủi ro nhỏ
+    /// hỏng tệp khi mất điện). Dispose trả lại WAL, NORMAL và bộ đệm cũ. Gọi ngoài transaction; HEAD chỉ mở một kết nối.
+    /// </summary>
+    public static IDisposable BulkWrite(SqliteConnection connection)
+    {
+        long cacheSize;
+        using (var read = connection.CreateCommand())
+        {
+            read.CommandText = "PRAGMA cache_size;";
+            cacheSize = Convert.ToInt64(read.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        Execute(connection, "PRAGMA wal_checkpoint(TRUNCATE);");
+        Execute(connection, "PRAGMA journal_mode = DELETE;");
+        Execute(connection, "PRAGMA synchronous = FULL;");
+        Execute(connection, "PRAGMA cache_size = -262144;");
+        return new BulkScope(connection, cacheSize);
+    }
+
+    private sealed class BulkScope(SqliteConnection connection, long cacheSize) : IDisposable
+    {
+        private bool disposed;
+
+        public void Dispose()
+        {
+            if (disposed)
+            {
+                return;
+            }
+
+            disposed = true;
+            Execute(connection, $"PRAGMA cache_size = {cacheSize.ToString(System.Globalization.CultureInfo.InvariantCulture)};");
+            Execute(connection, "PRAGMA journal_mode = WAL;");
+            Execute(connection, "PRAGMA synchronous = NORMAL;");
+        }
+    }
+
     private static void ApplyPragmas(SqliteConnection connection)
     {
         Execute(connection, "PRAGMA journal_mode = WAL;");

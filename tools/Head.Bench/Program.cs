@@ -1,12 +1,20 @@
 ﻿// Đo tốc độ P0 (thiết kế mục 17): Argon2id với tham số mặc định, ghi và đọc dòng gốc
 // trong CSDL mã hóa so với không mã hóa. Dữ liệu hoàn toàn là dữ liệu giả.
 // Chạy: dotnet run -c Release --project tools/Head.Bench -- [số dòng] [thư mục tạm]
+// Đo nạp tệp HIV INFO giả: dotnet run -c Release --project tools/Head.Bench -- pipeline <tệp> [số lượt] (PipelineBench.cs)
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Head.Data;
 using Head.Security;
 using Microsoft.Data.Sqlite;
+
+if (args is ["pipeline", ..])
+{
+    Console.OutputEncoding = Encoding.UTF8;
+    PipelineBench.Run(args[1..]);
+    return;
+}
 
 var rowCount = args.Length > 0 ? int.Parse(args[0]) : 200_000;
 var workDir = args.Length > 1 ? args[1] : Path.Combine(Path.GetTempPath(), "head-bench");

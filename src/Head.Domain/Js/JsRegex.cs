@@ -16,7 +16,7 @@ public static class JsRegex
 
     public static Regex Create(string js, bool ignoreCase = false)
     {
-        var options = RegexOptions.CultureInvariant;
+        var options = RegexOptions.CultureInvariant | RegexOptions.Compiled;
         if (ignoreCase)
         {
             options |= RegexOptions.IgnoreCase;

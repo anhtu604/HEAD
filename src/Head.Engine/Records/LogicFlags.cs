@@ -50,6 +50,12 @@ public sealed partial class LogicFlags(IReadOnlyList<string> columns, ColumnMap 
         .GroupBy(x => x.c, StringComparer.Ordinal)
         .ToDictionary(g => g.Key, g => g.First().i, StringComparer.Ordinal);
 
+    // AlnumKey (bỏ dấu qua chuẩn hóa Unicode) gọi khoảng mười lần cho mỗi hồ sơ trên vài cột giá trị lặp lại (giới tính,
+    // đối tượng, tình trạng); giữ kết quả theo chuỗi trong đối tượng này.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> alnum = new(StringComparer.Ordinal);
+
+    private string Alnum(string? s) => s is null ? TextNormalizer.AlnumKey(null) : alnum.GetOrAdd(s, TextNormalizer.AlnumKey);
+
     /// <summary><c>E(field)</c>: trường có cột trong tệp.</summary>
     private bool Has(string field) => map[field].Length > 0;
 
@@ -81,7 +87,7 @@ public sealed partial class LogicFlags(IReadOnlyList<string> columns, ColumnMap 
     {
         var e = HivClassifier.RiskRaw(N(t, "risk"));
         var n = HivClassifier.RouteGroup(N(t, "route"));
-        var i = TextNormalizer.AlnumKey(e);
+        var i = Alnum(e);
         if (e == "MSM")
         {
             return n != "Tình dục";
@@ -100,12 +106,12 @@ public sealed partial class LogicFlags(IReadOnlyList<string> columns, ColumnMap 
     private bool IsMsmRisk(CaseRecord t)
     {
         var e = N(t, "risk");
-        var n = TextNormalizer.AlnumKey(e);
+        var n = Alnum(e);
         return HivClassifier.RiskRaw(e) == "MSM" || n == "msm" || n.Contains("namquanhetinhducdonggioi", StringComparison.Ordinal);
     }
 
     /// <summary><c>Ki</c>: giới tính nam.</summary>
-    private bool IsMale(CaseRecord t) => TextNormalizer.AlnumKey(N(t, "sex")) is "nam" or "male";
+    private bool IsMale(CaseRecord t) => Alnum(N(t, "sex")) is "nam" or "male";
 
     /// <summary><c>Pi</c>: năm sinh không phải số, nhỏ hơn 1900 hoặc lớn hơn năm hiện tại.</summary>
     private bool InvalidBirth(CaseRecord t)
@@ -116,8 +122,8 @@ public sealed partial class LogicFlags(IReadOnlyList<string> columns, ColumnMap 
 
     /// <summary><c>zzResDT</c>: hiện trạng cư trú (hiện tại hoặc thường trú) chứa "Đang điều trị".</summary>
     private bool ResidenceOnTreatment(CaseRecord t) =>
-        TextNormalizer.AlnumKey(N(t, "resCurrent")).Contains("dangdieutri", StringComparison.Ordinal)
-        || TextNormalizer.AlnumKey(N(t, "resPermanent")).Contains("dangdieutri", StringComparison.Ordinal);
+        Alnum(N(t, "resCurrent")).Contains("dangdieutri", StringComparison.Ordinal)
+        || Alnum(N(t, "resPermanent")).Contains("dangdieutri", StringComparison.Ordinal);
 
     /// <summary><c>unknownDeathDate</c>: tử vong mà ngày tử vong thiếu, sai hoặc trước Ngày XNKĐ.</summary>
     public static bool UnknownDeathDate(CaseRecord r) =>
@@ -145,7 +151,7 @@ public sealed partial class LogicFlags(IReadOnlyList<string> columns, ColumnMap 
             InvalidBirth(t),
             Has("artStatus") && ResidenceOnTreatment(t) && !HivClassifier.IsOnArt(N(t, "artStatus")),
             Has("artStatus") && Has("status") && HivClassifier.IsAlive(t.Status)
-                && ArtDeadKey().IsMatch(TextNormalizer.AlnumKey(N(t, "artStatus"))),
+                && ArtDeadKey().IsMatch(Alnum(N(t, "artStatus"))),
             Has("status") && hasRes && HivClassifier.IsDead(t.Status) && ResidenceOnTreatment(t),
             Has("status") && Has("death") && hasRes && HivClassifier.IsDead(t.Status) && i is not null && NoActualResidence(t),
             UnknownDeathDate(t),

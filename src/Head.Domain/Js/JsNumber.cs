@@ -32,6 +32,12 @@ public static class JsNumber
             return "-" + ToString(-x);
         }
 
+        // Số nguyên dương nhỏ hơn 10^15 (chính xác trong double): JS in đúng dãy chữ số thập phân.
+        if (x < 1e15 && x == Math.Floor(x))
+        {
+            return ((long)x).ToString(CultureInfo.InvariantCulture);
+        }
+
         // Chữ số ngắn nhất đọc lại đúng giá trị (.NET Core 3.0 trở lên dùng cùng tiêu chí với V8).
         var (digits, n) = ShortestDigits(x);
         var k = digits.Length;

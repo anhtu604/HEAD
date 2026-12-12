@@ -69,7 +69,10 @@ internal sealed class XSheet
 internal static class Address
 {
     // Ra (encode_cell)
-    public static string EncodeCell(double r, double c)
+    public static string EncodeCell(double r, double c) => CellColumn(c) + JsNumber.ToString(r + 1);
+
+    /// <summary>Phần chữ cột của <see cref="EncodeCell"/> (vòng lặp của encode_cell, khác encode_col ở cách làm tròn).</summary>
+    public static string CellColumn(double c)
     {
         var x = c + 1;
         var t = "";
@@ -79,7 +82,7 @@ internal static class Address
             x = JsNumber.ToInt32((x - 1) / 26);
         }
 
-        return t + JsNumber.ToString(r + 1);
+        return t;
     }
 
     // Oa (decode_cell)
@@ -247,14 +250,21 @@ internal sealed class XlsxReader
     private List<object?>? cellXfNumFmt; // null: không có cellXfs (R sai)
     private bool date1904;
 
-    private XlsxReader(List<ZipArchiveEntry> entries)
+    // Số dòng tối thiểu của một khối để quét song song (sheet không có công thức). Test đặt 0 (luôn song song) hoặc
+    // int.MaxValue (luôn tuần tự) để so hai cách.
+    private readonly int parallelMinRows;
+
+    private XlsxReader(List<ZipArchiveEntry> entries, int parallelMinRows)
     {
         this.entries = entries;
+        this.parallelMinRows = parallelMinRows;
         formats = Ssf.Ssf.BuiltIn.ToDictionary(p => JsNumber.ToString(p.Key), p => p.Value, StringComparer.Ordinal);
     }
 
     /// <summary>Đọc và trả sheet được chọn (null nếu không có hoặc SheetJS bỏ sheet vì lỗi), kèm tên sheet.</summary>
-    public static (XSheet? Sheet, string? Name, bool Date1904) Read(byte[] data)
+    public static (XSheet? Sheet, string? Name, bool Date1904) Read(byte[] data) => Read(data, parallelMinRows: 64);
+
+    internal static (XSheet? Sheet, string? Name, bool Date1904) Read(byte[] data, int parallelMinRows)
     {
         if (data.Length >= 8 && data.AsSpan(0, 8).SequenceEqual(CfbSignature))
         {
@@ -267,7 +277,7 @@ internal sealed class XlsxReader
         }
 
         using var archive = OpenZip(data);
-        var reader = new XlsxReader(archive.Entries.Where(e => !e.FullName.EndsWith('/')).ToList());
+        var reader = new XlsxReader(archive.Entries.Where(e => !e.FullName.EndsWith('/')).ToList(), parallelMinRows);
         return reader.ReadWorkbook();
     }
 
@@ -845,14 +855,14 @@ internal sealed class XlsxReader
     private static readonly Regex Dimension = JsRegex.Create(@"<(?:\w*:)?dimension");
     private static readonly Regex DimensionRef = JsRegex.Create(@"""(\w*:\w*)""");
     private static readonly Regex Hyperlink = JsRegex.Create(@"<(?:\w:)?hyperlink [^>]*>");
-    private static readonly Regex RowClose = JsRegex.Create(@"<\/(?:\w+:)?row>");
-    private static readonly Regex CellOpen = JsRegex.Create(@"<(?:\w+:)?c[ \/>]");
-    private static readonly Regex RAttr = JsRegex.Create(@"r=[""']([^""']*)[""']");
+    internal static readonly Regex RowClose = JsRegex.Create(@"<\/(?:\w+:)?row>");
+    internal static readonly Regex CellOpen = JsRegex.Create(@"<(?:\w+:)?c[ \/>]");
+    internal static readonly Regex RAttr = JsRegex.Create(@"r=[""']([^""']*)[""']");
     private static readonly Regex InlineIs = JsRegex.Create(@"<(?:\w+:)?is>([\S\s]*?)<\/(?:\w+:)?is>");
     private static readonly Regex RefAttr = JsRegex.Create(@"ref=[""']([^""']*)[""']");
-    private static readonly Regex VElement = JsRegex.Create(@"<(?:\w+:)?v(?: xml:space=""preserve"")?(?:[^>]*)>([\s\S]*?)<\/(?:\w+:)?v>");
-    private static readonly Regex FElement = JsRegex.Create(@"<(?:\w+:)?f(?: xml:space=""preserve"")?(?:[^>]*)>([\s\S]*?)<\/(?:\w+:)?f>");
-    private static readonly Regex FSelfClosing = JsRegex.Create(@"<f[^>]*\/>");
+    internal static readonly Regex VElement = JsRegex.Create(@"<(?:\w+:)?v(?: xml:space=""preserve"")?(?:[^>]*)>([\s\S]*?)<\/(?:\w+:)?v>");
+    internal static readonly Regex FElement = JsRegex.Create(@"<(?:\w+:)?f(?: xml:space=""preserve"")?(?:[^>]*)>([\s\S]*?)<\/(?:\w+:)?f>");
+    internal static readonly Regex FSelfClosing = JsRegex.Create(@"<f[^>]*\/>");
 
     // Yd (parse_ws_xml)
     private XSheet ParseSheet(string data)
@@ -887,7 +897,9 @@ internal sealed class XlsxReader
 
         if (h.Success)
         {
-            ParseSheetData(h.Groups[1].Value, sheet, ref bounds);
+            // Quét thẳng trên chuỗi tệp theo khoảng của nhóm 1, không chép nội dung sheetData (hàng trăm MB với tệp lớn).
+            var body = h.Groups[1];
+            ParseSheetData(data, body.Index, body.Index + body.Length, sheet, ref bounds);
         }
 
         foreach (Match link in Hyperlink.Matches(tail))
@@ -910,13 +922,26 @@ internal sealed class XlsxReader
     }
 
     // dv (parse_ws_xml_data)
-    private void ParseSheetData(string o, XSheet sheet, ref CellRange h)
+    // Một ô sau bước quét XML (chưa đổi kiểu, chưa định dạng). Body chỉ giữ khi còn cần: inlineStr hoặc có thể có công thức.
+    private readonly record struct ScannedCell(string Address, double Col, string? Type, string? Style, string? Value, string? Body);
+
+    private readonly record struct RowSlice(string Text, int CellsFrom);
+
+    // Số dòng mỗi khối khi quét song song: đủ lớn để bõ công chia việc, đủ nhỏ để không giữ cả sheet đã quét trong bộ nhớ.
+    private const int ScanBlock = 2048;
+
+    private void ParseSheetData(string o, int start, int end, XSheet sheet, ref CellRange h)
     {
+        // Quét ô chỉ đọc chuỗi của dòng và không đụng trạng thái chung, nên chạy song song được; riêng công thức (shared,
+        // array) phụ thuộc thứ tự ô, nên sheet có công thức thì quét tuần tự. Dựng ô luôn tuần tự, đúng thứ tự trong tệp.
+        var parallel = XmlScan.HasNoFormula(o.AsSpan(start, end - start));
         double rowNum = 0;
-        double col;
         var arrayRanges = new List<CellRange>();
         var shared = new Dictionary<string, (string Formula, string Master)>(StringComparer.Ordinal);
-        foreach (var rowText in RowClose.Split(o))
+        var block = new List<(RowSlice Row, double RowNum)>(ScanBlock);
+        var scanned = new List<ScannedCell>[ScanBlock];
+        var bounds = h;
+        foreach (var rowText in XmlScan.SplitRows(o, start, end))
         {
             var p = JsString.Trim(rowText);
             var z = p.Length;
@@ -950,217 +975,293 @@ internal sealed class XlsxReader
 
             var rowAttrs = Attributes(p[tagStart..v], skipTag: true);
             rowNum = rowAttrs.TryGetValue("r", out var rText) ? JsNumber.ParseInt(rText, 10) : rowNum + 1;
-            col = -1;
-            if (h.SR > rowNum - 1)
+            if (bounds.SR > rowNum - 1)
             {
-                h.SR = rowNum - 1;
+                bounds.SR = rowNum - 1;
             }
 
-            if (h.ER < rowNum - 1)
+            if (bounds.ER < rowNum - 1)
             {
-                h.ER = rowNum - 1;
+                bounds.ER = rowNum - 1;
             }
 
-            var pieces = CellOpen.Split(p[v..]);
-            var g = 0;
-            for (; g != pieces.Length; ++g)
+            block.Add((new RowSlice(p, v), rowNum));
+            if (block.Count == ScanBlock)
             {
-                if (JsString.CharAt(JsString.Trim(pieces[g]), 0) != "<")
-                {
-                    break;
-                }
-            }
-
-            for (var ci = g; ci < pieces.Length; ci++)
-            {
-                var cellText = JsString.Trim(pieces[ci]);
-                if (cellText.Length == 0)
-                {
-                    continue;
-                }
-
-                var rm = RAttr.Match(cellText);
-                cellText = "<c " + (JsString.Slice(cellText, 0, 1) == "<" ? ">" : "") + cellText;
-                if (rm.Success)
-                {
-                    double b = 0;
-                    var letters = rm.Groups[1].Value;
-                    for (var w = 0; w != letters.Length; ++w)
-                    {
-                        var k = letters[w] - 64;
-                        if (k < 1 || k > 26)
-                        {
-                            break;
-                        }
-
-                        b = (26 * b) + k;
-                    }
-
-                    col = b - 1;
-                }
-                else
-                {
-                    ++col;
-                }
-
-                var gt = cellText.IndexOf('>');
-                var w2 = (gt < 0 ? cellText.Length : gt) + 1;
-                var e = Attributes(JsString.Slice(cellText, 0, w2), skipTag: true);
-                var address = e.GetValueOrDefault("r");
-                if (string.IsNullOrEmpty(address))
-                {
-                    address = Address.EncodeCell(rowNum - 1, col);
-                }
-
-                var body = JsString.Slice(cellText, w2);
-                var cell = new XCell { T = "" };
-                var vm = VElement.Match(body);
-                if (vm.Success && vm.Groups[1].Value.Length > 0)
-                {
-                    cell.V = Unescape(vm.Groups[1].Value);
-                }
-
-                // A.f / A.F của SheetJS: chỉ cần biết có "truthy" hay không (ô chỉ có công thức thành số 0).
-                var hasFormula = false;
-                var fm = FElement.Match(body);
-                if (fm.Success && fm.Groups[1].Value.Length > 0)
-                {
-                    var formula = FormulaText(fm.Groups[1].Value);
-                    hasFormula = formula.Length > 0;
-                    if (fm.Value.Contains("t=\"array\"", StringComparison.Ordinal))
-                    {
-                        var refMatch = RefAttr.Match(body);
-                        if (!refMatch.Success)
-                        {
-                            throw new SpreadsheetReadException("TypeError: Cannot read properties of undefined (reading 'indexOf')");
-                        }
-
-                        hasFormula = refMatch.Groups[1].Value.Length > 0;
-                        if (refMatch.Groups[1].Value.Contains(':'))
-                        {
-                            arrayRanges.Add(Address.DecodeRange(refMatch.Groups[1].Value));
-                        }
-                    }
-                    else if (fm.Value.Contains("t=\"shared\"", StringComparison.Ordinal))
-                    {
-                        var fa = Attributes(fm.Value);
-                        shared[JsNumber.ToString(JsNumber.ParseInt(fa.GetValueOrDefault("si"), 10))] = (formula, address);
-                    }
-                }
-                else
-                {
-                    var fs = FSelfClosing.Match(body);
-                    if (fs.Success)
-                    {
-                        var fa = Attributes(fs.Value);
-                        if (shared.TryGetValue(fa.GetValueOrDefault("si") ?? "undefined", out var master))
-                        {
-                            CheckShift(master.Formula, master.Master, address);
-                            hasFormula = master.Formula.Length > 0;
-                        }
-                    }
-                }
-
-                if (arrayRanges.Count > 0)
-                {
-                    var here = Address.DecodeCell(address);
-                    foreach (var r in arrayRanges)
-                    {
-                        if (here.R >= r.SR && here.R <= r.ER && here.C >= r.SC && here.C <= r.EC)
-                        {
-                            hasFormula = true;
-                        }
-                    }
-                }
-
-                var type = e.GetValueOrDefault("t");
-                if (type is null && cell.V is null)
-                {
-                    if (!hasFormula)
-                    {
-                        continue;
-                    }
-
-                    cell.V = 0.0;
-                    cell.T = "n";
-                }
-                else
-                {
-                    cell.T = string.IsNullOrEmpty(type) ? "n" : type;
-                }
-
-                if (h.SC > col)
-                {
-                    h.SC = col;
-                }
-
-                if (h.EC < col)
-                {
-                    h.EC = col;
-                }
-
-                switch (cell.T)
-                {
-                    case "n":
-                        if (cell.V is null or 0.0 or "")
-                        {
-                            continue;
-                        }
-
-                        cell.V = JsNumber.ParseFloat((string)cell.V);
-                        break;
-                    case "s":
-                        if (cell.V is null)
-                        {
-                            continue;
-                        }
-
-                        var idx = JsNumber.ParseInt((string)cell.V, 10);
-                        if (double.IsNaN(idx) || idx < 0 || idx >= sharedStrings.Count || idx != Math.Floor(idx))
-                        {
-                            throw new SpreadsheetReadException("TypeError: Cannot read properties of undefined (reading 't')");
-                        }
-
-                        cell.V = sharedStrings[(int)idx];
-                        break;
-                    case "str":
-                        cell.T = "s";
-                        cell.V = cell.V is string sv ? Utf8Read(sv) : "";
-                        break;
-                    case "inlineStr":
-                        var im = InlineIs.Match(body);
-                        cell.T = "s";
-                        cell.V = im.Success ? ParseStringItem(im.Groups[1].Value) : "";
-                        break;
-                    case "b":
-                        cell.V = ParseBool(cell.V as string);
-                        break;
-                    case "d":
-                        cell.V = new JsDate(ParseDateString(cell.V as string));
-                        break;
-                    case "e":
-                        cell.W = cell.V as string;
-                        cell.V = cell.W is not null && ErrorCodes.TryGetValue(cell.W, out var code) ? code : null;
-                        break;
-                }
-
-                object numFmt = 0.0;
-                if (cellXfNumFmt is not null && e.TryGetValue("s", out var styleText) && IsArrayIndex(styleText, out var xf)
-                    && xf < cellXfNumFmt.Count && cellXfNumFmt[(int)xf] is { } id)
-                {
-                    numFmt = id;
-                }
-
-                SafeFormat(cell, numFmt);
-                if (IsDateCell(cell, numFmt))
-                {
-                    cell.T = "d";
-                    cell.V = new JsDate(NumberToDate((double)cell.V!));
-                }
-
-                sheet.Cells[address] = cell;
+                Flush();
             }
         }
+
+        Flush();
+        h = bounds;
+
+        void Flush()
+        {
+            if (block.Count == 0)
+            {
+                return;
+            }
+
+            if (parallel && block.Count > parallelMinRows)
+            {
+                Parallel.For(0, block.Count, i => scanned[i] = ScanRow(block[i].Row, block[i].RowNum));
+            }
+            else
+            {
+                for (var i = 0; i < block.Count; i++)
+                {
+                    scanned[i] = ScanRow(block[i].Row, block[i].RowNum);
+                }
+            }
+
+            for (var i = 0; i < block.Count; i++)
+            {
+                foreach (var c in scanned[i])
+                {
+                    BuildCell(c, sheet, ref bounds, arrayRanges, shared);
+                }
+
+                scanned[i] = null!;
+            }
+
+            block.Clear();
+        }
+    }
+
+    // Quét các ô của một dòng: địa chỉ, cột, thuộc tính t và s, nội dung thẻ v. Không đọc, không ghi trạng thái của lần đọc.
+    private static List<ScannedCell> ScanRow(RowSlice row, double rowNum)
+    {
+        var result = new List<ScannedCell>(32);
+        double col = -1;
+        var pieces = XmlScan.SplitAt(row.Text[row.CellsFrom..], XmlScan.CellOpenAt);
+        var g = 0;
+        for (; g != pieces.Length; ++g)
+        {
+            if (JsString.CharAt(JsString.Trim(pieces[g]), 0) != "<")
+            {
+                break;
+            }
+        }
+
+        for (var ci = g; ci < pieces.Length; ci++)
+        {
+            var cellText = JsString.Trim(pieces[ci]);
+            if (cellText.Length == 0)
+            {
+                continue;
+            }
+
+            if (XmlScan.FindRAttr(cellText, out var letters))
+            {
+                double b = 0;
+                for (var w = 0; w != letters.Length; ++w)
+                {
+                    var k = letters[w] - 64;
+                    if (k < 1 || k > 26)
+                    {
+                        break;
+                    }
+
+                    b = (26 * b) + k;
+                }
+
+                col = b - 1;
+            }
+            else
+            {
+                ++col;
+            }
+
+            // Bản gốc ghép "<c " (thêm ">" khi ô mở đầu bằng "<") rồi cắt ở dấu ">" đầu tiên: thẻ là phần tới ">" đó,
+            // body là phần sau. Tách thẳng trên chuỗi ô cho cùng hai phần, khỏi chép cả ô.
+            string tag, body;
+            if (cellText[0] == '<')
+            {
+                tag = "<c >";
+                body = cellText;
+            }
+            else
+            {
+                var gt = cellText.IndexOf('>');
+                tag = gt < 0 ? "<c " + cellText : "<c " + cellText[..(gt + 1)];
+                body = gt < 0 ? "" : cellText[(gt + 1)..];
+            }
+
+            var e = Attributes(tag, skipTag: true);
+            var address = e.GetValueOrDefault("r");
+            if (string.IsNullOrEmpty(address))
+            {
+                address = Address.EncodeCell(rowNum - 1, col);
+            }
+
+            string? raw;
+            if (XmlScan.TryPlainValue(body, out var plain))
+            {
+                raw = plain;
+            }
+            else
+            {
+                var vm = VElement.Match(body);
+                raw = vm.Success ? vm.Groups[1].Value : null;
+            }
+
+            var type = e.GetValueOrDefault("t");
+            var keepBody = type == "inlineStr" || !XmlScan.HasNoFormula(body);
+            result.Add(new ScannedCell(
+                address, col, type, e.GetValueOrDefault("s"), raw is { Length: > 0 } ? Unescape(raw) : null, keepBody ? body : null));
+        }
+
+        return result;
+    }
+
+    // Dựng một ô đã quét: công thức, kiểu, định dạng, ngày; ghi vào sheet. Chạy tuần tự theo thứ tự ô trong tệp.
+    private void BuildCell(
+        ScannedCell scan, XSheet sheet, ref CellRange h, List<CellRange> arrayRanges, Dictionary<string, (string Formula, string Master)> shared)
+    {
+        var address = scan.Address;
+        var col = scan.Col;
+        var body = scan.Body ?? "";
+        var cell = new XCell { T = "", V = scan.Value };
+
+        // A.f / A.F của SheetJS: chỉ cần biết có "truthy" hay không (ô chỉ có công thức thành số 0).
+        var hasFormula = false;
+        var fm = XmlScan.HasNoFormula(body) ? Match.Empty : FElement.Match(body);
+        if (fm.Success && fm.Groups[1].Value.Length > 0)
+        {
+            var formula = FormulaText(fm.Groups[1].Value);
+            hasFormula = formula.Length > 0;
+            if (fm.Value.Contains("t=\"array\"", StringComparison.Ordinal))
+            {
+                var refMatch = RefAttr.Match(body);
+                if (!refMatch.Success)
+                {
+                    throw new SpreadsheetReadException("TypeError: Cannot read properties of undefined (reading 'indexOf')");
+                }
+
+                hasFormula = refMatch.Groups[1].Value.Length > 0;
+                if (refMatch.Groups[1].Value.Contains(':'))
+                {
+                    arrayRanges.Add(Address.DecodeRange(refMatch.Groups[1].Value));
+                }
+            }
+            else if (fm.Value.Contains("t=\"shared\"", StringComparison.Ordinal))
+            {
+                var fa = Attributes(fm.Value);
+                shared[JsNumber.ToString(JsNumber.ParseInt(fa.GetValueOrDefault("si"), 10))] = (formula, address);
+            }
+        }
+        else if (!XmlScan.HasNoFormula(body))
+        {
+            var fs = FSelfClosing.Match(body);
+            if (fs.Success)
+            {
+                var fa = Attributes(fs.Value);
+                if (shared.TryGetValue(fa.GetValueOrDefault("si") ?? "undefined", out var master))
+                {
+                    CheckShift(master.Formula, master.Master, address);
+                    hasFormula = master.Formula.Length > 0;
+                }
+            }
+        }
+
+        if (arrayRanges.Count > 0)
+        {
+            var here = Address.DecodeCell(address);
+            foreach (var r in arrayRanges)
+            {
+                if (here.R >= r.SR && here.R <= r.ER && here.C >= r.SC && here.C <= r.EC)
+                {
+                    hasFormula = true;
+                }
+            }
+        }
+
+        var type = scan.Type;
+        if (type is null && cell.V is null)
+        {
+            if (!hasFormula)
+            {
+                return;
+            }
+
+            cell.V = 0.0;
+            cell.T = "n";
+        }
+        else
+        {
+            cell.T = string.IsNullOrEmpty(type) ? "n" : type;
+        }
+
+        if (h.SC > col)
+        {
+            h.SC = col;
+        }
+
+        if (h.EC < col)
+        {
+            h.EC = col;
+        }
+
+        switch (cell.T)
+        {
+            case "n":
+                if (cell.V is null or 0.0 or "")
+                {
+                    return;
+                }
+
+                cell.V = JsNumber.ParseFloat((string)cell.V);
+                break;
+            case "s":
+                if (cell.V is null)
+                {
+                    return;
+                }
+
+                var idx = JsNumber.ParseInt((string)cell.V, 10);
+                if (double.IsNaN(idx) || idx < 0 || idx >= sharedStrings.Count || idx != Math.Floor(idx))
+                {
+                    throw new SpreadsheetReadException("TypeError: Cannot read properties of undefined (reading 't')");
+                }
+
+                cell.V = sharedStrings[(int)idx];
+                break;
+            case "str":
+                cell.T = "s";
+                cell.V = cell.V is string sv ? Utf8Read(sv) : "";
+                break;
+            case "inlineStr":
+                var im = InlineIs.Match(body);
+                cell.T = "s";
+                cell.V = im.Success ? ParseStringItem(im.Groups[1].Value) : "";
+                break;
+            case "b":
+                cell.V = ParseBool(cell.V as string);
+                break;
+            case "d":
+                cell.V = new JsDate(ParseDateString(cell.V as string));
+                break;
+            case "e":
+                cell.W = cell.V as string;
+                cell.V = cell.W is not null && ErrorCodes.TryGetValue(cell.W, out var code) ? code : null;
+                break;
+        }
+
+        object numFmt = 0.0;
+        if (cellXfNumFmt is not null && scan.Style is { } styleText && IsArrayIndex(styleText, out var xf)
+            && xf < cellXfNumFmt.Count && cellXfNumFmt[(int)xf] is { } id)
+        {
+            numFmt = id;
+        }
+
+        SafeFormat(cell, numFmt);
+        if (IsDateCell(cell, numFmt))
+        {
+            cell.T = "d";
+            cell.V = new JsDate(NumberToDate((double)cell.V!));
+        }
+
+        sheet.Cells[address] = cell;
     }
 
     private static readonly Regex Xlfn = JsRegex.Create(@"_xlfn\.");
@@ -1242,7 +1343,43 @@ internal sealed class XlsxReader
         return index < 4294967295;
     }
 
-    private static string Key(object id) => id is double d ? JsNumber.ToString(d) : (string)id;
+    // Mã định dạng là số nguyên nhỏ ở hầu hết mọi ô: dùng sẵn chuỗi thay vì đổi số thành chuỗi ở mỗi ô.
+    private static readonly string[] SmallKeys = [.. Enumerable.Range(0, 1024).Select(i => JsNumber.ToString(i))];
+
+    private static string Key(object id) => id switch
+    {
+        double d when d >= 0 && d < SmallKeys.Length && d == Math.Floor(d) => SmallKeys[(int)d],
+        double d => JsNumber.ToString(d),
+        _ => (string)id,
+    };
+
+    // Ssf.Format là hàm thuần của (chuỗi định dạng, giá trị, date1904); ô ngày, ô số cùng định dạng lặp lại rất nhiều nên
+    // giữ kết quả theo cặp (định dạng, bit của số). Có giới hạn để cột số toàn giá trị khác nhau không làm phình bộ nhớ.
+    private readonly Dictionary<(string Fmt, long Bits), string> formatted = [];
+    private readonly Dictionary<string, bool> dateFormats = new(StringComparer.Ordinal);
+    private const int FormattedLimit = 200_000;
+
+    private string SsfFormat(string fmt, object? value)
+    {
+        if (value is not double d)
+        {
+            return Ssf.Ssf.Format(fmt, value, date1904);
+        }
+
+        var key = (fmt, BitConverter.DoubleToInt64Bits(d));
+        if (formatted.TryGetValue(key, out var text))
+        {
+            return text;
+        }
+
+        text = Ssf.Ssf.Format(fmt, value, date1904);
+        if (formatted.Count < FormattedLimit)
+        {
+            formatted[key] = text;
+        }
+
+        return text;
+    }
 
     private string? FormatAt(object id) => formats.GetValueOrDefault(Key(id));
 
@@ -1251,7 +1388,7 @@ internal sealed class XlsxReader
     {
         if (id is string fmt)
         {
-            return Ssf.Ssf.Format(fmt, value, date1904);
+            return SsfFormat(fmt, value);
         }
 
         var d = (double)id;
@@ -1267,7 +1404,7 @@ internal sealed class XlsxReader
             a = Ssf.Ssf.DefaultStringOf((int)d);
         }
 
-        return Ssf.Ssf.Format(a ?? "General", value, date1904);
+        return SsfFormat(a ?? "General", value);
     }
 
     // We (SSF_load): mã số được gán thẳng; mã không phải số tìm ô trống hoặc ô cùng định dạng trong 0..391.
@@ -1378,7 +1515,13 @@ internal sealed class XlsxReader
 
         var fmt = FormatAt(numFmt)
             ?? throw new SpreadsheetReadException("TypeError: Cannot read properties of undefined (reading 'length')");
-        return Ssf.Ssf.IsDate(fmt);
+        if (!dateFormats.TryGetValue(fmt, out var isDate))
+        {
+            isDate = Ssf.Ssf.IsDate(fmt);
+            dateFormats[fmt] = isDate;
+        }
+
+        return isDate;
     }
 
     /// <summary>Fa (format_cell khi chưa có w): Be(14 hoặc 0, giá trị) với bảng X của lần đọc.</summary>

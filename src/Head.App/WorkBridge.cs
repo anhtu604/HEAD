@@ -14,7 +14,7 @@ namespace Head.App;
 /// <summary>Tệp đã đọc và kiểm tra xong, chờ lưu vào CSDL (bước 2 của <c>data.import</c>).</summary>
 internal sealed record ImportPlan(
     string Kind, string FileName, string Sha256, DateOnly ExportDate, ImportedTable Table, string ColumnMapJson,
-    IReadOnlyList<string> Warnings, int CaseCount, int SecondaryCount);
+    IReadOnlyList<string> Warnings, int CaseCount, int SecondaryCount, int CurrentYear, IntakeResult Intake);
 
 /// <summary>
 /// Các phương thức <c>tier.*</c> (tuyến và địa bàn, thiết kế 4.2 bước 3) và <c>data.*</c> (nguồn dữ liệu, bước 4) của cầu
@@ -136,7 +136,7 @@ internal sealed class WorkBridge(SessionManager session, string dataDirectory, T
 
         return new ImportPlan(
             kind, fileName, DatasetStore.Hash(bytes), exportDate, table, map.ToJsonString(),
-            DateWarnings(intake.DateFormatWarnings), intake.DedupedRecords.Count, intake.SecondarySrcs.Count);
+            DateWarnings(intake.DateFormatWarnings), intake.DedupedRecords.Count, intake.SecondarySrcs.Count, currentYear, intake);
     }
 
     /// <summary>Lưu tệp đã kiểm tra làm bộ đang dùng; dòng gốc của bộ cũ cùng loại bị xóa, chỉ giữ thông tin tệp.</summary>

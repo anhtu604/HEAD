@@ -16,9 +16,12 @@ using Head.Session;
 
 namespace Head.App;
 
-/// <summary>Bộ HIV INFO đang dùng đã chạy các bước nạp, giữ trong bộ nhớ của phiên cho tới khi khóa hoặc đổi tệp, đổi tuyến.</summary>
+/// <summary>
+/// Bộ HIV INFO đang dùng đã chạy các bước nạp, giữ trong bộ nhớ của phiên cho tới khi khóa hoặc đổi tệp. Phần theo tuyến
+/// (phạm vi, so sánh) tính lại khi đổi tuyến; <paramref name="Year"/> là năm hiện tại dùng khi nạp (mốc năm sinh hợp lệ).
+/// </summary>
 internal sealed record LoadedAnalysis(
-    long DatasetId, DatasetInfo Info, Tier? Tier, IntakeResult Intake, DuplicateState State, QualityAggregator Quality,
+    long DatasetId, int Year, DatasetInfo Info, Tier? Tier, IntakeResult Intake, DuplicateState State, QualityAggregator Quality,
     EpiAggregator Epi, IReadOnlyList<CaseRecord> Scoped, IReadOnlyList<int> DataYears,
     Func<CaseRecord, bool> InScope, Func<CaseRecord, bool> InBench);
 
@@ -57,6 +60,10 @@ internal sealed class AnalysisBridge
     private readonly object gate = new();
     private LoadedAnalysis? loaded;
 
+    // Kết quả nạp vừa tính khi nhập tệp (cùng bảng với dòng gốc đã lưu): lần phân tích đầu dùng luôn, khỏi đọc lại CSDL
+    // và chạy lại các bước nạp.
+    private (long DatasetId, int Year, IntakeResult Intake)? adopted;
+
     public AnalysisBridge(SessionManager session, TimeProvider? clock = null)
     {
         this.session = session;
@@ -72,6 +79,20 @@ internal sealed class AnalysisBridge
         lock (gate)
         {
             loaded = null;
+            adopted = null;
+        }
+    }
+
+    /// <summary>
+    /// Nhận kết quả nạp của tệp vừa lưu thành bộ <paramref name="datasetId"/>. Bảng của lần nhập và bảng đọc lại từ CSDL
+    /// giống hệt nhau, ngày xuất cũng là ngày đã lưu, nên kết quả nạp dùng được cho bộ này khi năm hiện tại chưa đổi.
+    /// </summary>
+    public void Adopt(long datasetId, int year, IntakeResult intake)
+    {
+        lock (gate)
+        {
+            loaded = null;
+            adopted = (datasetId, year, intake);
         }
     }
 
@@ -96,39 +117,53 @@ internal sealed class AnalysisBridge
 
         var info = db.Datasets.Active(DatasetKinds.HivInfo) ?? throw new BridgeException("analysis.noData", "Chưa có tệp HIV INFO.");
         var request = AnalysisRequest.Parse(p);
+        var today = DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
         LoadedAnalysis? cached;
+        IntakeResult? reuse = null;
         lock (gate)
         {
-            cached = loaded is { } l && l.DatasetId == info.Id && TierScope.Key(l.Tier) == TierScope.Key(tier) ? l : null;
+            cached = loaded is { } l && l.DatasetId == info.Id && l.Year == today.Year && TierScope.Key(l.Tier) == TierScope.Key(tier) ? l : null;
+            if (cached is null)
+            {
+                // Cùng bộ dữ liệu, khác tuyến: giữ kết quả nạp, chỉ tính lại phần theo tuyến.
+                reuse = loaded is { } same && same.DatasetId == info.Id && same.Year == today.Year ? same.Intake
+                    : adopted is { } a && a.DatasetId == info.Id && a.Year == today.Year ? a.Intake
+                    : null;
+            }
         }
 
-        var table = cached is null ? db.Datasets.Load(info) : null;
-        var today = DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
+        var table = cached is null && reuse is null ? db.Datasets.Load(info) : null;
         return () =>
         {
-            var data = cached ?? Prepare(info, tier, table!, today);
+            var data = cached ?? Prepare(info, tier, reuse ?? Intake(info, table!, today), today);
             lock (gate)
             {
                 loaded = data;
+                adopted = null;
             }
 
             return Run(data, request, today);
         };
     }
 
-    private static LoadedAnalysis Prepare(DatasetInfo info, Tier? tier, ImportedTable table, DateOnly today)
+    private static DateOnly ExportDate(DatasetInfo info, DateOnly today) =>
+        DateOnly.TryParseExact(info.ExportDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : today;
+
+    private static IntakeResult Intake(DatasetInfo info, ImportedTable table, DateOnly today)
     {
-        var exportDate = DateOnly.TryParseExact(info.ExportDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : today;
-        IntakeResult intake;
         try
         {
-            intake = CaseIntake.Prepare(table, new IntakeOptions(exportDate, today.Year));
+            return CaseIntake.Prepare(table, new IntakeOptions(ExportDate(info, today), today.Year));
         }
         catch (IntakeException ex)
         {
             throw new BridgeException("analysis.invalid", ex.Message);
         }
+    }
 
+    private static LoadedAnalysis Prepare(DatasetInfo info, Tier? tier, IntakeResult intake, DateOnly today)
+    {
+        var exportDate = ExportDate(info, today);
         var flags = new LogicFlags(intake.Columns, intake.Map, exportDate, today.Year);
 
         // Phạm vi tuyến so khớp tên, mã tỉnh, xã cho từng hồ sơ; tính một lần cho mọi bản ghi rồi dùng lại ở mỗi lần lọc.
@@ -150,7 +185,7 @@ internal sealed class AnalysisBridge
 
         var scoped = intake.DedupedRecords.Where(inScope.Contains).ToList();
         return new LoadedAnalysis(
-            info.Id, info, tier, intake, DuplicateState.From(intake), new QualityAggregator(intake.Columns, intake.Map, flags),
+            info.Id, today.Year, info, tier, intake, DuplicateState.From(intake), new QualityAggregator(intake.Columns, intake.Map, flags),
             new EpiAggregator(intake.Columns, intake.Map, TierScope.InstituteVariant(tier, instituteBuild: false)),
             scoped, ReportPeriods.DataYears(scoped), inScope.Contains, inBench.Contains);
     }

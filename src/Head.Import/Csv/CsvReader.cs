@@ -190,6 +190,33 @@ internal static class CsvReader
         var p = JsString.CodeAt(e, 0);
         e = CrLf.Replace(e, "\n");
 
+        // Kiểu và giá trị của ô chỉ phụ thuộc chuỗi của ô; các giá trị lặp lại nhiều (giới tính, tỉnh, xã, ngày) nên giữ
+        // kết quả theo chuỗi trong lần đọc này. Mỗi ô vẫn có XCell riêng.
+        var memo = new Dictionary<string, (string T, object? V, string? W)>(StringComparer.Ordinal);
+        var columns = new List<string>();
+        double textRow = -1;
+        var rowText = "";
+
+        XCell Classify(string r)
+        {
+            if (r.Length > 64)
+            {
+                return ClassifyCell(r);
+            }
+
+            if (!memo.TryGetValue(r, out var known))
+            {
+                var made = ClassifyCell(r);
+                known = (made.T!, made.V, made.W);
+                if (memo.Count < 200_000)
+                {
+                    memo[r] = known;
+                }
+            }
+
+            return new XCell { T = known.T, V = known.V, W = known.W };
+        }
+
         void Field()
         {
             var r = e[c..h];
@@ -198,63 +225,24 @@ internal static class CsvReader
                 r = DoubleQuote.Replace(JsString.Slice(r, 1, r.Length - 1), "\"");
             }
 
-            XCell? cell = null;
-            if (r.Length == 0)
-            {
-                // ô rỗng: không lưu, nhưng vẫn tính vào vùng !ref.
-            }
-            else if (JsString.Trim(r).Length == 0)
-            {
-                cell = new XCell { T = "s", V = r };
-            }
-            else if (r[0] == '=')
-            {
-                if (JsString.CodeAt(r, 1) == 34 && r[^1] == '"')
-                {
-                    cell = new XCell { T = "s", V = DoubleQuote.Replace(JsString.Slice(r, 2, r.Length - 1), "\"") };
-                }
-                else if (r.Length != 1)
-                {
-                    cell = new XCell { T = "n" }; // công thức: không có giá trị
-                }
-                else
-                {
-                    cell = new XCell { T = "s", V = r };
-                }
-            }
-            else if (r == "TRUE")
-            {
-                cell = new XCell { T = "b", V = true };
-            }
-            else if (r == "FALSE")
-            {
-                cell = new XCell { T = "b", V = false };
-            }
-            else if (!double.IsNaN(FuzzyNumber(r)))
-            {
-                cell = new XCell { T = "n", V = FuzzyNumber(r), W = r };
-            }
-            else if (!double.IsNaN(FuzzyDate(r)))
-            {
-                var ms = JsDateParser.Parse(r);
-                cell = new XCell { T = "d", V = new JsDate(ms) };
-                try
-                {
-                    cell.W = Ssf.Ssf.Format("m/d/yy", XlsxReader.DateToNumber(ms), date1904: false);
-                }
-                catch (Exception ex) when (ex is not SpreadsheetReadException)
-                {
-                    throw new SpreadsheetReadException(ex.Message);
-                }
-            }
-            else
-            {
-                cell = new XCell { T = "s", V = r };
-            }
+            // Ô rỗng: không lưu, nhưng vẫn tính vào vùng !ref.
+            var cell = r.Length == 0 ? null : Classify(r);
 
             if (cell is not null)
             {
-                sheet.Cells[Address.EncodeCell(row, col)] = cell;
+                // EncodeCell(row, col), với chữ cột và số dòng tính một lần.
+                if (row != textRow)
+                {
+                    textRow = row;
+                    rowText = JsNumber.ToString(row + 1);
+                }
+
+                while (columns.Count <= col)
+                {
+                    columns.Add(Address.CellColumn(columns.Count));
+                }
+
+                sheet.Cells[columns[(int)col] + rowText] = cell;
             }
 
             c = h + 1;
@@ -298,6 +286,62 @@ internal static class CsvReader
 
         sheet.Ref = Address.EncodeRange(new CellRange { SR = 0, SC = 0, ER = maxRow, EC = maxCol });
         return sheet;
+    }
+
+    // Kiểu, giá trị và chữ hiển thị của một ô khác rỗng (phần giữa của Field trong dsv_to_sheet_str của SheetJS).
+    private static XCell ClassifyCell(string r)
+    {
+        if (JsString.Trim(r).Length == 0)
+        {
+            return new XCell { T = "s", V = r };
+        }
+        else if (r[0] == '=')
+        {
+            if (JsString.CodeAt(r, 1) == 34 && r[^1] == '"')
+            {
+                return new XCell { T = "s", V = DoubleQuote.Replace(JsString.Slice(r, 2, r.Length - 1), "\"") };
+            }
+            else if (r.Length != 1)
+            {
+                return new XCell { T = "n" }; // công thức: không có giá trị
+            }
+            else
+            {
+                return new XCell { T = "s", V = r };
+            }
+        }
+        else if (r == "TRUE")
+        {
+            return new XCell { T = "b", V = true };
+        }
+        else if (r == "FALSE")
+        {
+            return new XCell { T = "b", V = false };
+        }
+        else if (FuzzyNumber(r) is var number && !double.IsNaN(number))
+        {
+            return new XCell { T = "n", V = number, W = r };
+        }
+        else if (FuzzyDate(r) is var ms && !double.IsNaN(ms))
+        {
+            // FuzzyDate trả đúng JsDateParser.Parse(r) khi không phải NaN.
+            var cell = new XCell { T = "d", V = new JsDate(ms) };
+            try
+            {
+                cell.W = Ssf.Ssf.Format("m/d/yy", XlsxReader.DateToNumber(ms), date1904: false);
+            }
+            catch (Exception ex) when (ex is not SpreadsheetReadException)
+            {
+                throw new SpreadsheetReadException(ex.Message);
+            }
+
+            return cell;
+        }
+        else
+        {
+            return new XCell { T = "s", V = r };
+        }
+
     }
 
     private static readonly Regex HasDigit = JsRegex.Create(@"\d");

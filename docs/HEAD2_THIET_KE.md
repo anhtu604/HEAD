@@ -589,7 +589,7 @@ Máy chủ giả khi phát triển có danh mục tỉnh, xã bịa; thêm `&dat
 
 Chưa có ở bước này (so với concept đã duyệt): bản đồ theo xã ở cả hai màn (cần `geo.json` của HEAD 1.0 và phép chiếu ở Engine, mục 12.3), bộ lọc nâng cao, bảng so với khu vực và cả nước ở tuyến tỉnh trở lên (cần số nhập tay, mục Cài đặt), danh sách hồ sơ khi bấm vào một mục, nút Xuất. Màn xếp hạng xã hiện tỷ lệ trong số còn sống của địa bàn thay cho tỷ lệ trên 100.000 dân, vì chưa có dân số theo xã.
 
-Số đo trên tệp giả 60.000 dòng, bản Release, máy phát triển: đổi bộ lọc 175–380 ms; mở lần đầu sau khi mở khóa khoảng 8 giây (đọc dòng gốc khoảng 0,9 giây, phần còn lại chủ yếu là các bước nạp của Engine: gộp trùng, chuẩn hóa, cờ lỗi khoảng 4,3 giây); nạp tệp CSV mới khoảng 15 giây. Hai số sau vượt mục tiêu ở mục 17 khi suy ra cho 200.000 dòng, cần tối ưu lớp đọc tệp và `CaseIntake`.
+Số đo trên tệp giả 60.000 dòng, bản Release, máy phát triển: đổi bộ lọc 175–380 ms; mở lần đầu sau khi mở khóa khoảng 8 giây; nạp tệp CSV mới khoảng 15 giây. Hai số sau đã giảm sau khi tối ưu lớp đọc tệp, `CaseIntake` và bước ghi CSDL (Phụ lục D.6). Sau khi nạp tệp, kết quả nạp được chuyển thẳng cho `analysis.run` (`AnalysisBridge.Adopt`), nên lần phân tích đầu không đọc lại CSDL; đổi tuyến cũng dùng lại kết quả nạp, chỉ tính lại phần theo tuyến.
 
 Kiểm thử: `tests/Head.App.Tests/AnalysisBridgeTests.cs` (phạm vi tuyến, bộ lọc, kỳ, ngày chốt, so với tỉnh, kết quả không có trường định danh, khóa phiên xóa dữ liệu trong bộ nhớ), `web/app/src/work/analysis.test.ts`. Máy chủ giả có `analysis.run` với số bịa theo concept.
 
@@ -724,6 +724,8 @@ Các con số dưới đây là mục tiêu khởi điểm, chốt lại sau khi
 | Bộ nhớ khi mở 200.000 dòng | ≤ 1,5 GB |
 
 Không đặt mục tiêu tỷ lệ chênh lệch giữa CSDL mã hóa và không mã hóa (quyết định 11/12/2026, sau số đo P0 ở Phụ lục D). Chi phí mã hóa được đánh giá qua các mục tiêu thời gian ở bảng trên, đo trên CSDL mã hóa.
+
+Số đo nạp và mở lại 200.000 dòng sau lần tối ưu 12/12/2026 ở Phụ lục D.6: mở lại đạt hoặc gần đạt 8 giây; nạp tệp mới và bộ nhớ chưa đạt.
 
 ---
 
@@ -913,7 +915,8 @@ Nhận xét:
 - Trong cùng một chế độ ghi, mã hóa vẫn tốn thêm khoảng 80%; đây là chi phí CPU của AES-256 và HMAC-SHA512 trên từng
   trang, không giảm được bằng cấu hình. Vì vậy mục tiêu tỷ lệ "≤ 20%" ban đầu không đạt.
 - Khi nhập dữ liệu, chuyển tạm sang nhật ký DELETE với bộ đệm 256 MB rồi trả về WAL: ghi có mã hóa còn 1,5 giây, nhanh hơn
-  cả ghi không mã hóa với cấu hình mặc định, và rất xa mục tiêu 10 giây. Head.Data sẽ dùng cách này cho bước nhập.
+  cả ghi không mã hóa với cấu hình mặc định, và rất xa mục tiêu 10 giây. Head.Data dùng cách này cho bước nhập từ
+  12/12/2026 (`EncryptedDatabase.BulkWrite`, kèm `synchronous = FULL` trong lúc ghi).
 - Đã quyết định (11/12/2026): bỏ mục tiêu tỷ lệ "≤ 20%", chỉ giữ các mục tiêu thời gian của mục 17 (nhập ≤ 10 s, mở lại
   ≤ 8 s), đo trên máy tham chiếu.
 
@@ -934,3 +937,60 @@ Nhận xét:
 | Tham số Argon2id và các số đo ở D.3 | Đo trên máy văn phòng tham chiếu (4 nhân, 8 GB RAM) |
 | Khóa phiên khi máy ngủ hoặc khóa màn hình trên macOS và Ubuntu | Đã làm ở P1 (mục 11.3), chưa thử trên máy thật: cho máy ngủ, khóa màn hình (macOS ⌃⌘Q; Ubuntu Super+L, `loginctl lock-session`) khi phiên đang mở, kiểm tra phiên bị khóa |
 | Việc khi đóng cửa sổ trên macOS | Đã chuyển khóa phiên và đóng CSDL vào trình xử lý sự kiện đóng cửa sổ ở P1. `shell-smoke.sh` chạy với `--data-dir` và `--session-probe` (tài khoản thử, mật khẩu ngẫu nhiên, phiên để mở) rồi kiểm tra sau khi thoát không còn `head.db-wal`. Đã đạt trên Windows; chờ CI macOS. Thư mục tạm webview trên macOS vẫn do lần chạy sau xóa |
+
+### D.6. Tốc độ nạp tệp HIV INFO (12/12/2026)
+
+Đo bằng `tools/Head.Bench` (`dotnet run -c Release --project tools/Head.Bench -- pipeline <tệp> [số lượt] [read|lean|steps]`)
+trên tệp giả do `node oracle/make-synth-hivinfo.cjs --rows <số dòng> --seed 20261212 --out <thư mục>` sinh ra (có sẵn
+trùng CCCD, CMND, Ngày XNKĐ, ca phụ, ngày sai), 29 cột. Máy phát triển: 22 luồng, 32 GB RAM, Windows 11, nhưng máy ảo
+Docker dùng chung chiếm khoảng 10 luồng và 10 GB trong suốt lúc đo, nên số đo dao động tới gấp đôi giữa các lượt; bảng
+ghi khoảng thấp nhất đến cao nhất của các lượt. Heap .NET giới hạn 3–3,25 GB (`DOTNET_GCHeapHardLimit`) để không lấn bộ
+nhớ của máy ảo.
+
+64.389 dòng (.xlsx 29 MB, .csv UTF-16 37 MB):
+
+| Bước | Trước | Sau |
+|---|---|---|
+| Đọc .xlsx | 11,8–12,3 s | 1,8–3,8 s |
+| Đọc .csv | 3,4 s | 1,25 s |
+| `CaseIntake.Prepare` | 3,4–3,6 s | 1,1–1,2 s |
+| Lưu vào CSDL mã hóa | 1,6–2,1 s | 0,77–1,6 s |
+| Đọc lại dòng gốc | 1,1–1,6 s | 0,34–0,54 s |
+
+214.774 dòng (.xlsx 97 MB, .csv 122 MB), chỉ đo sau khi tối ưu:
+
+| Bước | Thời gian |
+|---|---|
+| Đọc .xlsx | 8,7–13,5 s |
+| Đọc .csv | 5,9 s |
+| `CaseIntake.Prepare` | 5,7–8,9 s (tuần tự từng bước: gộp trùng 2,2 s, 15 cờ 1,75 s, cảnh báo ngày 0,9 s, nghi trùng 0,7 s, trùng CCCD 0,6 s) |
+| Lưu vào CSDL mã hóa | 2,6–3,6 s |
+| Đọc lại dòng gốc | 1,1–2,0 s |
+| Bộ nhớ đỉnh của tiến trình đo (bảng, kết quả nạp, CSDL) | 2,3–3,4 GB |
+
+So với mục 17: mở lại (đọc dòng gốc rồi nạp) 6,8–11 s, đạt mục tiêu 8 giây ở các lượt máy ít tải; nạp tệp mới (đọc, nạp,
+lưu) 17–26 s với .xlsx và khoảng 16 s với .csv, chưa đạt 10 giây; bộ nhớ chưa đạt 1,5 GB. Lần phân tích đầu sau khi nạp
+không còn tốn thêm thời gian nạp lại (xem 12.9).
+
+Các thay đổi, đều giữ nguyên kết quả (135 bài kiểm thử .NET đạt, trong đó 60 bài của `Head.Parity.Tests` so với HEAD 1.0 và so bộ quét với regex):
+
+- `JsRegex` dịch regex sang chế độ biên dịch (`RegexOptions.Compiled`), không đổi ngữ nghĩa so khớp.
+- Bộ đọc .xlsx: bộ quét viết tay `XmlScan` thay các regex chạy trên từng dòng, từng ô (tách dòng, tách ô, thuộc tính,
+  thẻ `v`, nhận biết công thức); `XmlScanParityTests` so với chính các regex đó trên 60.000 chuỗi ngẫu nhiên. Quét thẳng
+  trên chuỗi tệp, không chép nội dung `sheetData`, tách dòng dần theo khối 2.048 dòng. Sheet không có công thức thì quét
+  ô song song trong mỗi khối; dựng ô (kiểu, định dạng, công thức, ghi vào bảng ô) vẫn tuần tự theo thứ tự trong tệp;
+  bài kiểm thử so hai cách trên mọi tệp .xlsx của oracle. Giữ kết quả định dạng SSF theo (định dạng, giá trị) và kết quả
+  `IsDate` theo định dạng trong mỗi lần đọc.
+- Bộ đọc .csv: giữ kiểu, giá trị của ô theo chuỗi trong mỗi lần đọc; chữ cột của địa chỉ ô tính một lần mỗi cột.
+  `JsNumber.ToString` có đường nhanh cho số nguyên dương dưới 10^15.
+- `CaseIntake`: các bước chỉ đọc dòng đầu vào chạy đồng thời; kết quả và lỗi lấy theo đúng thứ tự của HEAD 1.0
+  (`Concurrent`). Chuẩn hóa bản ghi và 15 cờ chạy song song theo dòng. Khu vực theo (tỉnh, xã, mã) và `AlnumKey` trong
+  `LogicFlags` được giữ trong đối tượng của lần nạp, không ở biến tĩnh, nên không còn trong bộ nhớ sau khi khóa phiên.
+  `TextNormalizer.Clean` có đường nhanh khi chuỗi không có ký tự cần bỏ.
+- Head.Data: chế độ ghi lớn ở D.3 khi lưu bộ dữ liệu; mã hóa và giải mã JSON của dòng gốc chạy song song theo khối.
+- Head.App: bật Server GC (.NET 10 dùng DATAS, số heap co giãn theo tải). Khi không làm gì, cửa sổ HEAD dùng 52 MB so với
+  50 MB của GC mặc định, nhiều luồng hơn (41 so với 18).
+
+Việc còn lại để đạt 10 giây khi nạp và 1,5 GB bộ nhớ: đo trên máy tham chiếu không có tải khác; bỏ bảng ô trung gian kiểu
+SheetJS (mỗi ô một đối tượng `XCell` và một chuỗi địa chỉ, 6,2 triệu ô ở 200.000 dòng) bằng cách dựng thẳng dòng khi
+`sheetData` theo thứ tự; giảm cấp phát trong gộp trùng 3 bước.
