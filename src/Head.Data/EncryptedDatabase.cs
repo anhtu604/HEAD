@@ -102,7 +102,7 @@ public static class EncryptedDatabase
         }
 
         Span<byte> header = stackalloc byte[16];
-        using var stream = File.OpenRead(path);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var read = stream.Read(header);
         return read == 16 && header.SequenceEqual("SQLite format 3\0"u8);
     }

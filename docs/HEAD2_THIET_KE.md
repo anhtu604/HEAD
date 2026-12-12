@@ -149,8 +149,9 @@ src/
   Head.Engine/          Logic nghiệp vụ thuần
   Head.Import/          Đọc Excel, CSV, nhận diện cột
   Head.Export/          xlsx, docx, pptx, HTML nhúng
-  Head.Data/            CSDL, migration, repository
-  Head.Security/        Keystore, sinh khóa, phiên
+  Head.Data/            CSDL, migration, các kho dữ liệu (cài đặt, nhật ký, bộ dữ liệu, gỡ trùng)
+  Head.Security/        Keystore, sinh khóa, khóa con
+  Head.Session/         Phiên làm việc: tài khoản, mở khóa, khóa phiên, theo dõi máy ngủ và khóa màn hình
   Head.App/             Vỏ Photino, cầu nối, cập nhật
 web/
   app/                  Ứng dụng React chính
@@ -162,6 +163,8 @@ tests/
   Head.Import.Tests/
   Head.Export.Tests/
   Head.Security.Tests/
+  Head.Data.Tests/
+  Head.Session.Tests/
 build/                  Script đóng gói, ký số, Velopack
 docs/                   Tài liệu (gồm tài liệu này)
 .github/workflows/      CI
@@ -174,6 +177,7 @@ docs/                   Tài liệu (gồm tài liệu này)
 - `Head.Domain` không phụ thuộc dự án nào.
 - `Head.Engine` chỉ phụ thuộc `Head.Domain`.
 - `Head.Import`, `Head.Export`, `Head.Data`, `Head.Security` phụ thuộc `Head.Domain`; `Head.Export` được dùng `Head.Engine` để lấy đặc tả bảng và biểu đồ.
+- `Head.Session` chỉ phụ thuộc `Head.Data` và `Head.Security` (ghép keystore với CSDL); không biết gì về Photino hay Engine.
 - Chỉ `Head.App` được phụ thuộc tất cả.
 - Kiểm tra quy ước bằng kiểm thử kiến trúc trong CI.
 
@@ -371,7 +375,9 @@ Cấu trúc `keystore.json`:
 
 - Kết quả trung gian (bản ghi chuẩn hóa, cờ lỗi, tổng hợp) không lưu vào CSDL mà tính lại khi mở. Nhờ vậy, khi bộ quy tắc thay đổi qua bản cập nhật, dữ liệu cũ được phân tích lại theo quy tắc mới mà không cần nạp lại.
 - Khóa nhóm trong `dedup_decisions` là HMAC-SHA256 của khóa gộp, dùng khóa con sinh từ DEK. Tệp "Xuất cấu hình" vì vậy không chứa họ tên hay số giấy tờ.
-- Migration đánh số tuần tự, chạy trong transaction, sao lưu `head.db` vào `backup/` trước khi chạy.
+- Migration đánh số tuần tự, chạy trong transaction, sao lưu `head.db` vào `backup/` trước khi chạy. Phiên bản lược đồ là `PRAGMA user_version`; CSDL có lược đồ mới hơn ứng dụng thì không mở (đã làm ở P1: `HeadDatabase`, migration 1 tạo 7 bảng trên).
+- `source_rows.cells` là JSON `{"v":[…],"m":[…]}`: `v` là giá trị ô theo thứ tự cột của `datasets.columns` (null là ô JS null), `m` là chỉ số các cột không có khóa trong đối tượng JS. Đọc lại cho đúng bảng như khi nạp (kiểm thử lưu rồi đọc lại toàn bộ tệp giả của oracle).
+- Nạp tệp mới cùng loại nguồn đặt bộ mới làm bộ đang dùng, bộ cũ vẫn giữ cho tới khi người dùng xóa.
 
 ---
 
@@ -390,6 +396,7 @@ Cấu trúc `keystore.json`:
 - Đăng nhập: nhập mật khẩu (tên người dùng hiện sẵn vì mỗi máy một người).
 - Sai mật khẩu: sau 5 lần sai liên tiếp, chờ 30 giây; mỗi 5 lần sai tiếp theo, thời gian chờ tăng gấp đôi, tối đa 15 phút.
 - Mở bằng mã khôi phục: mở được CSDL rồi bắt buộc đặt mật khẩu mới.
+- Lần nhập sai không ghi được vào `audit_log` vì CSDL còn khóa: bộ đếm nằm trong keystore, và số lần sai trước đó được ghi cùng sự kiện đăng nhập thành công kế tiếp (`failedBefore`).
 
 ### 11.3. Phiên làm việc
 
@@ -397,8 +404,21 @@ Cấu trúc `keystore.json`:
 |---|---|
 | Không thao tác quá thời gian chờ (mặc định 15 phút, cho chọn 5–60 phút) | Khóa phiên |
 | Người dùng bấm "Khóa ngay" | Khóa phiên |
-| Máy ngủ hoặc khóa màn hình | Khóa phiên **[Xác minh P0]** theo từng hệ điều hành |
-| Đóng cửa sổ | Đóng CSDL, thoát |
+| Máy ngủ hoặc khóa màn hình | Khóa phiên (cách nhận biết theo hệ điều hành ở bảng dưới) |
+| Đóng cửa sổ | Khóa phiên, đóng CSDL, thoát (trong trình xử lý sự kiện đóng cửa sổ, mục 12.1) |
+
+Nhận biết máy ngủ và khóa màn hình (`SystemLockMonitor`, không dùng gói ngoài):
+
+| Hệ điều hành | Máy ngủ | Khóa màn hình |
+|---|---|---|
+| Windows | Cửa sổ ẩn nhận `WM_POWERBROADCAST`/`PBT_APMSUSPEND` (trước khi ngủ) | `WTSRegisterSessionNotification`, `WM_WTSSESSION_CHANGE`/`WTS_SESSION_LOCK` |
+| macOS | Bước nhảy đồng hồ (khi thức dậy) | Hỏi `CGSessionCopyCurrentDictionary` (khóa `CGSSessionScreenIsLocked`) mỗi 2 giây |
+| Ubuntu | `gdbus monitor` logind `PrepareForSleep (true,)` (trước khi ngủ) | `gdbus monitor`: logind `Session.Lock`, `ScreenSaver.ActiveChanged (true,)` (GNOME và freedesktop) |
+| Cả ba | Bước nhảy đồng hồ: bộ hẹn giờ 5 giây, khoảng cách giữa hai lần chạy vượt 65 giây thì coi là vừa ngủ dậy | |
+
+- Ngưỡng 65 giây để App Nap của macOS (dồn bộ hẹn giờ của ứng dụng chạy nền) không bị hiểu nhầm là ngủ.
+- Không có `gdbus` hoặc thiếu API thì vẫn còn bước nhảy đồng hồ và tự khóa khi không thao tác.
+- Đã thử trên Windows bằng thông điệp giả lập gửi tới cửa sổ ẩn. Trên macOS và Ubuntu cần thử trên máy thật (Phụ lục D.5).
 
 Khóa phiên gồm:
 1. Giao diện xóa toàn bộ dữ liệu đang hiển thị và chuyển sang màn mở khóa.
@@ -415,6 +435,8 @@ Giới hạn cần nêu rõ: chuỗi .NET (họ tên, số giấy tờ) không g
 - **Xuất cấu hình:** tệp JSON gồm tuyến, địa bàn, tham số PHCR, số nhập tay. Quyết định gỡ trùng chỉ được xuất khi người dùng đặt mật khẩu riêng cho tệp; phần này được mã hóa bằng khóa sinh từ mật khẩu đó.
 - **Nhập cấu hình:** áp các giá trị trên sau khi xác nhận.
 - **Đặt lại ứng dụng:** dành cho trường hợp quên mật khẩu. Yêu cầu gõ cụm xác nhận, sau đó xóa `head.db`, tệp WAL, `backup/`, `keystore.json`, rồi quay về khởi tạo lần đầu. Không xóa nhật ký kỹ thuật.
+
+Phần lõi đã làm ở P1 (`Head.Session.SessionManager`, chưa có giao diện): tạo tài khoản, mở khóa bằng mật khẩu hoặc mã khôi phục kèm thời gian chờ, khóa phiên (4 bước ở mục 11.3, thêm khóa con gỡ trùng), tự khóa, đổi mật khẩu, tạo lại và bỏ mã khôi phục, đặt lại với cụm xác nhận "XÓA TOÀN BỘ DỮ LIỆU". Khi tạo tài khoản mà còn `head.db` sót lại không có keystore (không mở được nữa), tệp cũ bị xóa. Xuất và nhập cấu hình làm cùng giao diện cài đặt.
 
 ---
 
@@ -437,6 +459,10 @@ Giới hạn cần nêu rõ: chuỗi .NET (họ tên, số giấy tờ) không g
 - Tắt DevTools ở bản phát hành.
 
 **Giao thức cầu nối:** tin nhắn JSON qua `window.external.sendMessage` và `receiveMessage` của Photino.
+
+- Phương thức phiên (đã có ở P1): `session.status`, `session.create`, `session.unlock`, `session.unlockRecovery`, `session.setNewPassword`, `session.changePassword`, `session.regenerateRecovery`, `session.removeRecovery`, `session.setIdleMinutes`, `session.touch`, `session.lock`, `session.reset`. Lỗi trả về `{id, error: {code, message}}` với mã như `password.tooshort`, `password.wrong`, `reset.phrase`, `locked`.
+- Sự kiện `{event: "session.locked", reason}` khi phiên bị khóa (thao tác, không thao tác, máy ngủ, khóa màn hình).
+- Yêu cầu mạng hoặc điều hướng bị chặn được ghi vào `audit_log` (`network.blocked`, chỉ scheme và máy chủ) khi phiên đang mở.
 
 ```json
 { "id": 42, "method": "dashboard.get", "params": { "filters": { … }, "period": { … } } }
@@ -835,5 +861,5 @@ Nhận xét:
 | Mục | Cách xác minh |
 |---|---|
 | Tham số Argon2id và các số đo ở D.3 | Đo trên máy văn phòng tham chiếu (4 nhân, 8 GB RAM) |
-| Khóa phiên khi máy ngủ hoặc khóa màn hình | Làm cùng phần phiên làm việc ở P1 |
-| Việc khi đóng cửa sổ trên macOS (khóa phiên, đóng CSDL, xóa thư mục tạm) | Chuyển vào trình xử lý sự kiện đóng cửa sổ ở P1; thêm kiểm tra vào `shell-smoke.sh` |
+| Khóa phiên khi máy ngủ hoặc khóa màn hình trên macOS và Ubuntu | Đã làm ở P1 (mục 11.3), chưa thử trên máy thật: cho máy ngủ, khóa màn hình (macOS ⌃⌘Q; Ubuntu Super+L, `loginctl lock-session`) khi phiên đang mở, kiểm tra phiên bị khóa |
+| Việc khi đóng cửa sổ trên macOS | Đã chuyển khóa phiên và đóng CSDL vào trình xử lý sự kiện đóng cửa sổ ở P1. `shell-smoke.sh` chạy với `--data-dir` và `--session-probe` (tài khoản thử, mật khẩu ngẫu nhiên, phiên để mở) rồi kiểm tra sau khi thoát không còn `head.db-wal`. Đã đạt trên Windows; chờ CI macOS. Thư mục tạm webview trên macOS vẫn do lần chạy sau xóa |

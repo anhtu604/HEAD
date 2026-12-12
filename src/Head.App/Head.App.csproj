@@ -15,6 +15,7 @@
     <ProjectReference Include="..\Head.Export\Head.Export.csproj" />
     <ProjectReference Include="..\Head.Data\Head.Data.csproj" />
     <ProjectReference Include="..\Head.Security\Head.Security.csproj" />
+    <ProjectReference Include="..\Head.Session\Head.Session.csproj" />
   </ItemGroup>
   <!-- Giao diện web (web/app/dist) được nhúng vào tệp chạy và phục vụ qua app://head/. Dựng web trước: npm run build -->
   <ItemGroup>

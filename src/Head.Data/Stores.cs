@@ -1,0 +1,366 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Head.Domain.Tables;
+using Microsoft.Data.Sqlite;
+
+namespace Head.Data;
+
+/// <summary>Bảng <c>settings</c>: khóa và giá trị JSON (tuyến, địa bàn, tham số PHCR, số nhập tay, thời gian tự khóa…).</summary>
+public sealed class SettingsStore(SqliteConnection connection)
+{
+    /// <summary>Giá trị JSON của khóa; chưa đặt thì null.</summary>
+    public string? Get(string key)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT value FROM settings WHERE key = $key;";
+        command.Parameters.AddWithValue("$key", key);
+        return command.ExecuteScalar() as string;
+    }
+
+    /// <summary>Ghi giá trị JSON (phải là JSON hợp lệ).</summary>
+    public void Set(string key, string json, DateTimeOffset now)
+    {
+        using (JsonDocument.Parse(json))
+        {
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO settings (key, value, updated_at) VALUES ($key, $value, $at)
+            ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
+            """;
+        command.Parameters.AddWithValue("$key", key);
+        command.Parameters.AddWithValue("$value", json);
+        command.Parameters.AddWithValue("$at", HeadDatabase.Stamp(now));
+        command.ExecuteNonQuery();
+    }
+
+    public void Remove(string key)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM settings WHERE key = $key;";
+        command.Parameters.AddWithValue("$key", key);
+        command.ExecuteNonQuery();
+    }
+}
+
+/// <summary>Một sự kiện của nhật ký.</summary>
+/// <param name="Detail">Chi tiết dạng JSON, không chứa định danh người nhiễm (chỉ tên tệp, loại, số đếm).</param>
+public sealed record AuditEntry(long Id, string At, string Kind, string? Detail);
+
+/// <summary>Loại sự kiện của nhật ký (thiết kế mục 10.4).</summary>
+public static class AuditKinds
+{
+    public const string AccountCreated = "account.created";
+    public const string Login = "session.login";
+    public const string RecoveryLogin = "session.recoveryLogin";
+    public const string Locked = "session.locked";
+    public const string PasswordChanged = "account.passwordChanged";
+    public const string RecoveryChanged = "account.recoveryChanged";
+    public const string DatasetImported = "dataset.imported";
+    public const string DatasetRemoved = "dataset.removed";
+    public const string Export = "export";
+    public const string NetworkBlocked = "network.blocked";
+}
+
+/// <summary>Bảng <c>audit_log</c>: chỉ ghi được khi phiên đang mở (CSDL mã hóa).</summary>
+public sealed class AuditLog(SqliteConnection connection)
+{
+    public void Append(string kind, string? detailJson, DateTimeOffset now)
+    {
+        if (detailJson is not null)
+        {
+            using (JsonDocument.Parse(detailJson))
+            {
+            }
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO audit_log (at, kind, detail) VALUES ($at, $kind, $detail);";
+        command.Parameters.AddWithValue("$at", HeadDatabase.Stamp(now));
+        command.Parameters.AddWithValue("$kind", kind);
+        command.Parameters.AddWithValue("$detail", (object?)detailJson ?? DBNull.Value);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Các sự kiện mới nhất trước.</summary>
+    public IReadOnlyList<AuditEntry> Recent(int limit = 200)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, at, kind, detail FROM audit_log ORDER BY id DESC LIMIT $limit;";
+        command.Parameters.AddWithValue("$limit", limit);
+        using var reader = command.ExecuteReader();
+        var list = new List<AuditEntry>();
+        while (reader.Read())
+        {
+            list.Add(new AuditEntry(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3)));
+        }
+
+        return list;
+    }
+}
+
+/// <summary>Thông tin một lần nạp tệp (không lưu đường dẫn, chỉ tên tệp).</summary>
+/// <param name="Kind">Loại nguồn: <see cref="DatasetKinds"/>.</param>
+/// <param name="Sha256">Băm SHA-256 của nội dung tệp (hex chữ thường).</param>
+/// <param name="ExportDate">Ngày xuất tệp (yyyy-mm-dd) nếu biết.</param>
+/// <param name="ColumnMap">Kết quả nhận diện cột dạng JSON (do Engine dựng), để hiển thị nhanh; khi mở lại vẫn nhận diện lại.</param>
+public sealed record DatasetInfo(
+    long Id, string Kind, string FileName, string Sha256, string? Sheet, string? ExportDate, string ImportedAt, int RowCount,
+    IReadOnlyList<string> Columns, string? ColumnMap, bool Active);
+
+public static class DatasetKinds
+{
+    public const string HivInfo = "hivinfo";
+    public const string Hmed = "hmed";
+    public const string A6 = "a6";
+    public const string Tt05 = "tt05";
+}
+
+/// <summary>
+/// Bảng <c>datasets</c> và <c>source_rows</c>: dòng gốc của tệp đã nạp, giữ đúng giá trị ô (kể cả ô JS null và khóa
+/// không có) để mở lại phân tích mà không cần tệp gốc.
+/// </summary>
+public sealed class DatasetStore(SqliteConnection connection)
+{
+    /// <summary>Băm SHA-256 (hex chữ thường) của nội dung tệp.</summary>
+    public static string Hash(ReadOnlySpan<byte> content) => Convert.ToHexStringLower(SHA256.HashData(content));
+
+    /// <summary>
+    /// Lưu bảng đã đọc thành một bộ dữ liệu mới và đặt làm bộ đang dùng của loại nguồn đó (bộ cũ cùng loại thôi dùng).
+    /// </summary>
+    public long Save(string kind, string fileName, string sha256, string? exportDate, ImportedTable table, string? columnMapJson, DateTimeOffset now)
+    {
+        using var transaction = connection.BeginTransaction();
+        using (var off = connection.CreateCommand())
+        {
+            off.Transaction = transaction;
+            off.CommandText = "UPDATE datasets SET active = 0 WHERE kind = $kind;";
+            off.Parameters.AddWithValue("$kind", kind);
+            off.ExecuteNonQuery();
+        }
+
+        long id;
+        using (var insert = connection.CreateCommand())
+        {
+            insert.Transaction = transaction;
+            insert.CommandText = """
+                INSERT INTO datasets (kind, file_name, sha256, sheet, export_date, imported_at, row_count, columns, column_map, active)
+                VALUES ($kind, $file, $sha, $sheet, $export, $at, $rows, $columns, $map, 1)
+                RETURNING id;
+                """;
+            insert.Parameters.AddWithValue("$kind", kind);
+            insert.Parameters.AddWithValue("$file", Path.GetFileName(fileName));
+            insert.Parameters.AddWithValue("$sha", sha256);
+            insert.Parameters.AddWithValue("$sheet", (object?)table.SheetName ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$export", (object?)exportDate ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$at", HeadDatabase.Stamp(now));
+            insert.Parameters.AddWithValue("$rows", table.Rows.Count);
+            insert.Parameters.AddWithValue("$columns", JsonSerializer.Serialize(table.Columns, StoreJson.Default.IReadOnlyListString));
+            insert.Parameters.AddWithValue("$map", (object?)columnMapJson ?? DBNull.Value);
+            id = (long)insert.ExecuteScalar()!;
+        }
+
+        using (var row = connection.CreateCommand())
+        {
+            row.Transaction = transaction;
+            row.CommandText = "INSERT INTO source_rows (dataset_id, sheet, row_no, cells) VALUES ($id, $sheet, $no, $cells);";
+            row.Parameters.AddWithValue("$id", id);
+            row.Parameters.AddWithValue("$sheet", table.SheetName ?? "");
+            var no = row.Parameters.Add("$no", SqliteType.Integer);
+            var cells = row.Parameters.Add("$cells", SqliteType.Text);
+            row.Prepare();
+            for (var i = 0; i < table.Rows.Count; i++)
+            {
+                no.Value = i;
+                cells.Value = EncodeRow(table.Rows[i]);
+                row.ExecuteNonQuery();
+            }
+        }
+
+        transaction.Commit();
+        return id;
+    }
+
+    /// <summary>Các bộ dữ liệu, mới nhất trước.</summary>
+    public IReadOnlyList<DatasetInfo> List(string? kind = null)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, kind, file_name, sha256, sheet, export_date, imported_at, row_count, columns, column_map, active
+            FROM datasets WHERE $kind IS NULL OR kind = $kind ORDER BY id DESC;
+            """;
+        command.Parameters.AddWithValue("$kind", (object?)kind ?? DBNull.Value);
+        using var reader = command.ExecuteReader();
+        var list = new List<DatasetInfo>();
+        while (reader.Read())
+        {
+            list.Add(new DatasetInfo(
+                reader.GetInt64(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3),
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.GetString(6),
+                reader.GetInt32(7),
+                JsonSerializer.Deserialize(reader.GetString(8), StoreJson.Default.IReadOnlyListString) ?? [],
+                reader.IsDBNull(9) ? null : reader.GetString(9),
+                reader.GetInt64(10) != 0));
+        }
+
+        return list;
+    }
+
+    /// <summary>Bộ đang dùng của một loại nguồn; chưa có thì null.</summary>
+    public DatasetInfo? Active(string kind) => List(kind).FirstOrDefault(d => d.Active);
+
+    /// <summary>Đọc lại bảng của một bộ dữ liệu, đúng thứ tự dòng khi nạp.</summary>
+    public ImportedTable Load(DatasetInfo info)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT cells FROM source_rows WHERE dataset_id = $id ORDER BY sheet, row_no;";
+        command.Parameters.AddWithValue("$id", info.Id);
+        using var reader = command.ExecuteReader();
+        var rows = new List<ImportedRow>(info.RowCount);
+        while (reader.Read())
+        {
+            rows.Add(DecodeRow(reader.GetString(0), info.Columns.Count));
+        }
+
+        return new ImportedTable(info.Sheet, info.Columns, rows);
+    }
+
+    /// <summary>Xóa một bộ dữ liệu và các dòng gốc của nó.</summary>
+    public void Delete(long id)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM datasets WHERE id = $id;";
+        command.Parameters.AddWithValue("$id", id);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>
+    /// Dòng dạng JSON: <c>{"v":[…]}</c>, thêm <c>"m":[chỉ số…]</c> cho các cột không có khóa trong đối tượng JS.
+    /// </summary>
+    internal static string EncodeRow(ImportedRow row)
+    {
+        using var buffer = new MemoryStream();
+        using (var w = new Utf8JsonWriter(buffer))
+        {
+            w.WriteStartObject();
+            w.WriteStartArray("v");
+            foreach (var value in row.Values)
+            {
+                if (value is null)
+                {
+                    w.WriteNullValue();
+                }
+                else
+                {
+                    w.WriteStringValue(value);
+                }
+            }
+
+            w.WriteEndArray();
+            if (row.Missing is { } missing)
+            {
+                w.WriteStartArray("m");
+                for (var i = 0; i < missing.Length; i++)
+                {
+                    if (missing[i])
+                    {
+                        w.WriteNumberValue(i);
+                    }
+                }
+
+                w.WriteEndArray();
+            }
+
+            w.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    internal static ImportedRow DecodeRow(string json, int columnCount)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        var values = root.GetProperty("v").EnumerateArray().Select(e => e.ValueKind == JsonValueKind.Null ? null : e.GetString()).ToArray();
+        bool[]? missing = null;
+        if (root.TryGetProperty("m", out var m))
+        {
+            missing = new bool[Math.Max(columnCount, values.Length)];
+            foreach (var i in m.EnumerateArray())
+            {
+                missing[i.GetInt32()] = true;
+            }
+        }
+
+        return new ImportedRow(values, missing);
+    }
+}
+
+/// <summary>
+/// Bảng <c>dedup_decisions</c>: quyết định gỡ trùng theo nhóm. Khóa nhóm là HMAC-SHA256 của khóa gộp bằng khóa con sinh từ
+/// DEK, nên bảng (và tệp xuất cấu hình) không chứa họ tên hay số giấy tờ.
+/// </summary>
+public sealed class DedupDecisionStore(SqliteConnection connection)
+{
+    /// <summary>Khóa nhóm: HMAC-SHA256 (hex chữ thường) của khóa gộp dạng UTF-8.</summary>
+    public static string GroupKey(ReadOnlySpan<byte> hmacKey, string mergeKey) =>
+        Convert.ToHexStringLower(HMACSHA256.HashData(hmacKey, Encoding.UTF8.GetBytes(mergeKey)));
+
+    public void Set(string groupKey, string choiceJson, DateTimeOffset now)
+    {
+        using (JsonDocument.Parse(choiceJson))
+        {
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO dedup_decisions (group_key, choice, decided_at) VALUES ($key, $choice, $at)
+            ON CONFLICT (group_key) DO UPDATE SET choice = excluded.choice, decided_at = excluded.decided_at;
+            """;
+        command.Parameters.AddWithValue("$key", groupKey);
+        command.Parameters.AddWithValue("$choice", choiceJson);
+        command.Parameters.AddWithValue("$at", HeadDatabase.Stamp(now));
+        command.ExecuteNonQuery();
+    }
+
+    public string? Get(string groupKey)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT choice FROM dedup_decisions WHERE group_key = $key;";
+        command.Parameters.AddWithValue("$key", groupKey);
+        return command.ExecuteScalar() as string;
+    }
+
+    public void Remove(string groupKey)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM dedup_decisions WHERE group_key = $key;";
+        command.Parameters.AddWithValue("$key", groupKey);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Mọi quyết định: khóa nhóm → lựa chọn JSON.</summary>
+    public IReadOnlyDictionary<string, string> All()
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT group_key, choice FROM dedup_decisions;";
+        using var reader = command.ExecuteReader();
+        var all = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (reader.Read())
+        {
+            all[reader.GetString(0)] = reader.GetString(1);
+        }
+
+        return all;
+    }
+}
+
+[System.Text.Json.Serialization.JsonSerializable(typeof(IReadOnlyList<string>))]
+internal sealed partial class StoreJson : System.Text.Json.Serialization.JsonSerializerContext;

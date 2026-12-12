@@ -7,11 +7,13 @@
     <Project Path="src/Head.Export/Head.Export.csproj" />
     <Project Path="src/Head.Import/Head.Import.csproj" />
     <Project Path="src/Head.Security/Head.Security.csproj" />
+    <Project Path="src/Head.Session/Head.Session.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Head.Data.Tests/Head.Data.Tests.csproj" />
     <Project Path="tests/Head.Parity.Tests/Head.Parity.Tests.csproj" />
     <Project Path="tests/Head.Security.Tests/Head.Security.Tests.csproj" />
+    <Project Path="tests/Head.Session.Tests/Head.Session.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Head.Bench/Head.Bench.csproj" />

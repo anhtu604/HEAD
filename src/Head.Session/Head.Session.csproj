@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Phiên làm việc: ghép keystore (Head.Security) với CSDL mã hóa (Head.Data). Thiết kế mục 11. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Head.Data\Head.Data.csproj" />
+    <ProjectReference Include="..\Head.Security\Head.Security.csproj" />
+  </ItemGroup>
+</Project>

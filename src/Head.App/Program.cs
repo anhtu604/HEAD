@@ -2,6 +2,8 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Head.Session;
+using Head.Session.Platform;
 using Photino.NET;
 
 namespace Head.App;
@@ -15,6 +17,9 @@ namespace Head.App;
 ///   --devtools             bật DevTools (chỉ khi phát triển)
 ///   --escape-probe &lt;url&gt;   địa chỉ mà giao diện thử thoát tới (máy chủ ghi nhận yêu cầu của CI)
 ///   --exit-after-seconds &lt;n&gt; đóng cửa sổ sau n giây nếu giao diện chưa gửi kết quả
+///   --data-dir &lt;thư mục&gt;   dùng thư mục dữ liệu khác thư mục mặc định (kiểm thử)
+///   --session-probe        tạo tài khoản thử với mật khẩu ngẫu nhiên trong thư mục dữ liệu rỗng và để phiên mở, để kiểm
+///                          tra việc đóng CSDL khi đóng cửa sổ (sau khi thoát không còn tệp head.db-wal)
 /// </summary>
 public static class Program
 {
@@ -31,7 +36,8 @@ public static class Program
     public static int Main(string[] args)
     {
         var options = Options.Parse(args);
-        var webviewRoot = Path.Combine(AppPaths.DataDirectory, "webview-tmp");
+        var dataDirectory = options.DataDirectory ?? AppPaths.DataDirectory;
+        var webviewRoot = Path.Combine(dataDirectory, "webview-tmp");
         RemoveStaleWebviewFolders(webviewRoot);
         var webviewTemp = Path.Combine(webviewRoot, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(webviewTemp);
@@ -70,8 +76,29 @@ public static class Program
                 : OfflineFlags.Chromium);
         }
 
-        var host = new BridgeHost(window, options, webviewTemp);
+        var session = new SessionManager(dataDirectory, BridgeHost.AppVersion);
+        if (options.SessionProbe && session.State == SessionState.NoAccount)
+        {
+            // Mật khẩu ngẫu nhiên, không lưu ở đâu: tài khoản thử chỉ dùng để có một CSDL đang mở khi đóng cửa sổ.
+            session.CreateAccount("Kiểm thử", Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24)), withRecovery: false);
+            session.Database.Settings.Set("probe", "true", DateTimeOffset.UtcNow);
+        }
+
+        var host = new BridgeHost(window, options, webviewTemp, new SessionBridge(session));
+        session.Locked += host.NotifyLocked;
+        var lockMonitor = SystemLockMonitor.Start(reason => session.Lock(reason));
         window.RegisterWebMessageReceivedHandler((_, message) => host.Handle(message));
+
+        // Trên macOS, Photino kết thúc tiến trình ngay khi đóng cửa sổ: mã sau WaitForClose() không chạy (thiết kế 12.1).
+        // Vì vậy khóa phiên (đóng CSDL, ghi đè khóa) ở đây. Thư mục tạm của webview còn bị webview giữ nên chỉ xóa được
+        // sau WaitForClose() trên Windows và Ubuntu; trên macOS, lần chạy sau xóa thư mục còn sót.
+        window.RegisterWindowClosingHandler((_, _) =>
+        {
+            lockMonitor.Dispose();
+            session.Locked -= host.NotifyLocked;
+            session.Dispose();
+            return false;
+        });
         window.Load(new Uri(StartUrl));
         if (options.ExitAfterSeconds is { } seconds)
         {
@@ -86,6 +113,9 @@ public static class Program
 
         window.WaitForClose();
 
+        // Đóng cửa sổ theo cách khác (Close() từ mã) cũng qua trình xử lý trên; gọi lại để chắc chắn, không làm gì nếu đã khóa.
+        lockMonitor.Dispose();
+        session.Dispose();
         TryDelete(webviewTemp);
         return host.ExitCode;
     }
@@ -134,18 +164,24 @@ public static class Program
     }
 }
 
-internal sealed record Options(string? ReportPath, bool ExitAfterReport, bool DevTools, int? ExitAfterSeconds, string? EscapeProbe)
+internal sealed record Options(
+    string? ReportPath, bool ExitAfterReport, bool DevTools, int? ExitAfterSeconds, string? EscapeProbe, string? DataDirectory, bool SessionProbe)
 {
     public static Options Parse(string[] args)
     {
         string? report = null;
         int? exitAfter = null;
         string? probe = null;
+        string? dataDir = null;
         for (var i = 0; i < args.Length; i++)
         {
             if (args[i] == "--report" && i + 1 < args.Length)
             {
                 report = args[++i];
+            }
+            else if (args[i] == "--data-dir" && i + 1 < args.Length)
+            {
+                dataDir = Path.GetFullPath(args[++i]);
             }
             else if (args[i] == "--escape-probe" && i + 1 < args.Length)
             {
@@ -157,7 +193,8 @@ internal sealed record Options(string? ReportPath, bool ExitAfterReport, bool De
             }
         }
 
-        return new Options(report, args.Contains("--exit-after-report"), args.Contains("--devtools"), exitAfter, probe);
+        return new Options(
+            report, args.Contains("--exit-after-report"), args.Contains("--devtools"), exitAfter, probe, dataDir, args.Contains("--session-probe"));
     }
 }
 
@@ -256,8 +293,11 @@ internal static class WebAssets
 }
 
 /// <summary>Xử lý tin nhắn từ giao diện: { id, method, params } → { id, result } hoặc { id, error }.</summary>
-internal sealed class BridgeHost(PhotinoWindow window, Options options, string webviewTemp)
+internal sealed class BridgeHost(PhotinoWindow window, Options options, string webviewTemp, SessionBridge session)
 {
+    public static string AppVersion =>
+        typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
+
     public int ExitCode { get; private set; } = 2;
 
     public void MarkTimedOut()
@@ -284,7 +324,7 @@ internal sealed class BridgeHost(PhotinoWindow window, Options options, string w
         var method = request?["method"]?.GetValue<string>() ?? "";
         try
         {
-            var result = method switch
+            var result = session.Handles(method) ? session.Invoke(method, request?["params"]) : method switch
             {
                 "host.info" => HostInfo(),
                 "host.report" => Report(request?["params"]),
@@ -297,11 +337,17 @@ internal sealed class BridgeHost(PhotinoWindow window, Options options, string w
         {
             Reply(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = ex.Code, ["message"] = ex.Message } });
         }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Lỗi ngoài dự kiến không được làm sập cửa sổ; chi tiết chỉ ghi ra luồng lỗi, không gửi kèm dữ liệu.
+            Console.Error.WriteLine($"[bridge] {method}: {ex.GetType().Name}");
+            Reply(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = "internal", ["message"] = "Lỗi nội bộ." } });
+        }
     }
 
     private JsonNode HostInfo() => new JsonObject
     {
-        ["appVersion"] = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?",
+        ["appVersion"] = AppVersion,
         ["runtime"] = RuntimeInformation.FrameworkDescription,
         ["os"] = RuntimeInformation.OSDescription + " " + RuntimeInformation.OSArchitecture,
         ["webview"] = OperatingSystem.IsWindows() ? "WebView2" : OperatingSystem.IsMacOS() ? "WKWebView" : "WebKitGTK",
@@ -336,10 +382,31 @@ internal sealed class BridgeHost(PhotinoWindow window, Options options, string w
         return null;
     }
 
-    private static JsonNode? Log(JsonNode? entry)
+    private JsonNode? Log(JsonNode? entry)
     {
-        Console.Error.WriteLine($"[web:{entry?["level"]}] {entry?["message"]} {entry?["source"]}");
+        var level = entry?["level"]?.ToString();
+        Console.Error.WriteLine($"[web:{level}] {entry?["message"]} {entry?["source"]}");
+        if (level is "csp" or "navigation")
+        {
+            // message: cách bị chặn (offline-guard.js) hoặc chỉ thị CSP; source: địa chỉ đích.
+            session.AuditBlocked(level + ":" + entry?["message"], entry?["source"]?.ToString());
+        }
+
         return null;
+    }
+
+    /// <summary>Báo giao diện phiên vừa khóa để xóa dữ liệu đang hiển thị và chuyển sang màn mở khóa (thiết kế 11.3).</summary>
+    public void NotifyLocked(LockReason reason)
+    {
+        var message = new JsonObject { ["event"] = "session.locked", ["reason"] = reason.ToString() }.ToJsonString();
+        try
+        {
+            window.Invoke(() => window.SendWebMessage(message));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+        {
+            // Cửa sổ đang đóng.
+        }
     }
 
     private void Reply(JsonObject message) => window.SendWebMessage(message.ToJsonString());

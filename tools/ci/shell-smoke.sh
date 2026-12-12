@@ -24,11 +24,15 @@ done
 : > "$out/probe-hits.log" # bỏ dòng do chính phép kiểm tra cổng ở trên sinh ra
 
 status=0
+# Thư mục dữ liệu riêng cho phép thử (không đụng dữ liệu thật của máy). Lần 1 tạo tài khoản thử và để phiên mở.
+data_dir="$out/data"
+rm -rf "$data_dir"
 for run in 1 2; do
   report="$out/shell-report-$run.json"
   set +e
   $wrap dotnet run --project src/Head.App -c Release --no-build -- \
-    --report "$report" --exit-after-report --exit-after-seconds 90 --escape-probe "$probe"
+    --report "$report" --exit-after-report --exit-after-seconds 90 --escape-probe "$probe" \
+    --data-dir "$data_dir" --session-probe
   code=$?
   set -e
   echo "Lần $run: mã thoát $code"
@@ -42,12 +46,19 @@ for run in 1 2; do
   fi
 done
 
+# Đóng cửa sổ phải khóa phiên và đóng CSDL (thiết kế 11.3, 12.1): kết nối cuối đóng đúng cách thì SQLite dồn WAL vào
+# tệp chính và xóa head.db-wal. Trên macOS việc này chỉ xảy ra nếu trình xử lý sự kiện đóng cửa sổ đã chạy.
+if [ ! -f "$data_dir/head.db" ] || [ ! -f "$data_dir/keystore.json" ]; then
+  echo "Phép thử phiên không tạo được CSDL và keystore"
+  status=1
+elif [ -f "$data_dir/head.db-wal" ]; then
+  echo "Còn head.db-wal sau khi thoát: CSDL không được đóng khi đóng cửa sổ"
+  status=1
+else
+  echo "Đóng cửa sổ đã đóng CSDL (không còn head.db-wal)"
+fi
+
 # Thư mục tạm của webview còn sót sau khi đóng (lần chạy sau sẽ xóa; ở đây chỉ ghi nhận).
-case "$(uname -s)" in
-  Darwin) data_dir="$HOME/Library/Application Support/HEAD" ;;
-  Linux) data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/head" ;;
-  *) data_dir="$LOCALAPPDATA/HEAD" ;;
-esac
 echo "Thư mục tạm webview còn lại sau lần chạy thứ hai: $(ls "$data_dir/webview-tmp" 2>/dev/null | wc -l | tr -d ' ')"
 
 # Đối chứng: một yêu cầu thật phải được ghi nhận, để "0 yêu cầu" của ứng dụng có ý nghĩa.
