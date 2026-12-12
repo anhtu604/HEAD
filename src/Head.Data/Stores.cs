@@ -151,7 +151,7 @@ public sealed class DatasetStore(SqliteConnection connection)
                 RETURNING id;
                 """;
             insert.Parameters.AddWithValue("$kind", kind);
-            insert.Parameters.AddWithValue("$file", Path.GetFileName(fileName));
+            insert.Parameters.AddWithValue("$file", FileNameOnly(fileName));
             insert.Parameters.AddWithValue("$sha", sha256);
             insert.Parameters.AddWithValue("$sheet", (object?)table.SheetName ?? DBNull.Value);
             insert.Parameters.AddWithValue("$export", (object?)exportDate ?? DBNull.Value);
@@ -181,6 +181,16 @@ public sealed class DatasetStore(SqliteConnection connection)
 
         transaction.Commit();
         return id;
+    }
+
+    /// <summary>
+    /// Tên tệp không kèm thư mục (thiết kế 10.4: không lưu đường dẫn). Cắt theo cả "/" và "\" trên mọi hệ điều hành:
+    /// <see cref="Path.GetFileName(string)"/> trên macOS, Ubuntu không coi "\" là dấu phân cách.
+    /// </summary>
+    public static string FileNameOnly(string path)
+    {
+        var cut = path.LastIndexOfAny(['/', '\\']);
+        return cut < 0 ? path : path[(cut + 1)..];
     }
 
     /// <summary>Các bộ dữ liệu, mới nhất trước.</summary>

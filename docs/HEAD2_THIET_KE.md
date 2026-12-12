@@ -246,7 +246,6 @@ Các trường chuẩn hóa dùng tên tiếng Anh rõ nghĩa trong mã (theo b�
 | `MapEngine` | Giải mã địa giới, chiếu tọa độ, khung Côn Đảo, ghép xã, 11 chỉ số bản đồ | `Be`, `Xe`, `_e`, `Qi`, `Ji` |
 | `PhcrEngine` | Cảnh báo dịch xã theo dự thảo HD PHCR (4 cửa sổ 12 tháng, μ, σ, k, `minMonthly`) | khối `@phcr-engine`, `HEADAlerts` |
 | `AlertEngine` | 7 loại cảnh báo đang hoạt động, ngưỡng theo tuyến, sắp xếp | `sa`, `_n`, `getTierThreshold` |
-| `KvpnComparison` | So sánh Cả nước, Khu vực, Tỉnh; ngày tham chiếu lệch | `kvpnDateMeta` |
 | `HmedParser`, `HmedAnalyzer` | Đọc nhiều tệp HMED, gộp trong OPC, nối ca chuyển OPC, phân tích điều trị | `hmed.js`, `engine.js` (`parseHmed`, `mergeHmed`, `analyzeHmed`) |
 | `Linker` | Ghép HIV INFO với HMED theo 5 tầng, khớp nhiều, đối soát chéo, tập hợp nhất | `linkRecords`, `crossCheck`, `buildCombined` |
 | `A6Reconciler` | Đọc Sổ A6, đối soát tử vong TH1–TH6, ánh xạ nguyên nhân | `parseA6`, `reconcileDeaths`, `mapDeathCause` |
