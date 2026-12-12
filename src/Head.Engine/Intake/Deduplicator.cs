@@ -58,6 +58,13 @@ public static class Deduplicator
         public bool DxRead;
         public DateOnly? Dx;
 
+        /// <summary>
+        /// Phần họ tên|giới|năm sinh của khóa so trùng ("" khi thiếu một phần), tính ở bước đầu rồi dùng lại. Ba ô này không
+        /// đổi qua các bước: chỉ ô trống của dòng giữ được bổ sung (Clean rỗng), mà dòng giữ thuộc một nhóm nên ba ô đều có
+        /// AlnumKey khác rỗng, tức Clean khác rỗng.
+        /// </summary>
+        public string? Person;
+
         public string? Get(int col) => col < 0 || (Missing is { } m && m[col]) ? null : Values[col];
 
         public void Set(int col, string? value)
@@ -191,25 +198,33 @@ public static class Deduplicator
             var col = table.IndexOf(colName);
             var groups = new Dictionary<string, List<int>>(StringComparer.Ordinal);
             var order = new List<string>();
-            for (var d = 0; d < items.Count; d++)
+
+            // Khóa của từng dòng chỉ phụ thuộc dòng đó nên tính song song; gom nhóm vẫn theo thứ tự dòng.
+            var stepKeys = Concurrent.Map(items, (h, _) =>
             {
-                var h = items[d];
-                var u = TextNormalizer.AlnumKey(h.Get(nameCol));
-                var g = TextNormalizer.AlnumKey(h.Get(sexCol));
-                var p = TextNormalizer.AlnumKey(h.Get(birthCol));
-                string v;
-                if (step == StepDx)
+                if (h.Person is null)
                 {
-                    v = ViDateParser.Parse(h.Get(col)) is { } date ? FormatIso(date) : "";
-                }
-                else
-                {
-                    v = TextNormalizer.AlnumKey(h.Get(col));
+                    var u = TextNormalizer.AlnumKey(h.Get(nameCol));
+                    var g = TextNormalizer.AlnumKey(h.Get(sexCol));
+                    var p = TextNormalizer.AlnumKey(h.Get(birthCol));
+                    h.Person = u.Length > 0 && g.Length > 0 && p.Length > 0 ? u + "|" + g + "|" + p : "";
                 }
 
-                if (u.Length > 0 && g.Length > 0 && p.Length > 0 && v.Length > 0)
+                if (h.Person.Length == 0)
                 {
-                    var key = u + "|" + g + "|" + p + "|" + v;
+                    return null;
+                }
+
+                var v = step == StepDx
+                    ? ViDateParser.Parse(h.Get(col)) is { } date ? FormatIso(date) : ""
+                    : TextNormalizer.AlnumKey(h.Get(col));
+                return v.Length > 0 ? h.Person + "|" + v : null;
+            });
+
+            for (var d = 0; d < items.Count; d++)
+            {
+                if (stepKeys[d] is { } key)
+                {
                     if (groups.TryGetValue(key, out var list))
                     {
                         list.Add(d);

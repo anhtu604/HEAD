@@ -31,8 +31,8 @@ internal static class SheetJson
         for (var b = o.SC; b <= o.EC; ++b)
         {
             letters[b] = Address.EncodeCol(b);
-            var t = sheet.Get(letters[b] + headerRow);
-            var s = t is null ? "__EMPTY" : Text(sheet, t, null);
+            var t = Lookup(sheet, o.SR, b, letters[b], headerRow);
+            var s = t is null ? "__EMPTY" : t.Value.Text;
             var name = s ?? "undefined";
             var p = seen.GetValueOrDefault(name);
             string? f = s;
@@ -80,7 +80,7 @@ internal static class SheetJson
             for (var v = o.SC; v <= o.EC; ++v)
             {
                 var key = keys[v];
-                var p = sheet.Get(letters[v] + rowText);
+                var p = Lookup(sheet, m, v, letters[v], rowText);
                 if (p is null)
                 {
                     if (key is not null)
@@ -91,28 +91,14 @@ internal static class SheetJson
                     continue;
                 }
 
-                var g = p.V;
-                var isNull = false;
-                switch (p.T)
+                // Nhánh theo kiểu ô xét trước khóa: ô "z" có giá trị bị bỏ qua, kiểu lạ ném lỗi kể cả ở cột không có khóa.
+                var cell = p.Value;
+                switch (cell.Kind)
                 {
-                    case "z":
-                        if (g is not null)
-                        {
-                            continue;
-                        }
-
-                        break;
-                    case "e":
-                        isNull = g is double code && code == 0;
-                        g = null;
-                        break;
-                    case "s":
-                    case "d":
-                    case "b":
-                    case "n":
-                        break;
-                    default:
-                        throw new SpreadsheetReadException("unrecognized type " + p.T);
+                    case CellKind.Skip:
+                        continue;
+                    case CellKind.Bad:
+                        throw new SpreadsheetReadException("unrecognized type " + cell.Type);
                 }
 
                 if (key is null)
@@ -120,14 +106,18 @@ internal static class SheetJson
                     continue;
                 }
 
-                if (g is null)
+                switch (cell.Kind)
                 {
-                    Set(key, isNull ? null : "");
-                }
-                else
-                {
-                    Set(key, Text(sheet, p, g));
-                    empty = false;
+                    case CellKind.Null:
+                        Set(key, null);
+                        break;
+                    case CellKind.Value:
+                        Set(key, cell.Text);
+                        empty = false;
+                        break;
+                    default:
+                        Set(key, "");
+                        break;
                 }
             }
 
@@ -149,26 +139,9 @@ internal static class SheetJson
 
     private static string RowText(double r) => JsNumber.ToString(r + 1);
 
-    // Pa (format_cell): ô "z" là "", có w thì dùng w, ô lỗi dùng mã chữ, còn lại Fa.
-    private static string? Text(XSheet sheet, XCell e, object? r)
-    {
-        if (e.T is null or "z")
-        {
-            return "";
-        }
-
-        if (e.W is not null)
-        {
-            return e.W;
-        }
-
-        if (e.T == "e")
-        {
-            return e.V is double code && XlsxReader.ErrorTexts.TryGetValue(code, out var text) ? text : e.V as string;
-        }
-
-        return XlsxReader.FormatFallback(sheet, e, r ?? e.V);
-    }
+    // Ô (r, c): lưới của sheet khi được, không thì tra bằng chuỗi địa chỉ như sheet_to_json.
+    private static CellEntry? Lookup(XSheet sheet, double r, double c, string column, string rowText) =>
+        sheet.TryGet(r, c, out var entry) ? entry : sheet.Get(column + rowText);
 
     private static bool IsArrayIndex(string s)
     {

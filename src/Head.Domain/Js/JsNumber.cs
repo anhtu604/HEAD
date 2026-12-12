@@ -297,7 +297,11 @@ public static class JsNumber
             i += 2;
         }
 
-        var value = BigInteger.Zero;
+        // Giá trị còn dưới 2^53 thì cộng dồn bằng long (đúng tuyệt đối, đổi sang double không làm tròn); lớn hơn mới
+        // chuyển sang BigInteger như trước.
+        const long Exact = 1L << 53;
+        long small = 0;
+        BigInteger? value = null;
         var start = i;
         for (; i < s.Length; i++)
         {
@@ -308,7 +312,18 @@ public static class JsNumber
                 break;
             }
 
-            value = (value * radix) + d;
+            if (value is { } big)
+            {
+                value = (big * radix) + d;
+            }
+            else if (small <= (Exact - d) / radix)
+            {
+                small = (small * radix) + d;
+            }
+            else
+            {
+                value = (new BigInteger(small) * radix) + d;
+            }
         }
 
         if (i == start)
@@ -316,7 +331,7 @@ public static class JsNumber
             return double.NaN;
         }
 
-        var result = (double)value;
+        var result = value is { } large ? (double)large : small;
         return negative ? -result : result;
     }
 

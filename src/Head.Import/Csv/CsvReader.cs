@@ -242,7 +242,7 @@ internal static class CsvReader
                     columns.Add(Address.CellColumn(columns.Count));
                 }
 
-                sheet.Cells[columns[(int)col] + rowText] = cell;
+                sheet.Set(columns[(int)col] + rowText, cell);
             }
 
             c = h + 1;

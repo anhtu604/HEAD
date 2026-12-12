@@ -122,6 +122,65 @@ internal static class XmlText
     public static string StripNs(string tag) => NsPrefix.Replace(tag, "<$1", 1);
 
     /// <summary>
+    /// Ba thuộc tính r, t, s của thẻ ô như <c>Attributes(e, skipTag: true)</c> cho, không tạo bảng. Chỉ nhận dạng thường gặp:
+    /// mọi thuộc tính có tên toàn chữ thường a–z và giá trị trong ngoặc kép ngay sau dấu "="; khi đó mỗi thuộc tính chỉ ghi
+    /// đúng một khóa (tên không có namespace, "_", chữ hoa), thuộc tính sau đè thuộc tính trước. Gặp dạng khác thì trả về
+    /// false để dùng <see cref="Attributes"/>.
+    /// </summary>
+    public static bool TryCellAttributes(string e, out string? r, out string? t, out string? s)
+    {
+        r = t = s = null;
+        var hasSpace = false;
+        foreach (var ch in e)
+        {
+            if (ch is ' ' or '\n' or '\r')
+            {
+                hasSpace = true;
+                break;
+            }
+        }
+
+        if (!hasSpace)
+        {
+            return true;
+        }
+
+        for (var from = 0; XmlScan.NextAttribute(e, from, out var start, out var stop); from = stop)
+        {
+            var eq = start;
+            while (eq < stop && e[eq] is >= 'a' and <= 'z')
+            {
+                eq++;
+            }
+
+            if (eq == start || eq + 1 >= stop || e[eq] != '=' || e[eq + 1] != '"')
+            {
+                return false;
+            }
+
+            var length = eq - start;
+            if (length == 1 && e[start] is 'r' or 't' or 's')
+            {
+                var value = e[(eq + 2)..(stop - 1)];
+                switch (e[start])
+                {
+                    case 'r':
+                        r = value;
+                        break;
+                    case 't':
+                        t = value;
+                        break;
+                    default:
+                        s = value;
+                        break;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Gr (parsexmltag): thuộc tính của một thẻ. Khóa "0" là tên thẻ (trừ khi skipTag); tiền tố namespace bị bỏ; tên
     /// không có namespace mà chứa "_" bị cắt ở "_"; mỗi khóa có thêm bản chữ thường (trừ khi noLower). Giá trị giữ nguyên.
     /// </summary>

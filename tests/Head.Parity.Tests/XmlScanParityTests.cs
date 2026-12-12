@@ -146,6 +146,32 @@ public sealed class XmlScanParityTests
         }
     }
 
+    [Fact]
+    public void CellAttributeShortcutMatchesAttributes()
+    {
+        var tags = Inputs().Concat(
+        [
+            "c r=\"A1\" s=\"3\" t=\"s\"", "c r=\"A1\" r=\"B1\"", "c R=\"A1\"", "c x:r=\"A1\"", "c r_x=\"A1\"", "c r = \"A1\"",
+            "c r='A1'", "c r=A1", "c\tr=\"A1\"", "c\nr=\"A1\" t=\"n\"", "c rr=\"A1\" r=\"\"", "c t=\"\" s=\"\"", "c",
+        ]);
+        var shortcuts = 0;
+        foreach (var tag in tags)
+        {
+            if (!XmlText.TryCellAttributes(tag, out var r, out var t, out var s))
+            {
+                continue;
+            }
+
+            shortcuts++;
+            var e = XmlText.Attributes(tag, skipTag: true);
+            Assert.True(
+                r == e.GetValueOrDefault("r") && t == e.GetValueOrDefault("t") && s == e.GetValueOrDefault("s"),
+                $"[{tag}]: {r}|{t}|{s} khác {e.GetValueOrDefault("r")}|{e.GetValueOrDefault("t")}|{e.GetValueOrDefault("s")}");
+        }
+
+        Assert.True(shortcuts > 1000);
+    }
+
     /// <summary>
     /// Quét ô song song (sheet không có công thức) cho đúng sheet như quét tuần tự: mọi tệp .xlsx của oracle (các trường
     /// hợp biên và tệp HIV INFO giả), so từng ô.
@@ -173,13 +199,51 @@ public sealed class XmlScanParityTests
             }
 
             Assert.Equal(seq.Ref, par.Ref);
-            Assert.Equal(seq.Cells.Keys, par.Cells.Keys);
-            foreach (var (key, cell) in seq.Cells)
-            {
-                var other = par.Cells[key];
-                Assert.True(cell.T == other.T && Equals(cell.V, other.V) && cell.W == other.W, $"{Path.GetFileName(file)} {key}");
-            }
+            Assert.Equal(seq.Entries().ToList(), par.Entries().ToList());
         }
+    }
+
+    [Fact]
+    public void CompactSheetKeepsAddressesApartLikeAnObject()
+    {
+        // Lưới chỉ nhận địa chỉ chuẩn; mọi chuỗi khác là khóa riêng như thuộc tính đối tượng JS.
+        string[] addresses =
+        [
+            "A1", "a1", "A01", "$A$1", "A0", "A", "1", "", "Z9", "AA10", "XFD1048576", "XFD2097152", "XFE1", "AAAA1",
+            "A2097152", "A2097153", "A12345678", "B2 ", " B2", "B+2", "ZZZ1", "XFC7",
+        ];
+        var sheet = new XSheet();
+        for (var i = 0; i < addresses.Length; i++)
+        {
+            sheet.Set(addresses[i], new XCell { T = "s", V = "v" + i, W = "w" + i });
+        }
+
+        for (var i = 0; i < addresses.Length; i++)
+        {
+            Assert.Equal("w" + i, sheet.Get(addresses[i])?.Text);
+        }
+
+        Assert.Null(sheet.Get("B1"));
+        Assert.Null(sheet.Get("A001"));
+        Assert.Equal(addresses.Order(StringComparer.Ordinal), sheet.Entries().Select(e => e.Address).Order(StringComparer.Ordinal));
+
+        // Đường nhanh theo (dòng, cột) cho đúng ô của địa chỉ chuẩn.
+        var random = new Random(20261212);
+        for (var i = 0; i < 20_000; i++)
+        {
+            var r = random.Next(0, 3000);
+            var c = random.Next(0, 800);
+            var address = Address.EncodeCell(r, c);
+            sheet.Set(address, new XCell { T = "n", V = (double)i, W = address });
+            Assert.True(sheet.TryGet(r, c, out var hit));
+            Assert.Equal(address, hit?.Text);
+            Assert.Equal(address, sheet.Get(address)?.Text);
+        }
+
+        Assert.False(sheet.TryGet(-1, 0, out _));
+        Assert.False(sheet.TryGet(0, 16384, out _));
+        Assert.False(sheet.TryGet(double.NaN, 0, out _));
+        Assert.False(sheet.TryGet(0.5, 0, out _));
     }
 
     private static (XSheet? Sheet, string? Name, bool Date1904) Read(byte[] data, int parallelMinRows)

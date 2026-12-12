@@ -725,7 +725,8 @@ Các con số dưới đây là mục tiêu khởi điểm, chốt lại sau khi
 
 Không đặt mục tiêu tỷ lệ chênh lệch giữa CSDL mã hóa và không mã hóa (quyết định 11/12/2026, sau số đo P0 ở Phụ lục D). Chi phí mã hóa được đánh giá qua các mục tiêu thời gian ở bảng trên, đo trên CSDL mã hóa.
 
-Số đo nạp và mở lại 200.000 dòng sau lần tối ưu 12/12/2026 ở Phụ lục D.6: mở lại đạt hoặc gần đạt 8 giây; nạp tệp mới và bộ nhớ chưa đạt.
+Số đo nạp và mở lại 200.000 dòng sau lần tối ưu 12/12/2026 ở Phụ lục D.6: mở lại đạt 8 giây; nạp tệp .csv mới đạt 10 giây ở
+lượt máy ít tải, tệp .xlsx chưa đạt (12–15 giây); bộ nhớ chưa đạt.
 
 ---
 
@@ -947,50 +948,64 @@ Docker dùng chung chiếm khoảng 10 luồng và 10 GB trong suốt lúc đo, 
 ghi khoảng thấp nhất đến cao nhất của các lượt. Heap .NET giới hạn 3–3,25 GB (`DOTNET_GCHeapHardLimit`) để không lấn bộ
 nhớ của máy ảo.
 
-64.389 dòng (.xlsx 29 MB, .csv UTF-16 37 MB):
+64.389 dòng (.xlsx 30 MB, .csv UTF-16 38 MB):
 
 | Bước | Trước | Sau |
 |---|---|---|
-| Đọc .xlsx | 11,8–12,3 s | 1,8–3,8 s |
-| Đọc .csv | 3,4 s | 1,25 s |
-| `CaseIntake.Prepare` | 3,4–3,6 s | 1,1–1,2 s |
-| Lưu vào CSDL mã hóa | 1,6–2,1 s | 0,77–1,6 s |
-| Đọc lại dòng gốc | 1,1–1,6 s | 0,34–0,54 s |
+| Đọc .xlsx | 11,8–12,3 s | 1,8–3,1 s |
+| Đọc .csv | 3,4 s | 0,8–1,3 s |
+| `CaseIntake.Prepare` | 3,4–3,6 s | 0,8–1,6 s |
+| Lưu vào CSDL mã hóa | 1,6–2,1 s | 1,1–1,8 s |
+| Đọc lại dòng gốc | 1,1–1,6 s | 0,4–0,85 s |
 
-214.774 dòng (.xlsx 97 MB, .csv 122 MB), chỉ đo sau khi tối ưu:
+214.774 dòng (.xlsx 102 MB, .csv 128 MB), chỉ đo sau khi tối ưu:
 
-| Bước | Thời gian |
-|---|---|
-| Đọc .xlsx | 8,7–13,5 s |
-| Đọc .csv | 5,9 s |
-| `CaseIntake.Prepare` | 5,7–8,9 s (tuần tự từng bước: gộp trùng 2,2 s, 15 cờ 1,75 s, cảnh báo ngày 0,9 s, nghi trùng 0,7 s, trùng CCCD 0,6 s) |
-| Lưu vào CSDL mã hóa | 2,6–3,6 s |
-| Đọc lại dòng gốc | 1,1–2,0 s |
-| Bộ nhớ đỉnh của tiến trình đo (bảng, kết quả nạp, CSDL) | 2,3–3,4 GB |
+| Bước | .xlsx | .csv |
+|---|---|---|
+| Đọc tệp | 5,2–6,3 s | 2,2–2,7 s |
+| `CaseIntake.Prepare` | 3,2–5,1 s | 2,4–5,6 s |
+| Lưu vào CSDL mã hóa | 3,5–3,8 s | 2,9–3,7 s |
+| Đọc lại dòng gốc | 0,9–1,6 s | 1,35–2,1 s |
+| Bộ nhớ đỉnh của tiến trình đo (bảng, kết quả nạp, CSDL) | 2,0–2,9 GB | 1,3–2,5 GB |
 
-So với mục 17: mở lại (đọc dòng gốc rồi nạp) 6,8–11 s, đạt mục tiêu 8 giây ở các lượt máy ít tải; nạp tệp mới (đọc, nạp,
-lưu) 17–26 s với .xlsx và khoảng 16 s với .csv, chưa đạt 10 giây; bộ nhớ chưa đạt 1,5 GB. Lần phân tích đầu sau khi nạp
-không còn tốn thêm thời gian nạp lại (xem 12.9).
+Đo riêng từng bước nạp (tuần tự) ở 200.000 dòng: 15 cờ 1,45 s, gộp trùng 3 bước 0,76 s (trước 2,2 s), nghi trùng 0,7 s,
+chuẩn hóa 0,55–0,7 s mỗi lần. Trong bước đọc .xlsx: giải nén 1–1,8 s, quét ô song song 0,9–1,6 s, dựng ô tuần tự 2,5–3,3 s
+(định dạng SSF 0,6–0,9 s, ghi ô 0,5–0,7 s), chuyển thành dòng 0,4–0,7 s. Lưu: mã hóa JSON 0,3 s, chèn dòng 1,1–1,7 s, commit
+(ghi trang có mã hóa) 1,3–1,7 s.
 
-Các thay đổi, đều giữ nguyên kết quả (135 bài kiểm thử .NET đạt, trong đó 60 bài của `Head.Parity.Tests` so với HEAD 1.0 và so bộ quét với regex):
+So với mục 17: mở lại (đọc dòng gốc rồi nạp) 3,8–7,7 s, đạt 8 giây. Nạp tệp mới (đọc, nạp, lưu): .csv 7,5–12 s, đạt 10 giây
+ở các lượt máy ít tải; .xlsx 12–15 s, chưa đạt. Bộ nhớ chưa đạt 1,5 GB. Lần phân tích đầu sau khi nạp không còn tốn thêm
+thời gian nạp lại (xem 12.9).
+
+Các thay đổi, đều giữ nguyên kết quả (138 bài kiểm thử .NET đạt, trong đó 63 bài của `Head.Parity.Tests` so với HEAD 1.0 và so bộ quét với regex):
 
 - `JsRegex` dịch regex sang chế độ biên dịch (`RegexOptions.Compiled`), không đổi ngữ nghĩa so khớp.
 - Bộ đọc .xlsx: bộ quét viết tay `XmlScan` thay các regex chạy trên từng dòng, từng ô (tách dòng, tách ô, thuộc tính,
-  thẻ `v`, nhận biết công thức); `XmlScanParityTests` so với chính các regex đó trên 60.000 chuỗi ngẫu nhiên. Quét thẳng
+  thẻ `v`, nhận biết công thức); `XmlScanParityTests` so với chính các regex đó trên 60.000 chuỗi ngẫu nhiên. Ba thuộc
+  tính r, t, s của ô đọc thẳng không tạo bảng thuộc tính khi thẻ ô ở dạng thường gặp (`XmlText.TryCellAttributes`, dạng
+  khác dùng cách cũ). Đổi chuỗi sang số (giá trị ô số, chỉ số chuỗi dùng chung) làm ngay khi quét. Quét thẳng
   trên chuỗi tệp, không chép nội dung `sheetData`, tách dòng dần theo khối 2.048 dòng. Sheet không có công thức thì quét
   ô song song trong mỗi khối; dựng ô (kiểu, định dạng, công thức, ghi vào bảng ô) vẫn tuần tự theo thứ tự trong tệp;
   bài kiểm thử so hai cách trên mọi tệp .xlsx của oracle. Giữ kết quả định dạng SSF theo (định dạng, giá trị) và kết quả
   `IsDate` theo định dạng trong mỗi lần đọc.
+- Bảng ô của sheet (.xlsx và .csv): thay bảng ô kiểu SheetJS (mỗi ô một đối tượng và một chuỗi địa chỉ, 6,2 triệu ô ở
+  200.000 dòng) bằng lưới theo dòng, cột, mỗi ô chỉ giữ phần `sheet_to_json` cần (loại ô, chữ của ô), tính ngay khi ghi ô.
+  Địa chỉ không ở dạng chuẩn (chữ thường, số 0 ở đầu, "$"…) vẫn giữ theo chuỗi như SheetJS; bài kiểm thử so hai cách
+  tra. Chữ của ô (format_cell) tính khi ghi cho cùng kết quả vì chỉ dùng định dạng mã 0 và 14, hai mã không đổi trong lúc
+  đọc sheet.
 - Bộ đọc .csv: giữ kiểu, giá trị của ô theo chuỗi trong mỗi lần đọc; chữ cột của địa chỉ ô tính một lần mỗi cột.
-  `JsNumber.ToString` có đường nhanh cho số nguyên dương dưới 10^15.
+  `JsNumber.ToString` có đường nhanh cho số nguyên dương dưới 10^15; `JsNumber.ParseInt` cộng dồn bằng long khi giá trị
+  còn dưới 2^53, chỉ dùng BigInteger khi lớn hơn (`JsNumberParseIntTests` so với cách cũ).
 - `CaseIntake`: các bước chỉ đọc dòng đầu vào chạy đồng thời; kết quả và lỗi lấy theo đúng thứ tự của HEAD 1.0
   (`Concurrent`). Chuẩn hóa bản ghi và 15 cờ chạy song song theo dòng. Khu vực theo (tỉnh, xã, mã) và `AlnumKey` trong
   `LogicFlags` được giữ trong đối tượng của lần nạp, không ở biến tĩnh, nên không còn trong bộ nhớ sau khi khóa phiên.
-  `TextNormalizer.Clean` có đường nhanh khi chuỗi không có ký tự cần bỏ.
+  `TextNormalizer.Clean` có đường nhanh khi chuỗi không có ký tự cần bỏ. Gộp trùng tính phần họ tên|giới|năm sinh của
+  khóa một lần mỗi dòng (ba ô này không đổi qua các bước) và tính khóa của từng bước song song, gom nhóm vẫn theo thứ tự.
 - Head.Data: chế độ ghi lớn ở D.3 khi lưu bộ dữ liệu; mã hóa và giải mã JSON của dòng gốc chạy song song theo khối.
 - Head.App: bật Server GC (.NET 10 dùng DATAS, số heap co giãn theo tải). Khi không làm gì, cửa sổ HEAD dùng 52 MB so với
   50 MB của GC mặc định, nhiều luồng hơn (41 so với 18).
 
-Việc còn lại để đạt 10 giây khi nạp và 1,5 GB bộ nhớ: đo trên máy tham chiếu không có tải khác; bỏ bảng ô trung gian kiểu
-SheetJS (mỗi ô một đối tượng `XCell` và một chuỗi địa chỉ, 6,2 triệu ô ở 200.000 dòng) bằng cách dựng thẳng dòng khi
-`sheetData` theo thứ tự; giảm cấp phát trong gộp trùng 3 bước.
+Việc còn lại để đạt 10 giây khi nạp .xlsx và 1,5 GB bộ nhớ: đo trên máy tham chiếu không có tải khác; cho bước lưu (chèn
+dòng, commit, khoảng 3 giây) chạy cùng lúc với `CaseIntake.Prepare` (lỗi của tệp chỉ phát sinh ở bước nhận diện cột, trước
+mọi việc nặng, nhưng phải giữ nguyên dữ liệu cũ khi bước nạp hỏng giữa chừng); dựng ô .xlsx (định dạng SSF, ghi ô) song song
+khi sheet không có công thức.

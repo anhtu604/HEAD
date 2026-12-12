@@ -30,31 +30,88 @@ internal struct CellRange
     public double EC;
 }
 
-/// <summary>Sheet đã đọc: ô theo đúng chuỗi tham chiếu trong tệp, !ref, vùng siêu liên kết (tạo ô rỗng kiểu "z").</summary>
+/// <summary>
+/// Những gì sheet_to_json cần biết về một ô (bảng <see cref="SheetJson.Convert"/>): None là không có ô; Empty ghi ""; Null
+/// ghi null (ô lỗi #NULL!); Value ghi chữ của ô; Skip bỏ qua khóa (ô "z" có giá trị); Bad là kiểu lạ, ném lỗi khi gặp.
+/// </summary>
+internal enum CellKind : byte
+{
+    None,
+    Empty,
+    Null,
+    Value,
+    Skip,
+    Bad,
+}
+
+/// <summary>
+/// Ô đã rút gọn: loại, chữ của ô (format_cell không truyền giá trị, cũng là chữ dùng cho hàng tiêu đề; với Value là chữ ghi
+/// vào dòng), và kiểu gốc khi Bad (cho thông báo lỗi).
+/// </summary>
+internal readonly record struct CellEntry(CellKind Kind, string? Text, string? Type);
+
+/// <summary>
+/// Sheet đã đọc: ô theo đúng chuỗi tham chiếu trong tệp, !ref, vùng siêu liên kết (tạo ô rỗng kiểu "z"). Mỗi ô được rút
+/// gọn ngay khi ghi (<see cref="Compact"/>) thay vì giữ đối tượng ô kiểu SheetJS: tệp 200.000 dòng có hơn 6 triệu ô. Địa
+/// chỉ dạng chuẩn trong lưới (chữ cột tới XFD, số dòng tới 2^21) nằm trong mảng theo dòng, cột; mọi chuỗi khác (chữ
+/// thường, số 0 ở đầu, "$"…) giữ theo chuỗi như bảng của SheetJS. Hai cách không chồng nhau: một chuỗi chỉ thuộc lưới khi
+/// nó là địa chỉ chuẩn của đúng ô đó.
+/// </summary>
 internal sealed class XSheet
 {
-    public readonly Dictionary<string, XCell> Cells = new(StringComparer.Ordinal);
+    private const int GridRows = 1 << 21;
+    private const int GridCols = 16384;
+
+    private readonly List<CellEntry[]?> grid = [];
+    private readonly Dictionary<string, CellEntry> other = new(StringComparer.Ordinal);
+
     public string? Ref;
     public readonly List<CellRange> HyperlinkRanges = [];
 
-    /// <summary>Bảng định dạng X của lần đọc (cho format_cell khi ô chưa có w).</summary>
+    /// <summary>
+    /// Bảng định dạng X của lần đọc (cho format_cell khi ô chưa có w). Chỉ mã 0 và 14 được dùng ở đó; hai mã này có sẵn từ
+    /// đầu và không đổi trong lúc đọc sheet (SSF_load chỉ ghi mã chưa có trong bảng), nên rút gọn ô lúc ghi cho cùng
+    /// chữ như khi sheet_to_json tính về sau.
+    /// </summary>
     public Dictionary<string, string> Formats = [];
 
-    private static readonly XCell Stub = new() { T = "z" };
+    private static readonly CellEntry Stub = new(CellKind.Empty, "", null);
 
-    public XCell? Get(string address)
+    /// <summary>Ghi ô (ô sau đè ô trước cùng địa chỉ, như gán thuộc tính đối tượng JS).</summary>
+    public void Set(string address, XCell cell)
     {
-        if (Cells.TryGetValue(address, out var cell))
+        var entry = Compact(cell);
+        if (TryParseGrid(address, out var r, out var c))
         {
-            return cell;
+            Put(r, c, entry);
+        }
+        else
+        {
+            other[address] = entry;
+        }
+    }
+
+    /// <summary>Ô tại địa chỉ, kể cả ô rỗng của vùng siêu liên kết; null khi không có.</summary>
+    public CellEntry? Get(string address)
+    {
+        if (TryParseGrid(address, out var r, out var c))
+        {
+            if (Find(r, c) is { } found)
+            {
+                return found;
+            }
+        }
+        else if (other.TryGetValue(address, out var entry))
+        {
+            return entry;
         }
 
         if (HyperlinkRanges.Count > 0)
         {
             var a = Address.DecodeCell(address);
-            foreach (var r in HyperlinkRanges)
+            foreach (var range in HyperlinkRanges)
             {
-                if (a.R >= r.SR && a.R <= r.ER && a.C >= r.SC && a.C <= r.EC && Address.EncodeCell(a.R, a.C) == address)
+                if (a.R >= range.SR && a.R <= range.ER && a.C >= range.SC && a.C <= range.EC && Address.EncodeCell(a.R, a.C) == address)
                 {
                     return Stub;
                 }
@@ -62,6 +119,148 @@ internal sealed class XSheet
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Đường nhanh cho ô (r, c) có địa chỉ chuẩn trong lưới: true kèm ô (null khi không có). False khi cần tra bằng chuỗi
+    /// địa chỉ (ngoài lưới, hoặc ô trống mà sheet có vùng siêu liên kết).
+    /// </summary>
+    public bool TryGet(double r, double c, out CellEntry? entry)
+    {
+        entry = null;
+        if (!(r >= 0 && r < GridRows && c >= 0 && c < GridCols && r == Math.Floor(r) && c == Math.Floor(c)))
+        {
+            return false;
+        }
+
+        entry = Find((int)r, (int)c);
+        return entry is not null || HyperlinkRanges.Count == 0;
+    }
+
+    /// <summary>Mọi ô đã ghi kèm địa chỉ (cho kiểm thử).</summary>
+    internal IEnumerable<(string Address, CellEntry Entry)> Entries()
+    {
+        for (var r = 0; r < grid.Count; r++)
+        {
+            if (grid[r] is not { } row)
+            {
+                continue;
+            }
+
+            for (var c = 0; c < row.Length; c++)
+            {
+                if (row[c].Kind != CellKind.None)
+                {
+                    yield return (Address.EncodeCol(c) + JsNumber.ToString(r + 1), row[c]);
+                }
+            }
+        }
+
+        foreach (var (address, entry) in other)
+        {
+            yield return (address, entry);
+        }
+    }
+
+    private CellEntry? Find(int r, int c) =>
+        r < grid.Count && grid[r] is { } row && c < row.Length && row[c].Kind != CellKind.None ? row[c] : null;
+
+    private void Put(int r, int c, CellEntry entry)
+    {
+        while (grid.Count <= r)
+        {
+            grid.Add(null);
+        }
+
+        var row = grid[r];
+        if (row is null || row.Length <= c)
+        {
+            var grown = new CellEntry[Math.Max(c + 1, row is null ? 32 : row.Length * 2)];
+            row?.CopyTo(grown, 0);
+            grid[r] = row = grown;
+        }
+
+        row[c] = entry;
+    }
+
+    // Địa chỉ chuẩn trong lưới: 1–3 chữ hoa rồi số dòng không có số 0 ở đầu, tới 7 chữ số; đúng là chuỗi mà
+    // encode_col(c) + String(r + 1) sinh ra cho (r, c) trong lưới.
+    private static bool TryParseGrid(string address, out int r, out int c)
+    {
+        r = c = 0;
+        var i = 0;
+        var col = 0;
+        while (i < address.Length && address[i] is >= 'A' and <= 'Z')
+        {
+            if (i == 3)
+            {
+                return false;
+            }
+
+            col = (col * 26) + (address[i] - 'A' + 1);
+            i++;
+        }
+
+        var digits = address.Length - i;
+        if (i == 0 || digits is < 1 or > 7 || address[i] == '0')
+        {
+            return false;
+        }
+
+        var row = 0;
+        for (; i < address.Length; i++)
+        {
+            if (address[i] is < '0' or > '9')
+            {
+                return false;
+            }
+
+            row = (row * 10) + (address[i] - '0');
+        }
+
+        if (col - 1 >= GridCols || row - 1 >= GridRows)
+        {
+            return false;
+        }
+
+        r = row - 1;
+        c = col - 1;
+        return true;
+    }
+
+    // Phần của sheet_to_json phụ thuộc từng ô (nhánh theo kiểu, format_cell), tính một lần khi ghi.
+    private CellEntry Compact(XCell p)
+    {
+        var text = Text(p);
+        return p.T switch
+        {
+            "z" => new CellEntry(p.V is not null ? CellKind.Skip : CellKind.Empty, text, null),
+            "e" => new CellEntry(p.V is double code && code == 0 ? CellKind.Null : CellKind.Empty, text, null),
+            "s" or "d" or "b" or "n" => new CellEntry(p.V is null ? CellKind.Empty : CellKind.Value, text, null),
+            _ => new CellEntry(CellKind.Bad, text, p.T),
+        };
+    }
+
+    // Pa (format_cell) không truyền giá trị: ô "z" là "", có w thì dùng w, ô lỗi dùng mã chữ, còn lại Fa với v của ô. Với
+    // ô có giá trị, sheet_to_json truyền đúng v của ô nên cho cùng chữ.
+    private string? Text(XCell e)
+    {
+        if (e.T is null or "z")
+        {
+            return "";
+        }
+
+        if (e.W is not null)
+        {
+            return e.W;
+        }
+
+        if (e.T == "e")
+        {
+            return e.V is double code && XlsxReader.ErrorTexts.TryGetValue(code, out var text) ? text : e.V as string;
+        }
+
+        return XlsxReader.FormatFallback(this, e, e.V);
     }
 }
 
@@ -923,7 +1122,8 @@ internal sealed class XlsxReader
 
     // dv (parse_ws_xml_data)
     // Một ô sau bước quét XML (chưa đổi kiểu, chưa định dạng). Body chỉ giữ khi còn cần: inlineStr hoặc có thể có công thức.
-    private readonly record struct ScannedCell(string Address, double Col, string? Type, string? Style, string? Value, string? Body);
+    private readonly record struct ScannedCell(
+        string Address, double Col, string? Type, string? Style, string? Value, string? Body, double Number);
 
     private readonly record struct RowSlice(string Text, int CellsFrom);
 
@@ -1087,8 +1287,14 @@ internal sealed class XlsxReader
                 body = gt < 0 ? "" : cellText[(gt + 1)..];
             }
 
-            var e = Attributes(tag, skipTag: true);
-            var address = e.GetValueOrDefault("r");
+            if (!TryCellAttributes(tag, out var address, out var type, out var style))
+            {
+                var e = Attributes(tag, skipTag: true);
+                address = e.GetValueOrDefault("r");
+                type = e.GetValueOrDefault("t");
+                style = e.GetValueOrDefault("s");
+            }
+
             if (string.IsNullOrEmpty(address))
             {
                 address = Address.EncodeCell(rowNum - 1, col);
@@ -1105,10 +1311,24 @@ internal sealed class XlsxReader
                 raw = vm.Success ? vm.Groups[1].Value : null;
             }
 
-            var type = e.GetValueOrDefault("t");
             var keepBody = type == "inlineStr" || !XmlScan.HasNoFormula(body);
-            result.Add(new ScannedCell(
-                address, col, type, e.GetValueOrDefault("s"), raw is { Length: > 0 } ? Unescape(raw) : null, keepBody ? body : null));
+            var value = raw is { Length: > 0 } ? Unescape(raw) : null;
+
+            // Đổi chuỗi sang số ngay khi quét (hàm thuần): giá trị của ô số, chỉ số của ô chuỗi dùng chung.
+            var number = double.NaN;
+            if (value is not null)
+            {
+                if (type is null or "" or "n")
+                {
+                    number = JsNumber.ParseFloat(value);
+                }
+                else if (type == "s")
+                {
+                    number = JsNumber.ParseInt(value, 10);
+                }
+            }
+
+            result.Add(new ScannedCell(address, col, type, style, value, keepBody ? body : null, number));
         }
 
         return result;
@@ -1210,7 +1430,7 @@ internal sealed class XlsxReader
                     return;
                 }
 
-                cell.V = JsNumber.ParseFloat((string)cell.V);
+                cell.V = scan.Number; // = parseFloat(v): ở đây v là chuỗi của ô, kiểu null, "" hoặc "n"
                 break;
             case "s":
                 if (cell.V is null)
@@ -1218,7 +1438,7 @@ internal sealed class XlsxReader
                     return;
                 }
 
-                var idx = JsNumber.ParseInt((string)cell.V, 10);
+                var idx = scan.Number; // = parseInt(v, 10) của chuỗi v
                 if (double.IsNaN(idx) || idx < 0 || idx >= sharedStrings.Count || idx != Math.Floor(idx))
                 {
                     throw new SpreadsheetReadException("TypeError: Cannot read properties of undefined (reading 't')");
@@ -1261,7 +1481,7 @@ internal sealed class XlsxReader
             cell.V = new JsDate(NumberToDate((double)cell.V!));
         }
 
-        sheet.Cells[address] = cell;
+        sheet.Set(address, cell);
     }
 
     private static readonly Regex Xlfn = JsRegex.Create(@"_xlfn\.");
