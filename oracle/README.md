@@ -275,6 +275,10 @@ tài khoản tỉnh cũ (Bình Dương, Hồ Chí Minh xuất hai lần, Long An
 - **Trùng:**
   - trùng UUID giữa hai lần xuất và trong cùng sheet;
   - cùng cơ sở + mã bệnh án khác UUID.
+- **Ngày chốt giữa các mốc của đợt** (Bình Dương, ngày chốt 31/12/2025):
+  - lý do "Bỏ trị" ghi kèm ngày kết thúc sau ngày chốt, lần khám cuối quá hẹn >90 ngày: bỏ trị do quá hẹn;
+  - hai đợt cũ cùng ngày bắt đầu và kết thúc (khác lý do) trước một đợt bắt đầu sau ngày chốt: hai đợt cùng hạng, HEAD 1.0
+    lấy đợt đứng sau.
 
 `hmed-probes.cjs` chạy `legacy/src/modules/linkage/engine.js` và phần không giao diện của `hmed/hmed.js` trong một ngữ cảnh
 `vm`. Đồng hồ cố định 01/12/2026 15:30 giờ Việt Nam, vì HEAD 1.0 lấy năm hiện tại để kiểm tra năm sinh. Luồng chạy giống

@@ -13,6 +13,7 @@
 //   - tải lượng virus nhiều cách ghi; giấy tờ CCCD hợp lệ, sai cấu trúc, CMND, giá trị lạ; nhóm đối tượng ghép;
 //   - đủ các trạng thái điều trị tại nhiều ngày chốt (đang điều trị, chuyển đến, chuyển đi, bỏ trị, quá hẹn,
 //     thiếu ngày khám, tử vong, ngừng, chưa có đợt điều trị, chưa xác định ARV, đợt bắt đầu sau ngày chốt).
+//   - lý do bỏ trị ghi trước ngày kết thúc (sau ngày chốt), hai đợt cũ cùng hạng trước một đợt bắt đầu sau ngày chốt.
 // Thêm các tệp lỗi: thiếu sheet bắt buộc, thiếu cột bắt buộc, tiêu đề sau dòng 30, sheet trống. Cùng seed cho cùng tệp.
 //
 //   node oracle/make-synth-hmed.cjs [--seed 20261213] [--out oracle/out/hmed]
@@ -372,6 +373,32 @@ function buildCohort(seed) {
 
   // 7. Đợt điều trị chỉ có loại bệnh nhân, không có ngày: HEAD 1.0 so chuỗi bằng localeCompare, ô trống đứng trước ngày.
   for (const st of stints.BD.filter((s) => s.episodes.length).slice(0, 6)) st.episodes.push(undatedEpisode());
+
+  // 8. Ngày chốt nằm giữa các mốc của đợt (Bình Dương, ngày chốt 31/12/2025):
+  //    - đợt có lý do "Bỏ trị" nhưng ngày kết thúc sau ngày chốt, lần khám cuối quá hẹn >90 ngày tại ngày chốt: bỏ trị do
+  //      quá hẹn, không phải do lý do kết thúc;
+  //    - hai đợt cũ cùng ngày bắt đầu, cùng ngày kết thúc (khác lý do) và một đợt mới bắt đầu sau ngày chốt: hai đợt cũ
+  //      cùng hạng, HEAD 1.0 lấy đợt đứng sau.
+  for (let i = 0; i < 3; i++) {
+    const st = newStint(g, state, makePerson(g), "BD", g.pick(ACCOUNTS.BD.facilities));
+    const start = utc("2021-03-01");
+    const ep = { patientType: "Bệnh nhân mới", start, firstArv: start, end: utc("2026-03-15"), reason: g.pick(["Bỏ trị", "Mất dấu"]), visits: [], transferFrom: null, transferTo: "" };
+    for (let d = utc("2024-12-10"); d <= utc("2025-06-10"); d = addDays(d, 60)) {
+      ep.visits.push({ date: d, next: addDays(d, 30), regimen: g.pick(REGIMENS), tb: "Âm tính" });
+    }
+    st.episodes.push(ep);
+    fillClinical(g, st, exportOf.BD);
+    add(st);
+  }
+  for (const [a, b] of [["Bỏ trị", "Ngừng điều trị"], ["Ngừng điều trị", "Mất dấu"]]) {
+    const st = newStint(g, state, makePerson(g), "BD", g.pick(ACCOUNTS.BD.facilities));
+    const old = (reason) => ({ patientType: "Bệnh nhân mới", start: utc("2019-04-01"), firstArv: utc("2019-04-01"), end: utc("2020-02-01"), reason, visits: [], transferFrom: null, transferTo: "" });
+    const again = makeEpisode(g, { start: utc("2026-02-01"), exportDate: exportOf.BD, patientType: "Điều trị lại", outcome: "active" });
+    again.firstArv = utc("2019-04-01");
+    st.episodes.push(old(a), old(b), again);
+    fillClinical(g, st, exportOf.BD);
+    add(st);
+  }
   return { g, stints, exportOf, state };
 }
 

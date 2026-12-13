@@ -93,6 +93,9 @@ public static partial class HmedMerge
         return values.Length > 0 ? values[^1] ?? "" : "";
     }
 
+    /// <summary><c>episodeRank</c> của một đợt điều trị (để chọn đợt gần nhất tại ngày chốt).</summary>
+    internal static string EpisodeRankOf(HmedEpisode episode) => EpisodeRank(Ep.Of(episode));
+
     // episodeRank(item)
     private static string EpisodeRank(Ep item)
     {

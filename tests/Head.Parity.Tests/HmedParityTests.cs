@@ -9,7 +9,9 @@ namespace Head.Parity.Tests;
 /// So khớp phần đọc, gộp HMED với HEAD 1.0 (<c>oracle/hmed-probes.cjs</c>, bước H1): 11 tệp HMED giả của
 /// <c>make-synth-hmed.cjs</c> (5 tệp hợp lệ với tiêu đề hai, ba tầng, sheet đổi tên, hệ ngày 1904, thiếu sheet; 6 tệp lỗi)
 /// đọc bằng <see cref="XlsxReader.ReadAll(byte[])"/> và <see cref="HmedParser"/>; 9 kịch bản nạp nhiều tệp gộp bằng
-/// <see cref="HmedMerge"/>, kèm dòng tóm tắt. Năm hiện tại của oracle là 2026.
+/// <see cref="HmedMerge"/>, kèm dòng tóm tắt. Phần phân tích (bước H3): ở mỗi kịch bản và mỗi ngày chốt, trạng thái từng
+/// bệnh nhân (<see cref="HmedStatus"/>), <see cref="HmedAnalyzer"/>, bản ghi đã chuẩn bị và báo cáo theo 18 bộ lọc
+/// (<see cref="HmedReporter"/>, kèm nhận định). Năm hiện tại của oracle là 2026.
 /// </summary>
 public sealed class HmedParityTests
 {
@@ -163,5 +165,84 @@ public sealed class HmedParityTests
         }
 
         mismatches.AssertNone();
+    }
+
+    /// <summary>Ngày giờ cố định của oracle (01/12/2026): ngày chốt khi không có ngày chốt và không có lần khám.</summary>
+    private static readonly DateOnly OracleToday = new(2026, 12, 1);
+
+    private static IEnumerable<(string Name, HmedMerged Merged, JsonElement Run)> Runs()
+    {
+        foreach (var scenario in Root.GetProperty("scenarios").EnumerateArray())
+        {
+            var name = scenario.GetProperty("name").GetString()!;
+            var sources = scenario.GetProperty("files").EnumerateArray()
+                .Select(f => f.GetString()!)
+                .Where(f => Parsed.Value.TryGetValue(f, out var p) && p.Parsed is not null)
+                .Select(f => new HmedSource(Parsed.Value[f].Parsed!, f))
+                .ToList();
+            var merged = HmedMerge.Merge(sources, CurrentYear);
+            foreach (var run in scenario.GetProperty("runs").EnumerateArray())
+            {
+                yield return ($"{name} @{run.GetProperty("cutoff").GetString()}", merged, run);
+            }
+        }
+    }
+
+    [Fact]
+    public void Classify_and_analyze_match_head10_for_every_cutoff()
+    {
+        var mismatches = new Mismatches("classifyHmed/analyzeHmed");
+        foreach (var (name, merged, run) in Runs())
+        {
+            var cutoff = run.GetProperty("cutoff").GetString()!;
+            var statuses = merged.Patients.Select(p => HmedStatus.Classify(p, cutoff)).ToList();
+            var d = Diff(Node(run.GetProperty("statuses")), Node(statuses));
+            mismatches.Check(d is null, () => $"{name} trạng thái: {d}");
+            var analysis = HmedAnalyzer.Analyze(merged.Patients, cutoff, merged.MaxVisitDate);
+            var a = Diff(Node(run.GetProperty("analyze")), Node(analysis));
+            mismatches.Check(a is null, () => $"{name} analyze: {a}");
+        }
+
+        mismatches.AssertNone();
+    }
+
+    [Fact]
+    public void Prepare_and_reports_match_head10_for_every_filter()
+    {
+        var mismatches = new Mismatches("prepareRecords/computeReport");
+        foreach (var (name, merged, run) in Runs())
+        {
+            var prepared = HmedReporter.Prepare(merged.Patients, run.GetProperty("cutoff").GetString(), OracleToday);
+            var expected = run.GetProperty("prepared");
+            var actual = new JsonObject
+            {
+                ["cutoff"] = prepared.Cutoff,
+                ["start12m"] = prepared.Start12m,
+                ["localProvKey"] = prepared.LocalProvKey,
+                ["localProvSet"] = new JsonArray([.. prepared.OpcProvs.Select(kv => (JsonNode?)JsonValue.Create(kv.Key))]),
+                ["opcProvs"] = new JsonArray([.. prepared.OpcProvs.Select(kv => (JsonNode?)new JsonArray(kv.Key, kv.Value))]),
+                ["items"] = new JsonArray([.. prepared.Items.Select(Node)]),
+            };
+            var d = Diff(Node(expected), Canon(actual));
+            mismatches.Check(d is null, () => $"{name} prepared: {d}");
+            foreach (var entry in run.GetProperty("reports").EnumerateArray())
+            {
+                var filter = entry.GetProperty("filter");
+                var report = HmedReporter.Compute(prepared, Filters(filter));
+                var r = Diff(Node(entry.GetProperty("report")), Node(report));
+                mismatches.Check(r is null, () => $"{name} [{filter.GetProperty("name").GetString()}]: {r}");
+            }
+        }
+
+        mismatches.AssertNone();
+    }
+
+    private static HmedFilters Filters(JsonElement set)
+    {
+        IReadOnlySet<string>? Set(string key) => set.TryGetProperty(key, out var v)
+            ? v.EnumerateArray().Select(x => x.GetString()!).ToHashSet(StringComparer.Ordinal)
+            : null;
+        string Text(string key) => set.TryGetProperty(key, out var v) ? v.GetString()! : "";
+        return new HmedFilters(Set("facilities"), Set("provinces"), Set("communes"), Set("sexes"), Set("ages"), Set("risks"), Text("arvFrom"), Text("arvTo"));
     }
 }
