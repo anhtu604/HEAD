@@ -1,5 +1,6 @@
 // Danh sách hồ sơ bịa cho máy chủ giả khi phát triển (không có trong bản dựng): họ tên, mã hồ sơ, xã đều bịa, như concept.
 import { fold } from "../work/work";
+import { mockIssueLabels } from "./mockIssues";
 import type { RecordDetail, RecordItem, RecordList, RecordRow } from "../work/records";
 
 const COMMUNES = ["Phường An Lạc", "Xã Bình Minh", "Phường Hòa Bình", "Xã Tân Phú", "Xã Phú Thạnh"];
@@ -25,6 +26,7 @@ const LABELS: Record<string, string> = {
 };
 
 function item(id: string): RecordItem {
+  if (id.startsWith("issue.")) return { id, section: "Vấn đề", label: mockIssueLabels[id] ?? id, deduped: !/LOI_LOGIC|XA_HTCT/.test(id), base: /LOI_LOGIC|XA_HTCT/.test(id) ? "alive" : "analysis" };
   const section = SECTIONS.find(([re]) => re.test(id))?.[1] ?? "Gộp trùng và cờ";
   const raw = /^(dup|suspect|cccdConflict|logic\.(5|12|13|14))$/.test(id);
   return { id, section, label: LABELS[id] ?? id, deduped: id === "suspect", base: raw ? "raw" : "alive" };

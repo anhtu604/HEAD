@@ -1,4 +1,5 @@
-// Khung trượt danh sách hồ sơ (concept "Danh sách hồ sơ", duyệt 12/12/2026): mở khi bấm một mục của màn Chất lượng dữ liệu,
+// Khung trượt danh sách hồ sơ (concept "Danh sách hồ sơ", duyệt 12/12/2026): mở khi bấm một mục của màn Chất lượng dữ liệu
+// hoặc "Xem hồ sơ" của màn Vấn đề,
 // chỉ ở tuyến được xem định danh. Tìm theo mã hoặc họ tên, lọc theo xã, trang 50 hồ sơ; bấm một dòng hiện chi tiết, nội dung
 // cần rà soát và các mục chất lượng khác của hồ sơ đó. Dữ liệu định danh chỉ nằm trong trạng thái của khung, mất khi đóng.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
@@ -7,10 +8,10 @@ import { ChoiceList, PillMenu } from "../../ui/PillMenu";
 import type { AnalysisQuery } from "../../work/analysis";
 import {
   itemTitle,
+  panelCaption,
   listParams,
   listSummary,
   pageRange,
-  sectionTitle,
   type RecordDetail,
   type RecordItem,
   type RecordList,
@@ -124,7 +125,7 @@ export function RecordsPanel({ bridge, query, cutoff, item, onItem, onClose }: P
         <div className="flex items-start gap-3.5">
           <span className="flex flex-1 flex-col gap-1">
             <span className="text-footnote font-semibold text-muted">
-              Chất lượng dữ liệu · {list ? sectionTitle(list.item.section) : "…"}
+              {list ? panelCaption(list.item.section) : "…"}
             </span>
             <h2 id={titleId} className="text-title3 font-semibold">
               {list ? itemTitle(list.item.label) : "Danh sách hồ sơ"}

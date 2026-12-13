@@ -1,5 +1,5 @@
 // Khung chính sau khi mở khóa và chọn tuyến (concept 4–14): thanh điều hướng trái chia nhóm, vùng nội dung bên phải.
-// Tình hình dịch và Chất lượng dùng chung một truy vấn phân tích (bộ lọc, kỳ, ngày chốt); các màn chưa dựng hiện trạng thái trống.
+// Tình hình dịch, Chất lượng và Vấn đề dùng chung một truy vấn phân tích (bộ lọc, kỳ, ngày chốt); các màn chưa dựng hiện trạng thái trống.
 import { useState, type ReactNode } from "react";
 import type { Bridge } from "../bridge";
 import type { HostInfo } from "../host";
@@ -9,6 +9,7 @@ import { Mark, NavIcon, type IconName } from "../ui/icons";
 import { formatBytes, tierBadge, type DataList, type TierId, type TierSelection } from "../work/work";
 import { Epidemic } from "../screens/analysis/Epidemic";
 import { CutoffPill, FilterBar } from "../screens/analysis/FilterBar";
+import { Issues } from "../screens/analysis/Issues";
 import { Quality } from "../screens/analysis/Quality";
 import { headerLine, type AnalysisResult } from "../work/analysis";
 import { useAnalysis } from "../work/useAnalysis";
@@ -79,7 +80,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   const badge = tierBadge(tier);
   const activeId = data.datasets.find((d) => d.kind === "hivinfo" && d.active)?.id ?? null;
   const analysis = useAnalysis(bridge, activeId);
-  const analytic = screen === "epi" || screen === "quality";
+  const analytic = screen === "epi" || screen === "quality" || screen === "issues";
   const result = analysis.result;
 
   return (
@@ -154,10 +155,10 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
               {headerLine(result)}
             </span>
           ) : null}
-          {screen === "quality" && result ? <CutoffPill result={result} query={analysis.query} update={analysis.update} /> : null}
+          {(screen === "quality" || screen === "issues") && result ? <CutoffPill result={result} query={analysis.query} update={analysis.update} /> : null}
         </header>
         {analytic && result ? (
-          <FilterBar result={result} query={analysis.query} update={analysis.update} withPeriod={screen === "epi"} />
+          <FilterBar result={result} query={analysis.query} update={analysis.update} withPeriod={screen !== "quality"} />
         ) : null}
         {screen === "settings" ? (
           <Settings
@@ -182,6 +183,8 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
             {result ? (
               screen === "epi" ? (
                 <Epidemic bridge={bridge} result={result} tier={tier} query={analysis.query} update={analysis.update} />
+              ) : screen === "issues" ? (
+                <Issues bridge={bridge} tier={tier} query={analysis.query} />
               ) : (
                 <Quality bridge={bridge} result={result} tier={tier} query={analysis.query} update={analysis.update} />
               )

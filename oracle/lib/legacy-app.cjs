@@ -85,6 +85,8 @@ function loadLegacyApp() {
       },
       // Danh sách hồ sơ của tab Chất lượng (zzQItems) và lời mô tả lỗi của từng hồ sơ (oracle/epi-probes.cjs).
       qualityLists: { zzQItems, logicErrorDetail, zzDupReasons, zzBuildCccdConflictMap },
+      // Tab Vấn đề (hàm sa): cảnh báo theo ngưỡng của tuyến, bộ máy PHCR (HEADAlerts), khoanh vùng (Vn), kiểm tra (Gt).
+      issues: { sa, Vn, Gt, HEADAlerts, getPhcrOptions, catalog: _n, lastPhcr: () => lastPhcrResult },
       // Tổng hợp dịch tễ và KPI (oracle/epi-probes.cjs).
       epi: { Kn, kn, mn, reportKpiNotes, classifyArvAtCutoff, w },
       // 19 bảng báo cáo (tab Báo cáo, hàm ca): ci(A, En(bench, A)), pi(Q, pn(), Rn(dt)).
@@ -156,6 +158,13 @@ function loadLegacyApp() {
         if ("secKeep" in state) secKeepMode = state.secKeep;
         if ("unmerged" in state) dedupUnmergedCount = state.unmerged;
         if ("popOverride" in state) zzPopOv = state.popOverride;
+        // Tham số PHCR (phcrState, như loadPhcrPreference): k, loại SD, tháng T chọn tay, ngưỡng tháng theo tỉnh.
+        if ("phcr" in state) {
+          phcrState.minExcess = state.phcr.minExcess;
+          phcrState.sdMode = state.phcr.sdMode;
+          phcrState.evalMonth = state.phcr.evalMonth;
+          phcrState.minMonthlyByProvince = { ...state.phcr.minMonthlyByProvince };
+        }
         // Kết quả lọc được nhớ trong Q; mọi thay đổi trạng thái xóa bộ nhớ này như refreshAppliedFilters.
         Q = {};
       },

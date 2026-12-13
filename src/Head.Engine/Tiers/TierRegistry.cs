@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Head.Engine.Tiers;
 
@@ -18,8 +19,13 @@ public sealed record Institute(
 /// <param name="AllowIdentified">
 /// Được xem và xuất danh sách có định danh (<c>isIdentifiedExportAllowed</c>: <c>allowIdentifiedExports !== false</c>).
 /// </param>
+/// <param name="Thresholds">
+/// Ngưỡng cảnh báo của tab Vấn đề theo mã loại cảnh báo (<c>config.thresholds</c>, đọc qua <c>getTierThreshold</c>); null khi
+/// tuyến không khai báo.
+/// </param>
 public sealed record TierConfig(
-    string Id, string Label, string ShortLabel, string CompareUnitLabel, string? LegacyVariant, bool AllowIdentified = true);
+    string Id, string Label, string ShortLabel, string CompareUnitLabel, string? LegacyVariant, bool AllowIdentified = true,
+    JsonObject? Thresholds = null);
 
 /// <summary>Cấu hình tuyến và phân công Viện nhúng trong Head.Engine (<c>tiers.json</c>, <c>getAllInstitutes</c>).</summary>
 public static class TierRegistry
@@ -73,7 +79,10 @@ public static class TierRegistry
                 Str(t.Value, "shortLabel"),
                 scope.ValueKind == JsonValueKind.Object ? Str(scope, "compareUnitLabel") : "",
                 legacy.Length > 0 ? legacy : null,
-                !(t.Value.TryGetProperty("allowIdentifiedExports", out var allow) && allow.ValueKind == JsonValueKind.False));
+                !(t.Value.TryGetProperty("allowIdentifiedExports", out var allow) && allow.ValueKind == JsonValueKind.False),
+                t.Value.TryGetProperty("thresholds", out var th) && th.ValueKind == JsonValueKind.Object
+                    ? JsonNode.Parse(th.GetRawText()) as JsonObject
+                    : null);
         }
 
         return (institutes, tiers);

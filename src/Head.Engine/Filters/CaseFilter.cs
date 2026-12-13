@@ -161,6 +161,7 @@ public sealed class FilteredRecords
     {
         Period = period;
         Cutoff = cutoff;
+        Deduped = deduped;
         LifeCutoff = QualityContext.ReportLifeCutoff(cutoff, period);
         var main = filter.Predicate(false, LifeCutoff, scope);
         var compare = filter.Predicate(true, LifeCutoff, benchScope ?? scope);
@@ -175,6 +176,9 @@ public sealed class FilteredRecords
 
     /// <summary>Kỳ báo cáo.</summary>
     public ReportPeriod Period { get; }
+
+    /// <summary>Toàn bộ hồ sơ đã gộp, trước bộ lọc (<c>j</c>).</summary>
+    public IReadOnlyList<CaseRecord> Deduped { get; }
 
     /// <summary>Ngày chốt.</summary>
     public DateOnly? Cutoff { get; }

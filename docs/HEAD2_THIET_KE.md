@@ -623,7 +623,22 @@ Kiểm thử: `tests/Head.Parity.Tests/QualityListParityTests.cs` so danh sách 
 
 Chưa có: nút "Chép mã hồ sơ" (webview tắt quyền ghi bộ nhớ tạm từ JavaScript, cần một lệnh cầu nối riêng) và "Xuất danh sách" (làm cùng phần xuất tệp, §13).
 
-Bước tiếp theo: màn Vấn đề (cảnh báo PHCR) hoặc phần xuất tệp.
+### 12.12. Màn Vấn đề (P3, bước 4, 13/12/2026)
+
+Chép tab Vấn đề của HEAD 1.0 (hàm `sa`, bộ máy PHCR `HEADAlerts`) theo concept đã duyệt: cảnh báo Đỏ/Vàng theo Bộ lọc chung, kỳ báo cáo và ngày chốt, với ngưỡng của tuyến đang chọn.
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| PHCR | `src/Head.Engine/Issues/Phcr.cs` | Dự thảo HD PHCR 01/12/2026 (chưa ban hành): tháng T (chọn tay, hoặc tháng của ngày chốt nếu là ngày cuối tháng, ngược lại tháng trước; không có ngày chốt thì theo ngày chẩn đoán muộn nhất, rồi hôm nay), bốn cửa sổ 12 tháng A, B, C, X; Đỏ khi đủ 48 tháng nền và X > TB + 2 SD và X > TB + k (so sánh lớn hơn chặt, sai số 1e-9); Vàng khi ca tháng T ≥ ngưỡng tháng của tỉnh (gợi ý 15 tỉnh của dự thảo, người dùng nhập đè hoặc tắt). SD mẫu hoặc tổng thể. Khóa tỉnh bỏ dấu, bỏ tiền tố "Tỉnh", "Thành phố", "TP" như `normalizeProvinceKey`. Lời cảnh báo chép nguyên `formatPhcrMessage` |
+| Cảnh báo | `src/Head.Engine/Issues/IssueFinder.cs`, `IssueCatalog.cs` | Bảy loại tính được: xu hướng ca mới chung, PHCR theo xã, ca mới chưa kết nối ARV (cần cột ngày ARV), tử vong sớm sau chẩn đoán, xã nhiều hiện trạng cư trú cần rà soát (theo tỉnh ở tuyến Viện, Trung ương), lỗi logic, bản ghi trùng. Ngưỡng đọc từ `thresholds` của `tiers.json` (`TierConfig.Thresholds`), giá trị thiếu lấy mặc định như HEAD 1.0; các chế độ `small_sample_hybrid`, `percent`, `count`, `count_yellow_percent_red`. "Tập trung ở đâu" (`Vn`), "Kiểm tra trước khi kết luận" (`Gt`), câu hỏi cần tìm hiểu và nguồn đối chiếu chép nguyên. Sắp xếp: Đỏ trước, trọng số, nhóm |
+| Cầu nối | `src/Head.App/AnalysisBridge.Issues.cs` | `analysis.issues { filter, period, cutoff }`: cảnh báo (mã mục danh sách `issue.MÃ` hoặc `issue.MÃ.<khóa xã/tỉnh>`; bản ghi trùng trỏ về mục `dup` của Chất lượng), các loại không có cảnh báo, ngưỡng của tuyến, PHCR (tham số, tháng T, cửa sổ, số xã, tỉnh kèm ngưỡng tháng gợi ý và đang dùng, tóm tắt theo tỉnh ở tuyến Viện, Trung ương). Không có trường cá nhân. `analysis.phcrSet`: làm sạch như `sanitizePhcrStateForPref` rồi lưu ở cài đặt `phcr.params` (CSDL mã hóa của máy). `analysis.records`, `analysis.record` nhận mã mục `issue.…` (danh sách là các hồ sơ của cảnh báo, theo thứ tự tập nền), vẫn chỉ ở tuyến xã và tỉnh |
+| Giao diện | `screens/analysis/Issues.tsx`, `work/issues.ts` | Số Đỏ, Vàng; lọc theo mức (Segmented) và nhóm; dòng cảnh báo có tiêu đề, nhóm, lời mô tả, số đếm, "Xem hồ sơ ›" (tuyến xã, tỉnh), "Gợi ý rà soát" mở bốn mục gợi ý; thẻ Tham số PHCR (nút Chỉnh mở hộp thoại: k, độ lệch chuẩn, tháng T, ngưỡng tháng theo tỉnh, về mặc định); thẻ Ngưỡng của tuyến; bảng PHCR theo tỉnh ở tuyến Viện, Trung ương. Màn dùng chung Bộ lọc chung, kỳ báo cáo và ngày chốt với Tình hình dịch |
+
+Khác concept: biểu đồ của cảnh báo PHCR là bốn cột A, B, C, X (mỗi cột 12 tháng) với hai đường TB + 2 SD và TB + k, không phải 12 cột tháng so với "ngưỡng tháng TB + 2 SD": phương pháp của dự thảo so tổng 12 tháng, không có ngưỡng theo tháng. Số cảnh báo trên mục "Vấn đề" của thanh điều hướng chưa làm (cần tính cảnh báo cả khi đang ở màn khác).
+
+Kiểm thử: `tests/Head.Parity.Tests/IssueParityTests.cs` so với HEAD 1.0 (`oracle/epi-probes.cjs`, mục `issues`, `phcr`, `phcrUnits`) trên 188 lượt thường và 208 lượt riêng của màn Vấn đề (ngưỡng ngẫu nhiên đủ mọi chế độ, tham số PHCR ngẫu nhiên): mã, mức, nhóm, trọng số, lời mô tả, hồ sơ liên quan (số, mã băm), "Tập trung ở đâu", "Kiểm tra trước khi kết luận"; PHCR của 9.883 lượt xã (số đếm, TB, SD, ngưỡng, mức, tiêu chí), thứ tự xã cảnh báo, tóm tắt theo tỉnh; 400 bộ số của `evaluatePhcrCounts` và `formatPhcrMessage`, khóa tỉnh, ngưỡng tháng, đọc tháng, tháng T mặc định. Mỗi mã có cả Đỏ và Vàng trong dữ liệu thử. Đã thử làm sai biểu thức hiện trạng cư trú và ngưỡng Đỏ của bản ghi trùng: kiểm thử phát hiện. Ranh giới đúng 365 ngày của tử vong sớm chưa có trong dữ liệu thử (đối chiếu bằng đọc mã: `≤ 365 ngày`). `AnalysisBridgeTests`: cảnh báo ở tuyến tỉnh, không lộ định danh, tham số PHCR làm sạch và lưu, danh sách hồ sơ của cảnh báo PHCR, tuyến Trung ương bị từ chối danh sách. `web/app/src/work/issues.test.ts`.
+
+Bước tiếp theo: phần xuất tệp (§13) hoặc tab Báo cáo.
 
 ---
 

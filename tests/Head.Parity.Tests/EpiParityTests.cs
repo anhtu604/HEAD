@@ -202,6 +202,7 @@ public sealed partial class IntakeParityTests
                 Text(reports.GetProperty("q")));
             CompareMap(miss, at, run, records, deduped, quality, state, today);
             CompareLists(miss, at, run, records, quality, summary.Context, state);
+            CompareIssues(miss, at, run, records, summary.Quality, quality, state, tier?.Config?.Thresholds);
         }
     }
 
@@ -228,6 +229,8 @@ public sealed partial class IntakeParityTests
             var intake = CaseIntake.Prepare(table, new IntakeOptions(exportDate, today.Year));
             CompareEpi(miss, file, table.Columns, intake.Map, intake.DedupedRecords, intake.RawRecords, intake.SecondaryRecords,
                 DuplicateState.From(intake), pair[1]);
+            CompareIssueRuns(miss, file, table.Columns, intake.Map, intake.DedupedRecords, intake.RawRecords, intake.SecondaryRecords,
+                DuplicateState.From(intake), pair[2]);
             count++;
         }
 
@@ -261,6 +264,8 @@ public sealed partial class IntakeParityTests
             IReadOnlyList<CaseRecord> Part(string name) => [.. input.GetProperty(name).EnumerateArray().Select(x => bySrc[x.GetInt32()])];
             CompareEpi(miss, "bảng " + n++, columns, map, Part("dedupedSrcs"), Part("rawSrcs"), Part("secondarySrcs"),
                 State(input.GetProperty("state")), pair[1]);
+            CompareIssueRuns(miss, "bảng " + (n - 1), columns, map, Part("dedupedSrcs"), Part("rawSrcs"), Part("secondarySrcs"),
+                State(input.GetProperty("state")), pair[2]);
         }
 
         Assert.True(n >= 20, $"epi.oracle.json chỉ có {n} bảng");

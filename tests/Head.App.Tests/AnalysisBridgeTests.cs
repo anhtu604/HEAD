@@ -327,6 +327,93 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Null(CachedField("adopted"));
     }
 
+    private JsonNode Issues(JsonObject? p = null) => analysis.Begin("analysis.issues", p, work.CurrentTier())()!;
+
+    private JsonNode PhcrSet(JsonObject p) => analysis.Begin("analysis.phcrSet", p, work.CurrentTier())()!;
+
+    [Fact]
+    public void Issues_list_alerts_thresholds_and_default_phcr_params()
+    {
+        ImportSample();
+        SetProvinceTier();
+        var r = Issues();
+
+        // Tuyến tỉnh: 1 bản ghi gộp trùng đạt ngưỡng Vàng (≥1 bản ghi); danh sách xem ở mục gộp trùng của màn Chất lượng.
+        var dup = r["issues"]!.AsArray().First(i => i!["code"]!.GetValue<string>() == "TRUNG")!;
+        Assert.Equal("yellow", dup["level"]!.GetValue<string>());
+        Assert.Equal(1, dup["count"]!.GetValue<int>());
+        Assert.Equal("dup", dup["list"]!.GetValue<string>());
+        Assert.Equal(7, r["thresholds"]!.AsArray().Count);
+        Assert.Equal("≥1 bản ghi", r["thresholds"]!.AsArray().First(t => t!["code"]!.GetValue<string>() == "TRUNG")!["yellow"]!.GetValue<string>());
+        Assert.Equal(r["red"]!.GetValue<int>() + r["yellow"]!.GetValue<int>(), r["issues"]!.AsArray().Count);
+        Assert.Equal(7, r["issues"]!.AsArray().Select(i => i!["code"]!.GetValue<string>()).Distinct().Count() + r["quiet"]!.AsArray().Count);
+
+        // Ngày chốt 20/09/2025 không phải cuối tháng: tháng T là 08/2025; dữ liệu chưa đủ 48 tháng nền.
+        var phcr = r["phcr"]!;
+        Assert.Equal("2025-08", phcr["month"]!.GetValue<string>());
+        Assert.False(phcr["hasBaseline"]!.GetValue<bool>());
+        Assert.Equal(2, phcr["params"]!["minExcess"]!.GetValue<double>());
+        Assert.Equal(2, phcr["communes"]!.GetValue<int>());
+
+        // Không có thông tin định danh trong kết quả.
+        var text = r.ToJsonString();
+        Assert.DoesNotContain("Hoàng Thị Thử", text);
+        Assert.DoesNotContain("BN00", text);
+    }
+
+    [Fact]
+    public void Phcr_params_are_cleaned_saved_and_drive_the_alerts()
+    {
+        ImportSample();
+        SetProvinceTier();
+        var saved = PhcrSet(new JsonObject
+        {
+            ["minExcess"] = -1,
+            ["sdMode"] = "population",
+            ["evalMonth"] = "9/2025",
+            ["minMonthlyByProvince"] = new JsonObject { [province.Name] = 0.6, ["Tỉnh Khác Xa"] = "" },
+        });
+        Assert.Equal(2, saved["minExcess"]!.GetValue<double>());
+        Assert.Equal("population", saved["sdMode"]!.GetValue<string>());
+        Assert.Equal("2025-09", saved["evalMonth"]!.GetValue<string>());
+        var key = Head.Engine.Issues.Phcr.ProvinceKey(province.Name);
+        Assert.Equal(1, saved["minMonthlyByProvince"]![key]!.GetValue<double>());
+        Assert.Null(saved["minMonthlyByProvince"]!["khac xa"]);
+
+        // Tháng 09/2025 xã thứ hai có 1 ca (BN004) ≥ ngưỡng tháng 1: cảnh báo Vàng, danh sách hồ sơ là ca của tháng T.
+        var r = Issues();
+        Assert.Equal("2025-09", r["phcr"]!["month"]!.GetValue<string>());
+        Assert.Equal("SD tổng thể (n)", r["phcr"]!["sdLabel"]!.GetValue<string>());
+        var alert = r["issues"]!.AsArray().First(i => i!["code"]!.GetValue<string>() == "PHCR_XA")!;
+        Assert.Equal("yellow", alert["level"]!.GetValue<string>());
+        Assert.Equal(1, alert["phcr"]!["monthT"]!.GetValue<int>());
+        var id = alert["list"]!.GetValue<string>();
+        Assert.StartsWith("issue.PHCR_XA.", id);
+        var list = Records(new JsonObject { ["item"] = id });
+        Assert.Equal("BN004", Codes(list));
+        Assert.Equal("Vấn đề", list["item"]!["section"]!.GetValue<string>());
+        var detail = analysis.Begin("analysis.record", new JsonObject { ["item"] = id, ["src"] = 5 }, work.CurrentTier())()!;
+        Assert.Equal("BN004", detail["code"]!.GetValue<string>());
+
+        // Tuyến Trung ương thấy cảnh báo nhưng không xem được danh sách hồ sơ.
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        Assert.True(Issues()["phcr"]!["byProvince"]!.GetValue<bool>());
+        Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(() => Records(new JsonObject { ["item"] = id })).Code);
+
+        // Mục không còn trong dữ liệu đang xem.
+        SetProvinceTier();
+        Assert.Equal("analysis.noItem", Assert.Throws<BridgeException>(
+            () => Records(new JsonObject { ["item"] = "issue.PHCR_XA.khong-co" })).Code);
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(
+            () => analysis.Begin("analysis.phcrSet", JsonValue.Create(3), work.CurrentTier())()).Code);
+
+        // Đối tượng rỗng: trở về mặc định.
+        Assert.Equal(PhcrDefaults, PhcrSet(new JsonObject()).ToJsonString());
+        Assert.Equal(PhcrDefaults, Issues()["phcr"]!["params"]!.ToJsonString());
+    }
+
+    private const string PhcrDefaults = """{"minExcess":2,"sdMode":"sample","evalMonth":"","minMonthlyByProvince":{}}""";
+
     private object? CachedField(string name) =>
         typeof(AnalysisBridge).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(analysis);
 }

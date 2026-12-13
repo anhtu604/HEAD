@@ -5,7 +5,9 @@
 // Tỉnh, xã, tên tệp đều bịa; không có tệp thật nào được đọc.
 import type { AnalysisQuery } from "../work/analysis";
 import { mockAnalysis, mockMapShapes } from "./mockAnalysis";
+import { mockIssues } from "./mockIssues";
 import { mockRecord, mockRecords } from "./mockRecords";
+import type { PhcrParams } from "../work/issues";
 import type { Transport } from "../bridge";
 
 type Account = { name: string; password: string; recovery: string | null };
@@ -63,6 +65,7 @@ export function mockTransport(): Transport {
   const prefs = new Map<string, unknown>();
   const params = new URLSearchParams(location.search);
   let tier: Record<string, unknown> | null = null;
+  let phcr: PhcrParams = { minExcess: 2, sdMode: "sample", evalMonth: "", minMonthlyByProvince: {} };
   const datasets: MockDataset[] = [];
   let nextDataset = 1;
   const addDataset = (fileName: string, exportDate: string, rowCount: number, importedAt = new Date().toISOString()) => {
@@ -259,6 +262,23 @@ export function mockTransport(): Transport {
       const t = tier as { id: string; area: Record<string, string | null> } | null;
       if (t?.id !== "XA" && t?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại chỉ xem số liệu tổng hợp, không xem được danh sách hồ sơ.");
       return mockRecord(p as Parameters<typeof mockRecord>[0], t.area.provinceName ?? "Tỉnh An Hòa");
+    },
+    "analysis.issues": (p) => {
+      requireOpen();
+      const d = datasets.find((x) => x.kind === "hivinfo" && x.active);
+      if (!d) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
+      return mockIssues((p as Partial<AnalysisQuery>).cutoff ?? null, tier as { id: string; area: Record<string, string | null> } | null, phcr);
+    },
+    "analysis.phcrSet": (p) => {
+      requireOpen();
+      const k = Number(p.minExcess);
+      phcr = {
+        minExcess: Number.isFinite(k) && k >= 0 && k <= 1000 ? k : 2,
+        sdMode: p.sdMode === "population" ? "population" : "sample",
+        evalMonth: typeof p.evalMonth === "string" ? p.evalMonth : "",
+        minMonthlyByProvince: (p.minMonthlyByProvince as Record<string, number | null> | undefined) ?? {},
+      };
+      return phcr;
     },
     "analysis.mapShapes": () => {
       requireOpen();

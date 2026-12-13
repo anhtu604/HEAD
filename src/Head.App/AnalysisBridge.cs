@@ -93,7 +93,8 @@ internal sealed partial class AnalysisBridge
     /// <returns>Phần tính toán, chạy được ở luồng nền.</returns>
     public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier)
     {
-        if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record"))
+        if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record" or "analysis.issues"
+            or "analysis.phcrSet"))
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
         }
@@ -115,6 +116,14 @@ internal sealed partial class AnalysisBridge
             return () => MapShapesJson(key);
         }
 
+        if (method == "analysis.phcrSet")
+        {
+            // Tham số PHCR là cài đặt của người dùng, không phải dữ liệu hồ sơ: lưu ngay trên luồng giao diện.
+            var settings = ParsePhcr(p);
+            db.Settings.Set(PhcrSettingKey, PhcrJson(settings).ToJsonString(), time.GetUtcNow());
+            return () => PhcrJson(settings);
+        }
+
         // Danh sách hồ sơ có định danh: chỉ tuyến được phép (tiers.json allowIdentifiedExports); tuyến lấy từ phiên, không
         // lấy từ giao diện.
         RecordsRequest? list = null;
@@ -130,6 +139,7 @@ internal sealed partial class AnalysisBridge
 
         var info = db.Datasets.Active(DatasetKinds.HivInfo) ?? throw new BridgeException("analysis.noData", "Chưa có tệp HIV INFO.");
         var request = AnalysisRequest.Parse(p);
+        var phcr = ReadPhcr(db);
         var today = DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
         LoadedAnalysis? cached;
         IntakeResult? reuse = null;
@@ -157,8 +167,9 @@ internal sealed partial class AnalysisBridge
 
             return method switch
             {
-                "analysis.records" => Records(data, request, list!, today),
-                "analysis.record" => Record(data, request, list!, today),
+                "analysis.records" => Records(data, request, list!, phcr, today),
+                "analysis.record" => Record(data, request, list!, phcr, today),
+                "analysis.issues" => Issues(data, request, phcr, today),
                 _ => Run(data, request, today),
             };
         };

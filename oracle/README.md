@@ -123,6 +123,7 @@ tượng "Nghi ngờ", nơi lấy máu của nhóm lao/nghi AIDS đồng ý XNNM
 | `instituteRows` | `buildInstituteComparisonRows` ở tuyến trung ương (bảng 12b) | `InstituteComparison` |
 | `map` | Bản đồ theo xã (phần tính số của `St`, chép nguyên các bước): `epi` trên dữ liệu phân tích với 11 chỉ số `Qi`, `quality` trên dữ liệu thô lọc theo ngày tính còn sống với 4 chỉ số chất lượng `[tỷ lệ, mẫu số, tử số]`; cả hai có khóa tập tỉnh, số hồ sơ không ghép được, tháng đánh giá, xã trong bộ lọc địa bàn, khóa xã của hồ sơ trong từng xã. Mỗi lượt thứ ba (từ lượt 4) thêm bộ lọc khu vực, xã hoặc cả hai | `CommuneMap` |
 | `lists` | Danh sách hồ sơ của các mục chất lượng (`zzQItems`): theo từng mục, nhóm, nhãn, có gộp trùng hay không, số hồ sơ, mã băm SHA-256 của danh sách số dòng nối bằng dấu phẩy, và danh sách số dòng khi không quá 40 | `QualityAggregator.ListItems`, `Select` |
+| `phcrState`, `issues`, `phcr` | Tab Vấn đề (`sa`): tham số PHCR của lượt (từ lượt 3, bộ ngẫu nhiên riêng: k, SD, tháng T, ngưỡng tháng theo tỉnh); mỗi cảnh báo có mã, mức, nhóm, trọng số, lời mô tả, số hồ sơ liên quan, mã băm SHA-256 số dòng (kèm số dòng khi không quá 40), kiểm tra (`Gt`), khoanh vùng (`Vn`); `phcr` là `evaluatePhcrAll` của lượt: tháng T, cửa sổ, nền, từng xã (số đếm, TB, SD, ngưỡng, mức, tiêu chí, số hồ sơ của X và tháng T), xã cảnh báo, tóm tắt theo tỉnh | `IssueFinder`, `Phcr` |
 | `reports` | 19 bảng của tab Báo cáo: `ci(A, En(bench, A))` và `pi(Q, pn(), Rn(raw))`; các lượt xen kẽ chế độ giữ ca phụ (`secKeep`) và số hồ sơ đã gỡ khỏi gộp trùng (`unmerged`) | `ReportTables` |
 
 Ngoài các lượt, tệp có `geo`: địa giới đã chiếu của từng tập tỉnh gặp trong các lượt (khóa là mã tỉnh nối bằng dấu phẩy;
@@ -134,6 +135,12 @@ Mỗi tệp giả có thêm `files[i][0].reasons`: với mọi hồ sơ có cờ
 từng cờ (`logicErrorDetail`) và lý do trùng (`zzDupReasons`, có bảng gộp trùng, CCCD trùng khác người và nhóm nghi trùng
 của lần nạp). Mỗi bảng ngẫu nhiên có `input.reasons` (chỉ nội dung cần rà soát), để đủ 15 loại cờ. So với HEAD 2.0 ở
 `QualityAggregator.LogicDetail`, `DuplicateReasons` (`QualityListParityTests`).
+
+Mỗi tệp và bảng có thêm phần tử thứ ba: các lượt riêng của tab Vấn đề (24 mỗi tệp, 8 mỗi bảng; bộ ngẫu nhiên riêng),
+mỗi lượt có tuyến, ngưỡng ngẫu nhiên thay cho `thresholds` của tuyến (đủ các chế độ, có giá trị thiếu và loại bị bỏ;
+`"registry"` là ngưỡng của `tiers.json`), tham số PHCR, `issues` và `phcr` như trên. Mục `phcrUnits` ở gốc: khóa tỉnh và
+ngưỡng tháng gợi ý (`normalizeProvinceKey`, `getSuggestedMinMonthly`), ngưỡng tháng có số nhập đè (`getEffectiveMinMonthly`),
+đọc tháng (`parseYearMonth`), tháng T mặc định (`defaultEvalMonth`), 400 bộ số của `evaluatePhcrCounts` kèm `formatPhcrMessage`.
 
 Chưa gồm phần khóa bộ lọc tỉnh, xã theo tuyến (`applyTierScopeToControls`), thuộc giao diện bộ lọc.
 

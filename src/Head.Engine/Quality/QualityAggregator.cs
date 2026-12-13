@@ -156,6 +156,12 @@ public sealed partial class QualityAggregator(IReadOnlyList<string> columns, Col
     private string? N(CaseRecord t, string colName) =>
         colName.Length > 0 && index.TryGetValue(colName, out var i) ? t.Raw.Get(i) : null;
 
+    /// <summary>Ô gốc của trường (<c>N</c>), cho các phần khác của lõi (tab Vấn đề).</summary>
+    internal string? Cell(CaseRecord t, string colName) => N(t, colName);
+
+    /// <summary>Cột nhận diện được của bảng.</summary>
+    internal ColumnMap Map => map;
+
     private static bool Unknown(string? v) => HivClassifier.IsUnknownValue(v);
 
     /// <summary><c>Hi</c>: CCCD sai định dạng (không đủ 12 số, mã tỉnh sai, số giới tính hoặc năm sinh không khớp).</summary>

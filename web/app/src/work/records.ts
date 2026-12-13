@@ -1,4 +1,4 @@
-// Danh sách hồ sơ của màn Chất lượng dữ liệu (analysis.records, analysis.record trong AnalysisBridge.Records.cs). Có thông
+// Danh sách hồ sơ của màn Chất lượng dữ liệu và màn Vấn đề (analysis.records, analysis.record trong AnalysisBridge.Records.cs). Có thông
 // tin định danh: chỉ tuyến xã và tuyến tỉnh xem được (tiers.json allowIdentifiedExports); C# kiểm tra lại theo tuyến của phiên.
 import type { TierId } from "./work";
 import { formatNumber } from "./work";
@@ -58,6 +58,9 @@ const SECTIONS: Record<string, string> = {
 
 /** Nhóm của mục, viết ngắn cho dòng trên tiêu đề. */
 export const sectionTitle = (section: string) => SECTIONS[section] ?? section;
+
+/** Dòng trên tiêu đề khung danh sách: màn và nhóm của mục ("Vấn đề" cho mục của một cảnh báo). */
+export const panelCaption = (section: string) => (section === "Vấn đề" ? "Vấn đề" : `Chất lượng dữ liệu · ${sectionTitle(section)}`);
 
 /** Dòng dưới tiêu đề: số hồ sơ, tập dữ liệu, ngày chốt. */
 export function listSummary(list: RecordList, cutoff: string | null): string {

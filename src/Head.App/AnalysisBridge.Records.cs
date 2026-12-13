@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Head.Engine.Filters;
+using Head.Engine.Issues;
 using Head.Engine.Quality;
 using Head.Engine.Records;
 using Head.Engine.Text;
@@ -18,7 +19,7 @@ internal sealed record RecordsRequest(string Item, string Search, string? Commun
         static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
         static int? Int(JsonNode? n) => n is JsonValue v && v.TryGetValue<int>(out var i) ? i : null;
         var item = Str(p?["item"]);
-        if (string.IsNullOrEmpty(item) || item.Length > 40)
+        if (string.IsNullOrEmpty(item) || item.Length > 300)
         {
             throw new BridgeException("invalid_params", "Thiếu mục danh sách.");
         }
@@ -49,12 +50,14 @@ internal sealed partial class AnalysisBridge
     private static readonly HashSet<string> SummaryItems = ["dup", "anyIssue", "aliveAnyIssue", "logicAny"];
 
     private static (QualityListItem Item, FilteredRecords Records, QualityContext Context) ListOf(
-        LoadedAnalysis data, AnalysisRequest request, RecordsRequest list, DateOnly today)
+        LoadedAnalysis data, AnalysisRequest request, RecordsRequest list, PhcrSettings phcr, DateOnly today)
     {
         var records = Filter(data, request, today).Records;
         var context = QualityContext.Create(records.Cutoff, records.Period, today);
-        var item = data.Quality.ListItems(context, data.State).FirstOrDefault(i => i.Id == list.Item)
-            ?? throw new BridgeException("analysis.noItem", "Tệp không có mục này.");
+        var item = list.Item.StartsWith(IssuePrefix, StringComparison.Ordinal)
+            ? IssueItem(data, request, list.Item, phcr, today)
+            : data.Quality.ListItems(context, data.State).FirstOrDefault(i => i.Id == list.Item)
+                ?? throw new BridgeException("analysis.noItem", "Tệp không có mục này.");
         return (item, records, context);
     }
 
@@ -62,9 +65,9 @@ internal sealed partial class AnalysisBridge
     /// <c>analysis.records</c>: một trang hồ sơ của một mục chất lượng (<c>zzQItems</c>), lọc theo xã và chuỗi tìm (mã hồ
     /// sơ hoặc họ tên, không dấu). Có thông tin định danh: chỉ gọi được ở tuyến được phép (kiểm tra ở <see cref="Begin"/>).
     /// </summary>
-    private static JsonObject Records(LoadedAnalysis data, AnalysisRequest request, RecordsRequest list, DateOnly today)
+    private static JsonObject Records(LoadedAnalysis data, AnalysisRequest request, RecordsRequest list, PhcrSettings phcr, DateOnly today)
     {
-        var (item, records, context) = ListOf(data, request, list, today);
+        var (item, records, context) = ListOf(data, request, list, phcr, today);
         var all = QualityAggregator.Select(item, records, context, data.State);
         var map = data.Intake.Map;
         var q = data.Quality;
@@ -107,9 +110,9 @@ internal sealed partial class AnalysisBridge
     /// <c>analysis.record</c>: chi tiết một hồ sơ trong dữ liệu sau lọc: thông tin chính, nội dung cần rà soát của từng cờ
     /// lỗi logic, lý do trùng lặp, các mục chất lượng khác mà hồ sơ thuộc về.
     /// </summary>
-    private static JsonObject Record(LoadedAnalysis data, AnalysisRequest request, RecordsRequest list, DateOnly today)
+    private static JsonObject Record(LoadedAnalysis data, AnalysisRequest request, RecordsRequest list, PhcrSettings phcr, DateOnly today)
     {
-        var (item, records, context) = ListOf(data, request, list, today);
+        var (item, records, context) = ListOf(data, request, list, phcr, today);
         var raw = records.Raw.FirstOrDefault(r => r.Src == list.Src);
         var analysis = records.Analysis.FirstOrDefault(r => r.Src == list.Src);
         var row = (item.Base == QualityListBase.Analysis ? analysis : raw) ?? raw ?? analysis

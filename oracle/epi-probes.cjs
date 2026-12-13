@@ -331,6 +331,209 @@ function reasonsProbe(app, dataset, dupMaster) {
   return out;
 }
 
+// Tham số PHCR của lượt: ba lượt đầu mặc định (k = 2, SD mẫu, tháng T theo ngày chốt, ngưỡng tháng gợi ý); các lượt sau
+// ngẫu nhiên: k (có số lẻ, số 0), SD tổng thể, tháng T chọn tay (có tháng thiếu nền, tháng sau ngày chốt), ngưỡng tháng
+// nhập tay cho tỉnh của hồ sơ (khóa như normalizeProvinceKey, có giá trị trống để tắt).
+const PHCR_RAND = rng(20261219);
+function phcrState(app, rand, k, deduped) {
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  if (k < 3) return { minExcess: 2, sdMode: "sample", evalMonth: "", minMonthlyByProvince: {} };
+  const H = app.issues.HEADAlerts;
+  const months = deduped.filter((r) => r.dxDate).map((r) => H.defaultEvalMonth(r.dxDate)?.ym).filter(Boolean);
+  const minMonthlyByProvince = {};
+  for (const prov of new Set(deduped.map((r) => r.province))) {
+    if (rand() < 0.6) minMonthlyByProvince[H.normalizeProvinceKey(prov)] = pick([1, 1, 2, 3, null, 4]);
+  }
+  if (rand() < 0.3) minMonthlyByProvince["ho chi minh"] = null;
+  return {
+    minExcess: pick([2, 2, 0, 1, 3, 2.5, 10]),
+    sdMode: pick(["sample", "population"]),
+    evalMonth: pick(["", "", months.length ? pick(months) : "", "2019-02", "2031-01", "2024-02"]),
+    minMonthlyByProvince: rand() < 0.2 ? {} : minMonthlyByProvince,
+  };
+}
+
+// Tab Vấn đề của lượt (sa): mỗi cảnh báo (mã, mức, nhóm, trọng số, lời mô tả, hồ sơ liên quan, kiểm tra, khoanh vùng) và
+// kết quả PHCR theo xã (lastPhcrResult) của lượt.
+function issuesProbe(app) {
+  const iss = app.issues;
+  const srcHash = (rows) => crypto.createHash("sha256").update(rows.map((r) => r._src).join(",")).digest("hex");
+  const issues = iss.sa().map((r) => ({
+    code: r.code,
+    level: r.level,
+    group: r.group,
+    weight: r.weight,
+    problem: r.problem,
+    n: r.subset.length,
+    hash: srcHash(r.subset),
+    ...(r.subset.length <= 40 ? { srcs: r.subset.map((x) => x._src) } : {}),
+    check: r.check,
+    where: iss.Vn(r.subset),
+  }));
+  const p = iss.lastPhcr();
+  const phcr = p && {
+    evalMonth: p.evalMonth,
+    sdLabel: p.sdLabel,
+    excessOverMean: p.excessOverMean,
+    hasSufficientBaseline: p.hasSufficientBaseline,
+    insufficientBaselineMessage: p.insufficientBaselineMessage,
+    redCount: p.redCount,
+    yellowCount: p.yellowCount,
+    windows: p.windows && Object.fromEntries(["X", "A", "B", "C"].map((w) => [w, [p.windows[w].start.ym, p.windows[w].end.ym]])),
+    communes: p.communes.map((c) => ({
+      key: c.communeKey, province: c.province, commune: c.commune, total: c.totalCases,
+      A: c.A, B: c.B, C: c.C, X: c.X, monthT: c.monthT, mean: c.mean, sd: c.sd, threshold: c.threshold,
+      meanPlusK: c.meanPlusK, excess: c.excess, minMonthly: c.minMonthly, level: c.level, criteria: c.criteriaStatus,
+      nX: c.rowsX.length, nT: c.rowsT.length,
+    })),
+    alerted: p.alerted.map((c) => c.communeKey),
+    provinces: p.provinceSummary,
+  };
+  return { issues, phcr };
+}
+
+// Hàm đơn vị của bộ máy PHCR (HEADAlerts): khóa tỉnh, tháng, tháng T mặc định, tiêu chí trên số đếm, lời mô tả.
+function phcrUnits(app, rand) {
+  const H = app.issues.HEADAlerts;
+  const names = [
+    ...app.tiersData.institutes.list.flatMap((i) => i.provinces.map((p) => p.name)),
+    "TP. Hồ Chí Minh", "Thành phố Hồ Chí Minh", "TPHCM", "tp ho chi minh", "Tỉnh Thừa Thiên Huế", "Thừa Thiên Huế",
+    "  Tỉnh   Nghệ  An ", "Đắk Lắk", "ĐỒNG THÁP", "tp. Cần Thơ", "Tinh Lao Cai", "", "Không xác định", "Hà\tNội",
+  ];
+  const provinceKeys = names.map((n) => [n, H.normalizeProvinceKey(n), H.getSuggestedMinMonthly(n)]);
+  const overrides = { "ho chi minh": null, "nghe an": 5, "ha noi": "4", "can tho": 0, "lao cai": 2.6, "da nang": "" };
+  const effective = names.map((n) => H.getEffectiveMinMonthly(n, overrides));
+  const yms = ["2026-11", "2026-1", "11/2026", "1/2026", "2026-13", "2026-00", "0/2026", " 2026-03 ", "abc", "", "2026/03"]
+    .map((s) => [s, H.parseYearMonth(s)?.ym ?? null]);
+  const dates = [
+    new Date(2026, 10, 30), new Date(2026, 11, 31), new Date(2026, 0, 15), new Date(2024, 1, 29), new Date(2024, 1, 28),
+    new Date(2025, 0, 31), new Date(2025, 0, 1),
+  ].map((d) => [d, H.defaultEvalMonth(d)?.ym ?? null]);
+  const counts = [];
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  for (let i = 0; i < 400; i++) {
+    const c = {
+      A: Math.floor(rand() * 12), B: Math.floor(rand() * 12), C: Math.floor(rand() * 12),
+      X: Math.floor(rand() * 25), monthT: Math.floor(rand() * 6), hasSufficientBaseline: rand() < 0.85,
+      requiredFromVi: pick(["", "01/2021"]),
+    };
+    // Trường hợp biên: X đúng bằng TB + 2SD hoặc TB + k.
+    if (i % 10 === 0) { c.A = 4; c.B = 4; c.C = 4; c.X = pick([4, 6, 7]); }
+    if (i % 10 === 1) { c.A = 1; c.B = 2; c.C = 3; c.X = pick([4, 5]); }
+    const opts = {
+      excessOverMean: pick([2, 0, 1, 2.5, 3, -1, "", "abc", undefined]),
+      sdMode: pick(["sample", "population", "x"]),
+      minMonthly: pick([undefined, null, "", 2, 3, 0, "4"]),
+      provinceName: pick(["TP. Hồ Chí Minh", "Tỉnh Nghệ An", "Hà Nội"]),
+      minMonthlyByProvince: overrides,
+    };
+    const r = H.evaluatePhcrCounts(c, opts);
+    const item = { ...r, commune: pick(["An Lạc", "Phường Tân Định", "xã Bình Minh", "Thị trấn Củ Chi", ""]), province: pick(["Tỉnh A", "Không xác định", ""]),
+      windows: H.getPhcrWindows(pick(["2026-11", "2025-01"])), evalMonthVi: "11/2026" };
+    counts.push({ counts: c, opts: { ...opts, minMonthlyByProvince: undefined }, mean: r.mean, sd: r.sd, threshold: r.threshold, meanPlusK: r.meanPlusK,
+      excess: r.excess, minMonthly: r.minMonthly, level: r.level, criteria: r.criteriaStatus, insufficient: r.insufficientBaselineMessage,
+      item: { commune: item.commune, province: item.province, ym: item.windows.T.ym },
+      message: H.formatPhcrMessage(item, { multiProvince: i % 2 === 0 }) });
+  }
+  return { provinceKeys, effective, yms, dates, counts };
+}
+
+// Ngưỡng ngẫu nhiên của 6 loại cảnh báo có ngưỡng theo tuyến (getTierThreshold), đủ các chế độ của sa(): lai mẫu nhỏ,
+// phần trăm, đếm, chế độ lạ (rơi vào nhánh còn lại); có lúc thiếu luật hoặc thiếu trường con để thử giá trị mặc định.
+function randomThresholds(rand) {
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  const n = (list) => (rand() < 0.12 ? undefined : pick(list));
+  const clean = (o) => JSON.parse(JSON.stringify(o));
+  const hybrid = (small, big) => ({
+    mode: "small_sample_hybrid", minDenomForPct: n([0, 5, 10, 20, 40]),
+    smallSample: rand() < 0.1 ? undefined : { yellow: small(), red: small() },
+    yellow: big(), red: big(),
+  });
+  const pct = (key) => () => ({ [key]: n([0, 1, 2, 5, 10, 20, 30, 50, 80]), minCount: n([0, 1, 2, 3, 5, 8]) });
+  const cnt = () => ({ minCount: n([0, 1, 2, 3, 5, 10, 50]) });
+  const out = {};
+  const rules = {
+    XU_HUONG_TONG: () => pick([
+      () => hybrid(() => ({ minAbsDiff: n([0, 1, 3, 5]), minCurr: n([0, 2, 5, 8]) }), () => ({ absPct: n([0, 5, 10, 25, 50]), minAbsDiff: n([0, 1, 3, 5]) })),
+      () => ({ mode: "percent", minPrev: n([0, 1, 10, 50, 200]), yellow: { absPct: n([0, 2, 5, 10]) }, red: { absPct: n([5, 10, 20, 40]) } }),
+      () => ({ mode: "khac", yellow: { absPct: n([1, 5]) }, red: { absPct: n([10, 30]) } }),
+    ])(),
+    CHUA_ARV: () => pick([
+      () => hybrid(cnt, pct("pct")),
+      () => ({ mode: "percent", minDenom: n([0, 5, 20, 50]), yellow: { pct: n([5, 10, 20]) }, red: { pct: n([20, 40, 60]) } }),
+    ])(),
+    TV_SOM: () => pick([
+      () => ({ mode: "percent", minDenom: n([0, 5, 20, 50]), yellow: { pct: n([0, 1, 2, 5]) }, red: { pct: n([2, 5, 10]) } }),
+      () => ({ mode: "count", yellow: cnt(), red: cnt() }),
+    ])(),
+    XA_HTCT: () => {
+      const r = pick([
+        () => hybrid(cnt, pct("pct")),
+        () => ({ mode: "percent", minDenom: n([0, 5, 20, 100]), yellow: { pct: n([5, 10, 20, 30]) }, red: { pct: n([20, 40, 60]) } }),
+      ])();
+      if (rand() < 0.35) r.unit = "province";
+      return r;
+    },
+    LOI_LOGIC: () => pick([
+      () => hybrid(cnt, pct("pct")),
+      () => ({ mode: "percent", minDenom: n([0, 10, 100, 500]), yellow: { pct: n([0, 1, 2, 5]) }, red: { pct: n([2, 5, 8, 20]) } }),
+      () => ({ mode: "count_yellow_percent_red", yellow: cnt(), red: { pct: n([1, 5, 10, 30]) } }),
+    ])(),
+    TRUNG: () => pick([
+      () => ({ mode: "percent", minDenom: n([0, 10, 100, 500]), yellow: { pct: n([0, 0.5, 1, 2]) }, red: { pct: n([1, 3, 5]) } }),
+      () => ({ mode: "count", yellow: cnt(), red: cnt() }),
+    ])(),
+  };
+  for (const [code, make] of Object.entries(rules)) if (rand() >= 0.1) out[code] = clean(make());
+  return out;
+}
+
+// Lượt riêng của tab Vấn đề: tuyến ngẫu nhiên (có lượt không chọn tuyến) với ngưỡng ngẫu nhiên, bộ lọc (có lượt chỉ một
+// xã để mẫu số nhỏ), kỳ, ngày chốt, tham số PHCR ngẫu nhiên. Chỉ ghi kết quả sa() và PHCR.
+const ISSUE_RAND = rng(20261220);
+function issueRuns(app, dataset, count) {
+  const rand = ISSUE_RAND;
+  const pick = (list) => list[Math.floor(rand() * list.length)];
+  const f = app.filters;
+  app.setState({ colMap: dataset.colMap, exportDate: EXPORT_DATE, data: dataset, filters: {}, cutoff: null, period: {}, tier: null });
+  const opts = options(f, dataset.deduped);
+  const years = periodYears(dataset.deduped);
+  let z = null;
+  for (const h of dataset.deduped) h.dxDate && (!z || h.dxDate > z) && (z = h.dxDate);
+  app.setState({ periodYears: years, cutoff: z });
+  f.setDefaultPeriod();
+  const fallback = f.pendingPeriod();
+  delete fallback.years;
+  const out = [];
+  for (let k = 0; k < count; k++) {
+    const cutoff = k === 0 ? z : randomCutoff(rand, z);
+    const period = k === 0 ? { ...fallback } : randomPeriod(rand, years, fallback);
+    const selection = k % 4 === 0 ? {} : randomSelection(rand, opts);
+    if (k % 4 === 1) {
+      const communes = opts.cascade[0].communes.map((c) => c[0]);
+      if (communes.length) selection.communeKey = [pick(communes)];
+    }
+    const base = randomTier(app, rand, dataset.deduped, k);
+    const thresholds = k % 5 === 4 ? null : randomThresholds(rand);
+    const tier = base && thresholds ? { ...base, config: { ...base.config, thresholds } } : base;
+    const phcrNow = phcrState(app, PHCR_RAND, 3 + k, dataset.deduped);
+    app.setState({
+      colMap: dataset.colMap, exportDate: EXPORT_DATE, dupStep: dataset.state.dupStep, cccdSame: dataset.state.cccdSame,
+      suspectHtnsg: dataset.state.suspect, secTotal: dataset.secondary.length, cutoff, period, filters: selection,
+      secKeep: false, unmerged: 0, popOverride: {}, phcr: phcrNow,
+    });
+    app.setState({ tier });
+    out.push({
+      cutoff, period, selection,
+      tier: tier && { id: tier.id, area: tier.area, selectedInstitute: tier.config.selectedInstitute?.id ?? null },
+      thresholds: tier ? (thresholds ?? "registry") : null,
+      phcrState: phcrNow,
+      ...issuesProbe(app),
+    });
+  }
+  return out;
+}
+
 async function runs(app, rand, dataset, count, geo) {
   const pick = (list) => list[Math.floor(rand() * list.length)];
   const f = app.filters;
@@ -391,6 +594,8 @@ async function runs(app, rand, dataset, count, geo) {
     const lifeCutoff = app.reportLifeCutoff();
     const kvpnIn = kvpnState(rand, lifeCutoff ? tiers.me(lifeCutoff) : "");
     app.setState({ kvpnInputs: kvpnIn.inputs, kvpnAuto: kvpnIn.auto });
+    const phcrNow = phcrState(app, PHCR_RAND, k, dataset.deduped);
+    app.setState({ phcr: phcrNow });
     const agg = epi.mn();
     const map = await mapProbe(app, dataset, geo);
     const rep = app.reports;
@@ -432,6 +637,8 @@ async function runs(app, rand, dataset, count, geo) {
       instituteRows: ctx.instituteRows,
       map,
       lists: qualityListsProbe(app),
+      phcrState: phcrNow,
+      ...issuesProbe(app),
     });
   }
   return out;
@@ -487,7 +694,7 @@ async function main() {
       const dupMaster = new Map();
       for (const group of dedup.audit) for (const src of group.removed) dupMaster.set(src, group.master);
       const reasons = reasonsProbe(app, dataset, dupMaster);
-      files.push([{ file: path.basename(file), reasons }, await runs(app, rand, dataset, 14, geo)]);
+      files.push([{ file: path.basename(file), reasons }, await runs(app, rand, dataset, 14, geo), issueRuns(app, dataset, 24)]);
     }
   }
 
@@ -526,7 +733,8 @@ async function main() {
     input.reasons = raw
       .map((row) => ({ src: row._src, logic: row.flags.flatMap((on, i) => (on ? [[i, app.qualityLists.logicErrorDetail(row, i)]] : [])) }))
       .filter((r) => r.logic.length);
-    tables.push([input, await runs(app, rand, { colMap, raw, deduped, secondary, state }, 8, geo)]);
+    const tableData = { colMap, raw, deduped, secondary, state };
+    tables.push([input, await runs(app, rand, tableData, 8, geo), issueRuns(app, tableData, 8)]);
   }
 
   const result = {
@@ -544,6 +752,7 @@ async function main() {
       .map((x) => { const k = app.map.ti(x); return [x, k.st, k.n, Array.from({ length: k.n }, (_, i) => k.label(i)), k.cols.map((c) => app.map.Cn.indexOf(c)),
         [0, 1, x / 2, x].map((y) => k.cols.indexOf(k.color(y)))]; }),
     geo,
+    phcrUnits: phcrUnits(app, rng(20261218)),
   };
   const outFile = path.join(args.out, "epi.oracle.json");
   fs.writeFileSync(outFile, toJson(result) + "\n");

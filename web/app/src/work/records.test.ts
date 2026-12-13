@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canListRecords, itemTitle, listParams, listSummary, pageRange, sectionTitle, type RecordList } from "./records";
+import { canListRecords, itemTitle, listParams, listSummary, pageRange, panelCaption, sectionTitle, type RecordList } from "./records";
 
 const list = (over: Partial<RecordList> = {}): RecordList => ({
   item: { id: "missing.0", section: "A. Thiếu thông tin (còn sống)", label: "1. Thiếu cả CMND/CCCD", deduped: false, base: "alive" },
@@ -28,6 +28,8 @@ describe("danh sách hồ sơ", () => {
     expect(itemTitle("6. Thiếu thông tin dân tộc")).toBe("Thiếu thông tin dân tộc");
     expect(itemTitle("≤7 ngày")).toBe("≤7 ngày");
     expect(sectionTitle("C. Lỗi logic")).toBe("Cờ lỗi logic");
+    expect(panelCaption("C. Lỗi logic")).toBe("Chất lượng dữ liệu · Cờ lỗi logic");
+    expect(panelCaption("Vấn đề")).toBe("Vấn đề");
     expect(sectionTitle("Khác")).toBe("Khác");
   });
 
