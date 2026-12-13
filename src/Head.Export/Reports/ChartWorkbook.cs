@@ -501,48 +501,4 @@ public static partial class ChartWorkbook
 
     [GeneratedRegex("\\s+showGridLines=\"[^\"]*\"")]
     private static partial Regex GridAttr();
-
-    /// <summary>Gói zip như JSZip: thay phần đã có tại chỗ, phần mới thêm vào cuối kèm các mục thư mục cha chưa có.</summary>
-    private sealed class ZipParts(IEnumerable<(string Path, byte[] Data)> initial)
-    {
-        private readonly List<(string Path, byte[] Data)> parts = [.. initial];
-
-        public IReadOnlyList<(string Path, byte[] Data)> All => parts;
-
-        public string Text(string path) => Encoding.UTF8.GetString(parts[parts.FindIndex(p => p.Path == path)].Data);
-
-        public void Set(string path, string content) => Set(path, Encoding.UTF8.GetBytes(content));
-
-        public void Set(string path, byte[] data)
-        {
-            Folder(Parent(path));
-            var i = parts.FindIndex(p => p.Path == path);
-            if (i >= 0)
-            {
-                parts[i] = (path, data);
-            }
-            else
-            {
-                parts.Add((path, data));
-            }
-        }
-
-        private void Folder(string folder)
-        {
-            if (folder.Length == 0 || parts.Exists(p => p.Path == folder))
-            {
-                return;
-            }
-
-            Folder(Parent(folder));
-            parts.Add((folder, []));
-        }
-
-        private static string Parent(string path)
-        {
-            var p = path.EndsWith('/') ? path[..^1] : path;
-            var slash = p.LastIndexOf('/');
-            return slash > 0 ? p[..(slash + 1)] : "";
-        }
-    }
 }

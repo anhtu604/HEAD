@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Head.App;
@@ -14,7 +16,8 @@ namespace Head.App.Tests;
 /// <c>hmed.run</c> (bước H4): phân tích các tệp HMED đã nạp như tính thẳng bằng <see cref="HmedMerge"/>,
 /// <see cref="HmedReporter"/> (đã khớp HEAD 1.0 ở <c>HmedParityTests</c>); ngày chốt mặc định, bộ lọc, lựa chọn bộ lọc, bản
 /// đồ xã, tham số sai, không có tệp, đổi tệp, khóa phiên; kết quả không chứa định danh. Dùng tệp HMED giả của
-/// <c>oracle/make-synth-hmed.cjs</c>.
+/// <c>oracle/make-synth-hmed.cjs</c>. Bước H5: <c>hmed.exportExcel</c>, <c>hmed.exportSlides</c> dựng hai tệp từ cùng phân tích
+/// (nội dung đã khớp HEAD 1.0 ở <c>HmedExportParityTests</c>), kiểm ảnh biểu đồ và chế độ xu hướng gửi kèm.
 /// </summary>
 public sealed class HmedBridgeTests : IDisposable
 {
@@ -182,5 +185,90 @@ public sealed class HmedBridgeTests : IDisposable
         Assert.Equal("unknown_method", Assert.Throws<BridgeException>(() => hmed.Begin("hmed.nope", null)).Code);
         session.Lock(LockReason.Manual);
         Assert.Throws<BridgeException>(() => Run());
+    }
+
+    /// <summary>PNG nhỏ đủ chữ ký (C# chỉ nhúng nguyên byte, không giải mã ảnh).</summary>
+    private static readonly string Png = Convert.ToBase64String([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 1, 2, 3]);
+
+    private static Dictionary<string, string> Unzip(byte[] bytes)
+    {
+        using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
+        return zip.Entries.Where(e => !e.FullName.EndsWith('/')).ToDictionary(
+            e => e.FullName,
+            e =>
+            {
+                using var r = new StreamReader(e.Open(), Encoding.UTF8);
+                return e.FullName.EndsWith(".png", StringComparison.Ordinal) ? "png" : r.ReadToEnd();
+            });
+    }
+
+    private static string Sheets(Dictionary<string, string> book) =>
+        string.Concat(book.Where(p => p.Key.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal)).OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value));
+
+    [Fact]
+    public void Exports_build_summary_workbook_and_slides()
+    {
+        Import(replace: true, "HMED_LongAn_T09.xlsx");
+        var cutoff = Run()["cutoff"]!.GetValue<string>();
+        var day = cutoff.Replace("-", "", StringComparison.Ordinal);
+        JsonObject Request(string? mode) => new()
+        {
+            ["trendMode"] = mode,
+            ["images"] = new JsonObject
+            {
+                ["status"] = new JsonObject { ["png"] = Png, ["ratio"] = 0.4 },
+                ["trend"] = new JsonObject { ["png"] = Png, ["ratio"] = 0.5 },
+            },
+        };
+
+        var excel = hmed.BeginExport("hmed.exportExcel", Request("quarter"), tier: null)();
+        Assert.Equal("hmedSummary", excel.Kind);
+        Assert.Equal($"Tong_hop_HMED_{day}.xlsx", excel.FileName);
+        Assert.Equal(8, excel.Sheets);
+        var book = Unzip(excel.Bytes);
+        Assert.Equal(2, book.Keys.Count(k => k.StartsWith("xl/media/", StringComparison.Ordinal)));
+        Assert.Contains("xl/drawings/drawing1.xml", book.Keys);
+        Assert.Contains("Toàn bộ dữ liệu HMED", Sheets(book), StringComparison.Ordinal);
+
+
+        var slides = hmed.BeginExport("hmed.exportSlides", Request(null), tier: null)();
+        Assert.Equal("hmedSlides", slides.Kind);
+        Assert.Equal($"Trinh_chieu_HMED_{day}.pptx", slides.FileName);
+        var deck = Unzip(slides.Bytes);
+        // Bìa, KPI, hai trang ảnh, trang cuối.
+        Assert.Equal(5, slides.Sheets);
+        Assert.Equal(5, deck.Keys.Count(k => k.StartsWith("ppt/slides/slide", StringComparison.Ordinal) && k.EndsWith(".xml", StringComparison.Ordinal)));
+        Assert.Equal(2, deck.Keys.Count(k => k.StartsWith("ppt/media/", StringComparison.Ordinal)));
+        Assert.Contains("Calibri Light", deck["ppt/theme/theme1.xml"], StringComparison.Ordinal);
+
+        // Như HEAD 1.0, chế độ xu hướng chỉ đổi phụ đề trang ảnh xu hướng (sổ Excel giữ nguyên).
+        var yearly = Unzip(hmed.BeginExport("hmed.exportSlides", Request("year"), tier: null)().Bytes);
+        var trend = deck.Keys.Where(k => k.StartsWith("ppt/slides/slide", StringComparison.Ordinal) && k.EndsWith(".xml", StringComparison.Ordinal))
+            .Where(k => deck[k] != yearly[k]).ToList();
+        Assert.Equal(["ppt/slides/slide3.xml"], trend);
+    }
+
+    [Fact]
+    public void Exports_reject_bad_pictures_trend_mode_and_method()
+    {
+        Import(replace: true, "HMED_LongAn_T09.xlsx");
+        var notPng = Convert.ToBase64String("not a png file"u8.ToArray());
+        foreach (var bad in new JsonObject[]
+        {
+            new() { ["trendMode"] = "month" },
+            new() { ["trendMode"] = 1 },
+            new() { ["images"] = new JsonArray() },
+            new() { ["images"] = new JsonObject { ["cover"] = new JsonObject { ["png"] = Png, ["ratio"] = 0.5 } } },
+            new() { ["images"] = new JsonObject { ["map"] = new JsonObject { ["png"] = Png, ["ratio"] = 0 } } },
+            new() { ["images"] = new JsonObject { ["map"] = new JsonObject { ["png"] = Png } } },
+            new() { ["images"] = new JsonObject { ["map"] = new JsonObject { ["png"] = "@@@", ["ratio"] = 0.5 } } },
+            new() { ["images"] = new JsonObject { ["map"] = new JsonObject { ["png"] = notPng, ["ratio"] = 0.5 } } },
+        })
+        {
+            var ex = Assert.Throws<BridgeException>(() => hmed.BeginExport("hmed.exportSlides", bad, tier: null));
+            Assert.Equal("hmed.invalid", ex.Code);
+        }
+
+        Assert.Equal("unknown_method", Assert.Throws<BridgeException>(() => hmed.BeginExport("hmed.run", null, tier: null)).Code);
     }
 }

@@ -175,6 +175,12 @@ export function hmedMapClass(count: number, step: number): number {
 }
 
 /** Dòng nguồn ở đầu màn: "3 tệp · 852 bệnh nhân sau gộp · khám đến 29/11/2026". */
+/** Tên hai tệp xuất như HEAD 1.0: theo ngày chốt bỏ gạch nối (Tong_hop_HMED_20261128.xlsx, Trinh_chieu_HMED_….pptx). */
+export function hmedExportFiles(cutoff: string): { excel: string; slides: string } {
+  const day = cutoff.replace(/-/g, "") || "HMED";
+  return { excel: `Tong_hop_HMED_${day}.xlsx`, slides: `Trinh_chieu_HMED_${day}.pptx` };
+}
+
 export function hmedSourceLine(r: HmedResult): string {
   const parts = [`${formatNumber(r.source.files)} tệp`, `${formatNumber(r.source.patients)} bệnh nhân sau gộp`];
   if (r.source.maxVisitDate) parts.push(`khám đến ${formatDate(r.source.maxVisitDate)}`);

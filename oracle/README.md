@@ -300,3 +300,17 @@ Kết quả ghi vào `oracle/out/hmed.oracle.json`:
 
 Trường có giá trị `undefined` trong HEAD 1.0 không có mặt trong JSON. HEAD 2.0 so khớp từ bước H2 (đọc và gộp tệp) và H3
 (phân tích).
+
+### Hai tệp xuất HMED (`hmed-export-probes.cjs`)
+
+```
+node oracle/hmed-probes.cjs
+node oracle/hmed-export-probes.cjs
+```
+
+Chạy sau `hmed-probes.cjs` (đọc báo cáo và phần `meta` từ `oracle/out/hmed.oracle.json`). Nạp `engine.js` và `hmed.js` trong
+`vm` (thay `__VERSION__`, `__VARIANT__` như `legacy/scripts/build.mjs`), PptxGenJS 4.0.1 và JSZip bản vendor; chép nguyên
+văn `autoCols`, `embedPngsIntoXlsx`, phần dựng sổ của `exportExcel` và phần dựng slide của `exportPpt`. Ảnh biểu đồ là PNG
+giả do probe tự tạo. Ghi `oracle/out/hmed-export.oracle.json`: 58 lượt, mỗi lượt có đầu vào (báo cáo, dòng bộ lọc, tuyến,
+phiên bản, chế độ xu hướng, dòng trạng thái bản đồ, ảnh, thời điểm tạo), các phần của sổ Excel và của tệp trình chiếu, số
+slide. `HmedExportParityTests` so khớp (bước H5).

@@ -260,7 +260,7 @@ internal sealed partial class AnalysisBridge
         db.Settings.Set(ExportFolderKey, JsonValue.Create(folder).ToJsonString(), now);
     }
 
-    private static string? ReadFolder(string? stored)
+    internal static string? ReadFolder(string? stored)
     {
         try
         {

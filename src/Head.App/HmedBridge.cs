@@ -4,6 +4,9 @@ using System.Text.Json.Nodes;
 using Head.Data;
 using Head.Engine.Geo;
 using Head.Engine.Hmed;
+using Head.Engine.Tiers;
+using Head.Export.Hmed;
+using Head.Export.Reports;
 using Head.Session;
 
 namespace Head.App;
@@ -89,6 +92,10 @@ internal sealed class HmedBridge
 
     public static bool Handles(string method) => method.StartsWith("hmed.", StringComparison.Ordinal);
 
+    /// <summary>Lệnh xuất tệp của màn Phân tích HMED: lưu qua hộp thoại chọn thư mục như các tệp xuất khác.</summary>
+    internal static readonly IReadOnlySet<string> ExportMethods =
+        new HashSet<string>(StringComparer.Ordinal) { "hmed.exportExcel", "hmed.exportSlides" };
+
     /// <summary>Bỏ kết quả đang giữ (khóa phiên). Đổi tệp HMED thì khóa của tập tệp đổi, không cần gọi.</summary>
     public void Forget()
     {
@@ -108,18 +115,97 @@ internal sealed class HmedBridge
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
         }
 
-        HeadDatabase db;
+        var db = Database();
+        var request = HmedRequest.Parse(p);
+        var today = Today();
+        var source = Source(db, today);
+        return () =>
+        {
+            var (key, data, files) = source();
+            return Run(key, data, files, request, today);
+        };
+    }
+
+    /// <summary>
+    /// <c>hmed.exportExcel</c> (sổ Tong_hop_HMED), <c>hmed.exportSlides</c> (tệp trình chiếu Trinh_chieu_HMED), bước 1 trên luồng
+    /// giao diện: kiểm tra tham số (ngày chốt, bộ lọc, tỉnh của bản đồ như <c>hmed.run</c>; ảnh biểu đồ giao diện vẽ, chế độ biểu
+    /// đồ xu hướng), đọc tệp khi cần và thư mục lưu lần trước. Hàm trả về chạy ở luồng nền, dựng tệp theo đúng bộ lọc màn hình
+    /// đang hiện. Tệp chỉ có số tổng hợp và tên địa bàn, mọi tuyến đều xuất được.
+    /// </summary>
+    public Func<ExportFile> BeginExport(string method, JsonNode? p, Tier? tier)
+    {
+        if (!ExportMethods.Contains(method))
+        {
+            throw new BridgeException("unknown_method", "Lệnh không hợp lệ.");
+        }
+
+        var db = Database();
+        var request = HmedRequest.Parse(p);
+        var images = ChartPictures.Parse(p?["images"]);
+        var trendMode = p?["trendMode"] switch
+        {
+            null => "quarter",
+            JsonValue v when v.TryGetValue<string>(out var mode) && mode is "quarter" or "year" => mode,
+            _ => throw new BridgeException("hmed.invalid", "Chế độ biểu đồ xu hướng không hợp lệ."),
+        };
+        var today = Today();
+        var source = Source(db, today);
+        var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
+        var created = time.GetUtcNow().ToUnixTimeMilliseconds();
+        var tierLabel = TierScope.Meta(tier, TierScope.InstituteVariant(tier, instituteBuild: false)).FullLabel;
+        var version = BridgeHost.AppVersion;
+        version = version.IndexOf('+', StringComparison.Ordinal) is var plus and >= 0 ? version[..plus] : version;
+        return () =>
+        {
+            var (key, data, _) = source();
+            var ready = Ready(key, data, request.Cutoff, today);
+            var report = HmedReporter.Compute(ready, request.Filters);
+            var options = HmedView.Options(ready, request.Filters.Provinces);
+            var info = new HmedExportInfo(
+                report,
+                data.Meta,
+                HmedExportText.FilterRows(options, request.Filters),
+                version,
+                "HEAD",
+                tierLabel.Length > 0 ? tierLabel : "HEAD",
+                created,
+                images)
+            {
+                TrendMode = trendMode,
+                MapStatus = HmedExportText.MapStatus(HmedView.Map(report, request.MapProvince, CommuneShapes.Default), report.Kpi.Managed),
+            };
+            if (method == "hmed.exportSlides")
+            {
+                var count = HmedDeck.SlideCount(info);
+                return new ExportFile("hmedSlides", HmedDeck.FileName(report.CutoffDate), HmedDeck.Write(info), count, count - 3, folder);
+            }
+
+            var sheets = HmedWorkbook.Sheets(info);
+            return new ExportFile(
+                "hmedSummary", HmedWorkbook.FileName(report.CutoffDate), HmedWorkbook.Write(info), sheets.Count, sheets.Sum(s => s.Rows.Count), folder);
+        };
+    }
+
+    private HeadDatabase Database()
+    {
         try
         {
-            db = session.Database;
+            return session.Database;
         }
         catch (SessionException ex)
         {
             throw new BridgeException(ex.Code, ex.Message);
         }
+    }
 
-        var request = HmedRequest.Parse(p);
-        var today = DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
+    private DateOnly Today() => DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
+
+    /// <summary>
+    /// Trên luồng giao diện: danh sách tệp HMED đang dùng và (khi chưa có kết quả gộp trong bộ nhớ) nội dung đã lưu của chúng.
+    /// Hàm trả về chạy ở luồng nền và cho kết quả gộp.
+    /// </summary>
+    private Func<(string Key, HmedMerged Merged, int Files)> Source(HeadDatabase db, DateOnly today)
+    {
         var infos = db.Datasets.List(DatasetKinds.Hmed).Where(d => d.Active).OrderBy(d => d.Id).ToList();
         if (infos.Count == 0)
         {
@@ -135,11 +221,7 @@ internal sealed class HmedBridge
         }
 
         var documents = cached is null ? infos.Select(i => (i.FileName, Docs: db.Datasets.LoadDocuments(i.Id))).ToList() : null;
-        return () =>
-        {
-            var data = cached ?? Merge(key, documents!, today.Year);
-            return Run(data.Key, data.Merged, data.Files, request, today);
-        };
+        return () => cached ?? Merge(key, documents!, today.Year);
     }
 
     private (string Key, HmedMerged Merged, int Files) Merge(string key, List<(string FileName, IReadOnlyList<StoredDocument> Docs)> documents, int year)
@@ -157,24 +239,8 @@ internal sealed class HmedBridge
 
     private JsonNode Run(string key, HmedMerged data, int files, HmedRequest request, DateOnly today)
     {
-        // Ngày chốt mặc định: ngày khám mới nhất của kết quả gộp (resolveCutoffDate).
         var defaultCutoff = HmedStatus.ResolveCutoff(data.Patients, null, data.MaxVisitDate);
-        var cutoff = request.Cutoff ?? defaultCutoff;
-        HmedPrepared? ready;
-        lock (gate)
-        {
-            ready = prepared is { } p && p.Key == key && p.Cutoff == cutoff ? p.Prepared : null;
-        }
-
-        if (ready is null)
-        {
-            ready = HmedReporter.Prepare(data.Patients, cutoff, today);
-            lock (gate)
-            {
-                prepared = (key, cutoff, ready);
-            }
-        }
-
+        var ready = Ready(key, data, request.Cutoff, today);
         var report = HmedReporter.Compute(ready, request.Filters);
         var map = HmedView.Map(report, request.MapProvince, CommuneShapes.Default);
         return new JsonObject
@@ -193,4 +259,85 @@ internal sealed class HmedBridge
             ["map"] = map is null ? null : JsonSerializer.SerializeToNode(map, HmedJson.Default.HmedMapView),
         };
     }
+
+    /// <summary>Bản ghi đã chuẩn bị tại ngày chốt (giữ trong bộ nhớ theo tập tệp và ngày chốt).</summary>
+    private HmedPrepared Ready(string key, HmedMerged data, string? requestCutoff, DateOnly today)
+    {
+        // Ngày chốt mặc định: ngày khám mới nhất của kết quả gộp (resolveCutoffDate).
+        var cutoff = requestCutoff ?? HmedStatus.ResolveCutoff(data.Patients, null, data.MaxVisitDate);
+        HmedPrepared? ready;
+        lock (gate)
+        {
+            ready = prepared is { } p && p.Key == key && p.Cutoff == cutoff ? p.Prepared : null;
+        }
+
+        if (ready is null)
+        {
+            ready = HmedReporter.Prepare(data.Patients, cutoff, today);
+            lock (gate)
+            {
+                prepared = (key, cutoff, ready);
+            }
+        }
+
+        return ready;
+    }
+}
+
+/// <summary>
+/// Ảnh biểu đồ do giao diện vẽ (SVG sang PNG) gửi kèm lệnh xuất HMED: <c>{ khóa: { png (base64), ratio } }</c>, khóa là một
+/// trong các biểu đồ của tệp trình chiếu (<see cref="HmedDeck.ChartOrder"/>).
+/// </summary>
+internal static class ChartPictures
+{
+    /// <summary>Mỗi ảnh tối đa 8 MB (biểu đồ 1520 điểm ảnh chiều ngang thường dưới 300 KB).</summary>
+    private const int MaxBytes = 8 * 1024 * 1024;
+
+    private static readonly byte[] Signature = [137, 80, 78, 71, 13, 10, 26, 10];
+
+    public static IReadOnlyDictionary<string, ChartImage> Parse(JsonNode? p)
+    {
+        var images = new Dictionary<string, ChartImage>(StringComparer.Ordinal);
+        if (p is null)
+        {
+            return images;
+        }
+
+        if (p is not JsonObject o)
+        {
+            throw Invalid();
+        }
+
+        foreach (var (key, node) in o)
+        {
+            if (!HmedDeck.ChartOrder.Contains(key)
+                || node is not JsonObject image
+                || image["png"] is not JsonValue pv || !pv.TryGetValue<string>(out var base64) || base64.Length > MaxBytes / 3 * 4 + 4
+                || image["ratio"] is not JsonValue rv || !rv.TryGetValue<double>(out var ratio) || !double.IsFinite(ratio) || ratio is < 0.05 or > 20)
+            {
+                throw Invalid();
+            }
+
+            byte[] png;
+            try
+            {
+                png = Convert.FromBase64String(base64);
+            }
+            catch (FormatException)
+            {
+                throw Invalid();
+            }
+
+            if (png.Length <= Signature.Length || !png.AsSpan(0, Signature.Length).SequenceEqual(Signature))
+            {
+                throw new BridgeException("hmed.invalid", "Ảnh biểu đồ không phải tệp PNG.");
+            }
+
+            images[key] = new ChartImage(png, ratio);
+        }
+
+        return images;
+    }
+
+    private static BridgeException Invalid() => new("hmed.invalid", "Ảnh biểu đồ không hợp lệ.");
 }

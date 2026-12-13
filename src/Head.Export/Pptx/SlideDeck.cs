@@ -62,18 +62,31 @@ public static partial class SlideDeck
         "ppt/slides/_rels/", "ppt/theme/", "ppt/notesMasters/", "ppt/notesMasters/_rels/", "ppt/notesSlides/", "ppt/notesSlides/_rels/",
     ];
 
-    private abstract record Shape(double X, double Y, double W, double H);
+    internal abstract record Shape(double X, double Y, double W, double H);
 
-    private sealed record TextBox(double X, double Y, double W, double H, string Text, double Size, bool Bold, string Color, bool Lang, bool Top = false)
-        : Shape(X, Y, W, H);
+    /// <summary>Khung chữ (<c>addText</c>): cỡ chữ theo điểm, màu, chữ đậm, <c>lang: "vi-VN"</c>, canh trên (<c>valign: "top"</c>).</summary>
+    internal sealed record TextBox(double X, double Y, double W, double H, string Text, double Size, bool Bold, string Color, bool Lang, bool Top = false)
+        : Shape(X, Y, W, H)
+    {
+        /// <summary>Phông chữ (<c>fontFace</c>).</summary>
+        public string Font { get; init; } = "Aptos";
+    }
 
-    private sealed record Rect(double X, double Y, double W, double H, string Fill, string Line) : Shape(X, Y, W, H);
+    /// <summary>Hình chữ nhật (<c>addShape(rect)</c>): màu nền, màu viền 1 pt (null là không khai báo viền).</summary>
+    internal sealed record Rect(double X, double Y, double W, double H, string Fill, string? Line) : Shape(X, Y, W, H);
 
-    private sealed record Picture(double X, double Y, double W, double H) : Shape(X, Y, W, H);
+    internal sealed record Picture(double X, double Y, double W, double H) : Shape(X, Y, W, H);
 
-    private sealed record ChartFrame(double X, double Y, double W, double H) : Shape(X, Y, W, H);
+    internal sealed record ChartFrame(double X, double Y, double W, double H) : Shape(X, Y, W, H);
 
-    private sealed class Slide
+    /// <summary>
+    /// Bảng (<c>addTable</c> không tự sang trang, không đặt chiều cao, độ rộng cột chia đều): mọi ô cùng cỡ chữ, phông, màu chữ,
+    /// viền bốn cạnh và màu nền.
+    /// </summary>
+    internal sealed record Table(double X, double Y, double W, IReadOnlyList<IReadOnlyList<string>> Rows, double Size, string Font, string Color, double BorderPt, string Border, string Fill)
+        : Shape(X, Y, W, 0);
+
+    internal sealed class Slide
     {
         public List<Shape> Shapes { get; } = [];
 
@@ -100,8 +113,17 @@ public static partial class SlideDeck
     public static IReadOnlyList<DeckPart> Parts(DeckInput input, double createdUtcMs)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var slides = BuildSlides(input);
-        var title = ChartText.Text("Tình hình dịch HIV — " + input.FullLabel);
+        return Package(BuildSlides(input), ChartText.Text("Tình hình dịch HIV — " + input.FullLabel), createdUtcMs);
+    }
+
+    /// <summary>Các phần của tệp PptxGenJS 4.0.1 (<c>LAYOUT_WIDE</c>) gồm các slide đã dựng, theo thứ tự trong tệp zip.</summary>
+    /// <param name="slides">Các slide.</param>
+    /// <param name="title">Tiêu đề tệp (<c>pptx.title</c>).</param>
+    /// <param name="createdUtcMs">Lúc tạo.</param>
+    /// <param name="aptosTheme">Chủ đề đặt phông Aptos (<c>pptx.theme = { headFontFace, bodyFontFace }</c>); không thì chủ đề mặc
+    /// định của PptxGenJS (Calibri Light, Calibri).</param>
+    internal static IReadOnlyList<DeckPart> Package(List<Slide> slides, string title, double createdUtcMs, bool aptosTheme = true)
+    {
         var count = slides.Count;
         var parts = Folders.Select(f => new DeckPart(f, [])).ToList();
         void Add(string path, string content) => parts.Add(new DeckPart(path, Encoding.UTF8.GetBytes(content)));
@@ -121,7 +143,14 @@ public static partial class SlideDeck
         Add("docProps/app.xml", AppXml(count));
         Add("docProps/core.xml", CoreXml(title, createdUtcMs));
         Add("ppt/_rels/presentation.xml.rels", PresentationRels(count));
-        AddPart("ppt/theme/theme1.xml", "theme1.xml");
+        if (aptosTheme)
+        {
+            AddPart("ppt/theme/theme1.xml", "theme1.xml");
+        }
+        else
+        {
+            Add("ppt/theme/theme1.xml", DefaultTheme());
+        }
         Add("ppt/presentation.xml", PresentationXml(count));
         AddPart("ppt/presProps.xml", "presProps.xml");
         AddPart("ppt/tableStyles.xml", "tableStyles.xml");
@@ -264,7 +293,7 @@ public static partial class SlideDeck
         }
 
         sb.Append("<p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>");
-        int texts = 0, pictures = 0, frames = 0;
+        int texts = 0, pictures = 0, frames = 0, tables = 0;
         for (var i = 0; i < slide.Shapes.Count; i++)
         {
             var id = i + 2;
@@ -283,7 +312,12 @@ public static partial class SlideDeck
                     sb.Append("<p:sp><p:nvSpPr><p:cNvPr id=\"").Append(id).Append("\" name=\"Shape ").Append(texts++).Append("\"></p:cNvPr><p:cNvSpPr/><p:nvPr></p:nvPr></p:nvSpPr>");
                     sb.Append("<p:spPr><a:xfrm>").Append(xfrm).Append("</a:xfrm><a:prstGeom prst=\"rect\"><a:avLst></a:avLst></a:prstGeom>");
                     sb.Append("<a:solidFill><a:srgbClr val=\"").Append(r.Fill).Append("\"/></a:solidFill>");
-                    sb.Append("<a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"").Append(r.Line).Append("\"/></a:solidFill><a:prstDash val=\"solid\"/></a:ln></p:spPr></p:sp>");
+                    sb.Append(r.Line is null
+                        ? "<a:ln></a:ln></p:spPr></p:sp>"
+                        : "<a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"" + r.Line + "\"/></a:solidFill><a:prstDash val=\"solid\"/></a:ln></p:spPr></p:sp>");
+                    break;
+                case Table table:
+                    AppendTable(sb, table, number + 1, tables++);
                     break;
                 case Picture:
                     sb.Append("<p:pic>  <p:nvPicPr><p:cNvPr id=\"").Append(id).Append("\" name=\"Image ").Append(pictures++).Append("\" descr=\"preencoded.png\">    </p:cNvPr>");
@@ -321,12 +355,68 @@ public static partial class SlideDeck
                 sb.Append("<a:r><a:rPr lang=\"").Append(lang).Append('"').Append(t.Lang ? " altLang=\"en-US\"" : "");
                 sb.Append(" sz=\"").Append(size).Append('"').Append(t.Bold ? " b=\"1\"" : "").Append(" dirty=\"0\">");
                 sb.Append("<a:solidFill><a:srgbClr val=\"").Append(t.Color).Append("\"/></a:solidFill>");
-                sb.Append("<a:latin typeface=\"Aptos\" pitchFamily=\"34\" charset=\"0\"/><a:ea typeface=\"Aptos\" pitchFamily=\"34\" charset=\"-122\"/><a:cs typeface=\"Aptos\" pitchFamily=\"34\" charset=\"-120\"/></a:rPr>");
+                AppendFont(sb, t.Font).Append("</a:rPr>");
                 sb.Append("<a:t>").Append(PptxChart.O(piece)).Append("</a:t></a:r>");
             }
 
             sb.Append("<a:endParaRPr lang=\"").Append(lang).Append("\" sz=\"").Append(size).Append("\" dirty=\"0\"/></a:p>");
         }
+    }
+
+    private static StringBuilder AppendFont(StringBuilder sb, string font) =>
+        sb.Append("<a:latin typeface=\"").Append(font).Append("\" pitchFamily=\"34\" charset=\"0\"/><a:ea typeface=\"").Append(font)
+            .Append("\" pitchFamily=\"34\" charset=\"-122\"/><a:cs typeface=\"").Append(font).Append("\" pitchFamily=\"34\" charset=\"-120\"/>");
+
+    /// <summary>
+    /// Bảng như PptxGenJS 4.0.1: khung mã số <c>slideNum + 1</c>, chiều cao khung mặc định 1 inch, cột chia đều độ rộng, hàng
+    /// cao 0 (PowerPoint tự giãn), lề ô mặc định, viền bốn cạnh theo thứ tự trái, phải, trên, dưới.
+    /// </summary>
+    private static void AppendTable(StringBuilder sb, Table t, int id, int index)
+    {
+        var columns = t.Rows.Count > 0 ? t.Rows[0].Count : 0;
+        var width = JsNumber.Round(Emu * t.W);
+        sb.Append("<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"").Append(id).Append("\" name=\"Table ").Append(index).Append("\"/>");
+        sb.Append("<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr>  <p:nvPr><p:extLst><p:ext uri=\"{D42A27DB-BD31-4B8C-83A1-F6EECF244321}\"><p14:modId xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/main\" val=\"1579011935\"/></p:ext></p:extLst></p:nvPr></p:nvGraphicFramePr>");
+        sb.Append("<p:xfrm><a:off x=\"").Append(E(t.X)).Append("\" y=\"").Append(E(t.Y)).Append("\"/><a:ext cx=\"").Append(JsNumber.ToString(width)).Append("\" cy=\"").Append(E(1)).Append("\"/></p:xfrm>");
+        sb.Append("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr/><a:tblGrid>");
+        var col = JsNumber.ToString(JsNumber.Round(width / columns));
+        for (var c = 0; c < columns; c++)
+        {
+            sb.Append("<a:gridCol w=\"").Append(col).Append("\"/>");
+        }
+
+        sb.Append("</a:tblGrid>");
+        var size = JsNumber.ToString(JsNumber.Round(100 * t.Size));
+        var line = "<a:solidFill><a:srgbClr val=\"" + t.Border + "\"/></a:solidFill><a:prstDash val=\"solid\"/><a:round/><a:headEnd type=\"none\" w=\"med\" len=\"med\"/><a:tailEnd type=\"none\" w=\"med\" len=\"med\"/>";
+        var lineWidth = JsNumber.ToString(JsNumber.Round(12700 * t.BorderPt));
+        foreach (var row in t.Rows)
+        {
+            sb.Append("<a:tr h=\"0\">");
+            foreach (var cell in row)
+            {
+                sb.Append("<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr indent=\"0\" marL=\"0\"><a:buNone/></a:pPr>");
+                if (cell.Length > 0)
+                {
+                    sb.Append("<a:r><a:rPr lang=\"en-US\" sz=\"").Append(size).Append("\" dirty=\"0\"><a:solidFill><a:srgbClr val=\"").Append(t.Color).Append("\"/></a:solidFill>");
+                    AppendFont(sb, t.Font).Append("</a:rPr><a:t>").Append(PptxChart.O(cell)).Append("</a:t></a:r>");
+                }
+
+                sb.Append("<a:endParaRPr lang=\"en-US\" sz=\"").Append(size).Append("\" dirty=\"0\"><a:latin typeface=\"").Append(t.Font)
+                    .Append("\" charset=\"0\"/><a:ea typeface=\"").Append(t.Font).Append("\" charset=\"0\"/><a:cs typeface=\"").Append(t.Font)
+                    .Append("\" charset=\"0\"/></a:endParaRPr></a:p></a:txBody>");
+                sb.Append("<a:tcPr marL=\"91440\" marR=\"91440\" marT=\"45720\" marB=\"45720\">");
+                foreach (var side in new[] { "lnL", "lnR", "lnT", "lnB" })
+                {
+                    sb.Append("<a:").Append(side).Append(" w=\"").Append(lineWidth).Append("\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\">").Append(line).Append("</a:").Append(side).Append('>');
+                }
+
+                sb.Append("<a:solidFill><a:srgbClr val=\"").Append(t.Fill).Append("\"/></a:solidFill>  </a:tcPr> </a:tc>");
+            }
+
+            sb.Append("</a:tr>");
+        }
+
+        sb.Append("      </a:tbl>    </a:graphicData>  </a:graphic></p:graphicFrame>");
     }
 
     private static string SlideRels(Slide slide, int number, int chart)
@@ -453,6 +543,29 @@ public static partial class SlideDeck
         sb.Append($"<Relationship Id=\"rId{count + 5}\" Type=\"{OfficeRel}/theme\" Target=\"theme/theme1.xml\"/>");
         sb.Append($"<Relationship Id=\"rId{count + 6}\" Type=\"{OfficeRel}/tableStyles\" Target=\"tableStyles.xml\"/>");
         return sb.Append("</Relationships>").ToString();
+    }
+
+    /// <summary>Chủ đề mặc định của PptxGenJS: phông tiêu đề Calibri Light, phông nội dung Calibri.</summary>
+    private static string DefaultTheme()
+    {
+        var theme = Text("theme1.xml");
+        const string aptos = "<a:latin typeface=\"Aptos\"/>";
+        foreach (var (group, font) in new[]
+        {
+            ("<a:majorFont>", "<a:latin typeface=\"Calibri Light\" panose=\"020F0302020204030204\"/>"),
+            ("<a:minorFont>", "<a:latin typeface=\"Calibri\" panose=\"020F0502020204030204\"/>"),
+        })
+        {
+            var at = theme.IndexOf(group + aptos, StringComparison.Ordinal);
+            if (at < 0)
+            {
+                throw new InvalidOperationException("Chủ đề của tệp trình chiếu không có phông Aptos ở " + group);
+            }
+
+            theme = theme[..(at + group.Length)] + font + theme[(at + group.Length + aptos.Length)..];
+        }
+
+        return theme;
     }
 
     /// <summary>Phần cố định của PptxGenJS (tài nguyên nhúng Pptx/Parts), từng byte.</summary>

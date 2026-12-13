@@ -332,7 +332,13 @@ internal sealed class BridgeHost(
 
         if (AnalysisBridge.ExportMethods.Contains(method))
         {
-            SaveExport(id, method, p);
+            SaveExport(id, method, () => analysis.BeginExport(method, p, work.CurrentTier()));
+            return;
+        }
+
+        if (HmedBridge.ExportMethods.Contains(method))
+        {
+            SaveExport(id, method, () => hmed.BeginExport(method, p, work.CurrentTier()));
             return;
         }
 
@@ -411,15 +417,16 @@ internal sealed class BridgeHost(
 
     /// <summary>
     /// Lệnh xuất tệp (<c>analysis.exportReport</c>, <c>analysis.exportQuality</c>, <c>analysis.exportDedup</c>,
-    /// <c>analysis.exportNd30</c>, <c>analysis.exportCharts</c>, <c>analysis.exportSlides</c>, <c>analysis.exportEmbed</c>): dựng tệp ở luồng nền, mở hộp thoại chọn thư mục (Photino không điền sẵn được tên tệp trong
+    /// <c>analysis.exportNd30</c>, <c>analysis.exportCharts</c>, <c>analysis.exportSlides</c>, <c>analysis.exportEmbed</c>,
+    /// <c>hmed.exportExcel</c>, <c>hmed.exportSlides</c>): dựng tệp ở luồng nền, mở hộp thoại chọn thư mục (Photino không điền sẵn được tên tệp trong
     /// hộp thoại lưu, nên HEAD đặt tên mặc định như HEAD 1.0), ghi tệp mới không ghi đè, rồi ghi nhật ký và nhớ thư mục trên luồng giao diện. Mỗi lúc chỉ một lần xuất.
     /// </summary>
-    private void SaveExport(int id, string method, JsonNode? p)
+    private void SaveExport(int id, string method, Func<Func<ExportFile>> begin)
     {
         Func<ExportFile> build;
         try
         {
-            build = analysis.BeginExport(method, p, work.CurrentTier());
+            build = begin();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

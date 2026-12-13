@@ -6,14 +6,14 @@ namespace Head.Engine.Hmed;
 public static class HmedInsights
 {
     /// <summary><c>fmtInt</c>: số nguyên theo vi-VN; null thì "–".</summary>
-    internal static string Int(double? v) => v is { } x && double.IsFinite(x) ? ViLocale.Number(JsNumber.Round(x)) : "–";
+    public static string Int(double? v) => v is { } x && double.IsFinite(x) ? ViLocale.Number(JsNumber.Round(x)) : "–";
 
     /// <summary><c>fmtPct(num, den)</c>: "12,3%"; mẫu số 0 thì "–".</summary>
-    internal static string Pct(double num, double den) =>
+    public static string Pct(double num, double den) =>
         den == 0 || !double.IsFinite(num) || !double.IsFinite(den) ? "–" : Fixed(num / den * 100) + "%";
 
     /// <summary><c>fmtRate(rate)</c>.</summary>
-    internal static string Rate(double? rate) => rate is { } r && double.IsFinite(r) ? Fixed(r * 100) + "%" : "–";
+    public static string Rate(double? rate) => rate is { } r && double.IsFinite(r) ? Fixed(r * 100) + "%" : "–";
 
     private static string Fixed(double x)
     {

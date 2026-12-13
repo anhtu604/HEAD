@@ -6,7 +6,7 @@
 // Tỉnh, xã, tên tệp đều bịa; không có tệp thật nào được đọc.
 import type { AnalysisQuery } from "../work/analysis";
 import { mockAnalysis, mockMapShapes } from "./mockAnalysis";
-import { mockHmed } from "./mockHmed";
+import { checkHmedPictures, mockHmed } from "./mockHmed";
 import type { HmedQuery } from "../work/hmed";
 import { mockIssues } from "./mockIssues";
 import { checkMapPictures, mockExport, mockReports } from "./mockReports";
@@ -386,6 +386,18 @@ export function mockTransport(): Transport {
       const files = datasets.filter((d) => d.kind === "hmed" && d.active).length;
       if (files === 0) throw new SessionError("hmed.noData", "Chưa có tệp HMED.");
       return mockHmed(p as Partial<HmedQuery>, files);
+    },
+    "hmed.exportExcel": (p) => {
+      requireOpen();
+      if (!datasets.some((d) => d.kind === "hmed" && d.active)) throw new SessionError("hmed.noData", "Chưa có tệp HMED.");
+      checkHmedPictures(p.images);
+      return mockExport("Tong_hop_HMED_");
+    },
+    "hmed.exportSlides": (p) => {
+      requireOpen();
+      if (!datasets.some((d) => d.kind === "hmed" && d.active)) throw new SessionError("hmed.noData", "Chưa có tệp HMED.");
+      checkHmedPictures(p.images);
+      return mockExport("Trinh_chieu_HMED_", "pptx");
     },
     "analysis.mapShapes": () => {
       requireOpen();

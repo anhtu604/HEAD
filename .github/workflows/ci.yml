@@ -86,6 +86,10 @@ jobs:
       - name: Oracle phân tích HMED HEAD 1.0
         run: node oracle/hmed-probes.cjs
 
+      # Hai tệp xuất của Phân tích HMED (Tong_hop_HMED, Trinh_chieu_HMED), dựng từ kết quả của bước trên.
+      - name: Oracle xuất tệp HMED HEAD 1.0
+        run: node oracle/hmed-export-probes.cjs
+
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 

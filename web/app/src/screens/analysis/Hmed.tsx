@@ -1,9 +1,10 @@
 // Màn Phân tích HMED (concept đã duyệt 12/12/2026, nội dung theo tab Phân tích HMED của HEAD 1.0): chỉ số chính, trạng thái
 // điều trị theo cơ sở, cơ cấu trạng thái, quá hạn tái khám, bệnh nhân bắt đầu ARV, giữ chân theo năm bắt đầu, tháp tuổi,
-// nhóm đối tượng, tải lượng vi rút, lao, địa bàn và bản đồ xã, chất lượng dữ liệu, nhận định. Số liệu từ hmed.run.
+// nhóm đối tượng, tải lượng vi rút, lao, địa bàn và bản đồ xã, chất lượng dữ liệu, nhận định. Số liệu từ hmed.run. Cuối màn
+// là hai thẻ xuất tệp như HEAD 1.0 (Excel tổng hợp, trình chiếu), gửi kèm ảnh biểu đồ vẽ theo bộ lọc và chế độ đang xem.
 import { useState } from "react";
 import type { Bridge } from "../../bridge";
-import { MapLegend, MapView, useMapShapes } from "../../ui/CommuneMap";
+import { loadMapShapes, MapLegend, MapView, useMapShapes } from "../../ui/CommuneMap";
 import { BarList, Legend, Pyramid, Ring, YearChart } from "../../ui/charts";
 import { Button, Card, Segmented } from "../../ui/controls";
 import { CheckList, ChoiceList, PillMenu } from "../../ui/PillMenu";
@@ -13,6 +14,7 @@ import {
   HMED_FILTERS,
   HMED_STATUSES,
   arvRangePill,
+  hmedExportFiles,
   hmedFilterCount,
   hmedMapClass,
   pct,
@@ -24,7 +26,9 @@ import {
   type HmedResult,
   type Retention,
 } from "../../work/hmed";
+import { hmedPictures } from "../../work/hmedPictures";
 import { formatDate, formatNumber } from "../../work/work";
+import { ExportCard, ExportStatus, useExport } from "./ExportCard";
 
 type Update = (change: Partial<HmedQuery>) => void;
 
@@ -144,6 +148,9 @@ function CutoffPanel({ current, fallback, onApply }: { current: string; fallback
 }
 
 export function Hmed({ bridge, result, query, update }: { bridge: Bridge; result: HmedResult; query: HmedQuery; update: Update }) {
+  // Chế độ của biểu đồ bắt đầu ARV: ảnh xuất vẽ đúng chế độ đang xem, như HEAD 1.0 chụp biểu đồ đang hiện.
+  const [trendMode, setTrendMode] = useState<"quarter" | "year">("quarter");
+  const exporting = useExport(bridge);
   const r = result.report;
   const k = r.kpi;
   if (k.total === 0) {
@@ -156,6 +163,7 @@ export function Hmed({ bridge, result, query, update }: { bridge: Bridge; result
     );
   }
 
+  const files = hmedExportFiles(r.cutoffDate);
   const stats = [
     {
       k: "Tổng bệnh nhân",
@@ -198,7 +206,7 @@ export function Hmed({ bridge, result, query, update }: { bridge: Bridge; result
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <FacilityCard report={r} className="min-[1180px]:col-span-7" />
         <StatusCard report={r} className="min-[1180px]:col-span-5" />
-        <TrendCard report={r} className="min-[1180px]:col-span-7" />
+        <TrendCard report={r} mode={trendMode} onMode={setTrendMode} className="min-[1180px]:col-span-7" />
         <OverdueCard report={r} className="min-[1180px]:col-span-5" />
       </div>
 
@@ -234,6 +242,36 @@ export function Hmed({ bridge, result, query, update }: { bridge: Bridge; result
 
       <h2 className="mt-2.5 text-title2 font-semibold">Nhận định</h2>
       <InsightsCard report={r} />
+
+      <section aria-label="Xuất tệp" className="mt-2.5 flex flex-col gap-2.5">
+        <h2 className="text-title2 font-semibold">Xuất tệp</h2>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3.5">
+          {(
+            [
+              { method: "hmed.exportExcel", label: "Tổng hợp Excel", format: "xlsx", file: files.excel },
+              { method: "hmed.exportSlides", label: "Trình chiếu", format: "pptx", file: files.slides },
+            ] as const
+          ).map((x) => (
+            <ExportCard
+              key={x.method}
+              format={x.format}
+              label={x.label}
+              fileName={x.file}
+              busy={exporting.state.busy === x.method}
+              disabled={exporting.state.busy !== null}
+              describedBy="hmed-export-status"
+              onClick={() =>
+                exporting.run(x.method, async () => ({
+                  ...query,
+                  trendMode,
+                  images: await hmedPictures(r, result.map, trendMode, (key) => loadMapShapes(bridge, key)),
+                }))
+              }
+            />
+          ))}
+        </div>
+        <ExportStatus id="hmed-export-status" state={exporting.state} idle="Số liệu tổng hợp, không định danh, theo bộ lọc và ngày chốt đang xem; kèm ảnh các biểu đồ." />
+      </section>
     </>
   );
 }
@@ -309,8 +347,12 @@ function StatusCard({ report, className }: { report: HmedReport; className: stri
   );
 }
 
-function TrendCard({ report, className }: { report: HmedReport; className: string }) {
-  const [mode, setMode] = useState<"quarter" | "year">("quarter");
+function TrendCard({ report, mode, onMode, className }: {
+  report: HmedReport;
+  mode: "quarter" | "year";
+  onMode: (mode: "quarter" | "year") => void;
+  className: string;
+}) {
   const quarters = report.trend.byQuarter.slice(-20);
   const rows =
     mode === "year"
@@ -329,7 +371,7 @@ function TrendCard({ report, className }: { report: HmedReport; className: strin
             { value: "quarter", label: "Theo quý" },
             { value: "year", label: "Theo năm" },
           ]}
-          onChange={setMode}
+          onChange={onMode}
         />
       }
     >

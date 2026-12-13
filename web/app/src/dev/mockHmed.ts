@@ -215,3 +215,20 @@ export function mockHmed(q: Partial<HmedQuery>, files: number): HmedResult {
           },
   };
 }
+
+const CHART_KEYS = new Set(["trend", "status", "facility", "pyramid", "risk", "retention", "overdue", "vl", "tb", "ltbi", "province", "map"]);
+
+/**
+ * Như ChartPictures.Parse của C#: ảnh biểu đồ gửi kèm lệnh xuất HMED phải có khóa biết trước, là PNG (base64) và có tỷ lệ
+ * hợp lệ. Bản giả lập giữ lần gửi cuối ở window.__hmedExport để xem ảnh khi thử giao diện.
+ */
+export function checkHmedPictures(images: unknown): void {
+  if (images == null) return;
+  for (const [key, pic] of Object.entries(images as Record<string, unknown>)) {
+    const { png, ratio } = (pic ?? {}) as { png?: unknown; ratio?: unknown };
+    if (!CHART_KEYS.has(key) || typeof png !== "string" || !png.startsWith("iVBORw0KGgo") || typeof ratio !== "number" || !(ratio > 0.05 && ratio < 20)) {
+      throw new Error("Ảnh biểu đồ không hợp lệ.");
+    }
+  }
+  (window as unknown as { __hmedExport?: unknown }).__hmedExport = images;
+}

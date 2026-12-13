@@ -29,6 +29,18 @@ export const LIGHT_COLORS: Readonly<Record<string, string>> = {
   "--color-map-hatch-line": "#d5dbe2",
   "--color-ink": "#3a4a5c",
   "--color-muted": "#5c6c7f",
+  // Màu của ảnh biểu đồ HMED (hmedPictures.ts).
+  "--color-brand": "#005eaa",
+  "--color-brand-soft": "#88c3ea",
+  "--color-brand-pale": "#c0e9ff",
+  "--color-ok": "#497d0c",
+  "--color-warn": "#bb4d00",
+  "--color-alarm": "#af4448",
+  "--color-stop": "#29434e",
+  "--color-rule": "rgba(0, 42, 76, 0.15)",
+  "--color-s-a": "#005eaa",
+  "--color-s-c": "#88c3ea",
+  "--color-s-e": "#c9d3dc",
 };
 
 /** "var(--color-q3)" → "#7fbbe6"; mẫu gạch chéo → url(#h); màu đã là mã hex giữ nguyên. */
