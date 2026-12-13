@@ -101,6 +101,8 @@ function loadLegacyApp() {
         autoDates: () => ({ reg: kvpnAutoDate, nat: natAutoDate }),
       },
       dateUtils: HEADDateUtils,
+      // Ô ngày và trang của tệp Excel xuất (oracle/export-probes.cjs): excelDateCell, aoaToSheetVi.
+      excel: { excelDateCell, aoaToSheetVi, fmtDateVi },
       // Hàm cơ bản cho phép so khớp từng hàm (oracle/probes.cjs).
       fn: { H, G, at, ne, ee, xe, P, Rt, Jn, Ce, $i, $e, wt, ke, ie, Ci, be },
       communeLookup: () => ({ byName: qn, byCode: an }),

@@ -1,3 +1,6 @@
 # Địa giới xã: dòng JSON rồi tọa độ nén dạng nhị phân, không được đổi ký tự xuống dòng.
 legacy/src/data/geo.json binary
 src/Head.Engine/Data/geo.json binary
+
+# Phần cố định của tệp .xlsx (chép từ SheetJS 0.18.5): giữ nguyên từng byte, kể cả ký tự xuống dòng.
+src/Head.Export/Xlsx/Parts/*.xml binary

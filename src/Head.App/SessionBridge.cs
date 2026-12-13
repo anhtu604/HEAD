@@ -26,6 +26,9 @@ internal sealed class SessionBridge(SessionManager session)
         ["ui.theme"] = ["light", "dark", "auto"],
     };
 
+    /// <summary>Phiên đang mở khóa (CSDL mở).</summary>
+    public bool Unlocked => session.State == SessionState.Unlocked;
+
     public bool Handles(string method) =>
         method.StartsWith("session.", StringComparison.Ordinal) || method.StartsWith("prefs.", StringComparison.Ordinal);
 

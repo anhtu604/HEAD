@@ -6,6 +6,7 @@
 import type { AnalysisQuery } from "../work/analysis";
 import { mockAnalysis, mockMapShapes } from "./mockAnalysis";
 import { mockIssues } from "./mockIssues";
+import { mockExport, mockReports } from "./mockReports";
 import { mockRecord, mockRecords } from "./mockRecords";
 import type { PhcrParams } from "../work/issues";
 import type { Transport } from "../bridge";
@@ -268,6 +269,21 @@ export function mockTransport(): Transport {
       const d = datasets.find((x) => x.kind === "hivinfo" && x.active);
       if (!d) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
       return mockIssues((p as Partial<AnalysisQuery>).cutoff ?? null, tier as { id: string; area: Record<string, string | null> } | null, phcr);
+    },
+    "analysis.reports": (p) => {
+      requireOpen();
+      if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
+      return mockReports((p as Partial<AnalysisQuery>).cutoff ?? null);
+    },
+    "app.copyText": (p) => {
+      requireOpen();
+      void navigator.clipboard?.writeText(String(p.text ?? "")).catch(() => {});
+      return { copied: true };
+    },
+    "analysis.exportReport": () => {
+      requireOpen();
+      if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
+      return mockExport();
     },
     "analysis.phcrSet": (p) => {
       requireOpen();

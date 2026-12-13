@@ -107,7 +107,7 @@
 4. **Nạp dữ liệu:** người dùng bấm nạp tệp. Head.App mở hộp thoại hệ điều hành, Head.Import đọc tệp, nhận diện cột, lưu dòng gốc vào CSDL trong một transaction.
 5. **Phân tích:** Head.Engine dựng tập dữ liệu trong bộ nhớ: loại ca phụ, gộp trùng 3 bước, chuẩn hóa, 15 cờ lỗi logic, tổng hợp. Kết quả trung gian được giữ trong bộ nhớ của phiên.
 6. **Hiển thị:** giao diện gửi yêu cầu (tab, bộ lọc, kỳ báo cáo); Engine trả về số tổng hợp, đặc tả biểu đồ, dữ liệu bản đồ. Danh sách có định danh chỉ trả về theo trang, khi người dùng mở.
-7. **Xuất tệp:** giao diện gửi yêu cầu xuất; Head.App mở hộp thoại lưu; Head.Export tạo tệp và ghi.
+7. **Xuất tệp:** giao diện gửi yêu cầu xuất; Head.Export dựng tệp ở luồng nền; Head.App mở hộp thoại chọn thư mục và ghi tệp với tên mặc định như HEAD 1.0 (mục 13).
 8. **Khóa phiên:** hết thời gian chờ hoặc người dùng bấm khóa. Head.App xóa dữ liệu ca và khóa dữ liệu khỏi bộ nhớ, đóng CSDL, giao diện chuyển sang màn mở khóa.
 
 ---
@@ -124,7 +124,7 @@ Các lựa chọn dưới đây là đề xuất. Mục ghi **[Xác minh P0]** c
 | Mã hóa SQLite | SQLite3 Multiple Ciphers, lược đồ tương thích SQLCipher 4 (AES-256-CBC, HMAC-SHA512) | MIT | **[Xác minh P0]**: tên gói NuGet bundle, bản dựng cho osx-arm64 và linux-x64, tốc độ |
 | Sinh khóa, bọc khóa | NSec (libsodium): Argon2id, XChaCha20-Poly1305 | MIT, ISC | Cùng một cài đặt trên mọi hệ điều hành, không phụ thuộc AES-GCM của hệ điều hành |
 | Đọc Excel, CSV | Tự viết trong Head.Import: chép phần đọc xlsx và CSV của SheetJS 0.18.5 (zip bằng `System.IO.Compression`) | | Không dùng Sylvan: cách đọc ô ngày, ô trống, số 0 đầu, định dạng số của SheetJS không tái hiện được bằng thư viện khác. Khớp oracle 100% (P1, mục 9) |
-| Ghi xlsx, docx, pptx | DocumentFormat.OpenXml (Open XML SDK) | MIT | Chuyển thẳng cách sinh XML đang có trong `nd30-core.js` và phần biểu đồ Excel gốc |
+| Ghi xlsx, docx, pptx | Tự viết trong `Head.Export` (không thêm gói); xlsx dùng `XlsxWriter` | — | xlsx chép cách ghi của SheetJS 0.18.5 để tệp giống HEAD 1.0 từng byte (13/12/2026). docx, pptx: chuyển thẳng cách sinh XML đang có trong `nd30-core.js`; dùng Open XML SDK hay tự viết sẽ chốt khi làm |
 | Raster SVG sang PNG | Svg.Skia, SkiaSharp | MIT | Dùng cho bản đồ trong PowerPoint |
 | Cập nhật | Velopack | MIT | Windows, macOS, Linux (AppImage); cập nhật delta |
 | Nhật ký | Serilog, ghi tệp cục bộ | Apache-2.0 | Không ghi định danh (mục 14.4) |
@@ -525,7 +525,7 @@ Bố cục: thanh điều hướng dọc (`rail`) bên trái nhóm các tab theo
 
 ### 12.6. Concept đã duyệt (12/12/2026)
 
-Canvas thiết kế (riêng tư, số liệu minh họa của "Tỉnh An Hòa" giả): https://claude.ai/artifact/Tq9jD3u2mAqJMt4wFU1WYx
+Canvas thiết kế (số liệu minh họa của "Tỉnh An Hòa" giả): bản lưu trong `docs/concept/`, chỉ có trên máy, không đưa lên repo (15 tệp `.dc.html` và `canvas.json`, lưu 13/12/2026; bản trên Claude đã xóa)
 
 | Nhóm | Màn hình | Trạng thái |
 |---|---|---|
@@ -621,7 +621,7 @@ Chưa có: chế độ cảnh báo dịch PHCR trên bản đồ (làm cùng mà
 
 Kiểm thử: `tests/Head.Parity.Tests/QualityListParityTests.cs` so danh sách của mọi mục trong 188 lượt với HEAD 1.0 (`oracle/epi-probes.cjs`, mục `lists`; số hồ sơ, mã băm danh sách số dòng) và nội dung cần rà soát, lý do trùng của 959 hồ sơ trong hai tệp giả, đủ 15 loại cờ khi tính cả bảng ngẫu nhiên. Đã thử làm sai ranh giới khoảng "≤7 ngày" và chữ "Trạng thái ĐT": kiểm thử phát hiện. `AnalysisBridgeTests`: tuyến Viện, Trung ương bị từ chối; tìm, lọc xã, chi tiết, lý do gộp trùng ở tuyến tỉnh. `web/app/src/work/records.test.ts`. Nhóm nghi trùng hơn 2 hồ sơ chưa có trong dữ liệu thử; thứ tự hồ sơ cùng nhóm đã đối chiếu bằng đọc mã (sắp theo số dòng, bỏ chính hồ sơ).
 
-Chưa có: nút "Chép mã hồ sơ" (webview tắt quyền ghi bộ nhớ tạm từ JavaScript, cần một lệnh cầu nối riêng) và "Xuất danh sách" (làm cùng phần xuất tệp, §13).
+Chưa có: nút "Chép mã hồ sơ" (webview tắt quyền ghi bộ nhớ tạm từ JavaScript; lệnh cầu nối `app.copyText` đã có từ màn Báo cáo, §12.13) và "Xuất danh sách" (làm cùng phần xuất tệp, §13).
 
 ### 12.12. Màn Vấn đề (P3, bước 4, 13/12/2026)
 
@@ -638,7 +638,19 @@ Khác concept: biểu đồ của cảnh báo PHCR là bốn cột A, B, C, X (m
 
 Kiểm thử: `tests/Head.Parity.Tests/IssueParityTests.cs` so với HEAD 1.0 (`oracle/epi-probes.cjs`, mục `issues`, `phcr`, `phcrUnits`) trên 188 lượt thường và 208 lượt riêng của màn Vấn đề (ngưỡng ngẫu nhiên đủ mọi chế độ, tham số PHCR ngẫu nhiên): mã, mức, nhóm, trọng số, lời mô tả, hồ sơ liên quan (số, mã băm), "Tập trung ở đâu", "Kiểm tra trước khi kết luận"; PHCR của 9.883 lượt xã (số đếm, TB, SD, ngưỡng, mức, tiêu chí), thứ tự xã cảnh báo, tóm tắt theo tỉnh; 400 bộ số của `evaluatePhcrCounts` và `formatPhcrMessage`, khóa tỉnh, ngưỡng tháng, đọc tháng, tháng T mặc định. Mỗi mã có cả Đỏ và Vàng trong dữ liệu thử. Đã thử làm sai biểu thức hiện trạng cư trú và ngưỡng Đỏ của bản ghi trùng: kiểm thử phát hiện. Ranh giới đúng 365 ngày của tử vong sớm chưa có trong dữ liệu thử (đối chiếu bằng đọc mã: `≤ 365 ngày`). `AnalysisBridgeTests`: cảnh báo ở tuyến tỉnh, không lộ định danh, tham số PHCR làm sạch và lưu, danh sách hồ sơ của cảnh báo PHCR, tuyến Trung ương bị từ chối danh sách. `web/app/src/work/issues.test.ts`.
 
-Bước tiếp theo: phần xuất tệp (§13) hoặc tab Báo cáo.
+### 12.13. Màn Báo cáo (P3, bước 5, 13/12/2026)
+
+Theo concept đã duyệt (`docs/concept/BaoCao.dc.html`): thẻ xuất tệp, mục lục các bảng của tab Báo cáo HEAD 1.0 và bảng đang chọn, theo Bộ lọc chung (có kỳ báo cáo) và ngày chốt như màn Tình hình dịch.
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Cầu nối | `src/Head.App/AnalysisBridge.Reports.cs` | `analysis.reports { filter, period, cutoff }`: bảng 1–12 (`ReportTables.Epidemic`, 12b ở tuyến trung ương) và 13–19 (`ReportTables.Quality`; 16, 18, 19 chỉ khi tệp có cột tương ứng), tên tệp mặc định, dòng bộ lọc đang áp dụng. Chỉ số tổng hợp và tên địa bàn, mọi tuyến đều xem được. Dân số là `zzPopVal` chưa có số nhập tay; chưa có lựa chọn giữ ca phụ và gỡ gộp trùng (mặc định của HEAD 1.0). Phần nạp dữ liệu của `Begin` tách thành `Loader` để lệnh xuất dùng chung; lựa chọn của bộ lọc tách thành `FilterLists` (dùng cho cả `FiltersJson` và trang "Bo loc") |
+| Chép bảng | `src/Head.App/Clipboard.cs`, `app.copyText { text }` trong `Program.cs` | Webview tắt quyền dùng bộ nhớ tạm từ JavaScript (giữ nguyên), nên giao diện chép qua cầu nối. Windows: user32 (CF_UNICODETEXT, cửa sổ HEAD làm chủ); macOS: `pbcopy`; Linux: `wl-copy` hoặc `xclip`, `xsel` nếu máy có, không có thì báo lỗi rõ. Chỉ ghi, không đọc bộ nhớ tạm; chỉ khi phiên mở; tối đa 2 triệu ký tự. Bảng chép dạng tiêu đề, dòng trống, tiêu đề cột, các dòng, cách nhau bằng tab, số không nhóm hàng nghìn, dấu phẩy thập phân |
+| Giao diện | `screens/analysis/Reports.tsx`, `work/reports.ts` | Thẻ "Báo cáo 19 bảng" (XLSX, tên tệp), dòng trạng thái lưu; mục lục (số, tên bảng); thẻ bảng (tiêu đề, phần "So sánh cùng kỳ…" làm chữ phụ, cột số căn phải, "Chép bảng"), dính ở đầu khi cuộn trên màn rộng. Mục "Báo cáo" của thanh điều hướng dùng chung Bộ lọc chung và ngày chốt với các màn phân tích |
+
+Kiểm thử: `AnalysisBridgeTests.Reports_give_the_tables_and_export_the_workbook_with_its_filter_sheet` (bảng của tệp mẫu, dòng bộ lọc, không lộ định danh, tệp xuất có trang "Bo loc" với tuyến, nguồn, bộ lọc, ghi chú số tham chiếu; ghi không đè, nhật ký không có đường dẫn, nhớ thư mục, từ chối đường dẫn mạng, phiên khóa). `web/app/src/work/reports.test.ts`. Ghi bộ nhớ tạm đã thử trên Windows (chữ Việt, tab, xuống dòng); macOS, Linux chưa thử.
+
+Bước tiếp theo: các tệp xuất còn lại của §13 (báo cáo theo tuyến NĐ30, danh sách chất lượng có định danh, trình chiếu, HTML nhúng).
 
 ---
 
@@ -646,7 +658,7 @@ Bước tiếp theo: phần xuất tệp (§13) hoặc tab Báo cáo.
 
 | Tệp | Tên tệp hiện tại | Cách làm trong HEAD 2.0 |
 |---|---|---|
-| Báo cáo 19 bảng | `Bao_cao_HIV_YYYYMMDD.xlsx` | Open XML SDK, sheet "Bo loc" đầu tiên |
+| Báo cáo 19 bảng | `Bao_cao_HIV_YYYYMMDD.xlsx` | **Đã làm** (13.1): `XlsxWriter` + `ReportWorkbook`, sheet "Bo loc" đầu tiên |
 | Báo cáo theo tuyến (Word, Excel NĐ30) | `Bao_cao_HIV_tuyen_xa_…`, `…_tuyen_tinh_…`, `…_khu_vuc_…`, `…_toan_quoc_…` | Chuyển cách sinh XML của `nd30-core.js`, `report-xa.js`, `report-tier.js` |
 | Biểu đồ ra Excel | `HEAD_BieuDo_…` | Biểu đồ gốc Excel từ `ChartSpec` |
 | Danh sách chất lượng | `Danh_sach_chat_luong_du_lieu_…` | Nhiều sheet kèm "Muc luc"; chỉ khi tuyến cho phép xuất định danh |
@@ -664,6 +676,18 @@ Quy tắc chung:
 - Kiểm tra quyền xuất định danh ở C# (không chỉ ẩn nút trên giao diện).
 - Chỉ ghi vào ổ cục bộ; từ chối đường dẫn mạng UNC như HEAD 1.0.
 - Ghi `audit_log`: loại tệp, tên tệp, số dòng; không ghi đường dẫn đầy đủ.
+
+### 13.1. Báo cáo 19 bảng (13/12/2026)
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Ghi xlsx | `src/Head.Export/Xlsx/XlsxWriter.cs`, `Xlsx/Parts/theme1.xml`, `metadata.xml` | Chép cách ghi của SheetJS 0.18.5 (`XLSX.write` của HEAD 1.0): thứ tự phần trong gói zip, ô chữ `t="str"` không có bảng chuỗi dùng chung, `xml:space="preserve"`, thoát ký tự điều khiển `_xhhhh_`, định dạng số 56 luôn có và định dạng riêng từ số 60, độ rộng cột theo `wch`, ngày theo mốc 1899 có lệch giờ địa phương (+30 giây như SheetJS), `ignoredErrors`. Hai phần cố định nhúng nguyên byte (`.gitattributes` đánh dấu `binary` để Git không đổi xuống dòng). Ngày giờ trong zip cố định (1980-01-01): cùng dữ liệu cho cùng tệp |
+| Dựng sổ | `src/Head.Export/Reports/ReportWorkbook.cs` | Chép `la()`: trang "Bo loc" (tiêu đề theo tuyến, tuyến công tác, đơn vị, phạm vi so sánh, số đối chiếu KVPN hoặc ghi chú khi còn trống, nguồn, mốc tính còn sống, ngày chốt, ngày tạo theo giờ Việt Nam bỏ phần mili giây, bộ lọc đang áp dụng theo `mi`/`ln`, kỳ báo cáo, so sánh theo năm, ghi chú gộp trùng), rồi mỗi bảng một trang; tên trang theo `n()`; độ rộng cột 10–45. `FilterSummary` chép `mi` ("Loại ca …" khi chỉ bỏ 1–2 mục, "a, b, c và n mục khác") |
+| Lưu tệp | `Program.cs` (`ExportReport`), `src/Head.App/ExportTarget.cs` | Photino 4.0.16 không điền sẵn được tên tệp trong hộp thoại lưu trên cả ba hệ điều hành, nên người dùng chọn thư mục và HEAD đặt tên `Bao_cao_HIV_yyyymmdd.xlsx` như HEAD 1.0; trùng tên thì thêm " (2)", " (3)"…, không ghi đè. Từ chối đường dẫn UNC và ổ mạng. Dựng tệp ở luồng nền, mỗi lúc một lần xuất. Nhật ký `export`: loại `report19`, tên tệp, số trang, số dòng, không có đường dẫn. Thư mục lần trước lưu ở cài đặt `export.folder` (CSDL mã hóa) để hộp thoại mở sẵn ở đó |
+
+Khác HEAD 1.0: ở tuyến xã HEAD 1.0 xuất báo cáo tuyến xã (`HEADReportXa`) thay cho 19 bảng; HEAD 2.0 xuất 19 bảng ở mọi tuyến, báo cáo tuyến xã NĐ30 làm cùng các báo cáo theo tuyến. Ô số tham chiếu KVPN, cả nước chưa có ở HEAD 2.0 nên trang "Bo loc" luôn ghi chú số còn trống (tuyến xã dùng số toàn tỉnh tính từ tệp). Bảng định dạng số của SheetJS trong HEAD 1.0 còn giữ định dạng của tệp đã nạp; HEAD 2.0 không chép điều này (xem `oracle/README.md`).
+
+Kiểm thử: `tests/Head.Parity.Tests/ExportParityTests.cs` so 33 sổ do SheetJS của HEAD 1.0 ghi (`oracle/export-probes.cjs`: 28 lượt báo cáo từ `epi.oracle.json` với nguồn, bộ lọc, ngày giả; tên trang khó; chữ, số, ngày, hình dạng bảng) với `XlsxWriter`: mọi phần giống từng byte; đọc lại gói zip. `FilterSummaryTests` (10 trường hợp của `mi`, thứ tự `ln`). Chưa mở thử tệp bằng Excel, LibreOffice trên máy này; tệp giống từng byte với tệp HEAD 1.0 vẫn mở được.
 
 ---
 

@@ -144,6 +144,30 @@ ngưỡng tháng gợi ý (`normalizeProvinceKey`, `getSuggestedMinMonthly`), ng
 
 Chưa gồm phần khóa bộ lọc tỉnh, xã theo tuyến (`applyTierScopeToControls`), thuộc giao diện bộ lọc.
 
+## Ghi xlsx (`export-probes.cjs`)
+
+```
+node oracle/export-probes.cjs
+```
+
+Cần `oracle/out/epi.oracle.json` (chạy `epi-probes` trước). Ghi `oracle/out/export.oracle.json`: 33 sổ Excel do SheetJS
+0.18.5 của HEAD 1.0 ghi ra (`XLSX.write`, `type: "array"`), mỗi sổ là danh sách phần của gói zip theo đúng thứ tự (đường
+dẫn và nội dung). SheetJS được nạp lại cho từng sổ, vì bảng định dạng số của nó là biến toàn cục.
+
+| Sổ | Nội dung |
+|---|---|
+| `report-0` … `report-27` | "Báo cáo 19 bảng" của 28 lượt trong `epi.oracle.json`: chép phần dựng sổ của `la()` (trang "Bo loc" rồi mỗi bảng `[[tiêu đề], [], tiêu đề cột, …dòng]`, tên trang `n()`, độ rộng cột 10–45). Tuyến, khối KVPN, kỳ báo cáo lấy từ lượt; nguồn, ngày tạo, bộ lọc đang áp dụng, ngày chốt và ngày tính còn sống (có cả ô trống) lấy từ danh sách giả trong tệp |
+| `report-naming` | Tên trang trùng, có ký tự cấm, dài quá 31 ký tự, rỗng; KVPN hai cấp; số gỡ gộp trùng 1.234 |
+| `sheet-text`, `sheet-numbers`, `sheet-dates`, `sheet-shape` | `aoa_to_sheet` với chữ có ký tự điều khiển, khoảng trắng đầu cuối, xuống dòng, ký tự cần thoát; số nguyên, thập phân, âm, rất lớn, rất nhỏ; ngày 1899, 1900, 1911, 1944, 1960, 1975 với nhiều định dạng; ô `null`, dòng rỗng, độ rộng cột |
+
+Phần cần cho việc dựng sổ được mở thêm ở `lib/legacy-app.cjs`: `excel.excelDateCell`, `excel.aoaToSheetVi`,
+`excel.fmtDateVi`. So với HEAD 2.0 ở `XlsxWriter` và `ReportWorkbook` (`tests/Head.Parity.Tests/ExportParityTests.cs`):
+mọi phần của mọi sổ giống từng byte.
+
+Khác biệt đã biết, không chép: trong HEAD 1.0, bảng định dạng số toàn cục của SheetJS còn giữ các định dạng của tệp đã
+nạp trước đó, nên `styles.xml` của sổ xuất có thể kèm định dạng thừa tùy tệp đã mở. HEAD 2.0 chỉ ghi định dạng số 56 (luôn
+có ở SheetJS) và các định dạng sổ thật sự dùng.
+
 ## Nội dung JSON của `run.cjs` (định dạng 1)
 
 | Mục | Nguồn trong HEAD 1.0 |

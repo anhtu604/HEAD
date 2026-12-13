@@ -10,6 +10,7 @@ import { formatBytes, tierBadge, type DataList, type TierId, type TierSelection 
 import { Epidemic } from "../screens/analysis/Epidemic";
 import { CutoffPill, FilterBar } from "../screens/analysis/FilterBar";
 import { Issues } from "../screens/analysis/Issues";
+import { Reports } from "../screens/analysis/Reports";
 import { Quality } from "../screens/analysis/Quality";
 import { headerLine, type AnalysisResult } from "../work/analysis";
 import { useAnalysis } from "../work/useAnalysis";
@@ -80,7 +81,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   const badge = tierBadge(tier);
   const activeId = data.datasets.find((d) => d.kind === "hivinfo" && d.active)?.id ?? null;
   const analysis = useAnalysis(bridge, activeId);
-  const analytic = screen === "epi" || screen === "quality" || screen === "issues";
+  const analytic = screen === "epi" || screen === "quality" || screen === "issues" || screen === "reports";
   const result = analysis.result;
 
   return (
@@ -155,7 +156,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
               {headerLine(result)}
             </span>
           ) : null}
-          {(screen === "quality" || screen === "issues") && result ? <CutoffPill result={result} query={analysis.query} update={analysis.update} /> : null}
+          {(screen === "quality" || screen === "issues" || screen === "reports") && result ? <CutoffPill result={result} query={analysis.query} update={analysis.update} /> : null}
         </header>
         {analytic && result ? (
           <FilterBar result={result} query={analysis.query} update={analysis.update} withPeriod={screen !== "quality"} />
@@ -185,6 +186,8 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                 <Epidemic bridge={bridge} result={result} tier={tier} query={analysis.query} update={analysis.update} />
               ) : screen === "issues" ? (
                 <Issues bridge={bridge} tier={tier} query={analysis.query} />
+              ) : screen === "reports" ? (
+                <Reports bridge={bridge} query={analysis.query} />
               ) : (
                 <Quality bridge={bridge} result={result} tier={tier} query={analysis.query} update={analysis.update} />
               )

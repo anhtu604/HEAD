@@ -24,3 +24,6 @@ testdata/
 keystore.json
 
 *.log
+
+# Bản concept giao diện: chỉ giữ trên máy (tài khoản Claude dùng chung)
+docs/concept/

@@ -94,7 +94,7 @@ internal sealed partial class AnalysisBridge
     public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier)
     {
         if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record" or "analysis.issues"
-            or "analysis.phcrSet"))
+            or "analysis.phcrSet" or "analysis.reports"))
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
         }
@@ -137,10 +137,33 @@ internal sealed partial class AnalysisBridge
             list = RecordsRequest.Parse(p, needSrc: method == "analysis.record");
         }
 
-        var info = db.Datasets.Active(DatasetKinds.HivInfo) ?? throw new BridgeException("analysis.noData", "Chưa có tệp HIV INFO.");
         var request = AnalysisRequest.Parse(p);
         var phcr = ReadPhcr(db);
-        var today = DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
+        var today = Today();
+        var load = Loader(db, tier, today);
+        return () =>
+        {
+            var data = load();
+            return method switch
+            {
+                "analysis.records" => Records(data, request, list!, phcr, today),
+                "analysis.record" => Record(data, request, list!, phcr, today),
+                "analysis.issues" => Issues(data, request, phcr, today),
+                "analysis.reports" => Reports(data, request, today),
+                _ => Run(data, request, today),
+            };
+        };
+    }
+
+    private DateOnly Today() => DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
+
+    /// <summary>
+    /// Trên luồng giao diện: tìm bộ HIV INFO đang dùng và (khi chưa có trong bộ nhớ) đọc dòng gốc từ CSDL. Hàm trả về chạy ở
+    /// luồng nền: dùng lại bộ đã nạp cùng tuyến, hoặc kết quả nạp cùng tệp khác tuyến, hoặc chạy các bước nạp.
+    /// </summary>
+    private Func<LoadedAnalysis> Loader(HeadDatabase db, Tier? tier, DateOnly today)
+    {
+        var info = db.Datasets.Active(DatasetKinds.HivInfo) ?? throw new BridgeException("analysis.noData", "Chưa có tệp HIV INFO.");
         LoadedAnalysis? cached;
         IntakeResult? reuse = null;
         lock (gate)
@@ -165,13 +188,7 @@ internal sealed partial class AnalysisBridge
                 adopted = null;
             }
 
-            return method switch
-            {
-                "analysis.records" => Records(data, request, list!, phcr, today),
-                "analysis.record" => Record(data, request, list!, phcr, today),
-                "analysis.issues" => Issues(data, request, phcr, today),
-                _ => Run(data, request, today),
-            };
+            return data;
         };
     }
 
@@ -399,36 +416,50 @@ internal sealed partial class AnalysisBridge
         _ => [FilterKeys.Province, FilterKeys.Region, FilterKeys.CommuneKey],
     };
 
-    private static JsonObject FiltersJson(LoadedAnalysis data, IReadOnlyDictionary<string, IReadOnlySet<string>> selection, IReadOnlyList<string> areaKeys)
+    /// <summary>
+    /// Lựa chọn của các bộ lọc chung đang hiện theo tuyến, theo thứ tự hiển thị: tỉnh, khu vực, xã (lọc theo tỉnh, khu vực đã
+    /// chọn), cư trú, giới, tuổi, đối tượng. Xã kèm tên tỉnh làm chữ phụ.
+    /// </summary>
+    private static List<(string Key, List<(string Value, string Label, string? Hint)> Options)> FilterLists(
+        LoadedAnalysis data, IReadOnlyDictionary<string, IReadOnlySet<string>> selection, IReadOnlyList<string> areaKeys)
     {
         var rows = data.Scoped;
         var provinces = selection.GetValueOrDefault(FilterKeys.Province);
         var regions = selection.GetValueOrDefault(FilterKeys.Region);
-        var options = new JsonObject();
+        var lists = new List<(string, List<(string, string, string?)>)>();
+        static List<(string, string, string?)> Plain(IEnumerable<string> values) => [.. values.Select(v => (v, v, (string?)null))];
         if (areaKeys.Contains(FilterKeys.Province))
         {
-            options[FilterKeys.Province] = Options(FilterOptions.Provinces(rows));
+            lists.Add((FilterKeys.Province, Plain(FilterOptions.Provinces(rows))));
         }
 
         if (areaKeys.Contains(FilterKeys.Region))
         {
-            options[FilterKeys.Region] = Options(FilterOptions.Regions(rows, provinces));
+            lists.Add((FilterKeys.Region, Plain(FilterOptions.Regions(rows, provinces))));
         }
 
         if (areaKeys.Contains(FilterKeys.CommuneKey))
         {
-            options[FilterKeys.CommuneKey] = Array(FilterOptions.Communes(rows, provinces, regions).Select(c => (JsonNode?)new JsonObject
-            {
-                ["value"] = c.Key,
-                ["label"] = c.Name,
-                ["hint"] = c.Province.Length > 0 ? c.Province : null,
-            }));
+            lists.Add((FilterKeys.CommuneKey, [.. FilterOptions.Communes(rows, provinces, regions)
+                .Select(c => (c.Key, c.Name, c.Province.Length > 0 ? c.Province : null))]));
         }
 
-        options[FilterKeys.Residence] = Options(FilterOptions.Residences(rows));
-        options[FilterKeys.Sex] = Options(FilterOptions.Sexes(rows));
-        options[FilterKeys.Age] = Options(FilterOptions.Ages(rows));
-        options[FilterKeys.Risk] = Options(FilterOptions.Risks(rows));
+        lists.Add((FilterKeys.Residence, Plain(FilterOptions.Residences(rows))));
+        lists.Add((FilterKeys.Sex, Plain(FilterOptions.Sexes(rows))));
+        lists.Add((FilterKeys.Age, Plain(FilterOptions.Ages(rows))));
+        lists.Add((FilterKeys.Risk, Plain(FilterOptions.Risks(rows))));
+        return lists;
+    }
+
+    private static JsonObject FiltersJson(LoadedAnalysis data, IReadOnlyDictionary<string, IReadOnlySet<string>> selection, IReadOnlyList<string> areaKeys)
+    {
+        var options = new JsonObject();
+        foreach (var (key, list) in FilterLists(data, selection, areaKeys))
+        {
+            options[key] = Array(list.Select(o => (JsonNode?)(o.Hint is null && key != FilterKeys.CommuneKey
+                ? new JsonObject { ["value"] = o.Value, ["label"] = o.Label }
+                : new JsonObject { ["value"] = o.Value, ["label"] = o.Label, ["hint"] = o.Hint })));
+        }
 
         var applied = new JsonObject();
         foreach (var (key, values) in selection)
@@ -630,9 +661,6 @@ internal sealed partial class AnalysisBridge
     }
 
     private static JsonObject Pair(string label, int value) => new() { ["label"] = label, ["value"] = value };
-
-    private static JsonArray Options(IEnumerable<string> values) =>
-        Array(values.Select(v => (JsonNode?)new JsonObject { ["value"] = v, ["label"] = v }));
 
     private static JsonArray Array(IEnumerable<JsonNode?> items) => new([.. items]);
 

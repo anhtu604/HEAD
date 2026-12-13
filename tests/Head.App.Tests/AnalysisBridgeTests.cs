@@ -412,6 +412,64 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Equal(PhcrDefaults, Issues()["phcr"]!["params"]!.ToJsonString());
     }
 
+    [Fact]
+    public void Reports_give_the_tables_and_export_the_workbook_with_its_filter_sheet()
+    {
+        ImportSample();
+        SetProvinceTier();
+        var p = new JsonObject { ["filter"] = new JsonObject { ["sex"] = new JsonArray("Nam") } };
+        var r = analysis.Begin("analysis.reports", p, work.CurrentTier())()!;
+        // Bảng 16, 18, 19 chỉ có khi tệp có các cột tương ứng (nơi lấy máu, ngày chuyển GSCB): tệp mẫu có 12 + 5 bảng.
+        Assert.Equal(12, r["epiCount"]!.GetValue<int>());
+        Assert.Equal(17, r["tables"]!.AsArray().Count);
+        Assert.Matches(@"^Bao_cao_HIV_\d{8}\.xlsx$", r["fileName"]!.GetValue<string>());
+        var filters = r["filters"]!.AsArray();
+        Assert.Equal("Giới tính", Assert.Single(filters)!["label"]!.GetValue<string>());
+        Assert.Equal("Nam", filters[0]!["value"]!.GetValue<string>());
+        var text = r.ToJsonString();
+        Assert.DoesNotContain("BN00", text);
+        Assert.DoesNotContain("Nguyễn Văn Thử", text);
+
+        // Tệp xuất: trang "Bo loc" rồi 19 bảng; trang đầu ghi tuyến, nguồn, bộ lọc và ghi chú số tham chiếu còn trống.
+        var file = analysis.BeginExport(p, work.CurrentTier())();
+        Assert.Equal(18, file.Sheets);
+        Assert.Equal(r["fileName"]!.GetValue<string>(), file.FileName);
+        using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(file.Bytes)))
+        {
+            Assert.NotNull(zip.GetEntry("xl/worksheets/sheet18.xml"));
+            using var reader = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+            var sheet = reader.ReadToEnd();
+            Assert.Contains("BÁO CÁO SỐ LIỆU HIV", sheet);
+            Assert.Contains("hivinfo_thu.csv", sheet);
+            Assert.Contains("<v>Giới tính</v>", sheet);
+            Assert.Contains("Ghi chú đối chiếu", sheet);
+            Assert.DoesNotContain("BN00", sheet);
+        }
+
+        // Ghi vào thư mục: không ghi đè tệp cùng tên; nhật ký ghi tên tệp, không ghi đường dẫn; nhớ thư mục cho lần sau.
+        var folder = Directory.CreateDirectory(Path.Combine(dir.FullName, "xuat")).FullName;
+        Assert.Equal(file.FileName, ExportTarget.Write(folder, file.FileName, file.Bytes));
+        var second = ExportTarget.Write(folder, file.FileName, file.Bytes);
+        Assert.Equal(Path.GetFileNameWithoutExtension(file.FileName) + " (2).xlsx", second);
+        analysis.Exported(file, folder, second);
+        var entry = session.Database.Audit.Recent().First();
+        Assert.Equal(AuditKinds.Export, entry.Kind);
+        Assert.Contains(second, entry.Detail);
+        Assert.Contains("\"type\":\"report19\"", entry.Detail);
+        Assert.DoesNotContain("xuat", entry.Detail);
+        Assert.Equal(folder, analysis.BeginExport(p, work.CurrentTier())().Folder);
+
+        // Đường dẫn mạng bị từ chối.
+        Assert.True(ExportTarget.IsNetwork(@"\\may-chu\chia-se"));
+        Assert.True(ExportTarget.IsNetwork("//may-chu/chia-se"));
+        Assert.False(ExportTarget.IsNetwork(folder));
+        Assert.Equal("export.network", Assert.Throws<BridgeException>(() => ExportTarget.Write(@"\\may-chu\chia-se", "a.xlsx", [1])).Code);
+
+        // Phiên khóa: không dựng được tệp.
+        session.Lock(LockReason.Manual);
+        Assert.Throws<BridgeException>(() => analysis.BeginExport(p, work.CurrentTier()));
+    }
+
     private const string PhcrDefaults = """{"minExcess":2,"sdMode":"sample","evalMonth":"","minMonthlyByProvince":{}}""";
 
     private object? CachedField(string name) =>

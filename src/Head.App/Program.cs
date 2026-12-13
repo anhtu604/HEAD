@@ -330,6 +330,12 @@ internal sealed class BridgeHost(
             return;
         }
 
+        if (method == "analysis.exportReport")
+        {
+            ExportReport(id, p);
+            return;
+        }
+
         if (AnalysisBridge.Handles(method))
         {
             Analyze(id, method, p);
@@ -351,8 +357,27 @@ internal sealed class BridgeHost(
                 "host.info" => HostInfo(),
                 "host.report" => Report(p),
                 "host.log" => Log(p),
+                "app.copyText" => CopyText(p),
                 _ => throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}"),
             });
+    }
+
+    /// <summary>
+    /// <c>app.copyText { text }</c>: chép chữ vào bộ nhớ tạm của hệ điều hành ("Chép bảng"). Chỉ khi phiên đang mở, vì chữ
+    /// chép lấy từ dữ liệu đã giải mã.
+    /// </summary>
+    private JsonNode? CopyText(JsonNode? p)
+    {
+        if (!session.Unlocked)
+        {
+            throw new BridgeException("locked", "Phiên đang khóa.");
+        }
+
+        var text = p?["text"] is JsonValue v && v.TryGetValue<string>(out var t)
+            ? t
+            : throw new BridgeException("invalid_params", "Thiếu nội dung cần chép.");
+        Clipboard.Write(text, window.WindowHandle);
+        return new JsonObject { ["copied"] = true };
     }
 
     /// <summary>Chạy lệnh và gửi kết quả hoặc lỗi. Phải gọi trên luồng giao diện.</summary>
@@ -376,6 +401,93 @@ internal sealed class BridgeHost(
     }
 
     private int importing;
+    private int exporting;
+
+    /// <summary>
+    /// <c>analysis.exportReport</c>: dựng sổ "Báo cáo 19 bảng" ở luồng nền, mở hộp thoại chọn thư mục (Photino không điền sẵn
+    /// được tên tệp trong hộp thoại lưu, nên HEAD đặt tên mặc định như HEAD 1.0), ghi tệp mới không ghi đè, rồi ghi nhật ký và
+    /// nhớ thư mục trên luồng giao diện. Mỗi lúc chỉ một lần xuất.
+    /// </summary>
+    private void ExportReport(int id, JsonNode? p)
+    {
+        const string method = "analysis.exportReport";
+        Func<ExportFile> build;
+        try
+        {
+            build = analysis.BeginExport(p, work.CurrentTier());
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Respond(id, method, () => throw ex);
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref exporting, 1, 0) != 0)
+        {
+            Respond(id, method, () => throw new BridgeException("export.busy", "Đang lưu một tệp khác."));
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            Func<JsonNode?> finish;
+            try
+            {
+                var file = build();
+                var start = file.Folder is { } f && Directory.Exists(f) && !ExportTarget.IsNetwork(f)
+                    ? f
+                    : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                var folders = window.ShowOpenFolder("Chọn thư mục lưu " + file.FileName, start, false);
+                if (folders is not { Length: > 0 } || string.IsNullOrEmpty(folders[0]))
+                {
+                    finish = () => new JsonObject { ["cancelled"] = true };
+                }
+                else
+                {
+                    var folder = folders[0];
+                    string saved;
+                    try
+                    {
+                        saved = ExportTarget.Write(folder, file.FileName, file.Bytes);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        throw new BridgeException("export.failed", "Không ghi được tệp vào thư mục này. Chọn thư mục khác.");
+                    }
+
+                    finish = () =>
+                    {
+                        analysis.Exported(file, folder, saved);
+                        return new JsonObject { ["saved"] = true, ["fileName"] = saved, ["folder"] = folder };
+                    };
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                finish = () => throw ex;
+            }
+
+            try
+            {
+                window.Invoke(() =>
+                {
+                    try
+                    {
+                        Respond(id, method, finish);
+                    }
+                    finally
+                    {
+                        Volatile.Write(ref exporting, 0);
+                    }
+                });
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+            {
+                // Cửa sổ đang đóng.
+                Volatile.Write(ref exporting, 0);
+            }
+        });
+    }
 
     /// <summary>
     /// <c>analysis.*</c>: đọc tuyến và dòng gốc trên luồng giao diện, tính ở luồng nền, gửi kết quả trên luồng giao diện.
