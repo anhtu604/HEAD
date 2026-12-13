@@ -16,7 +16,9 @@ const UI_MARKER = "  const chartExcelReportButton =";
 const PAYLOADS = { pl_maprows: "src/data/maprows.json", pl_geo: "src/data/geo.json" };
 
 function loadLegacyApp() {
-  const source = fs.readFileSync(path.join(LEGACY, "src", "app.js"), "utf8");
+  // Mã gốc trong git dùng LF; bản checkout trên Windows (autocrlf) thành CRLF. Đưa về LF để
+  // các chuỗi nhiều dòng (mã chạy trang nhúng) giống nhau trên mọi hệ điều hành.
+  const source = fs.readFileSync(path.join(LEGACY, "src", "app.js"), "utf8").replace(/\r\n/g, "\n");
   const cut = source.indexOf(UI_MARKER);
   if (cut < 0) throw new Error("Không tìm thấy điểm cắt trong legacy/src/app.js: " + UI_MARKER.trim());
 
