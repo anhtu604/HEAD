@@ -4,7 +4,7 @@
 // Thêm &data=1 để có sẵn tuyến tỉnh và một tệp HIV INFO giả (vào thẳng khung chính); &import=invalid để thử lỗi nạp tệp.
 // Tỉnh, xã, tên tệp đều bịa; không có tệp thật nào được đọc.
 import type { AnalysisQuery } from "../work/analysis";
-import { mockAnalysis } from "./mockAnalysis";
+import { mockAnalysis, mockMapShapes } from "./mockAnalysis";
 import type { Transport } from "../bridge";
 
 type Account = { name: string; password: string; recovery: string | null };
@@ -244,6 +244,11 @@ export function mockTransport(): Transport {
       const d = datasets.find((x) => x.kind === "hivinfo" && x.active);
       if (!d) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
       return mockAnalysis(p as Partial<AnalysisQuery>, tier as { id: string; area: Record<string, string | null> } | null, d);
+    },
+    "analysis.mapShapes": () => {
+      requireOpen();
+      const t = tier as { area: Record<string, string | null> } | null;
+      return mockMapShapes(t?.area.provinceName ?? undefined);
     },
     "data.remove": (p) => {
       requireOpen();

@@ -200,6 +200,7 @@ public sealed partial class IntakeParityTests
             Check(miss, at, "bảng 1–12", Text(ShowReports(ReportTables.Epidemic(summary.Epi, context))), Text(reports.GetProperty("epi")));
             Check(miss, at, "bảng 13–19", Text(ShowReports(ReportTables.Quality(summary, map, ReportTables.RegionsByCommune(raw), reportState))),
                 Text(reports.GetProperty("q")));
+            CompareMap(miss, at, run, records, deduped, quality, state, today);
         }
     }
 

@@ -179,7 +179,13 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
             areaLabel={tier.areaLabel}
             onRetry={() => analysis.update({})}
           >
-            {result ? screen === "epi" ? <Epidemic result={result} tier={tier} /> : <Quality result={result} /> : null}
+            {result ? (
+              screen === "epi" ? (
+                <Epidemic bridge={bridge} result={result} tier={tier} query={analysis.query} update={analysis.update} />
+              ) : (
+                <Quality bridge={bridge} result={result} tier={tier} query={analysis.query} update={analysis.update} />
+              )
+            ) : null}
           </AnalysisBody>
         ) : (
           <Empty />

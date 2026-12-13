@@ -196,6 +196,27 @@ public sealed partial class QualityAggregator(IReadOnlyList<string> columns, Col
     private bool RouteIssue(CaseRecord t) =>
         HivClassifier.RouteGroup(N(t, map.Route)) == HivClassifier.Unknown || flags.RiskRouteMismatch(t);
 
+    /// <summary>
+    /// Bản đồ chất lượng (<c>St</c>): tệp có cột để tính chỉ số không (thiếu CCCD/CMND cần cả hai cột, đường lây cần cột
+    /// đường lây, HTCT cần cột hiện trạng cư trú; cờ lỗi luôn tính được).
+    /// </summary>
+    public bool MapFieldAvailable(string field) => field switch
+    {
+        "missId" => map.Cccd.Length > 0 && map.Cmnd.Length > 0,
+        "missRoute" => map.Route.Length > 0,
+        "resReview" => map.ResCurrent.Length > 0,
+        _ => true,
+    };
+
+    /// <summary>Bản đồ chất lượng (<c>St</c>): hồ sơ có vấn đề theo chỉ số đã chọn.</summary>
+    public bool MapIssue(string field, CaseRecord t, DuplicateState state) => field switch
+    {
+        "missId" => Unknown(N(t, map.Cccd)) && Unknown(N(t, map.Cmnd)),
+        "missRoute" => RouteIssue(t),
+        "resReview" => ResidenceUnknown(t),
+        _ => t.AnyLogic || state.IsDuplicateRelated(t.Src),
+    };
+
     /// <summary><c>Gi</c>: 7 mục thiếu thông tin; null khi tệp không có cột của mục.</summary>
     private Func<CaseRecord, bool>?[] MissingChecks()
     {

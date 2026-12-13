@@ -15,6 +15,11 @@ public sealed class CommuneLookup
 
     private readonly record struct Entry(string? Region, bool Ambiguous);
 
+    private static readonly Lazy<CommuneLookup> DefaultLookup = new(LoadDefault);
+
+    /// <summary>Danh mục nhúng, nạp một lần (danh mục địa giới, không phải dữ liệu hồ sơ).</summary>
+    public static CommuneLookup Default => DefaultLookup.Value;
+
     /// <summary>Danh mục nhúng trong Head.Engine (bản chép của danh mục HEAD 1.0).</summary>
     public static CommuneLookup LoadDefault()
     {

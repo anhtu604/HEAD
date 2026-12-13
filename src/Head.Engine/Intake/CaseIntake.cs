@@ -53,8 +53,6 @@ public sealed record IntakeOptions(DateOnly ExportDate, int CurrentYear, bool Ke
 /// </summary>
 public static class CaseIntake
 {
-    private static readonly Lazy<CommuneLookup> DefaultCommunes = new(CommuneLookup.LoadDefault);
-
     /// <param name="table">Bảng đọc từ tệp.</param>
     /// <param name="options">Ngày xuất dữ liệu, năm hiện tại, chế độ giữ ca phụ, danh mục xã.</param>
     public static IntakeResult Prepare(ImportedTable table, IntakeOptions options)
@@ -103,7 +101,7 @@ public static class CaseIntake
         var tDedup = Task.Run(() => Deduplicator.Run(table.Columns, cols, keptRows, map, keptSrcs));
         var tSuspect = tDedup.ContinueWith(t => SuspectHtnsg.Find(table.Columns, t.Result.Rows, t.Result.Srcs, map), TaskScheduler.Default);
         var tCccd = Task.Run(() => CccdConflicts.Find(table.Columns, keptRows, keptSrcs, map));
-        var tNormalizer = Task.Run(() => new RecordNormalizer(table.Columns, map, options.Communes ?? DefaultCommunes.Value));
+        var tNormalizer = Task.Run(() => new RecordNormalizer(table.Columns, map, options.Communes ?? CommuneLookup.Default));
         var tRaw = tNormalizer.ContinueWith(t => t.Result.NormalizeAll(keptRows, keptSrcs), TaskScheduler.Default);
         var tFlags = Task.Run(() => new LogicFlags(table.Columns, map, options.ExportDate, options.CurrentYear));
         var tEvaluated = Task.WhenAll(tRaw, tFlags).ContinueWith(

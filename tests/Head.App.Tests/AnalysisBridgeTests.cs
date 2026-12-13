@@ -154,6 +154,48 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.False(r["filters"]!["applied"]!.AsObject().ContainsKey("communeKey"));
     }
 
+    /// <summary>
+    /// Bản đồ theo xã: hồ sơ của tỉnh ghép vào hai xã có ranh giới, số liệu theo thứ tự xã của analysis.mapShapes; lọc
+    /// theo một xã thì các xã khác ngoài bộ lọc địa bàn.
+    /// </summary>
+    [Fact]
+    public void Map_puts_records_into_communes_with_shapes_in_the_same_order()
+    {
+        ImportSample();
+        SetProvinceTier();
+        var map = Run()["map"]!["epi"]!;
+        Assert.Equal(0, map["unmatched"]!.GetValue<int>());
+        var key = map["key"]!.GetValue<string>();
+        var shapes = analysis.Begin("analysis.mapShapes", new JsonObject { ["key"] = key }, work.CurrentTier())()!;
+        var units = shapes["units"]!.AsArray();
+        Assert.Equal(units.Count, map["inFilter"]!.AsArray().Count);
+        Assert.All(map["inFilter"]!.AsArray(), x => Assert.True(x!.GetValue<bool>()));
+        Assert.StartsWith("M", units[0]!["d"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        double[] Values(JsonNode m, string id) =>
+            [.. m["metrics"]!.AsArray().First(x => x!["id"]!.GetValue<string>() == id)!["values"]!.AsArray().Select(v => v?.GetValue<double>() ?? 0)];
+        var alive = Values(map, "alive");
+        Assert.Equal(4, alive.Sum());
+        Assert.Equal(2, alive.Count(v => v > 0));
+        Assert.Equal(1, Values(map, "dead").Sum());
+
+        // Chỉ số chất lượng tính trên dữ liệu thô còn sống (có cả bản ghi trùng BN006).
+        var flag = map.Root["map"]!["quality"]!["fields"]!.AsArray().First(x => x!["id"]!.GetValue<string>() == "flag")!;
+        Assert.Equal(5, flag["denominators"]!.AsArray().Sum(v => v!.GetValue<int>()));
+
+        // Lọc theo một xã: chỉ xã đó trong bộ lọc địa bàn, các xã khác không có số.
+        var hit = Enumerable.Range(0, units.Count).First(i => alive[i] > 0);
+        var communeKey = map["communeKeys"]!.AsArray()[hit]!.AsArray()[0]!.GetValue<string>();
+        var one = Run(new JsonObject { ["filter"] = new JsonObject { ["communeKey"] = new JsonArray(communeKey) } })["map"]!["epi"]!;
+        var inFilter = one["inFilter"]!.AsArray().Select(x => x!.GetValue<bool>()).ToArray();
+        Assert.Equal(1, inFilter.Count(x => x));
+        Assert.True(inFilter[hit]);
+        Assert.Null(one["metrics"]!.AsArray()[0]!["values"]!.AsArray()[hit == 0 ? 1 : 0]);
+
+        var e = Assert.Throws<BridgeException>(() => analysis.Begin("analysis.mapShapes", new JsonObject { ["key"] = "79,xx" }, null)());
+        Assert.Equal("analysis.invalid", e.Code);
+    }
+
     [Fact]
     public void Result_holds_no_personal_fields()
     {

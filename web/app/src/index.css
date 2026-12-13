@@ -97,6 +97,26 @@
   --color-s-e: #c9d3dc;
 
   /*
+   * Bản đồ theo xã (concept Tình hình dịch): q1–q5 là 5 mức đếm ca, tỷ lệ (nhạt → đậm, cùng tông CDC Blue); r1–r5 là 5
+   * mức tỷ lệ hồ sơ có vấn đề (0%, >0–<5%, 5–<10%, 10–<20%, ≥20%; xanh lá → đỏ như HEAD 1.0). map-empty: 0 ca;
+   * map-nodata: không có số; map-hatch: xã ngoài bộ lọc địa bàn.
+   */
+  --color-q1: #e3f2fc;
+  --color-q2: #b9dcf4;
+  --color-q3: #7fbbe6;
+  --color-q4: #3a8fd0;
+  --color-q5: #005eaa;
+  --color-r1: #e8f3ec;
+  --color-r2: #fff1c2;
+  --color-r3: #ffd27a;
+  --color-r4: #f59e5b;
+  --color-r5: #d9534f;
+  --color-map-empty: #f3f6f9;
+  --color-map-nodata: #e3e8ee;
+  --color-map-hatch: #eef1f4;
+  --color-map-hatch-line: #d5dbe2;
+
+  /*
    * Phông chữ (19/11/2026): Quicksand thay cho Be Vietnam Pro, người dùng chọn sau khi so trên ứng dụng. Nét Quicksand mảnh
    * hơn, nên mỗi tên độ đậm nâng lên một nấc: `font-light` 400, `font-normal` (cả chữ không đặt độ đậm) 500,
    * `font-medium` 600, `font-semibold` và `font-bold` 700. CSS của thành phần dùng các biến này, không ghi số, để đổi phông
@@ -225,6 +245,21 @@
   --color-s-c: #3a7bb0;
   --color-s-d: #b9c8d3;
   --color-s-e: #3a4756;
+
+  --color-q1: #1a2c3d;
+  --color-q2: #1f4566;
+  --color-q3: #2c6797;
+  --color-q4: #4b8fc9;
+  --color-q5: #8cc4ef;
+  --color-r1: #1d3a2a;
+  --color-r2: #4a4217;
+  --color-r3: #7a5c14;
+  --color-r4: #a3561f;
+  --color-r5: #c4453f;
+  --color-map-empty: #1b2733;
+  --color-map-nodata: #26323f;
+  --color-map-hatch: #1c2732;
+  --color-map-hatch-line: #33414f;
 }
 
 html {

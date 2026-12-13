@@ -10,6 +10,7 @@
 // Chưa gồm phạm vi tuyến (activeTier = null) và phần so sánh với số tham chiếu khu vực, cả nước.
 process.env.TZ = "Asia/Ho_Chi_Minh";
 
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { loadLegacyApp } = require("./lib/legacy-app.cjs");
@@ -179,7 +180,118 @@ function kvpnState(rand, cutoffIso) {
   return { inputs, auto };
 }
 
-function runs(app, rand, dataset, count) {
+// Bản đồ theo xã của một lượt: phần tính số của hàm St (app.js), chép nguyên các bước, gọi các hàm của HEAD 1.0 (Be,
+// _e, Xe, Ve, Qi, je, ea, vị từ chất lượng). Bỏ phần vẽ SVG và chế độ cảnh báo PHCR. Bản đồ dịch tễ tính trên dữ liệu
+// phân tích (At), bản đồ chất lượng trên dữ liệu thô lọc theo ngày chốt của bản đồ (mặc định reportLifeCutoff, không quá
+// ngày chốt z). Địa giới của mỗi tập tỉnh ghi một lần vào `geo` (khóa: mã tỉnh nối bằng dấu phẩy).
+const QUALITY_FIELDS = ["missId", "missRoute", "resReview", "flag"];
+async function mapProbe(app, dataset, geo) {
+  const m = app.map;
+  const f = app.filters;
+  const shapes = await m.Be();
+  const snapshotCutoff = app.reportLifeCutoff();
+  const z = m.z();
+  const out = {};
+  for (const quality of [false, true]) {
+    let qualityCutoff = null;
+    if (quality) {
+      let value = m.me(snapshotCutoff);
+      if (m.yt(z) && m.bt(value) > z) value = m.me(z);
+      qualityCutoff = m.bt(value) || snapshotCutoff;
+    }
+    const r = quality ? dataset.raw.filter(f.Hn(false, qualityCutoff)) : f.At();
+    const o = m._e(shapes, r);
+    if (!o.length) {
+      out[quality ? "quality" : "epi"] = null;
+      continue;
+    }
+    const l = m.Xe(o);
+    const c = m.Ve(l, o);
+    for (const y of l.units) y.rows = [];
+    let h = 0;
+    for (const y of r) c(y) || h++;
+    const d = m.selectedFilter("region");
+    const u = m.selectedFilter("communeKey");
+    let g = () => true;
+    if (d || u) {
+      const y = new Set();
+      for (const q of m.j()) (!d || d.has(q.region)) && (!u || u.has(q.communeKey)) && c(q, (S) => y.add(S));
+      g = u ? (q) => y.has(q) : (q) => y.has(q) || d.has(m.je(q));
+    }
+    let p = null;
+    for (const y of r) if (y.dxDate && (!p || y.dxDate > p)) p = y.dxDate;
+    const latestFallback = !(qualityCutoff || snapshotCutoff || p);
+    p = qualityCutoff || snapshotCutoff || p || new Date();
+    const v = {
+      latest: p,
+      start12: m.priorYearDate(p, 1),
+      ytdStart: new Date(p.getFullYear(), 0, 1),
+      prevStart: new Date(p.getFullYear() - 1, 0, 1),
+      prevEnd: m.priorYearDate(p),
+      pset: new Set(f.Ae()),
+    };
+    const key = o.map((x) => x.code).join(",");
+    if (!(key in geo)) {
+      const compact = await m.ea(r);
+      // Tập nhiều tỉnh chỉ ghi mã băm SHA-256 của các đường SVG (nối bằng "\n") để tệp oracle không quá lớn.
+      const full = o.length === 1;
+      const hash = (list) => crypto.createHash("sha256").update(list.join("\n")).digest("hex");
+      geo[key] = {
+        island: l.hasIsland,
+        paths: hash(l.units.map((y) => y.d)),
+        compact: hash(compact.units.map((y) => y.d)),
+        units: l.units.map((y, i) => ({
+          province: y.p.code,
+          code: y.c.code,
+          name: y.c.name,
+          short: y.c.short,
+          provinceName: y.p.name,
+          ...(full ? { d: y.d, compact: compact.units[i].d } : {}),
+          box: compact.units[i].b,
+          region: compact.units[i].rg,
+        })),
+      };
+    }
+    const inF = l.units.map((y) => g(y));
+    const run = { key, unmatched: h, latest: latestFallback ? null : p, inF };
+    // Mã xã của hồ sơ ghép vào từng xã trên bản đồ (bấm xã để lọc), như ea.
+    const keys = new Map();
+    for (const row of r) c(row, (unit) => {
+      let set = keys.get(unit);
+      if (!set) keys.set(unit, (set = new Set()));
+      set.add(row.communeKey);
+    });
+    run.keys = l.units.map((y) => [...(keys.get(y) || [])]);
+    if (!quality) {
+      run.metrics = Object.fromEntries(m.On.map(($) => [$.id, l.units.map((y, i) => (inF[i] ? m.Qi($.id, y.rows, v) : null))]));
+    } else {
+      const alive = r.filter((row) => m.aliveAtReportCutoff(row, qualityCutoff));
+      for (const y of l.units) y.qrows = [];
+      for (const row of alive) c(row, (unit, rec) => unit.qrows.push(rec));
+      run.fields = {};
+      for (const S of QUALITY_FIELDS) {
+        const B = S === "missId" ? m.E("cccd") && m.E("cmnd") : S === "missRoute" ? m.E("route") : S === "resReview" ? m.E("resCurrent") : true;
+        run.fields[S] = l.units.map((y, i) => {
+          if (!inF[i]) return null;
+          const V = y.qrows;
+          let Y = 0;
+          for (const it of V) {
+            const bad = S === "missId" ? m.lt(m.N(it, "cccd")) && m.lt(m.N(it, "cmnd"))
+              : S === "missRoute" ? m.zzRt(it)
+              : S === "resReview" ? m.De(it)
+              : it.anyLogic || m.An(it);
+            if (bad) Y++;
+          }
+          return [B && V.length ? (100 * Y) / V.length : null, V.length, Y];
+        });
+      }
+    }
+    out[quality ? "quality" : "epi"] = run;
+  }
+  return out;
+}
+
+async function runs(app, rand, dataset, count, geo) {
   const pick = (list) => list[Math.floor(rand() * list.length)];
   const f = app.filters;
   const epi = app.epi;
@@ -201,6 +313,15 @@ function runs(app, rand, dataset, count) {
     const cutoff = k < 3 ? fixed[k] : randomCutoff(rand, z);
     const period = k < 3 ? { ...fallback } : randomPeriod(rand, years, fallback);
     const selection = k < 3 ? {} : randomSelection(rand, opts);
+    // Bản đồ theo xã: mỗi lượt thứ ba có thêm bộ lọc khu vực, xã hoặc cả hai (xã ngoài bộ lọc tô gạch chéo).
+    if (k >= 3 && k % 3 === 0) {
+      const regions = opts.cascade[0].regions;
+      const communes = opts.cascade[0].communes.map((c) => c[0]);
+      const mode = Math.floor(rand() * 3);
+      const some = (list, n) => [...new Set(Array.from({ length: n }, () => pick(list)))];
+      if (mode !== 1 && regions.length) selection.region = some(regions, 1 + Math.floor(rand() * 2));
+      if (mode !== 0 && communes.length) selection.communeKey = some(communes, 1 + Math.floor(rand() * 3));
+    }
     const vien = k % 2 === 1;
     const secKeep = k % 5 === 4;
     const unmerged = k % 3 === 2 ? 1 + Math.floor(rand() * 9) : 0;
@@ -231,6 +352,7 @@ function runs(app, rand, dataset, count) {
     const kvpnIn = kvpnState(rand, lifeCutoff ? tiers.me(lifeCutoff) : "");
     app.setState({ kvpnInputs: kvpnIn.inputs, kvpnAuto: kvpnIn.auto });
     const agg = epi.mn();
+    const map = await mapProbe(app, dataset, geo);
     const rep = app.reports;
     const ctx = rep.En(agg.bench, agg.A);
     const reports = { epi: rep.ci(agg.A, ctx), q: rep.pi(agg.Q, rep.pn(), rep.Rn(dataset.raw)) };
@@ -268,6 +390,7 @@ function runs(app, rand, dataset, count) {
         inputs: Object.fromEntries(Object.keys(kvpnIn.inputs).map((id) => [id, app.input(id)])),
       },
       instituteRows: ctx.instituteRows,
+      map,
     });
   }
   return out;
@@ -287,6 +410,7 @@ async function main() {
   await app.loadCommuneMapping();
   setMinority(app.filters.minorityOption);
   const rand = rng(20261215);
+  const geo = {};
 
   // Tệp HIV INFO giả (bản xlsx): trạng thái gộp trùng, trùng CCCD, nghi trùng như hàm Bi.
   const dataDir = path.join(args.out, "epi");
@@ -319,14 +443,15 @@ async function main() {
       for (const group of dedup.audit) for (const src of group.removed) dupStep.set(src, group.step);
       const state = { dupStep, cccdSame: app.Oi(raw), suspect: app.zzComputeSuspectHtnsg(dedup.rows, dedup.srcs, colMap) };
       const dataset = { colMap, raw, deduped: ne(dedup.rows, dedup.srcs), secondary: ne(sec, secSrcs), state };
-      files.push([{ file: path.basename(file) }, runs(app, rand, dataset, 14)]);
+      files.push([{ file: path.basename(file) }, await runs(app, rand, dataset, 14, geo)]);
     }
   }
 
   // Bảng ngẫu nhiên của pipeline-probes (20 bảng đầu), chia như filter-probes, trạng thái trùng lặp giả lập.
   const stateRand = rng(20261216);
   const enrichRand = rng(20261217);
-  const tables = recordTables(rng(20261212)).slice(0, 20).map((base) => {
+  const tables = [];
+  for (const base of recordTables(rng(20261212)).slice(0, 20)) {
     const t = enrich(base, enrichRand);
     const colMap = app.Ti(t.columns);
     app.setState({ colMap, exportDate: EXPORT_DATE });
@@ -352,8 +477,8 @@ async function main() {
       state: { dupStep: [...dupStep], cccdSame: [...cccdSame], suspectGroups: [...bySrc].map(([s, g]) => [s, g.groupId]) },
     };
     const state = { dupStep, cccdSame, suspect: { bySrc } };
-    return [input, runs(app, rand, { colMap, raw, deduped, secondary, state }, 8)];
-  });
+    tables.push([input, await runs(app, rand, { colMap, raw, deduped, secondary, state }, 8, geo)]);
+  }
 
   const result = {
     format: FORMAT,
@@ -364,6 +489,12 @@ async function main() {
     numbers: [0, 1, 12, 999, 1000, 1234, 12345, 123456, 1234567].map((n) => [n, app.epi.w(n)]),
     files,
     tables,
+    // Thang màu của bản đồ đếm ca (ti): giá trị lớn nhất → bước, số lớp, nhãn, màu của từng lớp (chỉ số trong bảng màu
+    // 5 mức Cn), lớp của các giá trị 0, 1, nửa giá trị lớn nhất, giá trị lớn nhất.
+    scales: [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 19, 24, 25, 26, 49, 99, 100, 101, 249, 1234, 4999, 9999, 25001, 250000, 2.5]
+      .map((x) => { const k = app.map.ti(x); return [x, k.st, k.n, Array.from({ length: k.n }, (_, i) => k.label(i)), k.cols.map((c) => app.map.Cn.indexOf(c)),
+        [0, 1, x / 2, x].map((y) => k.cols.indexOf(k.color(y)))]; }),
+    geo,
   };
   const outFile = path.join(args.out, "epi.oracle.json");
   fs.writeFileSync(outFile, toJson(result) + "\n");

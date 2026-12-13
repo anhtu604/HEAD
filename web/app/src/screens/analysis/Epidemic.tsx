@@ -1,13 +1,24 @@
-// Màn Tình hình dịch (concept đã duyệt 12/12/2026): chỉ số chính, ca mới và tử vong theo năm, xếp hạng xã, ca mới trong
-// kỳ, người nhiễm còn sống. Bản đồ theo xã chưa có ở bản này.
+// Màn Tình hình dịch (concept đã duyệt 12/12/2026): chỉ số chính, bản đồ theo xã, xếp hạng xã, ca mới và tử vong theo năm,
+// ca mới trong kỳ, người nhiễm còn sống. Bảng so với khu vực và cả nước chưa có ở bản này.
 import { useState } from "react";
+import type { Bridge } from "../../bridge";
 import { BarList, Columns, Legend, Pyramid, Ring, StackBar, YearChart } from "../../ui/charts";
 import { Card, Segmented } from "../../ui/controls";
-import { decimal, percent, signedPercent, type AnalysisResult, type Count } from "../../work/analysis";
+import { decimal, percent, signedPercent, type AnalysisQuery, type AnalysisResult, type Count } from "../../work/analysis";
 import { formatDate, formatNumber, type TierSelection } from "../../work/work";
+import { EpiMapCard, EpiMapTopCard } from "./MapCards";
 
-export function Epidemic({ result, tier }: { result: AnalysisResult; tier: TierSelection }) {
+type Props = {
+  bridge: Bridge;
+  result: AnalysisResult;
+  tier: TierSelection;
+  query: AnalysisQuery;
+  update: (change: Partial<AnalysisQuery>) => void;
+};
+
+export function Epidemic({ bridge, result, tier, query, update }: Props) {
   const e = result.epi;
+  const [metric, setMetric] = useState("cumulative");
   const stats = [
     { k: "Lũy tích", v: e.total, sub: e.firstYear ? `từ ${e.firstYear}` : "" },
     {
@@ -50,6 +61,17 @@ export function Epidemic({ result, tier }: { result: AnalysisResult; tier: TierS
       </section>
 
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
+        <EpiMapCard
+          bridge={bridge}
+          result={result}
+          query={query}
+          update={update}
+          canFilter={tier.id !== "XA"}
+          metricId={metric}
+          onMetric={setMetric}
+          className="min-[1180px]:col-span-7"
+        />
+        {tier.id === "XA" ? <BenchCard result={result} tier={tier} /> : <RankCard result={result} />}
         <Card
           title="Ca mới phát hiện và tử vong theo năm"
           className="min-[1180px]:col-span-7"
@@ -66,7 +88,7 @@ export function Epidemic({ result, tier }: { result: AnalysisResult; tier: TierS
           />
           <span className="text-footnote text-muted">{result.period.comparisonLabel}</span>
         </Card>
-        {tier.id === "XA" ? <BenchCard result={result} tier={tier} /> : <RankCard result={result} />}
+        <EpiMapTopCard bridge={bridge} result={result} metricId={metric} className="min-[1180px]:col-span-5" />
       </div>
 
       <h2 className="mt-2.5 text-title2 font-semibold">

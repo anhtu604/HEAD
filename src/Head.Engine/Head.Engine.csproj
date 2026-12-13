@@ -5,6 +5,8 @@
   <ItemGroup>
     <!-- Danh mục Tỉnh, Xã/Phường, Khu vực (tỉnh cũ) sau sáp nhập 2025, chép từ legacy/src/data/maprows.json. -->
     <EmbeddedResource Include="Data\maprows.json" LogicalName="Head.Engine.Data.maprows.json" />
+    <!-- Địa giới xã (sau sáp nhập 2025), chép từ legacy/src/data/geo.json: dòng JSON tên, mã rồi tọa độ nén (varint). -->
+    <EmbeddedResource Include="Data\geo.json" LogicalName="Head.Engine.Data.geo.json" />
     <!-- Cấu hình bốn tuyến và phân công 4 Viện (QĐ 1108/QĐ-BYT), chép nguyên từ legacy/src/tiers/tiers.json. -->
     <EmbeddedResource Include="Data\tiers.json" LogicalName="Head.Engine.Data.tiers.json" />
   </ItemGroup>

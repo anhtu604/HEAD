@@ -1,14 +1,24 @@
 // Màn Chất lượng dữ liệu (concept đã duyệt 12/12/2026): hồ sơ không có vấn đề, gộp trùng, CCCD, thiếu thông tin, cờ lỗi
-// logic, xét nghiệm nhiễm mới. Danh sách hồ sơ và bản đồ chất lượng chưa có ở bản này.
+// logic, xét nghiệm nhiễm mới, bản đồ chất lượng theo xã. Danh sách hồ sơ chưa có ở bản này.
 import { useState } from "react";
+import type { Bridge } from "../../bridge";
 import { Meter, Ring } from "../../ui/charts";
 import { Card } from "../../ui/controls";
-import { percent, type AnalysisResult } from "../../work/analysis";
-import { formatNumber } from "../../work/work";
+import { percent, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
+import { formatNumber, type TierSelection } from "../../work/work";
+import { QualityMapCards } from "./MapCards";
 
 const cell = "border-b border-divider px-2 py-2.5";
 
-export function Quality({ result }: { result: AnalysisResult }) {
+type Props = {
+  bridge: Bridge;
+  result: AnalysisResult;
+  tier: TierSelection;
+  query: AnalysisQuery;
+  update: (change: Partial<AnalysisQuery>) => void;
+};
+
+export function Quality({ bridge, result, tier, query, update }: Props) {
   const q = result.quality;
   const clean = q.alive - q.aliveIssue;
   const stats = [
@@ -60,6 +70,9 @@ export function Quality({ result }: { result: AnalysisResult }) {
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <LogicCard result={result} />
         <XnnmCard result={result} />
+      </div>
+      <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
+        <QualityMapCards bridge={bridge} result={result} query={query} update={update} canFilter={tier.id !== "XA"} />
       </div>
     </>
   );

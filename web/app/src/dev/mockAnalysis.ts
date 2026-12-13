@@ -1,6 +1,7 @@
 // Kết quả analysis.run bịa cho máy chủ giả khi phát triển (không có trong bản dựng). Số liệu theo concept, co giãn theo
 // bộ lọc để thấy giao diện đổi; tên xã, tỉnh đều bịa.
 import type { AnalysisQuery, AnalysisResult, Count, FilterKey, FilterOption } from "../work/analysis";
+import type { MapData, MapScale, MapShapes } from "../work/communeMap";
 
 const COMMUNES = ["Phường An Lạc", "Phường Tân Phú", "Xã Bình Minh", "Phường Hòa Bình", "Xã Long Thạnh", "Xã Phước Hòa", "Phường Phú Lợi", "Xã Thạnh Mỹ", "Xã Đông Hưng", "Phường Bến Gỗ", "Xã Mỹ Lộc"];
 const ALIVE = [612, 548, 497, 431, 388, 352, 309, 287, 244, 198, 121];
@@ -128,6 +129,80 @@ export function mockAnalysis(
       ].map(([label, n], i) => ({ label: String(label), count: scale(Number(n), k), allRecords: [5, 12, 13, 14].includes(i) })),
       logicAny: scale(241, k),
       xnnm: { years: `${period.y1}–${period.y2}`, steps: counts([["Ca mới có ngày XNKĐ", 1874], ["Đồng ý làm XN nhiễm mới", 1520], ["Có kết quả XN nhanh", 1466], ["XN nhanh: nhiễm mới", 212], ["Kết luận nhiễm mới", 188]], k) },
+    },
+    map: mockMap(province, k, filter.communeKey, cutoff),
+  };
+}
+
+// Bản đồ bịa: lưới lệch cố định 6 × 2 (bỏ một ô) cho 11 xã của tỉnh bịa, khóa "00".
+const jit = (a: number, b: number) => (Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1;
+const corner = (i: number, j: number) => [130 + i * 95 + jit(i, j) * 22, 150 + j * 210 + jit(j + 3, i + 7) * 30];
+
+export function mockMapShapes(province = "Tỉnh An Hòa"): MapShapes {
+  const units = COMMUNES.map((name, n) => {
+    const i = n % 6;
+    const j = Math.floor(n / 6);
+    const pts = [corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)].map(([x, y]) => [Math.round(x!), Math.round(y!)]);
+    const d = `M${pts[0]![0]} ${pts[0]![1]}` + pts.slice(1).map((p, k) => `l${p[0]! - pts[k]![0]!} ${p[1]! - pts[k]![1]!}`).join("") + "z";
+    const xs = pts.map((p) => p[0]!);
+    const ys = pts.map((p) => p[1]!);
+    return { code: String(10000 + n), name, province, region: "Khu vực bịa", island: false, d, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+  });
+  return { key: "00", island: false, units };
+}
+
+function mockScale(max: number): MapScale {
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((a) => Math.ceil(max / a) <= 5) ?? Math.ceil(max / 5);
+  const n = Math.max(1, Math.ceil(Math.max(max, 1) / step));
+  const labels = Array.from({ length: n }, (_, a) => (step === 1 ? `${a + 1} ca` : `${(a * step + 1).toLocaleString("vi-VN")}–${((a + 1) * step).toLocaleString("vi-VN")} ca`));
+  return { step, labels, palette: labels.map((_, r) => (n === 1 ? 2 : Math.round((r * 4) / (n - 1)))) };
+}
+
+function mockMap(province: string, k: number, communeKeys: string[] | undefined, cutoff: string): MapData {
+  const keys = COMMUNES.map((c) => [`${province}|${c}`]);
+  const inFilter = keys.map((key) => !communeKeys || communeKeys.length === 0 || communeKeys.includes(key[0]!));
+  const per = (f: number) => ALIVE.map((v, i) => (inFilter[i] ? Math.round(v * f * Math.max(k, 0.05)) : null));
+  const count = (id: string, label: string, f: number) => {
+    const values = per(f);
+    return { id, label, kind: "count" as const, values, scale: mockScale(Math.max(0, ...values.map((v) => v ?? 0))) };
+  };
+  const common = { key: "00", provinces: [province], unmatched: Math.round(37 * k), latest: cutoff, inFilter, communeKeys: keys };
+  return {
+    epi: {
+      ...common,
+      metrics: [
+        count("cumulative", "Lũy tích", 1.36),
+        count("alive", "Còn sống", 1),
+        count("dead", "Tử vong", 0.36),
+        count("period", "Ca mới trong kỳ báo cáo (Bộ lọc chung)", 0.07),
+        count("new12", "Ca mới 12 tháng gần nhất", 0.05),
+        count("ytd", "Ca mới từ đầu năm", 0.045),
+        count("prevYtd", "Ca mới cùng kỳ năm trước", 0.04),
+        count("aliveArt", "Còn sống đang điều trị ARV", 0.87),
+        { id: "arvPct", label: "Tỷ lệ điều trị ARV trên người còn sống", kind: "percent", values: ALIVE.map((_, i) => (inFilter[i] ? 62 + ((i * 7) % 35) : null)) },
+        count("vlSuppressed", "Có tải lượng virus dưới 1.000", 0.8),
+        count("late12", "Chẩn đoán muộn trong 12 tháng gần nhất", 0.012),
+      ],
+    },
+    quality: {
+      ...common,
+      fields: [
+        ["missId", "Thiếu cả CCCD/CMND", 0.04],
+        ["missRoute", "Thiếu/không rõ hoặc không hợp lý đường lây", 0.09],
+        ["resReview", "HTCT cần rà soát", 0.02],
+        ["flag", "Có cờ lỗi logic hoặc trùng", 0.14],
+      ].map(([id, label, f]) => {
+        const den = ALIVE.map((v, i) => (inFilter[i] ? Math.round(v * Math.max(k, 0.05)) : 0));
+        const bad = den.map((d, i) => Math.round(d * Number(f) * (0.3 + ((i * 37) % 17) / 10)));
+        return {
+          id: String(id),
+          label: String(label),
+          available: true,
+          values: den.map((d, i) => (inFilter[i] && d > 0 ? (100 * bad[i]!) / d : null)),
+          denominators: den,
+          bad,
+        };
+      }),
     },
   };
 }

@@ -7,6 +7,7 @@ using Head.Engine.Classification;
 using Head.Engine.Columns;
 using Head.Engine.Epi;
 using Head.Engine.Filters;
+using Head.Engine.Geo;
 using Head.Engine.Intake;
 using Head.Engine.Quality;
 using Head.Engine.Records;
@@ -100,7 +101,7 @@ internal sealed class AnalysisBridge
     /// <returns>Phần tính toán, chạy được ở luồng nền.</returns>
     public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier)
     {
-        if (method != "analysis.run")
+        if (method is not ("analysis.run" or "analysis.mapShapes"))
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
         }
@@ -113,6 +114,13 @@ internal sealed class AnalysisBridge
         catch (SessionException ex)
         {
             throw new BridgeException(ex.Code, ex.Message);
+        }
+
+        if (method == "analysis.mapShapes")
+        {
+            // Địa giới không phải dữ liệu hồ sơ, nhưng vẫn chỉ trả khi phiên đang mở (đã qua bước lấy CSDL ở trên).
+            var key = p?["key"] is JsonValue v && v.TryGetValue<string>(out var k) ? k : "";
+            return () => MapShapesJson(key);
         }
 
         var info = db.Datasets.Active(DatasetKinds.HivInfo) ?? throw new BridgeException("analysis.noData", "Chưa có tệp HIV INFO.");
@@ -223,6 +231,132 @@ internal sealed class AnalysisBridge
             ["filters"] = FiltersJson(data, selection, areaKeys),
             ["epi"] = EpiJson(data, records, summary, selection, period, cutoff),
             ["quality"] = QualityJson(intake.Map, records, summary, period, cutoff),
+            ["map"] = MapJson(data, records, selection, today),
+        };
+    }
+
+    /// <summary>
+    /// Số liệu bản đồ theo xã của màn Tình hình dịch và Chất lượng dữ liệu, theo thứ tự xã của <c>analysis.mapShapes</c>
+    /// cùng khóa: xã trong bộ lọc địa bàn, khóa "Tỉnh|Xã" của hồ sơ trong xã (bấm xã để lọc), giá trị từng chỉ số và thang
+    /// màu của chỉ số đếm ca. Null khi không ghép được tỉnh nào vào địa giới.
+    /// </summary>
+    private static JsonObject MapJson(
+        LoadedAnalysis data, FilteredRecords records, IReadOnlyDictionary<string, IReadOnlySet<string>> selection, DateOnly today)
+    {
+        var deduped = data.Intake.DedupedRecords;
+        var epi = CommuneMap.Epidemic(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, today);
+        var quality = CommuneMap.Quality(
+            records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, data.Quality, data.State);
+
+        JsonObject? Common(MapResult? m)
+        {
+            if (m is null)
+            {
+                return null;
+            }
+
+            var a = m.Assignment;
+            return new JsonObject
+            {
+                ["key"] = m.Layout.Key,
+                ["provinces"] = Array(m.Layout.Units.Select(u => u.Province.Name).Distinct().Select(n => (JsonNode?)n)),
+                ["unmatched"] = a.Unmatched,
+                ["latest"] = Iso(m.Latest ?? today),
+                ["inFilter"] = Array(a.InFilter.Select(x => (JsonNode?)x)),
+                ["communeKeys"] = Array(a.CommuneKeys.Select(k => (JsonNode?)Array(k.Select(x => (JsonNode?)x)))),
+            };
+        }
+
+        static JsonNode? Num(double? v) => v is { } x && double.IsFinite(x) ? x : null;
+
+        var epiJson = Common(epi);
+        if (epiJson is not null)
+        {
+            epiJson["metrics"] = Array(CommuneMap.Metrics.Select(metric =>
+            {
+                var values = epi!.Metrics![metric.Id];
+                var o = new JsonObject
+                {
+                    ["id"] = metric.Id,
+                    ["label"] = metric.Label,
+                    ["kind"] = metric.Kind == MapValueKind.Count ? "count" : "percent",
+                    ["values"] = Array(values.Select(Num)),
+                };
+                if (metric.Kind == MapValueKind.Count)
+                {
+                    var max = 0.0;
+                    foreach (var v in values)
+                    {
+                        if (v is { } x && double.IsFinite(x) && x > max)
+                        {
+                            max = x;
+                        }
+                    }
+
+                    var scale = MapScale.ForMax(max);
+                    o["scale"] = new JsonObject
+                    {
+                        ["step"] = scale.Step,
+                        ["labels"] = Array(scale.Labels.Select(l => (JsonNode?)l)),
+                        ["palette"] = Array(scale.Palette.Select(i => (JsonNode?)i)),
+                    };
+                }
+
+                return (JsonNode?)o;
+            }));
+        }
+
+        var qualityJson = Common(quality);
+        if (qualityJson is not null)
+        {
+            qualityJson["fields"] = Array(CommuneMap.QualityFields.Select(field =>
+            {
+                var values = quality!.Quality![field.Id];
+                return (JsonNode?)new JsonObject
+                {
+                    ["id"] = field.Id,
+                    ["label"] = field.Label,
+                    ["available"] = data.Quality.MapFieldAvailable(field.Id),
+                    ["values"] = Array(values.Select(v => Num(v?.Percent))),
+                    ["denominators"] = Array(values.Select(v => (JsonNode?)(v?.Denominator ?? 0))),
+                    ["bad"] = Array(values.Select(v => (JsonNode?)(v?.Bad ?? 0))),
+                };
+            }));
+        }
+
+        return new JsonObject { ["epi"] = epiJson, ["quality"] = qualityJson };
+    }
+
+    /// <summary>
+    /// <c>analysis.mapShapes</c>: hình các xã của tập tỉnh (khóa là mã tỉnh nối bằng dấu phẩy, như trong kết quả
+    /// <c>analysis.run</c>): đường SVG rút gọn trong khung 1040 × 720, khung bao, tên, tỉnh, khu vực.
+    /// </summary>
+    private static JsonObject MapShapesJson(string key)
+    {
+        var shapes = CommuneShapes.Default;
+        var provinces = new List<ShapeProvince>();
+        foreach (var code in key.Split(','))
+        {
+            var province = shapes.Provinces.FirstOrDefault(p => p.Code == code)
+                ?? throw new BridgeException("analysis.invalid", "Khóa bản đồ không hợp lệ.");
+            provinces.Add(province);
+        }
+
+        var layout = CommuneMap.Layout(provinces);
+        return new JsonObject
+        {
+            ["key"] = layout.Key,
+            ["island"] = layout.HasIsland,
+            ["units"] = Array(layout.Units.Select(u => (JsonNode?)new JsonObject
+            {
+                ["code"] = u.Commune.Code,
+                ["name"] = u.Commune.Name,
+                ["province"] = u.Province.Name,
+                ["region"] = CommuneMap.Region(u, CommuneLookup.Default),
+                ["island"] = u.IsIsland,
+                ["d"] = MapLayout.Compact(u.Path),
+                ["box"] = Array(MapLayout.PathBox(u.Path).Select(x => (JsonNode?)x)),
+            })),
         };
     }
 

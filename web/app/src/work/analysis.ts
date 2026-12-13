@@ -1,4 +1,5 @@
 // Kết quả của analysis.run (AnalysisBridge.cs) và các hàm định dạng cho màn Tình hình dịch, Chất lượng dữ liệu.
+import type { MapData } from "./communeMap";
 import { formatDate, formatNumber } from "./work";
 
 export type FilterKey = "province" | "region" | "communeKey" | "residence" | "sex" | "age" | "risk";
@@ -64,6 +65,8 @@ export type AnalysisResult = {
   filters: { options: Partial<Record<FilterKey, FilterOption[]>>; applied: FilterSelection };
   epi: EpiResult;
   quality: QualityResult;
+  /** Bản đồ theo xã: số liệu theo thứ tự xã của analysis.mapShapes. */
+  map: MapData;
 };
 
 /** Thứ tự và nhãn của các bộ lọc chung trên thanh lọc (concept: Địa bàn, Khu vực, Cư trú, Giới tính, Nhóm tuổi, Đối tượng). */

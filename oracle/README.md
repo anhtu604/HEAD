@@ -121,7 +121,13 @@ tượng "Nghi ngờ", nơi lấy máu của nhóm lao/nghi AIDS đồng ý XNNM
 | `tier`, `variant`, `tierKey`, `meta`, `compare`, `scope`, `benchScope` | Tuyến của lượt (từ lượt 4: tỉnh, xã, Viện, trung ương hoặc không chọn; tên/mã tỉnh, xã lấy từ dữ liệu hoặc danh sách phân công Viện, có biến thể và địa bàn không có), bản dựng theo tuyến, `getTierKey`, `getTierMeta`, `getCompareInfo`, hồ sơ trong phạm vi `isInTierScope` và `isInTierBenchScope` | `TierScope` |
 | `kvpnInputs`, `kvpnAuto`, `kvpn`, `kvpnAfter` | Ô nhập số tham chiếu khu vực, cả nước và ngày tự điền trước đó (ngẫu nhiên, có giá trị không phải số); khối `En().kvpn`; ô nhập và ngày tự điền sau `syncAutoRefDate` | `Kvpn` |
 | `instituteRows` | `buildInstituteComparisonRows` ở tuyến trung ương (bảng 12b) | `InstituteComparison` |
+| `map` | Bản đồ theo xã (phần tính số của `St`, chép nguyên các bước): `epi` trên dữ liệu phân tích với 11 chỉ số `Qi`, `quality` trên dữ liệu thô lọc theo ngày tính còn sống với 4 chỉ số chất lượng `[tỷ lệ, mẫu số, tử số]`; cả hai có khóa tập tỉnh, số hồ sơ không ghép được, tháng đánh giá, xã trong bộ lọc địa bàn, khóa xã của hồ sơ trong từng xã. Mỗi lượt thứ ba (từ lượt 4) thêm bộ lọc khu vực, xã hoặc cả hai | `CommuneMap` |
 | `reports` | 19 bảng của tab Báo cáo: `ci(A, En(bench, A))` và `pi(Q, pn(), Rn(raw))`; các lượt xen kẽ chế độ giữ ca phụ (`secKeep`) và số hồ sơ đã gỡ khỏi gộp trùng (`unmerged`) | `ReportTables` |
+
+Ngoài các lượt, tệp có `geo`: địa giới đã chiếu của từng tập tỉnh gặp trong các lượt (khóa là mã tỉnh nối bằng dấu phẩy;
+`Be`, `Xe`, `ea`, `je`): tên, mã, khung bao, khu vực của từng xã, mã băm SHA-256 của mọi đường SVG đủ và rút gọn (nối
+bằng dấu xuống dòng), đường đủ và rút gọn của từng xã khi tập chỉ có một tỉnh (để tệp không quá lớn). Mục `scales` là thang
+màu đếm ca `ti` cho các giá trị lớn nhất cho sẵn: bước, số lớp, nhãn, mức màu của từng lớp, lớp của vài giá trị.
 
 Chưa gồm phần khóa bộ lọc tỉnh, xã theo tuyến (`applyTierScopeToControls`), thuộc giao diện bộ lọc.
 

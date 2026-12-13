@@ -13,7 +13,7 @@ const LEGACY = path.resolve(__dirname, "..", "..", "legacy");
 const UI_MARKER = "  const chartExcelReportButton =";
 
 // Gói dữ liệu nhúng, mã hóa như legacy/scripts/build.mjs (gzip rồi base64 trong thẻ id="pl_<tên>").
-const PAYLOADS = { pl_maprows: "src/data/maprows.json" };
+const PAYLOADS = { pl_maprows: "src/data/maprows.json", pl_geo: "src/data/geo.json" };
 
 function loadLegacyApp() {
   const source = fs.readFileSync(path.join(LEGACY, "src", "app.js"), "utf8");
@@ -76,6 +76,12 @@ function loadLegacyApp() {
         pendingPeriod: () => ({ ...pendingPeriod, years: [...pendingPeriod.years] }),
         period: () => ({ ...A }),
         At, dn, Le, secInScope, Ae, Sa,
+      },
+      // Bản đồ theo xã (hàm St, oracle/epi-probes.cjs): địa giới (Be), chiếu (Xe), ghép hồ sơ (Ve), chỉ số (Qi), tỉnh
+      // của bản đồ (_e), khu vực của xã (je), đường SVG rút gọn (ea), các vị từ chất lượng của bản đồ.
+      map: {
+        Be, Xe, Ve, Qi, _e, je, ea, On, ti, selectedFilter, aliveAtReportCutoff, zzRt, De, An, lt, N, E, yt, bt, me,
+        priorYearDate, X, Cn, z: () => z, j: () => j,
       },
       // Tổng hợp dịch tễ và KPI (oracle/epi-probes.cjs).
       epi: { Kn, kn, mn, reportKpiNotes, classifyArvAtCutoff, w },

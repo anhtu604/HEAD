@@ -243,7 +243,7 @@ Các trường chuẩn hóa dùng tên tiếng Anh rõ nghĩa trong mã (theo b�
 | `EpiAggregator`, `Kpi`, `AnalysisSummary` | Tổng hợp dịch tễ (còn sống, tử vong, ARV, kết nối điều trị, theo xã, tỉnh, khu vực, ca mới và tử vong theo năm hoặc tháng, giới, tuổi, đường lây, đối tượng, tháp tuổi, nguyên nhân tử vong, chuỗi XNNM), KPI và ghi chú KPI, ghép với tổng hợp chất lượng. Điều trị ARV tại ngày chốt ở `CaseLife`; thứ tự khóa như đối tượng JS ở `JsObject` (đã làm, khớp oracle) | `Kn`, `kn`, `mn`, `reportKpiNotes`, `classifyArvAtCutoff` |
 | `ChartSpecBuilder` | Đặc tả 20 biểu đồ tab Tình hình dịch, cascade XNNM | `ri`, `Sn` |
 | `ReportTables`, `Population` | 19 bảng báo cáo phần I (tình hình dịch, bảng 1–12) và II (chất lượng dữ liệu, bảng 13–19); dân số theo tập tỉnh đang xem và số người dùng nhập, dùng cho tỷ lệ/100.000 và bảng 12b so sánh 4 Viện ở tuyến trung ương (đã làm, khớp oracle) | `ci`, `pi`, `Rn`, `zzPopVal`, `zzPopProvs` |
-| `MapEngine` | Giải mã địa giới, chiếu tọa độ, khung Côn Đảo, ghép xã, 11 chỉ số bản đồ | `Be`, `Xe`, `_e`, `Qi`, `Ji` |
+| `CommuneShapes`, `MapLayout`, `CommuneMap`, `MapScale` (thư mục `Geo`) | Giải mã địa giới, chiếu tọa độ, khung Côn Đảo, đường SVG rút gọn, ghép hồ sơ vào xã, khu vực của xã, xã trong bộ lọc địa bàn, 11 chỉ số dịch tễ và 4 chỉ số chất lượng theo xã, thang màu đếm ca (đã làm, khớp oracle; chưa có chế độ cảnh báo PHCR) | `Be`, `Xe`, `ea`, `_e`, `Ve`, `je`, `Qi`, `Ji`, `Zi`, `ti`, phần tính số của `St` |
 | `PhcrEngine` | Cảnh báo dịch xã theo dự thảo HD PHCR (4 cửa sổ 12 tháng, μ, σ, k, `minMonthly`) | khối `@phcr-engine`, `HEADAlerts` |
 | `AlertEngine` | 7 loại cảnh báo đang hoạt động, ngưỡng theo tuyến, sắp xếp | `sa`, `_n`, `getTierThreshold` |
 | `HmedParser`, `HmedAnalyzer` | Đọc nhiều tệp HMED, gộp trong OPC, nối ca chuyển OPC, phân tích điều trị | `hmed.js`, `engine.js` (`parseHmed`, `mergeHmed`, `analyzeHmed`) |
@@ -587,13 +587,29 @@ Máy chủ giả khi phát triển có danh mục tỉnh, xã bịa; thêm `&dat
 | Tình hình dịch | `screens/analysis/Epidemic.tsx`, `ui/charts.tsx` | Lũy tích, còn sống (trên 100.000 dân khi địa bàn là tỉnh), tử vong, ca mới trong kỳ, tỷ lệ điều trị ARV; ca mới và tử vong theo năm; xã nhiều ca còn sống (tuyến xã: so với toàn tỉnh); ca mới trong kỳ theo nhóm tuổi, giới, đường lây, đối tượng; tháp tuổi và dân tộc của người còn sống |
 | Chất lượng dữ liệu | `screens/analysis/Quality.tsx` | Tỷ lệ hồ sơ còn sống không có vấn đề, gộp trùng, CCCD sai định dạng, trùng CCCD khác người, 8 mục thiếu thông tin (mục thiếu cột ghi "Tệp không có cột này"), 15 cờ lỗi logic, nhóm nghi trùng, ca phụ, chuỗi xét nghiệm nhiễm mới |
 
-Chưa có ở bước này (so với concept đã duyệt): bản đồ theo xã ở cả hai màn (cần `geo.json` của HEAD 1.0 và phép chiếu ở Engine, mục 12.3), bộ lọc nâng cao, bảng so với khu vực và cả nước ở tuyến tỉnh trở lên (cần số nhập tay, mục Cài đặt), danh sách hồ sơ khi bấm vào một mục, nút Xuất. Màn xếp hạng xã hiện tỷ lệ trong số còn sống của địa bàn thay cho tỷ lệ trên 100.000 dân, vì chưa có dân số theo xã.
+Chưa có ở bước này (so với concept đã duyệt): bộ lọc nâng cao, bảng so với khu vực và cả nước ở tuyến tỉnh trở lên (cần số nhập tay, mục Cài đặt), danh sách hồ sơ khi bấm vào một mục, nút Xuất. Màn xếp hạng xã hiện tỷ lệ trong số còn sống của địa bàn thay cho tỷ lệ trên 100.000 dân, vì chưa có dân số theo xã.
 
 Số đo trên tệp giả 60.000 dòng, bản Release, máy phát triển: đổi bộ lọc 175–380 ms; mở lần đầu sau khi mở khóa khoảng 8 giây; nạp tệp CSV mới khoảng 15 giây. Hai số sau đã giảm sau khi tối ưu lớp đọc tệp, `CaseIntake` và bước ghi CSDL (Phụ lục D.6). Sau khi nạp tệp, kết quả nạp được chuyển thẳng cho `analysis.run` (`AnalysisBridge.Adopt`), nên lần phân tích đầu không đọc lại CSDL; đổi tuyến cũng dùng lại kết quả nạp, chỉ tính lại phần theo tuyến.
 
 Kiểm thử: `tests/Head.App.Tests/AnalysisBridgeTests.cs` (phạm vi tuyến, bộ lọc, kỳ, ngày chốt, so với tỉnh, kết quả không có trường định danh, khóa phiên xóa dữ liệu trong bộ nhớ), `web/app/src/work/analysis.test.ts`. Máy chủ giả có `analysis.run` với số bịa theo concept.
 
-Bước tiếp theo: bản đồ theo xã (Engine chiếu `geo.json`, web tô màu theo chỉ số), rồi danh sách hồ sơ của Chất lượng dữ liệu.
+### 12.10. Bản đồ theo xã (P3, bước 2, 13/12/2026)
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Địa giới | `src/Head.Engine/Data/geo.json` (chép nguyên `legacy/src/data/geo.json`, nhúng vào Head.Engine; địa giới 2 cấp, nguồn ở đoạn dưới bảng), `Geo/CommuneShapes.cs` | Dòng JSON tên, mã tỉnh, xã và số điểm của từng vòng, sau đó là tọa độ nén (varint zigzag, độ chênh, chia `q`). Hai tệp được đánh dấu `binary` trong `.gitattributes` để git không đổi ký tự xuống dòng. Giải mã một lần cho cả tiến trình (địa giới, không phải dữ liệu hồ sơ) |
+| Chiếu và đường SVG | `Geo/MapLayout.cs` | Như `Xe`: khung 730 × 610 tại (28, 70) của hình 1040 × 720, hệ số cos vĩ độ giữa khung, lề 12, Côn Đảo (26732) trong khung riêng 160 × 140 tại (590, 535). Đường SVG đủ (`toFixed(1)`) và đường rút gọn của `ea` (số nguyên, độ chênh). Giữ lại tối đa 8 tập tỉnh |
+| Ghép hồ sơ, chỉ số | `Geo/CommuneMap.cs`, `Geo/MapResult.cs` | Tỉnh của bản đồ theo bộ lọc tỉnh hoặc theo hồ sơ (`_e`); ghép xã theo mã rồi theo tên ba mức (`Ve`); xã trong bộ lọc địa bàn (khu vực, xã); 11 chỉ số dịch tễ trên dữ liệu phân tích (`Qi`); 4 chỉ số chất lượng trên dữ liệu thô còn sống tại ngày tính còn sống (thiếu cả CCCD/CMND, đường lây, HTCT, cờ lỗi hoặc trùng; vị từ ở `QualityAggregator.MapIssue`); thang màu đếm ca (`ti`) |
+| Cầu nối | `AnalysisBridge.cs` | `analysis.run` trả thêm `map.epi`, `map.quality`: khóa tập tỉnh, xã trong bộ lọc, khóa "Tỉnh\|Xã" của hồ sơ trong từng xã, giá trị theo thứ tự xã, thang màu. `analysis.mapShapes { key }` trả hình xã (đường rút gọn, khung bao, tên, tỉnh, khu vực); cả nước khoảng 330 KB. Web giữ hình theo khóa, đổi chỉ số hay bộ lọc chỉ tô lại màu |
+| Giao diện | `ui/CommuneMap.tsx`, `screens/analysis/MapCards.tsx`, `work/communeMap.ts` | Tình hình dịch: bản đồ (chọn 1 trong 11 chỉ số, mặc định Lũy tích như HEAD 1.0) cạnh xếp hạng xã, rồi biểu đồ theo năm cạnh mười xã cao nhất theo chỉ số bản đồ. Chất lượng dữ liệu: bản đồ chất lượng (mặc định cờ lỗi hoặc trùng; chỉ số mà tệp không có cột thì không chọn được) cạnh mười xã có tỷ lệ cao nhất. Chú thích khi trỏ, bấm xã để lọc theo xã (bấm lại để bỏ; tuyến xã không lọc), xã ngoài bộ lọc tô gạch chéo. Màu `--color-q1..5` (concept), `--color-r1..5` (thang chất lượng của HEAD 1.0), `--color-map-*`, có bản sáng và tối |
+
+Nguồn địa giới (kiểm tra 13/12/2026): `geo.json` là bản rút gọn số đỉnh của bộ shapefile địa giới 2 cấp sau sáp nhập (34 tỉnh/TP; 3.321 đơn vị cấp xã gồm 2.621 xã, 687 phường, 13 đặc khu; WGS 84), lấy từ trang gis.vn (Bản đồ hành chính Việt Nam). Công cụ `tools/geo/check-geo.cjs <thư mục shapefile xã>` (đọc shapefile bằng `tools/geo/shapefile.cjs`, không dùng gói ngoài) xác nhận: mã, tên, loại, tỉnh của cả 3.321 đơn vị khớp; số vòng khớp (5.997); 223.763 đỉnh của `geo.json` (3,1% trong 7.279.802 đỉnh) đều là đỉnh của shapefile sau khi làm tròn 1/4000 độ. Vì vậy không cần dựng lại `geo.json`; chạy lại công cụ khi có bản địa giới mới. Shapefile không lưu trong kho (xã 111 MB). Trang nguồn không nêu giấy phép sử dụng: cần thống nhất với đơn vị cung cấp trước khi phát hành bản đồ dựng từ dữ liệu này. Danh mục xã (`maprows.json`) ghi mã Xã Ia Mơ (Gia Lai) là 23737, shapefile ghi 23938; hồ sơ vẫn ghép được theo tên.
+
+Kiểm thử: `tests/Head.Parity.Tests/MapParityTests.cs` so với HEAD 1.0 qua `oracle/epi-probes.cjs` (địa giới của 80 tập tỉnh, 188 lượt có bản đồ dịch tễ và chất lượng, trong đó 41 lượt lọc khu vực, 37 lượt lọc xã; thang màu); `AnalysisBridgeTests.Map_puts_records_into_communes_with_shapes_in_the_same_order`; `web/app/src/work/communeMap.test.ts`. Đã thử làm sai phần xã thuộc khu vực theo danh mục: kiểm thử phát hiện.
+
+Chưa có: chế độ cảnh báo dịch PHCR trên bản đồ (làm cùng màn Vấn đề), ảnh bản đồ trong tệp xuất (làm cùng phần xuất tệp).
+
+Bước tiếp theo: danh sách hồ sơ của Chất lượng dữ liệu.
 
 ---
 
