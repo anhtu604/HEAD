@@ -124,6 +124,7 @@ internal sealed partial class AnalysisBridge
         return new JsonObject
         {
             ["fileName"] = ReportWorkbook.FileName(created),
+            ["nd30"] = Nd30Info(data.Tier, created),
             ["epiCount"] = epiCount,
             ["filters"] = Array(info.Filters.Select(f => (JsonNode?)new JsonObject { ["label"] = f.Label, ["value"] = f.Value })),
             ["tables"] = Array(tables.Select(t => (JsonNode?)new JsonObject
@@ -137,7 +138,7 @@ internal sealed partial class AnalysisBridge
 
     /// <summary>Các lệnh xuất tệp: lưu qua hộp thoại chọn thư mục của cửa sổ.</summary>
     internal static readonly IReadOnlySet<string> ExportMethods =
-        new HashSet<string>(StringComparer.Ordinal) { "analysis.exportReport", "analysis.exportQuality", "analysis.exportDedup" };
+        new HashSet<string>(StringComparer.Ordinal) { "analysis.exportReport", "analysis.exportQuality", "analysis.exportDedup", "analysis.exportNd30" };
 
     /// <summary>
     /// Lệnh xuất tệp (<see cref="ExportMethods"/>), bước 1 trên luồng giao diện: kiểm tra phiên, quyền xuất định danh của tuyến
@@ -152,7 +153,7 @@ internal sealed partial class AnalysisBridge
         }
 
         // Danh sách chất lượng và gộp trùng có định danh: chỉ tuyến được phép (tiers.json allowIdentifiedExports).
-        if (method != "analysis.exportReport" && tier?.Config?.AllowIdentified != true)
+        if (method is "analysis.exportQuality" or "analysis.exportDedup" && tier?.Config?.AllowIdentified != true)
         {
             throw new BridgeException("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
         }
@@ -166,6 +167,17 @@ internal sealed partial class AnalysisBridge
                 : throw new BridgeException("invalid_params", "Mục danh sách không hợp lệ.");
         }
 
+        // Báo cáo NĐ30: Word hoặc Excel; thể thức chỉ dùng cho báo cáo tuyến (tuyến xã không có hộp thoại thể thức).
+        var word = false;
+        Nd30Header? header = null;
+        if (method == "analysis.exportNd30")
+        {
+            word = p?["format"] is JsonValue fv && fv.TryGetValue<string>(out var format) && format is "docx" or "xlsx"
+                ? format == "docx"
+                : throw new BridgeException("invalid_params", "Định dạng tệp không hợp lệ.");
+            header = IsCommune(tier) ? null : Nd30Header.Parse(p?["header"]);
+        }
+
         HeadDatabase db;
         try
         {
@@ -176,6 +188,17 @@ internal sealed partial class AnalysisBridge
             throw new BridgeException(ex.Code, ex.Message);
         }
 
+        // Thể thức gửi kèm được giữ cho lần sau; không gửi thì dùng thể thức đã giữ (như HEAD 1.0).
+        if (header is not null)
+        {
+            SaveHeader(tier, header);
+        }
+        else if (method == "analysis.exportNd30" && !IsCommune(tier))
+        {
+            header = SavedHeader(tier);
+        }
+
+        var phcr = ReadPhcr(db);
         var request = AnalysisRequest.Parse(p);
         var today = Today();
         var folder = ReadFolder(db.Settings.Get(ExportFolderKey));
@@ -190,6 +213,8 @@ internal sealed partial class AnalysisBridge
                     return QualityExport(data, request, onlyItem, today, created, folder);
                 case "analysis.exportDedup":
                     return DedupExport(data, request, today, created, folder);
+                case "analysis.exportNd30":
+                    return Nd30Export(data, request, phcr, word, header, today, created, folder);
                 default:
                     var (tables, _, info) = ReportData(data, request, today, created);
                     var sheets = ReportWorkbook.Sheets(info, tables);

@@ -273,7 +273,7 @@ export function mockTransport(): Transport {
     "analysis.reports": (p) => {
       requireOpen();
       if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
-      return mockReports((p as Partial<AnalysisQuery>).cutoff ?? null);
+      return mockReports((p as Partial<AnalysisQuery>).cutoff ?? null, (tier?.id as string | undefined) ?? null);
     },
     "app.copyText": (p) => {
       requireOpen();
@@ -284,6 +284,12 @@ export function mockTransport(): Transport {
       requireOpen();
       if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
       return mockExport("Bao_cao_HIV_");
+    },
+    "analysis.exportNd30": (p) => {
+      requireOpen();
+      if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
+      const prefix = tier?.id === "XA" ? "Bao_cao_HIV_tuyen_xa_" : tier?.id === "TW" ? "Bao_cao_HIV_toan_quoc_" : "Bao_cao_HIV_tuyen_tinh_";
+      return mockExport(prefix, p.format === "xlsx" ? "xlsx" : "docx");
     },
     "analysis.exportQuality": () => {
       requireOpen();

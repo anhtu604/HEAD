@@ -384,6 +384,22 @@ function phcrState(app, rand, k, deduped) {
   };
 }
 
+// Số liệu của báo cáo theo NĐ30 (collectXaReportPayload, collectTierReportPayload) của lượt, bỏ ngày giờ xuất
+// (exportDateObj, giờ hiện tại). Lượt không có ngày chốt: HEAD 1.0 báo lỗi, ghi lời báo lỗi.
+const ND30_SOURCES = ["HIVINFO_tong_hop.xlsx", "", "Danh sach <HIV> & 'AIDS'.xlsx"];
+function nd30Probe(app) {
+  const one = (build) => {
+    try {
+      const payload = build();
+      delete payload.exportDateObj;
+      return payload;
+    } catch (err) {
+      return { error: String(err && err.message) };
+    }
+  };
+  return { xa: one(() => app.nd30.collectXaReportPayload()), tier: one(() => app.nd30.collectTierReportPayload(null)) };
+}
+
 // Tab Vấn đề của lượt (sa): mỗi cảnh báo (mã, mức, nhóm, trọng số, lời mô tả, hồ sơ liên quan, kiểm tra, khoanh vùng) và
 // kết quả PHCR theo xã (lastPhcrResult) của lượt.
 function issuesProbe(app) {
@@ -619,6 +635,7 @@ async function runs(app, rand, dataset, count, geo) {
       secKeep,
       unmerged,
       popOverride,
+      source: ND30_SOURCES[k % ND30_SOURCES.length],
     });
     app.setState({ tier });
     const tiers = app.tiers;
@@ -671,6 +688,8 @@ async function runs(app, rand, dataset, count, geo) {
       qualityTables: qualityTablesProbe(app, k === 0 && dataset.raw.length <= 400),
       phcrState: phcrNow,
       ...issuesProbe(app),
+      // Sau issuesProbe: hai hàm số liệu NĐ30 cũng ghi lại kết quả PHCR (lastPhcrResult).
+      nd30: nd30Probe(app),
     });
   }
   return out;

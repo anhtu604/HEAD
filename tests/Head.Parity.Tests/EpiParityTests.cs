@@ -205,6 +205,12 @@ public sealed partial class IntakeParityTests
             CompareMap(miss, at, run, records, deduped, quality, state, today);
             CompareLists(miss, at, run, records, quality, summary.Context, state, details, tier?.Config?.AllowIdentified ?? true);
             CompareIssues(miss, at, run, records, summary.Quality, quality, state, tier?.Config?.Thresholds);
+
+            // Số liệu báo cáo NĐ30 (sau tab Vấn đề, như oracle).
+            var (kvpn, _) = Kvpn.Build(TierScope.Compare(tier, vien), records.LifeCutoff, KvpnInputsOf(run), summary.Bench);
+            CompareNd30(miss, at, run, new Nd30Inputs(
+                records, summary, quality, state, tier, map, context, population, kvpn, ReportTables.RegionsByCommune(raw), reportState,
+                PhcrOf(run.GetProperty("phcrState")), Nd30Sources[(k - 1) % Nd30Sources.Length], [], today));
         }
     }
 

@@ -61,7 +61,11 @@ internal sealed partial class AnalysisBridge
     {
         this.session = session;
         time = clock ?? TimeProvider.System;
-        session.Locked += _ => Forget();
+        session.Locked += _ =>
+        {
+            Forget();
+            ForgetHeaders();
+        };
     }
 
     public static bool Handles(string method) => method.StartsWith("analysis.", StringComparison.Ordinal);

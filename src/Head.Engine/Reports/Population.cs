@@ -64,6 +64,9 @@ public static class Population
             .Where(p => p != RecordNormalizer.UnknownPlace)
             .Order(StringComparer.Ordinal)];
 
+    /// <summary><c>zzPOP[G(tên)] || 0</c>: dân số mặc định của một tỉnh, không có trong bảng thì 0.</summary>
+    public static double Of(string? province) => ByProvince.GetValueOrDefault(TextNormalizer.ProvinceKey(province));
+
     /// <summary><c>zzPopVal</c>: dân số của tập tỉnh; <paramref name="overrides"/> là số người dùng đã nhập theo khóa.</summary>
     public static PopulationEstimate Estimate(IReadOnlyList<string> provinces, IReadOnlyDictionary<string, double>? overrides = null)
     {

@@ -41,6 +41,11 @@ public sealed record DuplicateState(
         DedupStepBySrc.ContainsKey(src) || CccdSame.Contains(src) || SuspectGroupBySrc.ContainsKey(src);
 }
 
+/// <summary>Tóm tắt hồ sơ nghi trùng (<c>summarizeSuspectDuplicates</c>).</summary>
+/// <param name="Total">Số hồ sơ thô có ít nhất một dấu hiệu trùng.</param>
+/// <param name="Detail">Ghi chú theo loại ("gộp 3 bước: 12; xung đột CCCD: 3").</param>
+public sealed record SuspectDuplicateSummary(int Total, string Detail, int Merged, int Conflict, int Htnsg, int HtnsgGroups, int HivFlag);
+
 /// <summary>Số hồ sơ theo nơi lấy máu và năm XNKĐ, trong nhóm lao/nghi AIDS được làm XNNM.</summary>
 public sealed record SiteYearCount(string Site, int Year, int Count);
 
@@ -196,6 +201,82 @@ public sealed partial class QualityAggregator(IReadOnlyList<string> columns, Col
         return e.Length == 0 || e.Contains("chuaro", StringComparison.Ordinal) || e.Contains("chuaxacdinh", StringComparison.Ordinal)
             || e.Contains("khongro", StringComparison.Ordinal) || e.Contains("khongthucte", StringComparison.Ordinal)
             || e.Contains("khongcothucte", StringComparison.Ordinal);
+    }
+
+    private static readonly Regex LostOrUnknownResidence = JsRegex.Create("mất dấu|mat dau|không xác định|khong xac dinh", ignoreCase: true);
+
+    /// <summary>
+    /// Hồ sơ cần rà soát hiện trạng cư trú ở báo cáo tuyến xã (<c>collectXaReportPayload</c>): <c>De</c>, hoặc hiện trạng
+    /// cư trú tỉnh hiện tại ghi mất dấu, không xác định.
+    /// </summary>
+    public bool ResidenceForReview(CaseRecord t) =>
+        ResidenceUnknown(t) || LostOrUnknownResidence.IsMatch(TextNormalizer.Clean(N(t, map.ResCurrent)));
+
+    /// <summary>
+    /// <c>summarizeSuspectDuplicates</c>: số hồ sơ thô liên quan trùng lặp (gộp 3 bước, trùng CCCD khác người, nghi trùng Họ
+    /// tên + Năm sinh + Giới, cờ nghi trùng của HIV INFO; mỗi hồ sơ đếm một lần) và ghi chú theo loại.
+    /// </summary>
+    public SuspectDuplicateSummary SuspectDuplicates(IEnumerable<CaseRecord> raw, DuplicateState state)
+    {
+        int total = 0, merged = 0, conflict = 0, htnsg = 0, flag = 0;
+        var groups = new HashSet<int>();
+        foreach (var r in raw)
+        {
+            var any = false;
+            if (state.DedupStepBySrc.ContainsKey(r.Src))
+            {
+                merged++;
+                any = true;
+            }
+
+            if (state.CccdSame.Contains(r.Src))
+            {
+                conflict++;
+                any = true;
+            }
+
+            if (state.SuspectGroupBySrc.TryGetValue(r.Src, out var group))
+            {
+                htnsg++;
+                groups.Add(group);
+                any = true;
+            }
+
+            if (map.SuspectedDuplicate.Length > 0 && SuspectYes.IsMatch(TextNormalizer.Clean(N(r, map.SuspectedDuplicate))))
+            {
+                flag++;
+                any = true;
+            }
+
+            if (any)
+            {
+                total++;
+            }
+        }
+
+        var notes = new List<string>();
+        if (merged != 0)
+        {
+            notes.Add("gộp 3 bước: " + Epi.Kpi.Number(merged));
+        }
+
+        if (conflict != 0)
+        {
+            notes.Add("xung đột CCCD: " + Epi.Kpi.Number(conflict));
+        }
+
+        if (htnsg != 0)
+        {
+            notes.Add("HT+NS+Giới: " + Epi.Kpi.Number(htnsg));
+        }
+
+        if (flag != 0)
+        {
+            notes.Add("cờ HIV INFO: " + Epi.Kpi.Number(flag));
+        }
+
+        return new SuspectDuplicateSummary(
+            total, notes.Count > 0 ? string.Join("; ", notes) : "Không có bản ghi nghi trùng", merged, conflict, htnsg, groups.Count, flag);
     }
 
     /// <summary><c>zzRt</c>: đường lây không rõ hoặc không phù hợp với đối tượng.</summary>

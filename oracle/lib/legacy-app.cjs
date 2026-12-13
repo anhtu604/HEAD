@@ -95,6 +95,10 @@ function loadLegacyApp() {
       epi: { Kn, kn, mn, reportKpiNotes, classifyArvAtCutoff, w },
       // 19 bảng báo cáo (tab Báo cáo, hàm ca): ci(A, En(bench, A)), pi(Q, pn(), Rn(dt)).
       reports: { ci, pi, En, pn, Rn, zzPopVal },
+      // Số liệu của báo cáo theo NĐ30 (oracle/epi-probes.cjs): báo cáo tuyến xã, báo cáo tuyến tỉnh, Viện, trung ương.
+      nd30: { collectXaReportPayload, collectTierReportPayload, summarizeSuspectDuplicates },
+      // Hàm ngày kiểu Việt Nam mà các mô-đun báo cáo NĐ30 dùng (oracle/nd30-probes.cjs).
+      dateVi: window.HEADDateVi,
       // Tuyến: phạm vi, thông tin so sánh, bảng 12b, số tham chiếu KVPN (oracle/epi-probes.cjs).
       tiersData: window.__HEAD_TIERS_DATA__,
       input: (id) => document.getElementById(id).value,
@@ -160,6 +164,8 @@ function loadLegacyApp() {
           ht = state.vien;
         }
         if ("secTotal" in state) secRemovedTotal = state.secTotal;
+        // Tên tệp HIV INFO đã nạp (ve), ghi ở dòng nguồn dữ liệu của báo cáo NĐ30.
+        if ("source" in state) ve = state.source;
         // Chế độ giữ ca phụ, số hồ sơ đã gỡ khỏi gộp trùng, dân số nhập tay (khóa: các tỉnh nối bằng "|").
         if ("secKeep" in state) secKeepMode = state.secKeep;
         if ("unmerged" in state) dedupUnmergedCount = state.unmerged;

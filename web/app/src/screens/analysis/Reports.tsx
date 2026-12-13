@@ -1,10 +1,21 @@
 // Màn Báo cáo (concept đã duyệt): thẻ xuất tệp, mục lục các bảng của tab Báo cáo HEAD 1.0 và bảng đang chọn, theo Bộ lọc
-// chung, kỳ và ngày chốt đang dùng. "Chép bảng" chép bảng dạng văn bản để dán vào Excel hoặc Word.
+// chung, kỳ và ngày chốt đang dùng. "Chép bảng" chép bảng dạng văn bản để dán vào Excel hoặc Word. Hai thẻ báo cáo theo
+// NĐ30 (Word, Excel) của tuyến hiện tại; báo cáo tuyến mở hộp thoại thể thức trước khi xuất (như HEAD 1.0).
 import { useEffect, useRef, useState } from "react";
 import type { Bridge } from "../../bridge";
-import { Button, Card } from "../../ui/controls";
+import { Button, Card, Dialog, Field } from "../../ui/controls";
 import type { AnalysisQuery } from "../../work/analysis";
-import { cellText, numericCell, splitTitle, tableText, type ReportsResult, type ReportTable } from "../../work/reports";
+import {
+  cellText,
+  nd30Header,
+  numericCell,
+  splitTitle,
+  tableText,
+  type Nd30Header,
+  type Nd30Info,
+  type ReportsResult,
+  type ReportTable,
+} from "../../work/reports";
 import { ExportCard, ExportStatus, useExport } from "./ExportCard";
 
 type Props = { bridge: Bridge; query: AnalysisQuery };
@@ -36,6 +47,7 @@ export function Reports({ bridge, query }: Props) {
   const { result, error } = useReports(bridge, query);
   const [chosen, setChosen] = useState(0);
   const exporting = useExport(bridge);
+  const [nd30Format, setNd30Format] = useState<"docx" | "xlsx" | null>(null);
 
   if (error) {
     return (
@@ -67,13 +79,40 @@ export function Reports({ bridge, query }: Props) {
             describedBy="export-status"
             onClick={() => exporting.run("analysis.exportReport", query)}
           />
+          {(["docx", "xlsx"] as const).map((format) => (
+            <ExportCard
+              key={format}
+              format={format}
+              label={`${result.nd30.title} NĐ30`}
+              fileName={result.nd30[format]}
+              busy={exporting.state.busy === `nd30.${format}`}
+              disabled={exporting.state.busy !== null}
+              describedBy="export-status"
+              onClick={() =>
+                result.nd30.kind === "tier"
+                  ? setNd30Format(format)
+                  : exporting.run("analysis.exportNd30", { ...query, format }, `nd30.${format}`)
+              }
+            />
+          ))}
         </div>
         <ExportStatus
           id="export-status"
           state={exporting.state}
-          idle="Bấm vào thẻ để chọn thư mục lưu. Trang đầu của tệp ghi tuyến, nguồn dữ liệu, ngày chốt và bộ lọc đang áp dụng."
+          idle="Bấm vào thẻ để chọn thư mục lưu. Báo cáo theo NĐ30 chỉ có số tổng hợp, không có thông tin định danh."
         />
       </section>
+      {nd30Format && result.nd30.kind === "tier" ? (
+        <Nd30HeaderDialog
+          info={result.nd30}
+          format={nd30Format}
+          onClose={() => setNd30Format(null)}
+          onExport={(header) => {
+            setNd30Format(null);
+            exporting.run("analysis.exportNd30", { ...query, format: nd30Format, header }, `nd30.${nd30Format}`);
+          }}
+        />
+      ) : null}
       <div className="grid grid-cols-1 items-start gap-[18px] min-[1180px]:grid-cols-12">
         <Card className="min-[1180px]:col-span-4">
           <nav aria-label="Các bảng báo cáo" className="-mx-2 -my-1 flex flex-col gap-0.5">
@@ -99,6 +138,49 @@ export function Reports({ bridge, query }: Props) {
         {table ? <TableCard bridge={bridge} table={table} /> : null}
       </div>
     </>
+  );
+}
+
+type HeaderDialogProps = {
+  info: Extract<Nd30Info, { kind: "tier" }>;
+  format: "docx" | "xlsx";
+  onClose: () => void;
+  onExport: (header: Nd30Header) => void;
+};
+
+/** Thể thức NĐ30 của báo cáo tuyến: sửa được trước khi xuất, giữ trong phiên theo tuyến; ô để trống dùng mặc định. */
+function Nd30HeaderDialog({ info, format, onClose, onExport }: HeaderDialogProps) {
+  const [header, setHeader] = useState<Nd30Header>(info.header);
+  const set = (key: keyof Nd30Header) => (e: { target: { value: string } }) => setHeader((h) => ({ ...h, [key]: e.target.value }));
+  return (
+    <Dialog title={`Thể thức NĐ30 – ${format === "docx" ? "Word (.docx)" : "Excel (.xlsx)"}`} onClose={onClose} width={520}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onExport(nd30Header(header));
+        }}
+      >
+        <Field label="Cơ quan chủ quản" value={header.parentAgency} onChange={set("parentAgency")} maxLength={200} autoFocus />
+        <Field label="Cơ quan ban hành" value={header.issuingAgency} onChange={set("issuingAgency")} maxLength={200} />
+        <Field
+          label="Chức danh người ký"
+          value={header.signerTitle}
+          onChange={set("signerTitle")}
+          maxLength={200}
+          hint="Ô để trống dùng thể thức mặc định của tuyến. Thể thức được giữ đến khi khóa phiên."
+        />
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button className="mr-auto" onClick={() => setHeader(info.defaults)}>
+            Khôi phục mặc định
+          </Button>
+          <Button onClick={onClose}>Hủy</Button>
+          <Button kind="primary" type="submit" className="min-h-9 px-5 text-body">
+            Xuất báo cáo
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

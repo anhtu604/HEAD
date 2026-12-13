@@ -70,6 +70,10 @@ jobs:
       - name: Oracle ghi xlsx HEAD 1.0
         run: node oracle/export-probes.cjs
 
+      # Tệp Word, Excel của báo cáo theo NĐ30 do ba mô-đun báo cáo của HEAD 1.0 ghi ra; cần số liệu nd30 của bước tổng hợp dịch tễ.
+      - name: Oracle báo cáo NĐ30 HEAD 1.0
+        run: node oracle/nd30-probes.cjs
+
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 

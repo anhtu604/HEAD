@@ -7,9 +7,21 @@ export type ReportCell = number | string | null;
 
 export type ReportTable = { title: string; headers: string[]; rows: ReportCell[][] };
 
+/** Thể thức NĐ30 của báo cáo tuyến: cơ quan chủ quản, cơ quan ban hành, chức danh người ký. */
+export type Nd30Header = { parentAgency: string; issuingAgency: string; signerTitle: string };
+
+/**
+ * Báo cáo theo NĐ30 của tuyến hiện tại (analysis.exportNd30, AnalysisBridge.Nd30.cs): tuyến xã có báo cáo rút gọn tuyến xã,
+ * các tuyến khác có báo cáo tuyến tỉnh, khu vực hoặc toàn quốc kèm thể thức sửa được (giữ trong phiên, theo tuyến).
+ */
+export type Nd30Info =
+  | { kind: "xa"; title: string; docx: string; xlsx: string }
+  | { kind: "tier"; title: string; docx: string; xlsx: string; header: Nd30Header; defaults: Nd30Header };
+
 export type ReportsResult = {
   /** Tên tệp mặc định của sổ Excel: Bao_cao_HIV_yyyymmdd.xlsx. */
   fileName: string;
+  nd30: Nd30Info;
   /** Số bảng tình hình dịch (đứng trước các bảng chất lượng dữ liệu). */
   epiCount: number;
   /** Dòng "Bộ lọc đang áp dụng" ghi vào trang "Bo loc". */
@@ -61,4 +73,9 @@ export function savedMessage(r: ExportResult): string | null {
 export function datedFileName(prefix: string, now: Date = new Date()): string {
   const p2 = (n: number) => String(n).padStart(2, "0");
   return `${prefix}${now.getFullYear()}${p2(now.getMonth() + 1)}${p2(now.getDate())}.xlsx`;
+}
+
+/** Thể thức gửi kèm lệnh xuất: bỏ khoảng trắng hai đầu; ô để trống thì C# dùng thể thức mặc định của tuyến. */
+export function nd30Header(h: Nd30Header): Nd30Header {
+  return { parentAgency: h.parentAgency.trim(), issuingAgency: h.issuingAgency.trim(), signerTitle: h.signerTitle.trim() };
 }

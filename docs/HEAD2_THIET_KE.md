@@ -650,7 +650,7 @@ Theo concept đã duyệt (`docs/concept/BaoCao.dc.html`): thẻ xuất tệp, m
 
 Kiểm thử: `AnalysisBridgeTests.Reports_give_the_tables_and_export_the_workbook_with_its_filter_sheet` (bảng của tệp mẫu, dòng bộ lọc, không lộ định danh, tệp xuất có trang "Bo loc" với tuyến, nguồn, bộ lọc, ghi chú số tham chiếu; ghi không đè, nhật ký không có đường dẫn, nhớ thư mục, từ chối đường dẫn mạng, phiên khóa). `web/app/src/work/reports.test.ts`. Ghi bộ nhớ tạm đã thử trên Windows (chữ Việt, tab, xuống dòng); macOS, Linux chưa thử.
 
-Bước tiếp theo: các tệp xuất còn lại của §13 (báo cáo theo tuyến NĐ30, biểu đồ ra Excel, trình chiếu, HTML nhúng); danh sách chất lượng và gộp trùng đã làm (§13.2).
+Bước tiếp theo: các tệp xuất còn lại của §13 (biểu đồ ra Excel, trình chiếu, HTML nhúng); danh sách chất lượng, gộp trùng (§13.2) và báo cáo theo NĐ30 (§13.3) đã làm.
 
 ---
 
@@ -659,7 +659,7 @@ Bước tiếp theo: các tệp xuất còn lại của §13 (báo cáo theo tuy
 | Tệp | Tên tệp hiện tại | Cách làm trong HEAD 2.0 |
 |---|---|---|
 | Báo cáo 19 bảng | `Bao_cao_HIV_YYYYMMDD.xlsx` | **Đã làm** (13.1): `XlsxWriter` + `ReportWorkbook`, sheet "Bo loc" đầu tiên |
-| Báo cáo theo tuyến (Word, Excel NĐ30) | `Bao_cao_HIV_tuyen_xa_…`, `…_tuyen_tinh_…`, `…_khu_vuc_…`, `…_toan_quoc_…` | Chuyển cách sinh XML của `nd30-core.js`, `report-xa.js`, `report-tier.js` |
+| Báo cáo theo tuyến (Word, Excel NĐ30) | `Bao_cao_HIV_tuyen_xa_…`, `…_tuyen_tinh_…`, `…_khu_vuc_…`, `…_toan_quoc_…` | **Đã làm** (13.3): `Nd30Payload` + `Nd30Xa`, `Nd30Tier`, chép cách sinh XML của `nd30-core.js`, `report-xa.js`, `report-tier.js` |
 | Biểu đồ ra Excel | `HEAD_BieuDo_…` | Biểu đồ gốc Excel từ `ChartSpec` |
 | Danh sách chất lượng | `Danh_sach_chat_luong_du_lieu_…` | **Đã làm** (13.2): `QualityWorkbook`, sheet "Muc luc" rồi mỗi mục một sheet, ô gây lỗi tô đỏ; chỉ tuyến được xuất định danh |
 | Gộp trùng | `HEAD_DS_gop_trung_…` | **Đã làm** (13.2): `DedupList` + `DedupWorkbook`; chỉ tuyến được xuất định danh |
@@ -703,6 +703,19 @@ Kiểm thử: `tests/Head.Parity.Tests/ExportParityTests.cs` so 33 sổ do Sheet
 Kiểm thử: `QualityListParityTests` so bảng xuất của 6.588 mục trong 188 lượt với `zzBuildQualityTable` (`oracle/epi-probes.cjs`, mục `qualityTables`: tiêu đề, ô, ô tô đỏ, tên trang; bảng đầy đủ khi ít dòng, mã băm khi nhiều). `ExportParityTests` so 132 sổ danh sách chất lượng (dựng bằng SheetJS và `patchQualityXlsxBytes` với JSZip 3.10.1 của HEAD 1.0) và 6 sổ gộp trùng (hai tệp giả × ba phạm vi): mọi phần giống từng byte. Đã thử làm sai thứ tự sắp hồ sơ, cột tô đỏ của cờ 15, kiểu ô tô đỏ, chữ "—" của Ngày XNKĐ trống: kiểm thử phát hiện. `AnalysisBridgeTests`: từ chối khi chưa chọn tuyến và ở tuyến Trung ương, sổ cả danh sách, một mục, mục không có, gộp trùng theo bộ lọc.
 
 ---
+
+### 13.3. Báo cáo theo NĐ30 (13/12/2026)
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Số liệu báo cáo | `src/Head.Engine/Reports/Nd30Payload.cs` | Chép `collectXaReportPayload` và `collectTierReportPayload(headerOverride)` của `app.js`, dùng lại `FilteredRecords`, `AnalysisSummary`, `Kpi`, `ReportTables`, `EpiReportContext` (5 năm gần nhất), `Population`, `Kvpn`, `IssueFinder`, `Phcr`, `TierScope`. Tuyến xã: xã của tuyến (không có thì xã đầu tiên), 5 năm theo giới, PHCR của xã theo tháng T mặc định, phần rà soát. Tuyến tỉnh: phân bố, 5 năm; Viện, trung ương: bảng tỉnh, bảng Viện, vấn đề PHCR gộp theo tỉnh. Không có ngày chốt thì không lập được (trả null). Chuỗi 95-95-95 luôn "chưa có", HMED, TT05 luôn chưa nạp vì HEAD 2.0 chưa có các phần này. Thêm `QualityAggregator.SuspectDuplicates` (`summarizeSuspectDuplicates`), `ResidenceForReview`, `Population.Of` |
+| Ghi tệp | `src/Head.Export/Nd30/` (`Nd30Word.cs`, `Nd30Xa.cs`, `Nd30Tier.cs`, `Nd30Format.cs`, `StoreZip.cs`, `JsNode.cs`) | Chép `nd30-core.js`, `report-xa.js`, `report-tier.js`: tệp Word là gói zip không nén, không ghi giờ (khổ A4, thể thức NĐ30, bảng, biểu đồ gốc Word có sổ Excel nhúng do SheetJS nén); tệp Excel ghi bằng `XlsxWriter` (thêm định dạng số theo ô, ô gộp). Số liệu đọc theo ngữ nghĩa JavaScript (`JsNode`: chuỗi rỗng, `undefined`, số dạng chữ) như mô-đun gốc |
+| Cầu nối | `src/Head.App/AnalysisBridge.Nd30.cs`, `AnalysisBridge.Reports.cs` | `analysis.reports` thêm `nd30`: loại báo cáo theo tuyến của phiên (tuyến xã; tuyến tỉnh, khu vực, toàn quốc), tên tệp Word, Excel, thể thức đang dùng và mặc định (`defaultHeaderConfig`). `analysis.exportNd30 { filter, period, cutoff, format: "docx"\|"xlsx", header? }`: báo cáo chỉ có số tổng hợp nên mọi tuyến đều xuất được; thể thức tối đa 200 ký tự mỗi ô, ô trống dùng mặc định; thể thức giữ trong bộ nhớ của phiên theo tuyến (như HEAD 1.0 giữ theo trang), mất khi khóa phiên. Lưu như §13.1; nhật ký loại `nd30Xa`, `nd30Tier` |
+| Giao diện | `screens/analysis/Reports.tsx`, `ExportCard.tsx`, `work/reports.ts` | Màn Báo cáo có thêm hai thẻ (DOCX, XLSX) mang tên báo cáo của tuyến. Báo cáo tuyến mở hộp thoại "Thể thức NĐ30" (cơ quan chủ quản, cơ quan ban hành, chức danh người ký; Khôi phục mặc định, Hủy, Xuất báo cáo); báo cáo tuyến xã xuất ngay như HEAD 1.0 |
+
+Khác HEAD 1.0: HEAD 1.0 ở tuyến xã thay sổ 19 bảng bằng báo cáo tuyến xã; HEAD 2.0 giữ sổ 19 bảng ở mọi tuyến và thêm hai thẻ NĐ30. Ô số tham chiếu KVPN, cả nước chưa có nên khối so sánh luôn như khi các ô còn trống; chưa có lựa chọn giữ ca phụ và gỡ gộp trùng (dòng gộp trùng của phần chất lượng theo mặc định). Dòng bộ lọc của trang thông tin lấy từ `FilterRows` (như trang "Bo loc" của §13.1) thay cho cách HEAD 1.0 đọc lại ô chọn trên giao diện.
+
+Kiểm thử: `Nd30RenderParityTests` so 139 tệp (67 tuyến xã, 72 tuyến tỉnh, Viện, trung ương; Word và Excel) do ba mô-đun của HEAD 1.0 ghi (`oracle/nd30-probes.cjs`: số liệu của 177 lượt trong `epi.oracle.json` và các bộ số liệu dựng tay cho thể thức nhập tay, PHCR có cảnh báo, chuỗi 95-95-95 có số liệu, HMED đã ghép, nhiều tỉnh, ký tự đặc biệt): mọi phần giống từng byte, sổ Excel nhúng so theo phần sau khi giải nén. `Nd30PayloadParityTests` (chạy trong `EpiOnFiles`) so số liệu báo cáo của 188 lượt với `collectXaReportPayload`, `collectTierReportPayload` (lượt không có ngày chốt: cả hai cùng không lập được). Đã thử làm sai cờ HMED của báo cáo tuyến xã: kiểm thử phát hiện. `AnalysisBridgeTests.Nd30_reports_follow_the_session_tier_keep_the_header_and_hold_no_identities`: tuyến tỉnh, trung ương, xã; thể thức được giữ và mất khi khóa phiên; định dạng, thể thức sai bị từ chối; tệp không có mã, họ tên. Chưa mở thử tệp bằng Word, Excel trên máy này; tệp giống từng byte với tệp HEAD 1.0.
 
 ## 14. Ngoại tuyến, mạng, nhật ký
 

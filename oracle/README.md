@@ -197,3 +197,25 @@ Quy ước: ngày ghi `{"$date": "yyyy-mm-ddTHH:MM:SS.mmm"}` theo giờ địa p
 Các bước dữ liệu của hàm `Bi()` đến ngày chốt. Các phần còn lại của mục 16.1 (KPI, 19 bảng, biểu đồ, bản đồ, cảnh
 báo, PHCR, ghép nối, HMED, A6, TT05, HTML nhúng) và ma trận tuyến × bộ lọc × kỳ báo cáo được thêm ở P1–P4, cùng lúc
 với phần Engine tương ứng.
+
+## Báo cáo theo NĐ30 (`nd30-probes.cjs`)
+
+```
+node oracle/nd30-probes.cjs
+```
+
+Cần `oracle/out/epi.oracle.json` (chạy `epi-probes` trước). Ghi `oracle/out/nd30.oracle.json`: 139 tệp do ba mô-đun báo cáo
+của HEAD 1.0 (`legacy/src/modules/report/nd30-core.js`, `report-xa/report-xa.js`, `report-tier/report-tier.js`) ghi ra, nạp
+cùng SheetJS 0.18.5 bản vendor và hàm ngày `HEADDateVi` của `app.js`. Mỗi tệp là danh sách phần của gói zip theo thứ tự
+(tệp Word, Excel của HEAD 1.0 không nén, không ghi giờ, nên tệp Excel ghi thêm mã băm của cả tệp); sổ Excel nhúng trong tệp
+Word (số liệu biểu đồ, do SheetJS nén) ghi các phần sau khi giải nén. Từ ca thứ 24 chỉ ghi mã băm của từng phần.
+
+| Ca | Số liệu |
+|---|---|
+| `xa-…`, `tier-…` | Trường `nd30` của các lượt trong `epi.oracle.json` (mọi lượt của hai tệp giả, lượt 3–4 của mỗi bảng ngẫu nhiên; bỏ lượt báo lỗi) |
+| `xa-manual-…`, `tinh-manual-…`, `vien-manual-…`, `tw-manual-…` | Bộ số liệu dựng tay cho các nhánh lượt tổng hợp không đi qua: thể thức nhập tay, PHCR có cảnh báo, chuỗi 95-95-95 có số liệu, HMED đã ghép, Viện và trung ương có nhiều tỉnh, ô trống, ký tự đặc biệt |
+
+Trường `nd30` của mỗi lượt trong `epi.oracle.json` (`{ xa, tier }`) là số liệu báo cáo do `collectXaReportPayload()` và
+`collectTierReportPayload(null)` của `app.js` lập (bỏ `exportDateObj`; lượt không có ngày chốt ghi `{ error }`). So với
+HEAD 2.0 ở `Nd30Payload` (`tests/Head.Parity.Tests/Nd30PayloadParityTests.cs`, trừ dòng bộ lọc của trang thông tin) và
+`Nd30Xa`, `Nd30Tier` (`Nd30RenderParityTests.cs`: mọi phần giống từng byte).

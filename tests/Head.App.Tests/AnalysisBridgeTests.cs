@@ -524,6 +524,86 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Equal(0, analysis.BeginExport("analysis.exportDedup", other, work.CurrentTier())().Rows);
     }
 
+    [Fact]
+    public void Nd30_reports_follow_the_session_tier_keep_the_header_and_hold_no_identities()
+    {
+        ImportSample();
+        var p = new JsonObject();
+
+        // Tuyến tỉnh: báo cáo tuyến, thể thức mặc định của tuyến tỉnh.
+        SetProvinceTier();
+        var info = analysis.Begin("analysis.reports", p, work.CurrentTier())()!["nd30"]!;
+        Assert.Equal("tier", info["kind"]!.GetValue<string>());
+        Assert.Equal("Báo cáo tuyến tỉnh", info["title"]!.GetValue<string>());
+        Assert.Matches(@"^Bao_cao_HIV_tuyen_tinh_\d{8}\.docx$", info["docx"]!.GetValue<string>());
+        Assert.Equal("GIÁM ĐỐC", info["header"]!["signerTitle"]!.GetValue<string>());
+
+        var header = new JsonObject { ["parentAgency"] = "SỞ Y TẾ THỬ", ["issuingAgency"] = " TRUNG TÂM THỬ ", ["signerTitle"] = "" };
+        var word = analysis.BeginExport("analysis.exportNd30", new JsonObject { ["format"] = "docx", ["header"] = header }, work.CurrentTier())();
+        Assert.Equal("nd30Tier", word.Kind);
+        Assert.Equal(info["docx"]!.GetValue<string>(), word.FileName);
+        var document = Part(word, "word/document.xml");
+        Assert.Contains("SỞ Y TẾ THỬ", document);
+        Assert.Contains("TRUNG TÂM THỬ", document);
+        Assert.Contains("GIÁM ĐỐC", document);
+        Assert.DoesNotContain("BN00", document);
+        Assert.DoesNotContain("Nguyễn Văn Thử", document);
+
+        // Thể thức đã dùng được giữ cho lần sau (ô trống thì hiện mặc định), mất khi khóa phiên.
+        info = analysis.Begin("analysis.reports", p, work.CurrentTier())()!["nd30"]!;
+        Assert.Equal("SỞ Y TẾ THỬ", info["header"]!["parentAgency"]!.GetValue<string>());
+        Assert.Equal("TRUNG TÂM THỬ", info["header"]!["issuingAgency"]!.GetValue<string>());
+        Assert.Equal("GIÁM ĐỐC", info["header"]!["signerTitle"]!.GetValue<string>());
+
+        var excel = analysis.BeginExport("analysis.exportNd30", new JsonObject { ["format"] = "xlsx" }, work.CurrentTier())();
+        Assert.Equal(info["xlsx"]!.GetValue<string>(), excel.FileName);
+        Assert.Contains("SỞ Y TẾ THỬ", Part(excel, "xl/worksheets/sheet1.xml"));
+        Assert.DoesNotContain("BN00", Sheet(excel, 1));
+
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(
+            () => analysis.BeginExport("analysis.exportNd30", new JsonObject { ["format"] = "pdf" }, work.CurrentTier())).Code);
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => analysis.BeginExport(
+            "analysis.exportNd30", new JsonObject { ["format"] = "docx", ["header"] = new JsonObject { ["signerTitle"] = new string('A', 201) } },
+            work.CurrentTier())).Code);
+
+        // Trung ương: báo cáo toàn quốc, không nêu tên xã.
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        info = analysis.Begin("analysis.reports", p, work.CurrentTier())()!["nd30"]!;
+        Assert.Equal("Báo cáo toàn quốc", info["title"]!.GetValue<string>());
+        Assert.Equal("CỤC TRƯỞNG", info["header"]!["signerTitle"]!.GetValue<string>());
+        var central = Part(analysis.BeginExport("analysis.exportNd30", new JsonObject { ["format"] = "docx" }, work.CurrentTier())(), "word/document.xml");
+        Assert.Contains("TOÀN QUỐC", central, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(province.Communes[1].Name, central);
+
+        // Tuyến xã: báo cáo rút gọn tuyến xã, không có thể thức để sửa.
+        work.Invoke("tier.set", new JsonObject
+        {
+            ["id"] = "XA",
+            ["area"] = new JsonObject { ["provinceCode"] = province.Code, ["communeCode"] = province.Communes[1].Code },
+        });
+        info = analysis.Begin("analysis.reports", p, work.CurrentTier())()!["nd30"]!;
+        Assert.Equal("xa", info["kind"]!.GetValue<string>());
+        Assert.Null(info["header"]);
+        var xa = analysis.BeginExport("analysis.exportNd30", new JsonObject { ["format"] = "docx", ["header"] = header.DeepClone() }, work.CurrentTier())();
+        Assert.Equal("nd30Xa", xa.Kind);
+        Assert.Matches(@"^Bao_cao_HIV_tuyen_xa_\d{8}\.docx$", xa.FileName);
+        Assert.DoesNotContain("SỞ Y TẾ THỬ", Part(xa, "word/document.xml"));
+        Assert.Equal("nd30Xa", analysis.BeginExport("analysis.exportNd30", new JsonObject { ["format"] = "xlsx" }, work.CurrentTier())().Kind);
+
+        session.Lock(LockReason.Manual);
+        session.Unlock("mat-khau-thu-nghiem-1");
+        SetProvinceTier();
+        info = analysis.Begin("analysis.reports", p, work.CurrentTier())()!["nd30"]!;
+        Assert.Equal("SỞ Y TẾ ......", info["header"]!["parentAgency"]!.GetValue<string>());
+    }
+
+    private static string Part(ExportFile file, string path)
+    {
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(file.Bytes));
+        using var reader = new StreamReader(zip.GetEntry(path)!.Open());
+        return reader.ReadToEnd();
+    }
+
     private static string Sheet(ExportFile file, int n)
     {
         using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(file.Bytes));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellText, datedFileName, numericCell, savedMessage, splitTitle, tableText } from "./reports";
+import { cellText, datedFileName, nd30Header, numericCell, savedMessage, splitTitle, tableText } from "./reports";
 
 describe("reports", () => {
   it("splits table titles into number, name and note", () => {
@@ -40,5 +40,15 @@ describe("datedFileName", () => {
   it("adds today's date as yyyymmdd", () => {
     expect(datedFileName("HEAD_DS_gop_trung_", new Date(2026, 0, 5, 23, 59))).toBe("HEAD_DS_gop_trung_20260105.xlsx");
     expect(datedFileName("Danh_sach_chat_luong_du_lieu_", new Date(2026, 11, 13))).toBe("Danh_sach_chat_luong_du_lieu_20261213.xlsx");
+  });
+});
+
+describe("nd30Header", () => {
+  it("trims each field and keeps empty ones empty", () => {
+    expect(nd30Header({ parentAgency: "  SỞ Y TẾ  ", issuingAgency: "", signerTitle: " GIÁM ĐỐC" })).toEqual({
+      parentAgency: "SỞ Y TẾ",
+      issuingAgency: "",
+      signerTitle: "GIÁM ĐỐC",
+    });
   });
 });

@@ -24,6 +24,9 @@ public readonly record struct XlsxCell(XlsxCellKind Kind, string? Text, double N
 
     public static XlsxCell Num(double n) => new(XlsxCellKind.Number, null, n, null);
 
+    /// <summary>Ô số có định dạng (<c>{ t: "n", v, z }</c>), ví dụ "0.0%".</summary>
+    public static XlsxCell Num(double n, string format) => new(XlsxCellKind.Number, null, n, format);
+
     /// <summary>Ô ngày: <paramref name="utcMs"/> như <c>Date.getTime()</c>, <paramref name="format"/> như "dd/mm/yyyy".</summary>
     public static XlsxCell Date(double utcMs, string format) => new(XlsxCellKind.Date, null, utcMs, format);
 
@@ -49,8 +52,21 @@ public sealed record XlsxSheet(string Name, IReadOnlyList<IReadOnlyList<XlsxCell
     /// <summary>Cố định cột và hàng đầu (số cột, số hàng), như <c>patchQualityXlsxBytes</c>.</summary>
     public (int X, int Y)? Freeze { get; init; }
 
+    /// <summary>Vùng ô gộp (<c>!merges</c>): dòng, cột đầu và cuối, tính từ 0.</summary>
+    public IReadOnlyList<(int R1, int C1, int R2, int C2)>? Merges { get; init; }
+
     /// <summary>Trang được chỉnh sau khi ghi (tô ô hoặc cố định hàng, cột).</summary>
     internal bool Patched => Freeze is not null || Highlights is { Count: > 0 };
+}
+
+/// <summary>
+/// Một phiên SheetJS: bảng định dạng số dùng chung cho mọi lần ghi trong phiên. Định dạng tự đặt mà một lần ghi đăng ký
+/// (từ mã 60) còn lại cho các lần ghi sau và được ghi vào <c>numFmts</c> của chúng dù không ô nào dùng, như các tệp Excel
+/// nhúng trong cùng một tệp Word của báo cáo NĐ30.
+/// </summary>
+public sealed class XlsxSession
+{
+    internal List<string> Custom { get; } = [];
 }
 
 /// <summary>
@@ -86,7 +102,9 @@ public static partial class XlsxWriter
     private static readonly Lazy<string> Metadata = new(() => Part("metadata.xml"));
 
     /// <summary>Các phần XML của tệp, theo thứ tự trong tệp zip của SheetJS.</summary>
-    public static IReadOnlyList<(string Path, string Content)> Parts(IReadOnlyList<XlsxSheet> sheets)
+    /// <param name="sheets">Các trang.</param>
+    /// <param name="session">Phiên SheetJS dùng chung bảng định dạng số; null là một phiên mới.</param>
+    public static IReadOnlyList<(string Path, string Content)> Parts(IReadOnlyList<XlsxSheet> sheets, XlsxSession? session = null)
     {
         ArgumentNullException.ThrowIfNull(sheets);
         if (sheets.Count == 0)
@@ -94,17 +112,18 @@ public static partial class XlsxWriter
             throw new ArgumentException("Workbook is empty", nameof(sheets));
         }
 
-        // Kiểu ô của mọi ô ngày theo thứ tự ghi, để biết trước số kiểu gốc: ô tô đỏ dùng bản sao của kiểu gốc đứng sau chúng.
-        var styles = new StyleTable();
+        // Kiểu ô của mọi ô có định dạng (ngày, số có định dạng) theo thứ tự ghi, để biết trước số kiểu gốc: ô tô đỏ dùng bản
+        // sao của kiểu gốc đứng sau chúng.
+        var styles = new StyleTable((session ?? new XlsxSession()).Custom);
         foreach (var sheet in sheets)
         {
             foreach (var row in sheet.Rows)
             {
                 foreach (var cell in row)
                 {
-                    if (cell is { Kind: XlsxCellKind.Date } d)
+                    if (cell is { Kind: not XlsxCellKind.Text, Format: { } format })
                     {
-                        styles.Index(d.Format);
+                        styles.Index(format);
                     }
                 }
             }
@@ -141,9 +160,9 @@ public static partial class XlsxWriter
     }
 
     /// <summary>Nội dung tệp .xlsx (zip, nén deflate, giờ của mọi phần là 01/01/1980 để hai lần ghi cùng dữ liệu ra cùng tệp).</summary>
-    public static byte[] Write(IReadOnlyList<XlsxSheet> sheets)
+    public static byte[] Write(IReadOnlyList<XlsxSheet> sheets, XlsxSession? session = null)
     {
-        var parts = Parts(sheets);
+        var parts = Parts(sheets, session);
         using var buffer = new MemoryStream();
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
         {
@@ -262,6 +281,19 @@ public static partial class XlsxWriter
             sb.Append("<autoFilter ref=\"").Append(Escape(filter)).Append("\"/>");
         }
 
+        if (sheet.Merges is { Count: > 0 } merges)
+        {
+            sb.Append("<mergeCells count=\"").Append(merges.Count).Append("\">");
+            foreach (var (r1, c1, r2, c2) in merges)
+            {
+                var a = ColumnName(c1) + (r1 + 1);
+                var b = ColumnName(c2) + (r2 + 1);
+                sb.Append("<mergeCell ref=\"").Append(a == b ? a : a + ":" + b).Append("\"/>");
+            }
+
+            sb.Append("</mergeCells>");
+        }
+
         sb.Append("<ignoredErrors><ignoredError numberStoredAsText=\"1\" sqref=\"").Append(reference).Append("\"/></ignoredErrors>");
         sb.Append("</worksheet>");
         return sb.ToString();
@@ -327,6 +359,7 @@ public static partial class XlsxWriter
         {
             case XlsxCellKind.Number:
                 value = JsNumber.ToString(cell.Number);
+                format = cell.Format;
                 break;
             case XlsxCellKind.Date:
                 value = JsNumber.ToString(DateNumber(cell.Number));
@@ -537,14 +570,13 @@ public static partial class XlsxWriter
     /// Kiểu ô (<c>cellXfs</c>) và định dạng số tự đặt, theo thứ tự gặp lần đầu khi ghi các trang (hàm <c>get_cell_style</c>).
     /// Kiểu 0 là định dạng "General".
     /// </summary>
-    private sealed class StyleTable
+    private sealed class StyleTable(List<string> custom)
     {
-        private readonly List<string> custom = [];
         private readonly List<int> xfs = [0];
 
         public int Index(string? format)
         {
-            var id = format is null or "General" ? 0 : FormatId(format);
+            var id = format is null ? 0 : BuiltIn.TryGetValue(format, out var b) ? b : FormatId(format);
             var i = xfs.IndexOf(id);
             if (i >= 0)
             {
@@ -568,6 +600,17 @@ public static partial class XlsxWriter
         }
 
         public int Count => xfs.Count;
+
+        /// <summary>Bảng định dạng gốc của SheetJS 0.18.5 (biến <c>table_fmt</c>): định dạng có sẵn dùng mã của nó.</summary>
+        private static readonly Dictionary<string, int> BuiltIn = new(StringComparer.Ordinal)
+        {
+            ["General"] = 0, ["0"] = 1, ["0.00"] = 2, ["#,##0"] = 3, ["#,##0.00"] = 4, ["0%"] = 9, ["0.00%"] = 10,
+            ["0.00E+00"] = 11, ["# ?/?"] = 12, ["# ??/??"] = 13, ["m/d/yy"] = 14, ["d-mmm-yy"] = 15, ["d-mmm"] = 16,
+            ["mmm-yy"] = 17, ["h:mm AM/PM"] = 18, ["h:mm:ss AM/PM"] = 19, ["h:mm"] = 20, ["h:mm:ss"] = 21,
+            ["m/d/yy h:mm"] = 22, ["#,##0 ;(#,##0)"] = 37, ["#,##0 ;[Red](#,##0)"] = 38, ["#,##0.00;(#,##0.00)"] = 39,
+            ["#,##0.00;[Red](#,##0.00)"] = 40, ["mm:ss"] = 45, ["[h]:mm:ss"] = 46, ["mmss.0"] = 47, ["##0.0E+0"] = 48,
+            ["@"] = 49, [Format56] = 56,
+        };
 
         /// <param name="highlighted">Có ô tô đỏ: thêm phông chữ, nền và bản sao của mọi kiểu ô như <c>patchQualityXlsxBytes</c>.</param>
         public string Xml(bool highlighted)

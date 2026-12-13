@@ -1,6 +1,6 @@
 // Bảng báo cáo bịa cho máy chủ giả khi phát triển (không có trong bản dựng): số liệu, xã, tỉnh đều bịa, đủ dạng bảng của
 // tab Báo cáo HEAD 1.0 để xem màn Báo cáo.
-import type { ExportResult, ReportsResult, ReportTable } from "../work/reports";
+import type { ExportResult, Nd30Info, ReportsResult, ReportTable } from "../work/reports";
 
 const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : "—");
 const years = [2022, 2023, 2024, 2025, 2026];
@@ -11,7 +11,7 @@ const yoy = (title: string, groups: [string, number][]) =>
     rows: groups.map(([g, base]) => [g, ...years.map((y, i) => Math.max(0, Math.round(base * (1 + 0.07 * i) - (y % 3))))]),
   }) satisfies ReportTable;
 
-export function mockReports(cutoff: string | null): ReportsResult {
+export function mockReports(cutoff: string | null, tierId: string | null = null): ReportsResult {
   const life = cutoff ? cutoff.split("-").reverse().join("/") : "30/11/2026";
   const alive = 4128;
   const dead = 1365;
@@ -90,7 +90,18 @@ export function mockReports(cutoff: string | null): ReportsResult {
       rows: [["≤ 7 ngày", 121, pct(121, 230)], ["8–30 ngày", 67, pct(67, 230)], ["> 30 ngày", 38, pct(38, 230)], ["Chưa chuyển", 4, pct(4, 230)]],
     },
   ];
-  return { fileName: "Bao_cao_HIV_20261213.xlsx", epiCount: 12, filters: [], tables };
+  return { fileName: "Bao_cao_HIV_20261213.xlsx", nd30: mockNd30(tierId), epiCount: 12, filters: [], tables };
 }
 
-export const mockExport = (prefix: string): ExportResult => ({ saved: true, fileName: `${prefix}20261213.xlsx`, folder: "D:\\Bao cao" });
+export const mockExport = (prefix: string, ext = "xlsx"): ExportResult => ({ saved: true, fileName: `${prefix}20261213.${ext}`, folder: "D:\\Bao cao" });
+
+/** Phần NĐ30 của analysis.reports theo tuyến (tên tệp, thể thức mặc định như C#). */
+function mockNd30(tierId: string | null): Nd30Info {
+  if (tierId === "XA") return { kind: "xa", title: "Báo cáo tuyến xã", docx: "Bao_cao_HIV_tuyen_xa_20261213.docx", xlsx: "Bao_cao_HIV_tuyen_xa_20261213.xlsx" };
+  const central = tierId === "TW";
+  const defaults = central
+    ? { parentAgency: "BỘ Y TẾ", issuingAgency: "CỤC PHÒNG BỆNH", signerTitle: "CỤC TRƯỞNG" }
+    : { parentAgency: "SỞ Y TẾ ......", issuingAgency: "TRUNG TÂM KIỂM SOÁT BỆNH TẬT", signerTitle: "GIÁM ĐỐC" };
+  const stem = central ? "Bao_cao_HIV_toan_quoc_20261213" : "Bao_cao_HIV_tuyen_tinh_20261213";
+  return { kind: "tier", title: central ? "Báo cáo toàn quốc" : "Báo cáo tuyến tỉnh", docx: `${stem}.docx`, xlsx: `${stem}.xlsx`, header: defaults, defaults };
+}

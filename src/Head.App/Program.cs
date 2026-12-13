@@ -404,9 +404,9 @@ internal sealed class BridgeHost(
     private int exporting;
 
     /// <summary>
-    /// Lệnh xuất tệp (<c>analysis.exportReport</c>, <c>analysis.exportQuality</c>, <c>analysis.exportDedup</c>): dựng sổ Excel ở
-    /// luồng nền, mở hộp thoại chọn thư mục (Photino không điền sẵn được tên tệp trong hộp thoại lưu, nên HEAD đặt tên mặc định
-    /// như HEAD 1.0), ghi tệp mới không ghi đè, rồi ghi nhật ký và nhớ thư mục trên luồng giao diện. Mỗi lúc chỉ một lần xuất.
+    /// Lệnh xuất tệp (<c>analysis.exportReport</c>, <c>analysis.exportQuality</c>, <c>analysis.exportDedup</c>,
+    /// <c>analysis.exportNd30</c>): dựng tệp ở luồng nền, mở hộp thoại chọn thư mục (Photino không điền sẵn được tên tệp trong
+    /// hộp thoại lưu, nên HEAD đặt tên mặc định như HEAD 1.0), ghi tệp mới không ghi đè, rồi ghi nhật ký và nhớ thư mục trên luồng giao diện. Mỗi lúc chỉ một lần xuất.
     /// </summary>
     private void SaveExport(int id, string method, JsonNode? p)
     {

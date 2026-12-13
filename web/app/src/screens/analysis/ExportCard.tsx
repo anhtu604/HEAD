@@ -6,11 +6,11 @@ import { savedMessage, type ExportResult } from "../../work/reports";
 
 export type ExportState = { busy: string | null; message: string | null; error: string | null };
 
-/** Một lần xuất mỗi lúc; <c>busy</c> là lệnh đang chạy. */
+/** Một lần xuất mỗi lúc; <c>busy</c> là thẻ đang chạy (mặc định là tên lệnh; hai thẻ cùng lệnh thì đặt <c>key</c> riêng). */
 export function useExport(bridge: Bridge) {
   const [state, setState] = useState<ExportState>({ busy: null, message: null, error: null });
-  const run = (method: string, params: object) => {
-    setState({ busy: method, message: null, error: null });
+  const run = (method: string, params: object, key: string = method) => {
+    setState({ busy: key, message: null, error: null });
     bridge
       .call<ExportResult>(method, params, { wait: "unbounded" })
       .then((r) => setState({ busy: null, message: savedMessage(r), error: null }))
@@ -19,9 +19,18 @@ export function useExport(bridge: Bridge) {
   return { state, run };
 }
 
-type CardProps = { label: string; fileName: string; busy: boolean; disabled: boolean; describedBy: string; onClick: () => void };
+type CardProps = {
+  label: string;
+  fileName: string;
+  busy: boolean;
+  disabled: boolean;
+  describedBy: string;
+  onClick: () => void;
+  /** Loại tệp: sổ Excel (mặc định) hoặc văn bản Word. */
+  format?: "xlsx" | "docx";
+};
 
-export function ExportCard({ label, fileName, busy, disabled, describedBy, onClick }: CardProps) {
+export function ExportCard({ label, fileName, busy, disabled, describedBy, onClick, format = "xlsx" }: CardProps) {
   return (
     <button
       type="button"
@@ -31,7 +40,11 @@ export function ExportCard({ label, fileName, busy, disabled, describedBy, onCli
       className="press flex cursor-pointer flex-col gap-2 rounded-[16px] bg-surface px-[18px] py-4 text-left shadow-[inset_0_0_0_1px_var(--color-divider)] hover:shadow-[inset_0_0_0_1px_var(--color-edge)] disabled:cursor-wait disabled:opacity-70"
     >
       <span className="flex items-center gap-2.5">
-        <span className="grid h-[22px] min-w-11 place-items-center rounded-[6px] bg-[#1f7a45] px-1.5 text-[11.5px] font-bold text-white">XLSX</span>
+        <span
+          className={`grid h-[22px] min-w-11 place-items-center rounded-[6px] px-1.5 text-[11.5px] font-bold text-white ${format === "docx" ? "bg-[#2b579a]" : "bg-[#1f7a45]"}`}
+        >
+          {format.toUpperCase()}
+        </span>
         <span className="flex-1" />
         <DownloadIcon />
       </span>
