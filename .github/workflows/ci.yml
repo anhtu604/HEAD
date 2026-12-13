@@ -65,6 +65,11 @@ jobs:
       - name: Oracle tổng hợp dịch tễ HEAD 1.0
         run: node oracle/epi-probes.cjs
 
+      # Tệp Excel do SheetJS 0.18.5 của HEAD 1.0 ghi ra (Báo cáo 19 bảng, danh sách chất lượng, gộp trùng); cần kết quả
+      # và tệp giả của bước tổng hợp dịch tễ.
+      - name: Oracle ghi xlsx HEAD 1.0
+        run: node oracle/export-probes.cjs
+
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 
