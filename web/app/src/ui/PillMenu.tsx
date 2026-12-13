@@ -138,3 +138,29 @@ export function CheckList({ label, options, selected, onChange }: {
     </>
   );
 }
+
+/** Danh sách chọn một mục trong bảng nổi của viên lọc (chỉ số bản đồ, xã của danh sách hồ sơ). */
+export function ChoiceList({ label, options, value, onPick }: { label: string; options: { id: string; label: string; disabled?: boolean; hint?: string }[]; value: string; onPick: (id: string) => void }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex max-h-[340px] flex-col overflow-y-auto p-1.5">
+      {options.map((o) => {
+        const on = o.id === value;
+        return (
+          <button
+            key={o.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            disabled={o.disabled}
+            onClick={() => onPick(o.id)}
+            className={`flex min-h-10 cursor-pointer items-center gap-3 rounded-[10px] px-3 text-left text-body hover:bg-surface-2 disabled:cursor-default disabled:opacity-50 ${on ? "font-semibold text-brand" : "text-ink"}`}
+          >
+            <span aria-hidden className={`size-2 flex-none rounded-full ${on ? "bg-brand" : "bg-transparent"}`} />
+            <span className="flex-1 truncate">{o.label}</span>
+            {o.hint ? <span className="flex-none text-footnote font-normal text-muted">{o.hint}</span> : null}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

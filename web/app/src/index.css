@@ -298,9 +298,21 @@ body {
   animation: head-fade-in 180ms ease-out both;
 }
 
+/* Khung trượt bên phải (danh sách hồ sơ): trượt vào ngắn, nhẹ. */
+@keyframes head-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(32px);
+  }
+}
+.sheet-in {
+  animation: head-sheet-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .press,
-  .fade-in {
+  .fade-in,
+  .sheet-in {
     transition: none;
     animation: none;
   }

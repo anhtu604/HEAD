@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { canListRecords, itemTitle, listParams, listSummary, pageRange, sectionTitle, type RecordList } from "./records";
+
+const list = (over: Partial<RecordList> = {}): RecordList => ({
+  item: { id: "missing.0", section: "A. Thiếu thông tin (còn sống)", label: "1. Thiếu cả CMND/CCCD", deduped: false, base: "alive" },
+  total: 96,
+  matched: 96,
+  page: 0,
+  pageSize: 50,
+  pages: 2,
+  hasCode: true,
+  hasName: true,
+  communes: [],
+  rows: [],
+  ...over,
+});
+
+describe("danh sách hồ sơ", () => {
+  it("chỉ tuyến xã và tỉnh xem được danh sách có định danh", () => {
+    expect(canListRecords("XA")).toBe(true);
+    expect(canListRecords("TINH")).toBe(true);
+    expect(canListRecords("VIEN")).toBe(false);
+    expect(canListRecords("TW")).toBe(false);
+    expect(canListRecords(null)).toBe(false);
+  });
+
+  it("bỏ số thứ tự của nhãn, rút gọn tên nhóm", () => {
+    expect(itemTitle("6. Thiếu thông tin dân tộc")).toBe("Thiếu thông tin dân tộc");
+    expect(itemTitle("≤7 ngày")).toBe("≤7 ngày");
+    expect(sectionTitle("C. Lỗi logic")).toBe("Cờ lỗi logic");
+    expect(sectionTitle("Khác")).toBe("Khác");
+  });
+
+  it("dòng tóm tắt theo tập nền và ngày chốt", () => {
+    expect(listSummary(list(), "30/11/2026")).toBe("96 hồ sơ còn sống · dữ liệu thô · ngày chốt 30/11/2026");
+    const dedup = list({ total: 1234, item: { ...list().item, base: "analysis", deduped: true } });
+    expect(listSummary(dedup, null)).toBe("1.234 hồ sơ · dữ liệu đã gộp trùng");
+  });
+
+  it("khoảng dòng của trang", () => {
+    expect(pageRange(list())).toBe("1–50 / 96");
+    expect(pageRange(list({ page: 1 }))).toBe("51–96 / 96");
+    expect(pageRange(list({ matched: 0 }))).toBe("0 / 0");
+  });
+
+  it("tham số gửi C# giữ truy vấn của màn phân tích", () => {
+    const q = { filter: { sex: ["Nam"] }, period: null, cutoff: "2026-11-30" };
+    expect(listParams(q, "logic.1", "  bn01 ", null, 2)).toEqual({ ...q, item: "logic.1", search: "bn01", commune: null, page: 2 });
+  });
+});

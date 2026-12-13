@@ -1,0 +1,86 @@
+// Danh sách hồ sơ của màn Chất lượng dữ liệu (analysis.records, analysis.record trong AnalysisBridge.Records.cs). Có thông
+// tin định danh: chỉ tuyến xã và tuyến tỉnh xem được (tiers.json allowIdentifiedExports); C# kiểm tra lại theo tuyến của phiên.
+import type { TierId } from "./work";
+import { formatNumber } from "./work";
+
+export type RecordItem = { id: string; section: string; label: string; deduped: boolean; base: "raw" | "alive" | "analysis" };
+
+export type RecordRow = {
+  src: number;
+  code: string | null;
+  name: string | null;
+  birth: string | null;
+  sex: string | null;
+  commune: string;
+  dx: string | null;
+  dxValid: boolean;
+  /** Nội dung cần rà soát (mục cờ lỗi) hoặc lý do trùng lặp (mục trùng). */
+  note: string | null;
+};
+
+export type RecordList = {
+  item: RecordItem;
+  total: number;
+  matched: number;
+  page: number;
+  pageSize: number;
+  pages: number;
+  hasCode: boolean;
+  hasName: boolean;
+  communes: { value: string; label: string; count: number }[];
+  rows: RecordRow[];
+};
+
+export type RecordDetail = Omit<RecordRow, "note"> & {
+  province: string;
+  fields: { label: string; value: string | null }[];
+  logic: { label: string; detail: string }[];
+  duplicates: string[];
+  items: RecordItem[];
+};
+
+/** Mục được mở từ màn Chất lượng. */
+export type OpenList = { id: string };
+
+/** Tuyến được xem danh sách có định danh (như tiers.json). */
+export const canListRecords = (tier: TierId | null | undefined) => tier === "XA" || tier === "TINH";
+
+/** Nhãn mục bỏ số thứ tự của HEAD 1.0 ("4. Thiếu …" → "Thiếu …"). */
+export const itemTitle = (label: string) => label.replace(/^\d+\.\s+/, "");
+
+const SECTIONS: Record<string, string> = {
+  "Gộp trùng và cờ": "Gộp trùng và cờ",
+  "A. Thiếu thông tin (còn sống)": "Thiếu thông tin",
+  "B. Xét nghiệm nhiễm mới": "Xét nghiệm nhiễm mới",
+  "C. Lỗi logic": "Cờ lỗi logic",
+  "D. Thời gian chuyển GSCB (12 tháng)": "Thời gian chuyển GSCB",
+};
+
+/** Nhóm của mục, viết ngắn cho dòng trên tiêu đề. */
+export const sectionTitle = (section: string) => SECTIONS[section] ?? section;
+
+/** Dòng dưới tiêu đề: số hồ sơ, tập dữ liệu, ngày chốt. */
+export function listSummary(list: RecordList, cutoff: string | null): string {
+  const n = `${formatNumber(list.total)} hồ sơ${list.item.base === "alive" ? " còn sống" : ""}`;
+  const data = list.item.deduped ? "dữ liệu đã gộp trùng" : "dữ liệu thô";
+  return [n, data, cutoff ? `ngày chốt ${cutoff}` : null].filter(Boolean).join(" · ");
+}
+
+/** "1–50 / 96"; không có dòng: "0 / 0". */
+export function pageRange(list: RecordList): string {
+  if (list.matched === 0) return "0 / 0";
+  const from = list.page * list.pageSize + 1;
+  const to = Math.min(list.matched, from + list.pageSize - 1);
+  return `${formatNumber(from)}–${formatNumber(to)} / ${formatNumber(list.matched)}`;
+}
+
+/** Tham số gửi C#: truy vấn của màn phân tích kèm mục, tìm, xã, trang. */
+export function listParams(
+  query: { filter: unknown; period: unknown; cutoff: unknown },
+  item: string,
+  search: string,
+  commune: string | null,
+  page: number,
+) {
+  return { ...query, item, search: search.trim(), commune, page };
+}

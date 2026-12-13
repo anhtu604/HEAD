@@ -1,12 +1,31 @@
 // Màn Chất lượng dữ liệu (concept đã duyệt 12/12/2026): hồ sơ không có vấn đề, gộp trùng, CCCD, thiếu thông tin, cờ lỗi
-// logic, xét nghiệm nhiễm mới, bản đồ chất lượng theo xã. Danh sách hồ sơ chưa có ở bản này.
-import { useState } from "react";
+// logic, xét nghiệm nhiễm mới, bản đồ chất lượng theo xã. Ở tuyến xã và tỉnh, bấm một mục có hồ sơ để mở danh sách hồ sơ.
+import { useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
 import { Meter, Ring } from "../../ui/charts";
 import { Card } from "../../ui/controls";
 import { percent, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
+import { canListRecords } from "../../work/records";
 import { formatNumber, type TierSelection } from "../../work/work";
 import { QualityMapCards } from "./MapCards";
+import { RecordsPanel } from "./RecordsPanel";
+
+/** Mở danh sách hồ sơ của một mục; null khi tuyến không được xem danh sách. */
+type Open = ((id: string) => void) | null;
+
+/** Nhãn bấm được để mở danh sách (khi được phép và mục có hồ sơ), ngược lại là chữ thường. */
+function ListLink({ open, id, count, children, className = "" }: { open: Open; id: string | null; count: number | null; children: ReactNode; className?: string }) {
+  if (!open || !id || !count) return <>{children}</>;
+  return (
+    <button
+      type="button"
+      onClick={() => open(id)}
+      className={`press cursor-pointer text-left decoration-brand/40 underline-offset-[3px] hover:text-brand hover:underline ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
 
 const cell = "border-b border-divider px-2 py-2.5";
 
@@ -20,17 +39,20 @@ type Props = {
 
 export function Quality({ bridge, result, tier, query, update }: Props) {
   const q = result.quality;
+  const [listed, setListed] = useState<string | null>(null);
+  const open: Open = canListRecords(tier.id) ? setListed : null;
   const clean = q.alive - q.aliveIssue;
   const stats = [
     {
+      id: "dup",
       k: "Bản ghi trùng đã gộp",
       v: q.dedup.total,
       sub: `CCCD ${formatNumber(q.dedup.cccd)} · CMND ${formatNumber(q.dedup.cmnd)} · XNKĐ ${formatNumber(q.dedup.xnkd)}`,
     },
     ...(q.cccdChecked
       ? [
-          { k: "CCCD sai định dạng", v: q.cccdInvalid, sub: `${percent(q.cccdInvalid, q.cccdPresent)} hồ sơ còn sống có CCCD` },
-          { k: "CCCD trùng khác người", v: q.cccdConflict, sub: "hồ sơ khác Họ tên, Giới tính hoặc Năm sinh" },
+          { id: "cccdInvalid", k: "CCCD sai định dạng", v: q.cccdInvalid, sub: `${percent(q.cccdInvalid, q.cccdPresent)} hồ sơ còn sống có CCCD` },
+          { id: "cccdConflict", k: "CCCD trùng khác người", v: q.cccdConflict, sub: "hồ sơ khác Họ tên, Giới tính hoặc Năm sinh" },
         ]
       : []),
   ];
@@ -52,33 +74,47 @@ export function Quality({ bridge, result, tier, query, update }: Props) {
             <span className="text-footnote text-muted">
               {formatNumber(clean)} / {formatNumber(q.alive)} hồ sơ · dữ liệu thô sau khi loại ca phụ
             </span>
+            {open && q.aliveIssue > 0 ? (
+              <button
+                type="button"
+                onClick={() => open("aliveAnyIssue")}
+                className="press cursor-pointer self-start text-footnote font-semibold text-brand hover:text-accent"
+              >
+                Xem {formatNumber(q.aliveIssue)} hồ sơ có vấn đề
+              </button>
+            ) : null}
           </span>
         </div>
         {stats.map((s) => (
           <div key={s.k} className="flex flex-[1_1_140px] flex-col gap-1.5 border-l border-divider px-[22px] py-0.5">
             <span className="text-footnote text-muted">{s.k}</span>
-            <span className="text-[34px] leading-[1.1] font-light tracking-[-0.01em]">{formatNumber(s.v)}</span>
+            <ListLink open={open} id={s.id} count={s.v} className="self-start">
+              <span className="text-[34px] leading-[1.1] font-light tracking-[-0.01em]">{formatNumber(s.v)}</span>
+            </ListLink>
             <span className="text-footnote text-muted">{s.sub}</span>
           </div>
         ))}
       </section>
 
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
-        <MissingCard result={result} />
-        <DedupCard result={result} />
+        <MissingCard result={result} open={open} />
+        <DedupCard result={result} open={open} />
       </div>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
-        <LogicCard result={result} />
+        <LogicCard result={result} open={open} />
         <XnnmCard result={result} />
       </div>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <QualityMapCards bridge={bridge} result={result} query={query} update={update} canFilter={tier.id !== "XA"} />
       </div>
+      {listed && open ? (
+        <RecordsPanel bridge={bridge} query={query} cutoff={result.cutoff} item={listed} onItem={setListed} onClose={() => setListed(null)} />
+      ) : null}
     </>
   );
 }
 
-function MissingCard({ result }: { result: AnalysisResult }) {
+function MissingCard({ result, open }: { result: AnalysisResult; open: Open }) {
   const rows = [...result.quality.missing].sort((a, b) => (b.count ?? -1) - (a.count ?? -1));
   const max = Math.max(1, ...rows.map((r) => r.count ?? 0));
   return (
@@ -97,7 +133,9 @@ function MissingCard({ result }: { result: AnalysisResult }) {
             const zero = r.count === 0;
             return (
               <tr key={r.label} className={none || zero ? "text-muted" : ""}>
-                <th scope="row" className={`${cell} text-left font-normal`}>{r.label}</th>
+                <th scope="row" className={`${cell} text-left font-normal`}>
+                  <ListLink open={open} id={r.id} count={r.count}>{r.label}</ListLink>
+                </th>
                 <td className={`${cell} text-right ${none || zero ? "" : "font-semibold"}`}>{none ? "—" : formatNumber(r.count!)}</td>
                 <td className={`${cell} text-right`}>
                   {none ? (
@@ -118,12 +156,12 @@ function MissingCard({ result }: { result: AnalysisResult }) {
   );
 }
 
-function DedupCard({ result }: { result: AnalysisResult }) {
+function DedupCard({ result, open }: { result: AnalysisResult; open: Open }) {
   const q = result.quality;
-  const rows = [
-    { l: "Hồ sơ đã gộp", sub: "Bản ghi trùng theo CCCD, CMND, rồi Ngày XNKĐ, đã gộp vào hồ sơ chính", v: q.dedup.total },
+  const rows: { id?: string; l: string; sub: string; v: number }[] = [
+    { id: "dup", l: "Hồ sơ đã gộp", sub: "Bản ghi trùng theo CCCD, CMND, rồi Ngày XNKĐ, đã gộp vào hồ sơ chính", v: q.dedup.total },
     ...(q.suspectAvailable
-      ? [{ l: "Nhóm nghi trùng", sub: `Cùng họ tên, năm sinh, giới tính; ${formatNumber(q.suspect)} bản ghi, không gộp`, v: q.suspectGroups }]
+      ? [{ id: "suspect", l: "Nhóm nghi trùng", sub: `Cùng họ tên, năm sinh, giới tính; ${formatNumber(q.suspect)} bản ghi, không gộp`, v: q.suspectGroups }]
       : []),
     ...(q.secondary > 0 ? [{ l: "Ca phụ đã loại", sub: "Loại trước khi gộp trùng, như HEAD 1.0", v: q.secondary }] : []),
   ];
@@ -133,7 +171,9 @@ function DedupCard({ result }: { result: AnalysisResult }) {
         {rows.map((r) => (
           <div key={r.l} className="flex items-center gap-3 border-b border-divider py-[11px] last:border-b-0">
             <span className="flex flex-1 flex-col gap-0.5">
-              <span className="text-callout">{r.l}</span>
+              <span className="text-callout">
+                <ListLink open={open} id={r.id ?? null} count={r.v}>{r.l}</ListLink>
+              </span>
               <span className="text-footnote text-muted">{r.sub}</span>
             </span>
             <b className="text-headline font-semibold">{formatNumber(r.v)}</b>
@@ -144,7 +184,7 @@ function DedupCard({ result }: { result: AnalysisResult }) {
   );
 }
 
-function LogicCard({ result }: { result: AnalysisResult }) {
+function LogicCard({ result, open }: { result: AnalysisResult; open: Open }) {
   const q = result.quality;
   const [showEmpty, setShowEmpty] = useState(false);
   const flagged = q.logic.filter((f) => f.count > 0).sort((a, b) => b.count - a.count);
@@ -170,7 +210,7 @@ function LogicCard({ result }: { result: AnalysisResult }) {
             {rows.map((f) => (
               <tr key={f.label} className={f.count === 0 ? "text-muted" : ""}>
                 <th scope="row" className={`${cell} text-left font-normal`}>
-                  {f.label}
+                  <ListLink open={open} id={f.id} count={f.count}>{f.label}</ListLink>
                   {f.allRecords ? <span className="block text-footnote text-muted">Tính trên toàn bộ hồ sơ thô</span> : null}
                 </th>
                 <td className={`${cell} text-right ${f.count > 0 ? "font-semibold" : ""}`}>{formatNumber(f.count)}</td>

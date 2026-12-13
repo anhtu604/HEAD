@@ -5,6 +5,7 @@
 // Tỉnh, xã, tên tệp đều bịa; không có tệp thật nào được đọc.
 import type { AnalysisQuery } from "../work/analysis";
 import { mockAnalysis, mockMapShapes } from "./mockAnalysis";
+import { mockRecord, mockRecords } from "./mockRecords";
 import type { Transport } from "../bridge";
 
 type Account = { name: string; password: string; recovery: string | null };
@@ -80,6 +81,8 @@ export function mockTransport(): Transport {
     tier = tierJson("TINH", { provinceCode: "90", provinceName: "Tỉnh An Hòa", communeCode: null, communeName: null, institute: null });
     addDataset("GSCB_AnHoa_31102026.xlsx", "2026-10-31", 9071, "2026-11-03T02:10:00.000Z");
     addDataset("GSCB_AnHoa_30112026.xlsx", "2026-11-30", 9126, "2026-12-01T01:14:00.000Z");
+    // ?tier=TW: thử tuyến không được xem danh sách hồ sơ.
+    if (params.get("tier") === "TW") tier = tierJson("TW", { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: null });
   }
 
   const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => ALPHABET[b % 32]).join("");
@@ -244,6 +247,18 @@ export function mockTransport(): Transport {
       const d = datasets.find((x) => x.kind === "hivinfo" && x.active);
       if (!d) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
       return mockAnalysis(p as Partial<AnalysisQuery>, tier as { id: string; area: Record<string, string | null> } | null, d);
+    },
+    "analysis.records": (p) => {
+      requireOpen();
+      const t = tier as { id: string; area: Record<string, string | null> } | null;
+      if (t?.id !== "XA" && t?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại chỉ xem số liệu tổng hợp, không xem được danh sách hồ sơ.");
+      return mockRecords(p as Parameters<typeof mockRecords>[0], t.area.provinceName ?? "Tỉnh An Hòa");
+    },
+    "analysis.record": (p) => {
+      requireOpen();
+      const t = tier as { id: string; area: Record<string, string | null> } | null;
+      if (t?.id !== "XA" && t?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại chỉ xem số liệu tổng hợp, không xem được danh sách hồ sơ.");
+      return mockRecord(p as Parameters<typeof mockRecord>[0], t.area.provinceName ?? "Tỉnh An Hòa");
     },
     "analysis.mapShapes": () => {
       requireOpen();

@@ -291,6 +291,46 @@ async function mapProbe(app, dataset, geo) {
   return out;
 }
 
+// Danh sách hồ sơ của tab Chất lượng (zzQItems): nhóm, nhãn, dữ liệu đã gộp hay thô, số hồ sơ, mã băm SHA-256 của số dòng
+// theo thứ tự danh sách (nối bằng dấu phẩy); danh sách ngắn ghi thêm số dòng.
+function qualityListsProbe(app) {
+  return app.qualityLists.zzQItems().map((item) => {
+    const srcs = item.f().map((row) => row._src);
+    return {
+      sec: item.sec,
+      label: item.label,
+      dedup: item.dedup,
+      n: srcs.length,
+      hash: crypto.createHash("sha256").update(srcs.join(",")).digest("hex"),
+      ...(srcs.length <= 40 ? { srcs } : {}),
+    };
+  });
+}
+
+// Lời mô tả trên danh sách hồ sơ của mỗi dòng thô có cờ lỗi logic hoặc lý do trùng lặp: logicErrorDetail cho từng cờ của
+// dòng, zzDupReasons (không chọn tuyến: được ghi mã bệnh nhân của dòng nghi trùng).
+function reasonsProbe(app, dataset, dupMaster) {
+  const q = app.qualityLists;
+  app.setState({
+    colMap: dataset.colMap,
+    exportDate: EXPORT_DATE,
+    dupStep: dataset.state.dupStep,
+    dupMaster,
+    cccdSame: dataset.state.cccdSame,
+    cccdConflict: q.zzBuildCccdConflictMap(dataset.raw),
+    suspectHtnsg: dataset.state.suspect,
+    tier: null,
+  });
+  const out = [];
+  for (const row of dataset.raw) {
+    const logic = [];
+    row.flags.forEach((on, i) => on && logic.push([i, q.logicErrorDetail(row, i)]));
+    const dup = q.zzDupReasons(row);
+    if (logic.length || dup.length) out.push({ src: row._src, logic, dup });
+  }
+  return out;
+}
+
 async function runs(app, rand, dataset, count, geo) {
   const pick = (list) => list[Math.floor(rand() * list.length)];
   const f = app.filters;
@@ -391,6 +431,7 @@ async function runs(app, rand, dataset, count, geo) {
       },
       instituteRows: ctx.instituteRows,
       map,
+      lists: qualityListsProbe(app),
     });
   }
   return out;
@@ -443,7 +484,10 @@ async function main() {
       for (const group of dedup.audit) for (const src of group.removed) dupStep.set(src, group.step);
       const state = { dupStep, cccdSame: app.Oi(raw), suspect: app.zzComputeSuspectHtnsg(dedup.rows, dedup.srcs, colMap) };
       const dataset = { colMap, raw, deduped: ne(dedup.rows, dedup.srcs), secondary: ne(sec, secSrcs), state };
-      files.push([{ file: path.basename(file) }, await runs(app, rand, dataset, 14, geo)]);
+      const dupMaster = new Map();
+      for (const group of dedup.audit) for (const src of group.removed) dupMaster.set(src, group.master);
+      const reasons = reasonsProbe(app, dataset, dupMaster);
+      files.push([{ file: path.basename(file), reasons }, await runs(app, rand, dataset, 14, geo)]);
     }
   }
 
@@ -477,6 +521,11 @@ async function main() {
       state: { dupStep: [...dupStep], cccdSame: [...cccdSame], suspectGroups: [...bySrc].map(([s, g]) => [s, g.groupId]) },
     };
     const state = { dupStep, cccdSame, suspect: { bySrc } };
+    // Lời mô tả cờ lỗi logic (trạng thái trùng lặp của bảng là giả lập nên không ghi lý do trùng).
+    app.setState({ colMap, exportDate: EXPORT_DATE });
+    input.reasons = raw
+      .map((row) => ({ src: row._src, logic: row.flags.flatMap((on, i) => (on ? [[i, app.qualityLists.logicErrorDetail(row, i)]] : [])) }))
+      .filter((r) => r.logic.length);
     tables.push([input, await runs(app, rand, { colMap, raw, deduped, secondary, state }, 8, geo)]);
   }
 

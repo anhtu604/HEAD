@@ -587,7 +587,7 @@ Máy chủ giả khi phát triển có danh mục tỉnh, xã bịa; thêm `&dat
 | Tình hình dịch | `screens/analysis/Epidemic.tsx`, `ui/charts.tsx` | Lũy tích, còn sống (trên 100.000 dân khi địa bàn là tỉnh), tử vong, ca mới trong kỳ, tỷ lệ điều trị ARV; ca mới và tử vong theo năm; xã nhiều ca còn sống (tuyến xã: so với toàn tỉnh); ca mới trong kỳ theo nhóm tuổi, giới, đường lây, đối tượng; tháp tuổi và dân tộc của người còn sống |
 | Chất lượng dữ liệu | `screens/analysis/Quality.tsx` | Tỷ lệ hồ sơ còn sống không có vấn đề, gộp trùng, CCCD sai định dạng, trùng CCCD khác người, 8 mục thiếu thông tin (mục thiếu cột ghi "Tệp không có cột này"), 15 cờ lỗi logic, nhóm nghi trùng, ca phụ, chuỗi xét nghiệm nhiễm mới |
 
-Chưa có ở bước này (so với concept đã duyệt): bộ lọc nâng cao, bảng so với khu vực và cả nước ở tuyến tỉnh trở lên (cần số nhập tay, mục Cài đặt), danh sách hồ sơ khi bấm vào một mục, nút Xuất. Màn xếp hạng xã hiện tỷ lệ trong số còn sống của địa bàn thay cho tỷ lệ trên 100.000 dân, vì chưa có dân số theo xã.
+Chưa có ở bước này (so với concept đã duyệt): bộ lọc nâng cao, bảng so với khu vực và cả nước ở tuyến tỉnh trở lên (cần số nhập tay, mục Cài đặt), nút Xuất. Danh sách hồ sơ khi bấm vào một mục: xem 12.11. Màn xếp hạng xã hiện tỷ lệ trong số còn sống của địa bàn thay cho tỷ lệ trên 100.000 dân, vì chưa có dân số theo xã.
 
 Số đo trên tệp giả 60.000 dòng, bản Release, máy phát triển: đổi bộ lọc 175–380 ms; mở lần đầu sau khi mở khóa khoảng 8 giây; nạp tệp CSV mới khoảng 15 giây. Hai số sau đã giảm sau khi tối ưu lớp đọc tệp, `CaseIntake` và bước ghi CSDL (Phụ lục D.6). Sau khi nạp tệp, kết quả nạp được chuyển thẳng cho `analysis.run` (`AnalysisBridge.Adopt`), nên lần phân tích đầu không đọc lại CSDL; đổi tuyến cũng dùng lại kết quả nạp, chỉ tính lại phần theo tuyến.
 
@@ -609,7 +609,21 @@ Kiểm thử: `tests/Head.Parity.Tests/MapParityTests.cs` so với HEAD 1.0 qua 
 
 Chưa có: chế độ cảnh báo dịch PHCR trên bản đồ (làm cùng màn Vấn đề), ảnh bản đồ trong tệp xuất (làm cùng phần xuất tệp).
 
-Bước tiếp theo: danh sách hồ sơ của Chất lượng dữ liệu.
+### 12.11. Danh sách hồ sơ của Chất lượng dữ liệu (P3, bước 3, 13/12/2026)
+
+Ở tuyến xã và tuyến tỉnh, bấm một mục có hồ sơ của màn Chất lượng dữ liệu (dòng thiếu thông tin, cờ lỗi logic, hồ sơ đã gộp, nhóm nghi trùng, số gộp trùng, CCCD sai định dạng, CCCD trùng khác người, liên kết "Xem … hồ sơ có vấn đề" dưới vòng tỷ lệ) để mở khung trượt bên phải liệt kê hồ sơ của mục đó, như concept đã duyệt.
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Danh sách mục | `src/Head.Engine/Quality/QualityAggregator.Lists.cs` | Chép `zzQItems` của HEAD 1.0: nhóm gộp trùng và cờ (gộp trùng theo từng bước, CCCD trùng khác người, nghi trùng họ tên + năm sinh + giới, hồ sơ có cờ), A. thiếu thông tin (còn sống), B. xét nghiệm nhiễm mới (trên dữ liệu phân tích), C. 15 cờ lỗi logic và cờ bất kỳ, D. thời gian chuyển GSCB (4 khoảng). Mỗi mục có mã ổn định (`missing.0`, `logic.3`, `transfer.1`…), tập nền (thô, còn sống tại ngày tính còn sống, phân tích) và vị từ trên hồ sơ. Cờ 5, 12, 13, 14 tính trên mọi hồ sơ thô như HEAD 1.0. Nội dung cần rà soát (`logicErrorDetail`) và lý do trùng (`zzDupReasons`) chép nguyên chữ. `LoadedAnalysis` giữ thêm `DuplicateDetails` (bảng gộp trùng, CCCD trùng khác người, nhóm nghi trùng theo số dòng) |
+| Cầu nối | `src/Head.App/AnalysisBridge.Records.cs` | `analysis.records { filter, period, cutoff, item, search, commune, page }`: mục, tổng số, số khớp, trang 50 hồ sơ, xã kèm số hồ sơ, dòng (số dòng, mã, họ tên, năm sinh, giới, xã hiện tại, ngày XNKĐ, nội dung cần rà soát hoặc lý do trùng). Tìm theo mã hoặc họ tên không phân biệt dấu, hoa thường, khoảng trắng. `analysis.record { …, item, src }`: thông tin chính của hồ sơ (số CCCD, CMND, hiện trạng cư trú, đối tượng, đường lây, dân tộc, trạng thái, cơ sở điều trị; chỉ các cột tệp có), mọi cờ kèm nội dung cần rà soát, lý do trùng và các mục chất lượng khác chứa hồ sơ. Cả hai từ chối (`analysis.forbidden`) khi tuyến của phiên không được xem định danh (`allowIdentifiedExports` trong `tiers.json`: Viện và Trung ương); tuyến lấy từ phiên, không từ tham số. `analysis.run` vẫn không trả trường cá nhân; mã mục nằm ở `quality.missing[].id`, `quality.logic[].id` |
+| Giao diện | `screens/analysis/RecordsPanel.tsx`, `work/records.ts`, `screens/analysis/Quality.tsx` | Khung trượt (760 px, nền mờ phía sau): nhóm và tên mục, số hồ sơ, tập dữ liệu, ngày chốt; ô tìm (chờ 250 ms sau khi gõ); chọn xã (khi có hơn một xã); bảng 6 cột, dòng có nội dung cần rà soát hiện ngay dưới; bấm dòng để xem khung chi tiết (trường trống ghi "Trống"; các mục khác bấm để mở mục đó); nhắc danh sách có định danh; chuyển trang. Esc đóng khung (đang mở bảng chọn xã thì đóng bảng chọn trước). Danh sách chỉ nằm trong trạng thái của khung, mất khi đóng hoặc khi phiên khóa. Ở tuyến Viện và Trung ương các mục không bấm được |
+
+Kiểm thử: `tests/Head.Parity.Tests/QualityListParityTests.cs` so danh sách của mọi mục trong 188 lượt với HEAD 1.0 (`oracle/epi-probes.cjs`, mục `lists`; số hồ sơ, mã băm danh sách số dòng) và nội dung cần rà soát, lý do trùng của 959 hồ sơ trong hai tệp giả, đủ 15 loại cờ khi tính cả bảng ngẫu nhiên. Đã thử làm sai ranh giới khoảng "≤7 ngày" và chữ "Trạng thái ĐT": kiểm thử phát hiện. `AnalysisBridgeTests`: tuyến Viện, Trung ương bị từ chối; tìm, lọc xã, chi tiết, lý do gộp trùng ở tuyến tỉnh. `web/app/src/work/records.test.ts`. Nhóm nghi trùng hơn 2 hồ sơ chưa có trong dữ liệu thử; thứ tự hồ sơ cùng nhóm đã đối chiếu bằng đọc mã (sắp theo số dòng, bỏ chính hồ sơ).
+
+Chưa có: nút "Chép mã hồ sơ" (webview tắt quyền ghi bộ nhớ tạm từ JavaScript, cần một lệnh cầu nối riêng) và "Xuất danh sách" (làm cùng phần xuất tệp, §13).
+
+Bước tiếp theo: màn Vấn đề (cảnh báo PHCR) hoặc phần xuất tệp.
 
 ---
 

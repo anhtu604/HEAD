@@ -17,6 +17,9 @@ namespace Head.Engine.Records;
 /// <param name="currentYear">Năm hiện tại, mốc trên của năm sinh hợp lệ (HEAD 1.0 đọc đồng hồ máy).</param>
 public sealed partial class LogicFlags(IReadOnlyList<string> columns, ColumnMap map, DateOnly exportDate, int currentYear)
 {
+    /// <summary>Ngày xuất dữ liệu (<c>Dn</c>).</summary>
+    public DateOnly ExportDate => exportDate;
+
     /// <summary>Tên cờ theo thứ tự (<c>Tn</c>).</summary>
     public static readonly IReadOnlyList<string> Names =
     [

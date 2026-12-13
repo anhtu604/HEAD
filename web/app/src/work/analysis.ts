@@ -48,8 +48,9 @@ export type QualityResult = {
   suspect: number;
   suspectGroups: number;
   secondary: number;
-  missing: { label: string; count: number | null; base: number }[];
-  logic: { label: string; count: number; allRecords: boolean }[];
+  /** id: mục danh sách hồ sơ (analysis.records); null khi mục không có danh sách. */
+  missing: { id: string | null; label: string; count: number | null; base: number }[];
+  logic: { id: string; label: string; count: number; allRecords: boolean }[];
   logicAny: number;
   xnnm: { years: string; steps: Count[] } | null;
 };

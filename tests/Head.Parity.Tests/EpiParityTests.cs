@@ -201,6 +201,7 @@ public sealed partial class IntakeParityTests
             Check(miss, at, "bảng 13–19", Text(ShowReports(ReportTables.Quality(summary, map, ReportTables.RegionsByCommune(raw), reportState))),
                 Text(reports.GetProperty("q")));
             CompareMap(miss, at, run, records, deduped, quality, state, today);
+            CompareLists(miss, at, run, records, quality, summary.Context, state);
         }
     }
 

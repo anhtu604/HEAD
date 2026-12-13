@@ -15,7 +15,11 @@ public sealed record Institute(
 /// <summary>Phần cấu hình của một tuyến mà lõi dữ liệu dùng.</summary>
 /// <param name="CompareUnitLabel">Nhãn đơn vị so sánh (<c>scope.compareUnitLabel</c>).</param>
 /// <param name="LegacyVariant">Bản dựng tương ứng của HEAD 1.0 (<c>scope.legacyVariant</c>: TINH hoặc VIEN).</param>
-public sealed record TierConfig(string Id, string Label, string ShortLabel, string CompareUnitLabel, string? LegacyVariant);
+/// <param name="AllowIdentified">
+/// Được xem và xuất danh sách có định danh (<c>isIdentifiedExportAllowed</c>: <c>allowIdentifiedExports !== false</c>).
+/// </param>
+public sealed record TierConfig(
+    string Id, string Label, string ShortLabel, string CompareUnitLabel, string? LegacyVariant, bool AllowIdentified = true);
 
 /// <summary>Cấu hình tuyến và phân công Viện nhúng trong Head.Engine (<c>tiers.json</c>, <c>getAllInstitutes</c>).</summary>
 public static class TierRegistry
@@ -68,7 +72,8 @@ public static class TierRegistry
                 Str(t.Value, "label"),
                 Str(t.Value, "shortLabel"),
                 scope.ValueKind == JsonValueKind.Object ? Str(scope, "compareUnitLabel") : "",
-                legacy.Length > 0 ? legacy : null);
+                legacy.Length > 0 ? legacy : null,
+                !(t.Value.TryGetProperty("allowIdentifiedExports", out var allow) && allow.ValueKind == JsonValueKind.False));
         }
 
         return (institutes, tiers);

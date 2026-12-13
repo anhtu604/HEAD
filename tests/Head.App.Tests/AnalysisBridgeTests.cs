@@ -196,6 +196,70 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Equal("analysis.invalid", e.Code);
     }
 
+    private JsonNode Records(JsonObject p) => analysis.Begin("analysis.records", p, work.CurrentTier())()!;
+
+    private static string Codes(JsonNode list) =>
+        string.Join(",", list["rows"]!.AsArray().Select(r => r!["code"]!.GetValue<string>()));
+
+    [Fact]
+    public void Record_lists_are_only_for_tiers_that_may_see_identities()
+    {
+        ImportSample();
+        var p = new JsonObject { ["item"] = "missing.4" };
+        Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(() => Records(p)).Code);
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(() => Records(p)).Code);
+        Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(
+            () => analysis.Begin("analysis.record", new JsonObject { ["item"] = "missing.4", ["src"] = 6 }, work.CurrentTier())()).Code);
+        SetProvinceTier();
+        Assert.Equal("BN005,BN006", Codes(Records(p)));
+        session.Lock(LockReason.Manual);
+        Assert.Equal("locked", Assert.Throws<BridgeException>(() => Records(p)).Code);
+    }
+
+    [Fact]
+    public void Province_list_searches_filters_by_commune_and_explains_each_record()
+    {
+        ImportSample();
+        SetProvinceTier();
+        var list = Records(new JsonObject { ["item"] = "missing.4" });
+        Assert.Equal(2, list["total"]!.GetValue<int>());
+        Assert.Equal("Thiếu thông tin dân tộc", list["item"]!["label"]!.GetValue<string>()[3..]);
+        var row = list["rows"]![0]!;
+        Assert.Equal("Hoàng Thị Thử", row["name"]!.GetValue<string>());
+        Assert.Equal("1995", row["birth"]!.GetValue<string>());
+        Assert.Equal("12/04/2025", row["dx"]!.GetValue<string>());
+        Assert.Equal(province.Communes[1].Name, list["communes"]![0]!["label"]!.GetValue<string>());
+
+        // Tìm không dấu theo họ tên hoặc mã; lọc theo xã; trang quá số trang thì về trang cuối.
+        Assert.Equal("BN005,BN006", Codes(Records(new JsonObject { ["item"] = "missing.4", ["search"] = "hoang thi" })));
+        Assert.Equal("BN006", Codes(Records(new JsonObject { ["item"] = "missing.4", ["search"] = "bn006" })));
+        var other = province.Name + "|" + province.Communes[0].Name;
+        var none = Records(new JsonObject { ["item"] = "missing.4", ["commune"] = other, ["page"] = 3 });
+        Assert.Equal(0, none["matched"]!.GetValue<int>());
+        Assert.Equal(0, none["page"]!.GetValue<int>());
+
+        // Mục trùng lặp ghi lý do; mục cờ lỗi ghi nội dung cần rà soát.
+        var dup = Records(new JsonObject { ["item"] = "dup.cccd" });
+        Assert.Equal("BN006", Codes(dup));
+        Assert.Equal("Gộp trùng bước CCCD với dòng 6", dup["rows"]![0]!["note"]!.GetValue<string>());
+        Assert.Equal("BN004", Codes(Records(new JsonObject { ["item"] = "cccdInvalid" })));
+
+        var detail = analysis.Begin("analysis.record", new JsonObject { ["item"] = "dup.cccd", ["src"] = 7 }, work.CurrentTier())()!;
+        Assert.Equal("BN006", detail["code"]!.GetValue<string>());
+        Assert.Contains("Gộp trùng bước CCCD với dòng 6", detail["duplicates"]!.AsArray().Select(d => d!.GetValue<string>()));
+        var items = detail["items"]!.AsArray().Select(i => i!["id"]!.GetValue<string>()).ToList();
+        Assert.Contains("missing.4", items);
+        Assert.DoesNotContain("dup.cccd", items);
+        Assert.DoesNotContain("dup", items);
+        Assert.Contains(detail["fields"]!.AsArray(), f => f!["label"]!.GetValue<string>() == "Số CCCD" && f["value"]!.GetValue<string>() == "079195000005");
+
+        // Hồ sơ ngoài phạm vi tuyến, mục không có.
+        Assert.Equal("analysis.notFound", Assert.Throws<BridgeException>(
+            () => analysis.Begin("analysis.record", new JsonObject { ["item"] = "missing.4", ["src"] = 8 }, work.CurrentTier())()).Code);
+        Assert.Equal("analysis.noItem", Assert.Throws<BridgeException>(() => Records(new JsonObject { ["item"] = "xyz" })).Code);
+    }
+
     [Fact]
     public void Result_holds_no_personal_fields()
     {

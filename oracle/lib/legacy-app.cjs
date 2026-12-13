@@ -83,6 +83,8 @@ function loadLegacyApp() {
         Be, Xe, Ve, Qi, _e, je, ea, On, ti, selectedFilter, aliveAtReportCutoff, zzRt, De, An, lt, N, E, yt, bt, me,
         priorYearDate, X, Cn, z: () => z, j: () => j,
       },
+      // Danh sách hồ sơ của tab Chất lượng (zzQItems) và lời mô tả lỗi của từng hồ sơ (oracle/epi-probes.cjs).
+      qualityLists: { zzQItems, logicErrorDetail, zzDupReasons, zzBuildCccdConflictMap },
       // Tổng hợp dịch tễ và KPI (oracle/epi-probes.cjs).
       epi: { Kn, kn, mn, reportKpiNotes, classifyArvAtCutoff, w },
       // 19 bảng báo cáo (tab Báo cáo, hàm ca): ci(A, En(bench, A)), pi(Q, pn(), Rn(dt)).

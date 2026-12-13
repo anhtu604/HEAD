@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import type { Bridge } from "../../bridge";
 import { MapLegend, MapView, useMapShapes } from "../../ui/CommuneMap";
 import { Card } from "../../ui/controls";
-import { PillMenu } from "../../ui/PillMenu";
+import { ChoiceList, PillMenu } from "../../ui/PillMenu";
 import { setFilter, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
 import {
   formatMapValue,
@@ -31,31 +31,6 @@ type Props = {
   canFilter: boolean;
   className?: string;
 };
-
-/** Danh sách chọn một mục trong bảng nổi của viên "Chỉ số". */
-function Choice({ label, options, value, onPick }: { label: string; options: { id: string; label: string; disabled?: boolean }[]; value: string; onPick: (id: string) => void }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex flex-col p-1.5">
-      {options.map((o) => {
-        const on = o.id === value;
-        return (
-          <button
-            key={o.id}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            disabled={o.disabled}
-            onClick={() => onPick(o.id)}
-            className={`flex min-h-10 cursor-pointer items-center gap-3 rounded-[10px] px-3 text-left text-body hover:bg-surface-2 disabled:cursor-default disabled:opacity-50 ${on ? "font-semibold text-brand" : "text-ink"}`}
-          >
-            <span aria-hidden className={`size-2 flex-none rounded-full ${on ? "bg-brand" : "bg-transparent"}`} />
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 /** Lọc theo xã khi bấm: dùng chung cho hai bản đồ. */
 function usePick(map: EpiMap | QualityMap | null, query: AnalysisQuery, update: Props["update"], canFilter: boolean) {
@@ -103,7 +78,7 @@ export function EpiMapCard({ bridge, result, query, update, canFilter, className
       aside={
         <PillMenu caption="Chỉ số" value={metric.label} width={340} align="right">
           {(close) => (
-            <Choice
+            <ChoiceList
               label="Chỉ số của bản đồ"
               options={map.metrics}
               value={metric.id}
@@ -186,7 +161,7 @@ export function QualityMapCards({ bridge, result, query, update, canFilter }: Om
         aside={
           <PillMenu caption="Chỉ số" value={field.label} width={380} align="right">
             {(close) => (
-              <Choice
+              <ChoiceList
                 label="Chỉ số của bản đồ chất lượng"
                 options={map.fields.map((f) => ({ id: f.id, label: f.available ? f.label : `${f.label} (tệp không có cột)`, disabled: !f.available }))}
                 value={field.id}

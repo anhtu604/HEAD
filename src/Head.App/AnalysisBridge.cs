@@ -22,7 +22,8 @@ namespace Head.App;
 /// (phạm vi, so sánh) tính lại khi đổi tuyến; <paramref name="Year"/> là năm hiện tại dùng khi nạp (mốc năm sinh hợp lệ).
 /// </summary>
 internal sealed record LoadedAnalysis(
-    long DatasetId, int Year, DatasetInfo Info, Tier? Tier, IntakeResult Intake, DuplicateState State, QualityAggregator Quality,
+    long DatasetId, int Year, DatasetInfo Info, Tier? Tier, IntakeResult Intake, DuplicateState State, DuplicateDetails Details,
+    QualityAggregator Quality,
     EpiAggregator Epi, IReadOnlyList<CaseRecord> Scoped, IReadOnlyList<int> DataYears,
     Func<CaseRecord, bool> InScope, Func<CaseRecord, bool> InBench);
 
@@ -31,24 +32,15 @@ internal sealed record LoadedAnalysis(
 /// hình dịch và Chất lượng dữ liệu. Chia hai bước như nạp tệp: <see cref="Begin"/> đọc CSDL trên luồng giao diện, phần
 /// tính toán trả về chạy ở luồng nền. Kết quả chỉ có số tổng hợp và nhãn, không có dòng hồ sơ.
 /// </summary>
-internal sealed class AnalysisBridge
+internal sealed partial class AnalysisBridge
 {
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
 
     /// <summary>Các mục thiếu thông tin (bảng 14 của HEAD 1.0), theo thứ tự <see cref="QualitySummary.Missing"/>.</summary>
-    private static readonly string[] MissingLabels =
-    [
-        "Thiếu cả CMND/CCCD",
-        "Thiếu Xã/Phường hiện tại",
-        "Thiếu Hiện trạng cư trú – Tỉnh hiện tại",
-        "Thiếu Hiện trạng cư trú – Tỉnh thường trú",
-        "Thiếu thông tin dân tộc",
-        "Thiếu/Không rõ đối tượng",
-        "Thiếu/không có/không rõ đường lây hoặc đường lây không hợp lý",
-    ];
+    private static IReadOnlyList<string> MissingLabels => QualityAggregator.MissingLabels;
 
     /// <summary>Cờ tính trên toàn bộ hồ sơ thô (bảng 17: cờ 6, 13–15), còn lại tính trên hồ sơ thô còn sống.</summary>
-    private static readonly HashSet<int> AllRecordFlags = [5, 12, 13, 14];
+    private static IReadOnlySet<int> AllRecordFlags => QualityAggregator.AllRecordFlags;
 
     /// <summary>Sáu nhóm tuổi của người còn sống (<c>be</c>), theo thứ tự tháp tuổi.</summary>
     private static readonly string[] AliveAgeGroups = ["<18", "18–29", "30–44", "45–59", "60–74", "75+"];
@@ -101,7 +93,7 @@ internal sealed class AnalysisBridge
     /// <returns>Phần tính toán, chạy được ở luồng nền.</returns>
     public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier)
     {
-        if (method is not ("analysis.run" or "analysis.mapShapes"))
+        if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record"))
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
         }
@@ -121,6 +113,19 @@ internal sealed class AnalysisBridge
             // Địa giới không phải dữ liệu hồ sơ, nhưng vẫn chỉ trả khi phiên đang mở (đã qua bước lấy CSDL ở trên).
             var key = p?["key"] is JsonValue v && v.TryGetValue<string>(out var k) ? k : "";
             return () => MapShapesJson(key);
+        }
+
+        // Danh sách hồ sơ có định danh: chỉ tuyến được phép (tiers.json allowIdentifiedExports); tuyến lấy từ phiên, không
+        // lấy từ giao diện.
+        RecordsRequest? list = null;
+        if (method is "analysis.records" or "analysis.record")
+        {
+            if (tier?.Config?.AllowIdentified != true)
+            {
+                throw new BridgeException("analysis.forbidden", "Tuyến hiện tại chỉ xem số liệu tổng hợp, không xem được danh sách hồ sơ.");
+            }
+
+            list = RecordsRequest.Parse(p, needSrc: method == "analysis.record");
         }
 
         var info = db.Datasets.Active(DatasetKinds.HivInfo) ?? throw new BridgeException("analysis.noData", "Chưa có tệp HIV INFO.");
@@ -150,7 +155,12 @@ internal sealed class AnalysisBridge
                 adopted = null;
             }
 
-            return Run(data, request, today);
+            return method switch
+            {
+                "analysis.records" => Records(data, request, list!, today),
+                "analysis.record" => Record(data, request, list!, today),
+                _ => Run(data, request, today),
+            };
         };
     }
 
@@ -193,24 +203,34 @@ internal sealed class AnalysisBridge
 
         var scoped = intake.DedupedRecords.Where(inScope.Contains).ToList();
         return new LoadedAnalysis(
-            info.Id, today.Year, info, tier, intake, DuplicateState.From(intake), new QualityAggregator(intake.Columns, intake.Map, flags),
+            info.Id, today.Year, info, tier, intake, DuplicateState.From(intake), DuplicateDetails.From(intake),
+            new QualityAggregator(intake.Columns, intake.Map, flags),
             new EpiAggregator(intake.Columns, intake.Map, TierScope.InstituteVariant(tier, instituteBuild: false)),
             scoped, ReportPeriods.DataYears(scoped), inScope.Contains, inBench.Contains);
+    }
+
+    /// <summary>Bộ lọc chung, kỳ báo cáo và ngày chốt của yêu cầu áp vào bộ dữ liệu (bộ lọc địa bàn theo tuyến).</summary>
+    private static (FilteredRecords Records, DateOnly? Cutoff, ReportPeriod Period, Dictionary<string, IReadOnlySet<string>> Selection,
+        IReadOnlyList<string> AreaKeys) Filter(LoadedAnalysis data, AnalysisRequest request, DateOnly today)
+    {
+        var intake = data.Intake;
+        var cutoff = request.Cutoff ?? intake.DefaultCutoff;
+        var period = request.Period ?? ReportPeriods.Default(data.DataYears, cutoff, today.Year);
+        var areaKeys = AreaFilterKeys(data.Tier);
+        var selection = request.Filter
+            .Where(e => !FilterKeys.Area.Contains(e.Key) || areaKeys.Contains(e.Key))
+            .ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
+        var records = new FilteredRecords(
+            intake.DedupedRecords, intake.RawRecords, intake.SecondaryRecords, new CaseFilter(selection), period, cutoff, data.InScope,
+            data.InBench);
+        return (records, cutoff, period, selection, areaKeys);
     }
 
     private static JsonObject Run(LoadedAnalysis data, AnalysisRequest request, DateOnly today)
     {
         var tier = data.Tier;
         var intake = data.Intake;
-        var cutoff = request.Cutoff ?? intake.DefaultCutoff;
-        var period = request.Period ?? ReportPeriods.Default(data.DataYears, cutoff, today.Year);
-        var areaKeys = AreaFilterKeys(tier);
-        var selection = request.Filter
-            .Where(e => !FilterKeys.Area.Contains(e.Key) || areaKeys.Contains(e.Key))
-            .ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
-        var filter = new CaseFilter(selection);
-        var records = new FilteredRecords(
-            intake.DedupedRecords, intake.RawRecords, intake.SecondaryRecords, filter, period, cutoff, data.InScope, data.InBench);
+        var (records, cutoff, period, selection, areaKeys) = Filter(data, request, today);
         var summary = AnalysisSummary.Compute(
             records, data.Epi, data.Quality, data.State, intake.SecondaryRecords.Count, today, withBench: tier?.Id == TierIds.Commune);
 
@@ -515,14 +535,16 @@ internal sealed class AnalysisBridge
             Has(map.Ethnicity), Has(map.Risk), Has(map.Route)];
         var missing = MissingLabels.Select((label, i) => (JsonNode?)new JsonObject
         {
+            ["id"] = available[i] ? $"missing.{i}" : null,
             ["label"] = label,
             ["count"] = available[i] ? q.Missing[i] : null,
             ["base"] = q.Alive,
         }).ToList();
-        missing.Add(new JsonObject { ["label"] = "Thiếu/sai ngày XNKĐ", ["count"] = summary.Epi.MissingDx, ["base"] = summary.Epi.Total });
+        missing.Add(new JsonObject { ["id"] = null, ["label"] = "Thiếu/sai ngày XNKĐ", ["count"] = summary.Epi.MissingDx, ["base"] = summary.Epi.Total });
 
         var logic = LogicFlags.Names.Select((label, i) => (JsonNode?)new JsonObject
         {
+            ["id"] = $"logic.{i}",
             ["label"] = label,
             ["count"] = AllRecordFlags.Contains(i) ? q.LogicTotal[i] : q.Logic[i],
             ["allRecords"] = AllRecordFlags.Contains(i),
