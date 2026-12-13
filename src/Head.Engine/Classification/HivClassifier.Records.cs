@@ -42,6 +42,13 @@ public static partial class HivClassifier
         ["Mã 5 - Tai nạn"] = "Tai nạn",
     };
 
+    /// <summary>Nhãn nguyên nhân tử vong chuẩn (tên hiển thị của bảng mã, cùng "Nguyên nhân khác"), như <c>chartExcelFromSpec</c>.</summary>
+    private static readonly HashSet<string> StandardDeathLabels =
+        new(["Nguyên nhân khác", .. DeathCodes.Values.Select(v => DeathDisplay.GetValueOrDefault(v, v))], StringComparer.Ordinal);
+
+    /// <summary>Nhãn là nguyên nhân tử vong chuẩn; nguyên nhân ghi tự do thì không.</summary>
+    public static bool IsStandardDeathCauseLabel(string label) => StandardDeathLabels.Contains(label);
+
     private static readonly HashSet<string> UnknownWords =
         new(["không rõ", "chưa rõ", "không xác định", "chưa xác định", "không có thông tin", "na", "n/a"], StringComparer.Ordinal);
 

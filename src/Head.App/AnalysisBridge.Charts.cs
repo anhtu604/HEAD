@@ -1,0 +1,247 @@
+using System.Text.Json.Nodes;
+using Head.Domain.Js;
+using Head.Engine.Epi;
+using Head.Engine.Filters;
+using Head.Engine.Geo;
+using Head.Engine.Reports;
+using Head.Engine.Tiers;
+using Head.Export.Pptx;
+using Head.Export.Reports;
+
+namespace Head.App;
+
+/// <summary>Ảnh bản đồ do giao diện vẽ (SVG sang PNG) gửi kèm lệnh xuất biểu đồ: chỉ số đang chọn, ảnh, tỷ lệ cao/rộng.</summary>
+internal sealed record MapPicture(string Metric, byte[] Png, double Ratio)
+{
+    /// <summary>Ảnh tối đa 8 MB (bản đồ 1040 × 720 nhân 2 thường dưới 1 MB).</summary>
+    private const int MaxBytes = 8 * 1024 * 1024;
+
+    private static readonly byte[] Signature = [137, 80, 78, 71, 13, 10, 26, 10];
+
+    /// <summary>Đọc <c>{ metric, png (base64), ratio }</c>; null khi không gửi.</summary>
+    public static MapPicture? Parse(JsonNode? p)
+    {
+        if (p is null)
+        {
+            return null;
+        }
+
+        if (p is not JsonObject o
+            || o["metric"] is not JsonValue mv || !mv.TryGetValue<string>(out var metric) || metric.Length is 0 or > 40
+            || o["png"] is not JsonValue pv || !pv.TryGetValue<string>(out var base64) || base64.Length > MaxBytes / 3 * 4 + 4
+            || o["ratio"] is not JsonValue rv || !rv.TryGetValue<double>(out var ratio) || !double.IsFinite(ratio) || ratio is < 0.05 or > 20)
+        {
+            throw new BridgeException("invalid_params", "Ảnh bản đồ không hợp lệ.");
+        }
+
+        byte[] png;
+        try
+        {
+            png = Convert.FromBase64String(base64);
+        }
+        catch (FormatException)
+        {
+            throw new BridgeException("invalid_params", "Ảnh bản đồ không hợp lệ.");
+        }
+
+        return png.Length > Signature.Length && png.AsSpan(0, Signature.Length).SequenceEqual(Signature)
+            ? new MapPicture(metric, png, ratio)
+            : throw new BridgeException("invalid_params", "Ảnh bản đồ không phải tệp PNG.");
+    }
+}
+
+/// <summary>
+/// Tệp Excel biểu đồ HEAD_BieuDo (<c>chartExcelExport</c> của HEAD 1.0): các biểu đồ của Tình hình dịch và cascade XNNM
+/// (<see cref="EpiCharts"/>), thêm hai bản đồ theo xã khi giao diện gửi ảnh. Chỉ có số tổng hợp và tên địa bàn.
+/// </summary>
+internal sealed partial class AnalysisBridge
+{
+    private const string EpiMapHeading = "Bản đồ chỉ số HIV theo xã/phường";
+    private const string QualityMapHeading = "Bản đồ cảnh báo chất lượng dữ liệu";
+
+    /// <summary>Số liệu biểu đồ theo bộ lọc, kỳ, ngày chốt hiện tại (như <c>mn()</c> và <c>ri</c>).</summary>
+    private static (ChartInputs Input, FilteredRecords Records, DateOnly? Cutoff, ReportPeriod Period,
+        IReadOnlyDictionary<string, IReadOnlySet<string>> Selection, IReadOnlyList<string> AreaKeys) ChartData(
+        LoadedAnalysis data, AnalysisRequest request, DateOnly today)
+    {
+        var tier = data.Tier;
+        var intake = data.Intake;
+        var (records, cutoff, period, selection, areaKeys) = Filter(data, request, today);
+        var summary = AnalysisSummary.Compute(
+            records, data.Epi, data.Quality, data.State, intake.SecondaryRecords.Count, today, withBench: IsCommune(tier));
+        var vien = TierScope.InstituteVariant(tier, instituteBuild: false);
+        var population = Population.Estimate(Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped));
+        var instituteRows = tier?.Id == TierIds.Central ? InstituteComparison.Rows(summary.Epi.Provinces) : null;
+        var context = EpiReportContext.Create(period, cutoff, vien, intake.Map, population.Value, instituteRows);
+
+        // Số tham chiếu KVPN, cả nước chưa có ô nhập ở HEAD 2.0: biểu đồ so sánh như khi các ô còn trống.
+        var compare = TierScope.Compare(tier, vien);
+        var (kvpn, _) = Kvpn.Build(compare, records.LifeCutoff, new KvpnInputs(), summary.Bench);
+        var input = new ChartInputs(summary.Epi, summary.Bench, records, tier, vien, compare, kvpn, context, intake.Map);
+        return (input, records, cutoff, period, selection, areaKeys);
+    }
+
+    /// <summary>
+    /// Trang bản đồ (<c>chartExcelMap</c>, <c>chartExcelRememberMap</c>): tiêu đề "thẻ — chỉ số", dòng trạng thái của bản đồ,
+    /// bảng số theo xã trong bộ lọc địa bàn, ảnh do giao diện vẽ.
+    /// </summary>
+    private static ChartSheet? MapSheet(MapResult? map, MapPicture? picture, bool quality, DateOnly today)
+    {
+        if (map is null || picture is null)
+        {
+            return null;
+        }
+
+        var a = map.Assignment;
+        var units = map.Layout.Units;
+        var date = map.Latest ?? today;
+        string label;
+        var headers = new JsonArray("Tỉnh/TP", "Xã/Phường");
+        var rows = new JsonArray();
+        string note;
+        bool percent;
+        if (quality)
+        {
+            var field = CommuneMap.QualityFields.FirstOrDefault(f => f.Id == picture.Metric)
+                ?? throw new BridgeException("invalid_params", "Chỉ số bản đồ không hợp lệ.");
+            label = field.Label;
+            percent = true;
+            headers.Add("Tỷ lệ");
+            headers.Add("Hồ sơ có vấn đề");
+            headers.Add("Mẫu số");
+            var values = map.Quality![field.Id];
+            for (var i = 0; i < units.Count; i++)
+            {
+                if (a.InFilter[i])
+                {
+                    var v = values[i];
+                    var value = v?.Percent is { } x && double.IsFinite(x) ? x / 100 : (double?)null;
+                    rows.Add(new JsonArray(
+                        units[i].Province.Name, units[i].Commune.Name, value, value is null ? null : v!.Value.Bad, v?.Denominator ?? 0));
+                }
+            }
+
+            note = $"Tính trên dữ liệu thô còn sống theo Bộ lọc chung, ngày chốt {Kvpn.DateLabel(date)}. Màu phản ánh tỷ lệ của chỉ số đã chọn; "
+                + "không phải kết luận chất lượng chung. Không khôi phục được lịch sử trạng thái cư trú/điều trị.";
+        }
+        else
+        {
+            var metric = CommuneMap.Metrics.FirstOrDefault(m => m.Id == picture.Metric)
+                ?? throw new BridgeException("invalid_params", "Chỉ số bản đồ không hợp lệ.");
+            label = metric.Label;
+            percent = metric.Kind == MapValueKind.Percent;
+            headers.Add(metric.Label);
+            var values = map.Metrics![metric.Id];
+            for (var i = 0; i < units.Count; i++)
+            {
+                if (a.InFilter[i])
+                {
+                    var value = values[i] is { } x && double.IsFinite(x) ? (percent ? x / 100 : x) : (double?)null;
+                    rows.Add(new JsonArray(units[i].Province.Name, units[i].Commune.Name, value));
+                }
+            }
+
+            var provinces = units.Select(u => u.Province.Name).Distinct(StringComparer.Ordinal).Count();
+            var inFilter = a.InFilter.Count(f => f);
+            note = $"Tính tại {Kvpn.DateLabel(date)}. Đang hiển thị {provinces} Tỉnh/TP, {EpiCharts.W(inFilter)}/{EpiCharts.W(units.Count)} xã/phường trong bộ lọc."
+                + (a.Unmatched > 0 ? $" {EpiCharts.W(a.Unmatched)} hồ sơ chưa ghép được vào ranh giới xã (chưa xác định/khác tên)." : "");
+        }
+
+        var spec = new JsonObject
+        {
+            ["title"] = (quality ? QualityMapHeading : EpiMapHeading) + " — " + label,
+            ["tab"] = quality ? EpiCharts.QualityTab : EpiCharts.EpiTab,
+            ["note"] = note,
+            ["table"] = new JsonObject
+            {
+                ["headers"] = headers,
+                ["rows"] = rows,
+                ["percentages"] = percent ? new JsonArray(2) : new JsonArray(),
+            },
+        };
+        return new ChartSheet(spec, new ChartImage(picture.Png, picture.Ratio));
+    }
+
+    /// <summary>Tệp Excel biểu đồ của tuyến hiện tại.</summary>
+    private static ExportFile ChartsExport(
+        LoadedAnalysis data, AnalysisRequest request, MapPicture? epiPicture, MapPicture? qualityPicture, DateOnly today, double createdUtcMs,
+        string? folder)
+    {
+        var (input, records, cutoff, period, selection, areaKeys) = ChartData(data, request, today);
+        var sheets = EpiCharts.ExcelSpecs(input).Select(s => new ChartSheet(s)).ToList();
+
+        var deduped = data.Intake.DedupedRecords;
+        var epiMap = epiPicture is null
+            ? null
+            : MapSheet(CommuneMap.Epidemic(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, today), epiPicture, false, today);
+        var qualityMap = qualityPicture is null
+            ? null
+            : MapSheet(
+                CommuneMap.Quality(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, data.Quality, data.State),
+                qualityPicture, true, today);
+        if (qualityMap is not null)
+        {
+            var at = sheets.FindIndex(s => s.Spec["tab"]?.GetValue<string>() == EpiCharts.QualityTab);
+            sheets.Insert(at < 0 ? sheets.Count : at, qualityMap);
+        }
+
+        if (epiMap is not null)
+        {
+            sheets.Insert(0, epiMap);
+        }
+
+        // Dòng bộ lọc như chartExcelExport: tuyến, các bộ lọc đang áp dụng, kỳ báo cáo, so sánh theo năm, ngày chốt dữ liệu.
+        var vien = TierScope.InstituteVariant(data.Tier, instituteBuild: false);
+        var meta = TierScope.Meta(data.Tier, vien);
+        var filters = new List<IReadOnlyList<string>> { new[] { "Tuyến / Địa bàn", meta.FullLabel } };
+        filters.AddRange(FilterRows(data, selection, areaKeys).Select(f => (IReadOnlyList<string>)[f.Label, f.Value]));
+        filters.Add(["Kỳ báo cáo", ReportPeriods.PeriodLabel(period, cutoff)]);
+        filters.Add(["So sánh theo năm", ChartText.PeriodText(ReportPeriods.ComparisonLabel(period, cutoff), input.Context.Years, cutoff)]);
+        filters.Add(["Ngày chốt dữ liệu", Kvpn.DateLabel(cutoff)]);
+
+        var bytes = ChartWorkbook.Write(sheets, filters, Kvpn.DateLabel(records.LifeCutoff), ChartWorkbook.ExportedAt(createdUtcMs));
+        return new ExportFile("charts", ChartWorkbook.FileName(meta.Id, createdUtcMs), bytes, sheets.Count + 1, sheets.Count, folder);
+    }
+
+    /// <summary>
+    /// Tệp trình chiếu Trinh_chieu_HIV (hàm <c>ua</c> của HEAD 1.0): bìa, Tổng quan (8 thẻ KPI), bản đồ chỉ số theo xã khi giao
+    /// diện gửi ảnh, mỗi biểu đồ có số liệu một slide. Chỉ có số tổng hợp và tên địa bàn.
+    /// </summary>
+    private static ExportFile SlidesExport(
+        LoadedAnalysis data, AnalysisRequest request, MapPicture? epiPicture, DateOnly today, double createdUtcMs, string? folder)
+    {
+        var (input, records, cutoff, _, selection, areaKeys) = ChartData(data, request, today);
+        var vien = TierScope.InstituteVariant(data.Tier, instituteBuild: false);
+        var meta = TierScope.Meta(data.Tier, vien);
+        var epi = input.Analysis;
+        var kpi = Kpi.From(epi);
+
+        // Tỷ lệ/100.000 dân như zzPopVal: dân số của tập tỉnh trong bộ lọc, "—" khi chưa có dân số.
+        var population = Population.Estimate(Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped)).Value;
+        var rate = population > 0 ? JsNumber.ToFixed(1e5 * epi.Alive / population, 1).Replace('.', ',') : "—";
+        DeckMap? map = null;
+        if (epiPicture is not null)
+        {
+            var metric = CommuneMap.Metrics.FirstOrDefault(m => m.Id == epiPicture.Metric)
+                ?? throw new BridgeException("invalid_params", "Chỉ số bản đồ không hợp lệ.");
+            map = new DeckMap(metric.Label, epiPicture.Png, epiPicture.Ratio);
+        }
+
+        var version = BridgeHost.AppVersion;
+        var deck = new DeckInput(
+            meta.FullLabel,
+            meta.ShortLabel,
+            [.. FilterRows(data, selection, areaKeys).Select(f => (f.Label, f.Value))],
+            Kvpn.DateLabel(records.LifeCutoff),
+            Kvpn.DateLabel(cutoff),
+            version.IndexOf('+', StringComparison.Ordinal) is var plus and >= 0 ? version[..plus] : version,
+            Kvpn.DateLabel(today),
+            new DeckKpi(kpi.Total, kpi.Alive, kpi.Dead, kpi.Ratio, kpi.ArtPercent, rate, kpi.Communes, kpi.Dedup.Total),
+            kpi.Notes(),
+            map,
+            [.. EpiCharts.Slides(input).Select(s => new DeckSlide(s.Title, s.Warn, s.Spec))]);
+        var bytes = SlideDeck.Write(deck, createdUtcMs);
+        var slides = 2 + (map is null ? 0 : 1) + deck.Slides.Count;
+        return new ExportFile("slides", SlideDeck.FileName(createdUtcMs), bytes, slides, deck.Slides.Count, folder);
+    }
+}

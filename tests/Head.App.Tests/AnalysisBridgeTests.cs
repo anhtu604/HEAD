@@ -423,6 +423,9 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Equal(12, r["epiCount"]!.GetValue<int>());
         Assert.Equal(17, r["tables"]!.AsArray().Count);
         Assert.Matches(@"^Bao_cao_HIV_\d{8}\.xlsx$", r["fileName"]!.GetValue<string>());
+        Assert.Matches(@"^HEAD_BieuDo_TINH_\d{8}\.xlsx$", r["chartsFile"]!.GetValue<string>());
+        Assert.Matches(@"^Trinh_chieu_HIV_\d{8}\.pptx$", r["slidesFile"]!.GetValue<string>());
+        Assert.Matches(@"^HIV_Dashboard_Nhung_Web_\d{8}\.html$", r["embedFile"]!.GetValue<string>());
         var filters = r["filters"]!.AsArray();
         Assert.Equal("Giới tính", Assert.Single(filters)!["label"]!.GetValue<string>());
         Assert.Equal("Nam", filters[0]!["value"]!.GetValue<string>());
@@ -595,6 +598,129 @@ public sealed class AnalysisBridgeTests : IDisposable
         SetProvinceTier();
         info = analysis.Begin("analysis.reports", p, work.CurrentTier())()!["nd30"]!;
         Assert.Equal("SỞ Y TẾ ......", info["header"]!["parentAgency"]!.GetValue<string>());
+    }
+
+    /// <summary>Ảnh PNG 1 × 1 điểm thay cho ảnh bản đồ giao diện vẽ.</summary>
+    private const string TinyPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+    [Fact]
+    public void Chart_workbook_and_slides_hold_only_aggregates_and_take_the_map_picture()
+    {
+        ImportSample();
+        SetProvinceTier();
+        var maps = new JsonObject
+        {
+            ["epi"] = new JsonObject { ["metric"] = "cumulative", ["png"] = TinyPng, ["ratio"] = 0.7 },
+            ["quality"] = new JsonObject { ["metric"] = "missId", ["png"] = TinyPng, ["ratio"] = 0.7 },
+        };
+
+        // Excel biểu đồ: trang bộ lọc, bản đồ chỉ số, các biểu đồ, bản đồ chất lượng; có ảnh trong tệp.
+        var charts = analysis.BeginExport("analysis.exportCharts", new JsonObject { ["maps"] = maps.DeepClone() }, work.CurrentTier())();
+        Assert.Equal("charts", charts.Kind);
+        Assert.Matches(@"^HEAD_BieuDo_TINH_\d{8}\.xlsx$", charts.FileName);
+        using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(charts.Bytes)))
+        {
+            Assert.Equal(2, zip.Entries.Count(e => e.FullName.EndsWith(".png", StringComparison.Ordinal)));
+            Assert.Contains(zip.Entries, e => e.FullName.StartsWith("xl/charts/chart", StringComparison.Ordinal));
+            foreach (var e in zip.Entries.Where(e => e.FullName.EndsWith(".xml", StringComparison.Ordinal)))
+            {
+                using var reader = new StreamReader(e.Open());
+                var text = reader.ReadToEnd();
+                Assert.DoesNotContain("BN00", text);
+                Assert.DoesNotContain("Nguyễn Văn Thử", text);
+            }
+        }
+
+        // Trình chiếu: bìa, tổng quan, bản đồ, mỗi biểu đồ một slide có biểu đồ PowerPoint.
+        var slides = analysis.BeginExport("analysis.exportSlides", new JsonObject { ["maps"] = maps.DeepClone() }, work.CurrentTier())();
+        Assert.Equal("slides", slides.Kind);
+        Assert.Matches(@"^Trinh_chieu_HIV_\d{8}\.pptx$", slides.FileName);
+        Assert.Equal(3 + slides.Rows, slides.Sheets);
+        Assert.True(slides.Rows > 0);
+        using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(slides.Bytes)))
+        {
+            Assert.Equal(slides.Sheets, zip.Entries.Count(e => e.FullName.StartsWith("ppt/slides/slide", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)));
+            Assert.Equal(slides.Rows, zip.Entries.Count(e => e.FullName.StartsWith("ppt/charts/chart", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)));
+            Assert.NotNull(zip.GetEntry("ppt/media/image-3-1.png"));
+            Assert.Contains("Lũy tích", Part(slides, "ppt/slides/slide3.xml"));
+            foreach (var e in zip.Entries.Where(e => e.FullName.EndsWith(".xml", StringComparison.Ordinal)))
+            {
+                using var reader = new StreamReader(e.Open());
+                var text = reader.ReadToEnd();
+                Assert.DoesNotContain("BN00", text);
+                Assert.DoesNotContain("Nguyễn Văn Thử", text);
+            }
+        }
+
+        // Không gửi ảnh: không có slide bản đồ.
+        var plain = analysis.BeginExport("analysis.exportSlides", new JsonObject(), work.CurrentTier())();
+        Assert.Equal(2 + plain.Rows, plain.Sheets);
+
+        // Ảnh không phải PNG, chỉ số lạ: từ chối.
+        var bad = new JsonObject { ["epi"] = new JsonObject { ["metric"] = "cumulative", ["png"] = "AAAA", ["ratio"] = 0.7 } };
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(
+            () => analysis.BeginExport("analysis.exportSlides", new JsonObject { ["maps"] = bad }, work.CurrentTier())).Code);
+        var unknown = new JsonObject { ["epi"] = new JsonObject { ["metric"] = "khong-co", ["png"] = TinyPng, ["ratio"] = 0.7 } };
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(
+            () => analysis.BeginExport("analysis.exportSlides", new JsonObject { ["maps"] = unknown }, work.CurrentTier())()).Code);
+
+        // Tuyến không được xuất danh sách định danh vẫn xuất được biểu đồ và trình chiếu (chỉ có số tổng hợp).
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        Assert.Equal("slides", analysis.BeginExport("analysis.exportSlides", new JsonObject(), work.CurrentTier())().Kind);
+        Assert.Equal("charts", analysis.BeginExport("analysis.exportCharts", new JsonObject(), work.CurrentTier())().Kind);
+    }
+
+    [Fact]
+    public void Embed_page_holds_only_aggregates_and_is_blocked_when_identities_leak()
+    {
+        ImportSample();
+        SetProvinceTier();
+
+        // Mã nhúng để chép: số xã, số ô, tên tệp; số liệu nén trong thẻ script, không có mã hồ sơ hay họ tên.
+        var code = analysis.Begin("analysis.embedCode", new JsonObject { ["embed"] = new JsonObject { ["title"] = "Tình hình dịch" } },
+            work.CurrentTier())()!;
+        var snippet = code["code"]!.GetValue<string>();
+        Assert.StartsWith("<div class=\"hivx\" data-hivx><style>", snippet);
+        Assert.True(code["communes"]!.GetValue<int>() >= 2);
+        Assert.True(code["units"]!.GetValue<int>() >= code["communes"]!.GetValue<int>());
+        Assert.Matches(@"^HIV_Dashboard_Nhung_Web_\d{8}\.html$", code["fileName"]!.GetValue<string>());
+        var packed = System.Text.RegularExpressions.Regex.Match(snippet, "class=\"hivx-gz\">([^<]+)</script>").Groups[1].Value;
+        var data = Head.Export.Embed.EmbedPage.Unpack(packed);
+        Assert.Equal("Tình hình dịch", data["title"]!.GetValue<string>());
+        Assert.NotNull(data["map"]);
+        var text = data.ToJsonString();
+        Assert.DoesNotContain("BN00", text);
+        Assert.DoesNotContain("Nguyễn Văn Thử", text);
+        Assert.DoesNotContain("079090000001", text);
+
+        // Trang đứng riêng; tắt bản đồ thì số liệu không có bản đồ.
+        var page = analysis.BeginExport(
+            "analysis.exportEmbed", new JsonObject { ["embed"] = new JsonObject { ["title"] = "", ["map"] = false } }, work.CurrentTier())();
+        Assert.Equal("embedHtml", page.Kind);
+        Assert.Matches(@"^HIV_Dashboard_Nhung_Web_\d{8}\.html$", page.FileName);
+        var html = System.Text.Encoding.UTF8.GetString(page.Bytes);
+        Assert.StartsWith("<!doctype html><html lang=\"vi\">", html);
+        Assert.Contains("<title>Tình hình dịch HIV</title>", html);
+        var noMap = Head.Export.Embed.EmbedPage.Unpack(
+            System.Text.RegularExpressions.Regex.Match(html, "class=\"hivx-gz\">([^<]+)</script>").Groups[1].Value);
+        Assert.Null(noMap["map"]);
+        Assert.False(noMap["opt"]!["map"]!.GetValue<bool>());
+
+        // Tiêu đề mang họ tên hay số CCCD của một hồ sơ: chặn, không trả mã hay tệp.
+        Assert.Equal("analysis.identified", Assert.Throws<BridgeException>(() => analysis.Begin(
+            "analysis.embedCode", new JsonObject { ["embed"] = new JsonObject { ["title"] = "Báo cáo nguyễn văn thử" } }, work.CurrentTier())()).Code);
+        var blocked = Assert.Throws<BridgeException>(() => analysis.BeginExport(
+            "analysis.exportEmbed", new JsonObject { ["embed"] = new JsonObject { ["title"] = "Số 079090000001" } }, work.CurrentTier())());
+        Assert.Equal("analysis.identified", blocked.Code);
+        Assert.Equal("Đã chặn xuất: phát hiện dữ liệu định danh (CCCD).", blocked.Message);
+
+        // Tùy chọn sai kiểu: từ chối.
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => analysis.BeginExport(
+            "analysis.exportEmbed", new JsonObject { ["embed"] = new JsonObject { ["kpi"] = "có" } }, work.CurrentTier())).Code);
+
+        // Tuyến không được xuất danh sách định danh vẫn xuất được trang nhúng (chỉ có số tổng hợp).
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        Assert.Equal("embedHtml", analysis.BeginExport("analysis.exportEmbed", new JsonObject(), work.CurrentTier())().Kind);
     }
 
     private static string Part(ExportFile file, string path)

@@ -14,6 +14,7 @@ import { Reports } from "../screens/analysis/Reports";
 import { Quality } from "../screens/analysis/Quality";
 import { headerLine, type AnalysisResult } from "../work/analysis";
 import { useAnalysis } from "../work/useAnalysis";
+import { DEFAULT_MAP_CHOICE, type MapChoice } from "../work/mapPicture";
 import { Settings } from "./Settings";
 import { Sources } from "./Sources";
 
@@ -83,6 +84,8 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   const analysis = useAnalysis(bridge, activeId);
   const analytic = screen === "epi" || screen === "quality" || screen === "issues" || screen === "reports";
   const result = analysis.result;
+  // Chỉ số đang chọn của hai bản đồ: giữ khi chuyển màn để ảnh bản đồ của tệp xuất (màn Báo cáo) vẽ đúng chỉ số đang xem.
+  const [mapChoice, setMapChoice] = useState<MapChoice>(DEFAULT_MAP_CHOICE);
 
   return (
     <div className="flex min-h-screen bg-canvas">
@@ -183,13 +186,29 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
           >
             {result ? (
               screen === "epi" ? (
-                <Epidemic bridge={bridge} result={result} tier={tier} query={analysis.query} update={analysis.update} />
+                <Epidemic
+                  bridge={bridge}
+                  result={result}
+                  tier={tier}
+                  query={analysis.query}
+                  update={analysis.update}
+                  metric={mapChoice.epi}
+                  onMetric={(epi) => setMapChoice((c) => ({ ...c, epi }))}
+                />
               ) : screen === "issues" ? (
                 <Issues bridge={bridge} tier={tier} query={analysis.query} />
               ) : screen === "reports" ? (
-                <Reports bridge={bridge} query={analysis.query} />
+                <Reports bridge={bridge} result={result} query={analysis.query} mapChoice={mapChoice} />
               ) : (
-                <Quality bridge={bridge} result={result} tier={tier} query={analysis.query} update={analysis.update} />
+                <Quality
+                  bridge={bridge}
+                  result={result}
+                  tier={tier}
+                  query={analysis.query}
+                  update={analysis.update}
+                  mapField={mapChoice.quality}
+                  onMapField={(quality) => setMapChoice((c) => ({ ...c, quality }))}
+                />
               )
             ) : null}
           </AnalysisBody>

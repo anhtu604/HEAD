@@ -125,6 +125,10 @@ internal sealed partial class AnalysisBridge
         {
             ["fileName"] = ReportWorkbook.FileName(created),
             ["nd30"] = Nd30Info(data.Tier, created),
+            ["chartsFile"] = Export.Reports.ChartWorkbook.FileName(
+                TierScope.Meta(data.Tier, TierScope.InstituteVariant(data.Tier, instituteBuild: false)).Id, created),
+            ["slidesFile"] = Export.Pptx.SlideDeck.FileName(created),
+            ["embedFile"] = Export.Embed.EmbedPage.FileName(created),
             ["epiCount"] = epiCount,
             ["filters"] = Array(info.Filters.Select(f => (JsonNode?)new JsonObject { ["label"] = f.Label, ["value"] = f.Value })),
             ["tables"] = Array(tables.Select(t => (JsonNode?)new JsonObject
@@ -138,7 +142,11 @@ internal sealed partial class AnalysisBridge
 
     /// <summary>Các lệnh xuất tệp: lưu qua hộp thoại chọn thư mục của cửa sổ.</summary>
     internal static readonly IReadOnlySet<string> ExportMethods =
-        new HashSet<string>(StringComparer.Ordinal) { "analysis.exportReport", "analysis.exportQuality", "analysis.exportDedup", "analysis.exportNd30" };
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            "analysis.exportReport", "analysis.exportQuality", "analysis.exportDedup", "analysis.exportNd30", "analysis.exportCharts",
+            "analysis.exportSlides", "analysis.exportEmbed",
+        };
 
     /// <summary>
     /// Lệnh xuất tệp (<see cref="ExportMethods"/>), bước 1 trên luồng giao diện: kiểm tra phiên, quyền xuất định danh của tuyến
@@ -178,6 +186,17 @@ internal sealed partial class AnalysisBridge
             header = IsCommune(tier) ? null : Nd30Header.Parse(p?["header"]);
         }
 
+        // Biểu đồ Excel, trình chiếu: ảnh hai bản đồ do giao diện vẽ, gửi kèm khi bản đồ có số liệu.
+        MapPicture? epiPicture = null, qualityPicture = null;
+        if (method is "analysis.exportCharts" or "analysis.exportSlides")
+        {
+            epiPicture = MapPicture.Parse(p?["maps"]?["epi"]);
+            qualityPicture = MapPicture.Parse(p?["maps"]?["quality"]);
+        }
+
+        // Trang HTML nhúng: tiêu đề và bốn phần người dùng chọn.
+        var embed = method == "analysis.exportEmbed" ? ParseEmbed(p) : default;
+
         HeadDatabase db;
         try
         {
@@ -215,6 +234,12 @@ internal sealed partial class AnalysisBridge
                     return DedupExport(data, request, today, created, folder);
                 case "analysis.exportNd30":
                     return Nd30Export(data, request, phcr, word, header, today, created, folder);
+                case "analysis.exportCharts":
+                    return ChartsExport(data, request, epiPicture, qualityPicture, today, created, folder);
+                case "analysis.exportSlides":
+                    return SlidesExport(data, request, epiPicture, today, created, folder);
+                case "analysis.exportEmbed":
+                    return EmbedExport(data, request, embed.Title, embed.Options, today, created, folder);
                 default:
                     var (tables, _, info) = ReportData(data, request, today, created);
                     var sheets = ReportWorkbook.Sheets(info, tables);

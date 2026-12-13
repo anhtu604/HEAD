@@ -384,6 +384,139 @@ function phcrState(app, rand, k, deduped) {
   };
 }
 
+// Tiêu đề thẻ biểu đồ của tab Tình hình dịch (legacy/src/shell/head.html, các thẻ <h3> đổi theo tuyến trong
+// applyTierUiToShell) và dòng phụ của hai thẻ "cao nhất", "thấp nhất". chartExcelSpecs đọc hai thứ này từ giao diện.
+const CHART_H3 = {
+  overviewChart: "Số HIV lũy tích, còn sống và tử vong",
+  instituteCompareChart: "So sánh 4 khu vực Viện (theo QĐ 1108/QĐ-BYT ngày 21/4/2026)",
+  periodCompare: "Số HIV mới phát hiện và tử vong giữa hai năm cuối kỳ",
+  trend: "Xu hướng số ca HIV mới phát hiện và tử vong",
+  riskTrend: "Xu hướng số ca HIV mới phát hiện theo nhóm đối tượng",
+  monthlyPeriod: "Ca mới và tử vong theo tháng",
+  sexNew: "Số HIV mới phát hiện theo giới tính",
+  ageChart: "Số HIV mới phát hiện theo nhóm tuổi",
+  riskTrend2: "Xu hướng số ca mới phát hiện theo nhóm đối tượng",
+  routeChart: "Số HIV mới phát hiện theo đường lây",
+  riskChart: "Số HIV mới phát hiện theo nhóm đối tượng",
+  aliveAgeSex: "Phân bố ca nhiễm còn sống theo tuổi và giới tính",
+  aliveEthnicity: "Số HIV còn sống theo dân tộc",
+  aliveRisk: "Số HIV còn sống theo nhóm đối tượng",
+  deadAge: "Phân bố ca tử vong theo nhóm tuổi",
+  deadRisk: "Phân bố ca tử vong theo nhóm đối tượng",
+  deadCause: "Phân bố ca tử vong theo nguyên nhân tử vong",
+};
+function chartHeading(id, tier, compare) {
+  const t = tier?.id;
+  const iphcm = t === "VIEN" && (!tier.area?.institute || tier.area.institute === "IPHCM");
+  if (id === "kvpnChart") return compare.title;
+  if (id === "regionChart") {
+    return t === "XA" ? "Phân bố người nhiễm theo khu vực tỉnh cũ (toàn tỉnh)"
+      : t === "VIEN" ? "Phân bố người nhiễm theo Tỉnh/thành phố"
+      : t === "TW" ? "Phân bố người nhiễm theo Tỉnh/thành phố (toàn quốc)"
+      : "Phân bố người nhiễm theo khu vực tỉnh cũ";
+  }
+  if (id === "topHigh") {
+    return t === "XA" ? "Top 5 xã, phường cao nhất trong tỉnh"
+      : t === "VIEN" ? (iphcm ? "Phân bố người nhiễm ở khu vực Đông Nam Bộ" : "Top 5 Tỉnh/TP có số ca nhiễm cao nhất trong khu vực")
+      : t === "TW" ? "Top 5 Tỉnh/TP có số ca nhiễm cao nhất toàn quốc"
+      : "Xã, phường có số ca nhiễm cao nhất";
+  }
+  if (id === "topLow") {
+    return t === "XA" ? "5 xã, phường thấp nhất trong tỉnh"
+      : t === "VIEN" ? (iphcm ? "Phân bố người nhiễm ở khu vực Tây Nam Bộ" : "5 Tỉnh/TP có số ca nhiễm thấp nhất trong khu vực")
+      : t === "TW" ? "5 Tỉnh/TP có số ca nhiễm thấp nhất toàn quốc"
+      : "Xã, phường có số ca nhiễm thấp nhất";
+  }
+  if (id === "communeTrend") {
+    return t === "XA" ? "Xu hướng số ca HIV mới phát hiện tại các xã, phường trọng điểm trong tỉnh"
+      : t === "VIEN" || t === "TW" ? "Xu hướng số ca HIV mới phát hiện tại tỉnh/thành phố"
+      : "Xu hướng số ca HIV mới phát hiện tại các xã, phường trọng điểm";
+  }
+  return CHART_H3[id];
+}
+function chartSub(tier) {
+  if (tier?.id === "XA") return "So sánh với toàn tỉnh và các xã/phường cùng tỉnh (không áp dụng khóa xã, có áp dụng lọc quần thể).";
+  if (tier?.id === "VIEN" && (!tier.area?.institute || tier.area.institute === "IPHCM")) {
+    return "So sánh vùng: không áp dụng lọc địa bàn, có áp dụng lọc giới/tuổi/đối tượng/cư trú.";
+  }
+  return "";
+}
+
+// Biểu đồ xuất Excel (chartExcelSpecs, không gồm hai bản đồ) và slide biểu đồ của trình chiếu (ua: tiêu đề kèm kỳ,
+// dòng cảnh báo, số liệu đã chuẩn hóa) của lượt; tiêu đề, dòng phụ đọc từ giao diện theo chartHeading, chartSub.
+function chartsProbe(app, tier) {
+  const c = app.charts;
+  const { A: aggregate, bench } = app.epi.mn();
+  const years = app.filters.jt();
+  const cutoff = app.map.z();
+  const vien = app.tiers.variant().ht;
+  const compare = app.tiers.getCompareInfo(tier);
+  const epi = { ...c.ri(aggregate, { ...app.reports.En(bench, aggregate), bench }), monthlyPeriod: c.monthlyPeriodSpec() };
+  const excel = [];
+  const slides = [];
+  for (const [, ids] of c.Yn) {
+    for (const id of ids) {
+      const source = epi[id];
+      if (!source) continue;
+      const title = source.title || chartHeading(id, tier, compare);
+      const note = vien && (id === "topHigh" || id === "topLow")
+        ? chartSub(tier)
+        : [c.chartExportPeriodText(source.periodNote, years, cutoff), source.warnNote, source.note].filter(Boolean).join(" · ");
+      excel.push(c.chartExcelFromSpec(source, c.chartExcelEpi, title, note));
+      if (!(source.type === "treemap" ? source.items.some(([, count]) => count > 0) : source.labels.length)) continue;
+      const spec = c.chartExportSpec(source, years);
+      const periodNote = c.chartExportPeriodText(source.periodNote, years, cutoff);
+      slides.push({
+        title: (spec.title || chartHeading(id, tier, compare) || id) + (periodNote ? " • " + periodNote : ""),
+        warn: source.warnNote ?? null,
+        spec,
+      });
+    }
+  }
+  const spec = c.Sn(aggregate, app.reports.pn(), null);
+  const missing = spec.labels.filter((_, i) => spec.series[0].labels[i] === "Không có trường");
+  const note = "Năm phát hiện dùng trong cascade XNNM: Tất cả" + (missing.length ? ". Không có trường cho: " + missing.join(", ") + "." : ".");
+  excel.push(c.chartExcelFromSpec(spec, c.chartExcelQuality, "Tình hình thực hiện XNNM (ca mới sau loại trùng)", note));
+  return { excel, slides };
+}
+
+// Trang HTML nhúng (Un) của lượt: số liệu của trang (fa) và kết quả kiểm tra định danh (ya) với các tùy chọn, tiêu đề
+// xen kẽ theo lượt (không dùng bộ ngẫu nhiên, để các phần khác của oracle không đổi). Tiêu đề thẻ biểu đồ đọc từ giao diện
+// theo chartHeading. Tiêu đề lấy họ tên hoặc số CCCD của một hồ sơ thô để thấy trang bị chặn.
+const EMBED_OPTIONS = [
+  { kpi: true, map: true, charts: true, quality: false },
+  { kpi: true, map: false, charts: true, quality: true },
+  { kpi: false, map: true, charts: false, quality: true },
+  { kpi: true, map: true, charts: true, quality: true },
+  { kpi: true, map: true, charts: false, quality: false },
+];
+let embedCount = 0;
+async function embedProbe(app, tier, dataset) {
+  const v = embedCount++ % EMBED_OPTIONS.length;
+  const opt = EMBED_OPTIONS[v];
+  const fn = app.fn;
+  const name = dataset.raw.map((r) => fn.H(app.map.N(r, "name"))).find((x) => x.length >= 5 && /\s/.test(x));
+  const cccd = dataset.raw.map((r) => fn.H(app.map.N(r, "cccd")).replace(/\s+/g, "")).find((x) => /^\d{9,}$/.test(x));
+  const title = [
+    "Tình hình dịch HIV",
+    "",
+    name ?? "Tình hình dịch HIV",
+    "  Báo cáo <HIV> & \"AIDS\" 'x'  ",
+    cccd ? "Số liệu " + cccd : "Số liệu",
+  ][v];
+  for (const [id, on] of Object.entries(opt)) app.node("eo_" + id).checked = on;
+  app.node("eo_title").value = title;
+  const compare = app.tiers.getCompareInfo(tier);
+  for (const [, ids] of app.charts.Yn) {
+    for (const id of ids) {
+      const heading = chartHeading(id, tier, compare);
+      app.node(id).closest = () => ({ querySelector: () => ({ textContent: heading }) });
+    }
+  }
+  const data = await app.embed.fa();
+  return { opt, title, data, blocked: app.embed.ya(data, title) };
+}
+
 // Số liệu của báo cáo theo NĐ30 (collectXaReportPayload, collectTierReportPayload) của lượt, bỏ ngày giờ xuất
 // (exportDateObj, giờ hiện tại). Lượt không có ngày chốt: HEAD 1.0 báo lỗi, ghi lời báo lỗi.
 const ND30_SOURCES = ["HIVINFO_tong_hop.xlsx", "", "Danh sach <HIV> & 'AIDS'.xlsx"];
@@ -690,6 +823,8 @@ async function runs(app, rand, dataset, count, geo) {
       ...issuesProbe(app),
       // Sau issuesProbe: hai hàm số liệu NĐ30 cũng ghi lại kết quả PHCR (lastPhcrResult).
       nd30: nd30Probe(app),
+      charts: chartsProbe(app, tier),
+      embed: k % 4 === 0 ? await embedProbe(app, tier, dataset) : null,
     });
   }
   return out;
@@ -807,6 +942,8 @@ async function main() {
         [0, 1, x / 2, x].map((y) => k.cols.indexOf(k.color(y)))]; }),
     geo,
     phcrUnits: phcrUnits(app, rng(20261218)),
+    // Mã chạy và kiểu của trang HTML nhúng, chép nguyên văn vào trang (HEAD 2.0 giữ hai chuỗi này làm tài nguyên).
+    embedRuntime: { pa: app.embed.pa(), ma: app.embed.ma() },
   };
   const outFile = path.join(args.out, "epi.oracle.json");
   fs.writeFileSync(outFile, toJson(result) + "\n");

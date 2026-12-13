@@ -7,5 +7,10 @@
     <!-- Hai phần cố định của tệp .xlsx do SheetJS 0.18.5 ghi (giao diện Office mặc định, khai báo mảng động), giữ nguyên từng byte. -->
     <EmbeddedResource Include="Xlsx\Parts\theme1.xml" LogicalName="Head.Export.Xlsx.Parts.theme1.xml" />
     <EmbeddedResource Include="Xlsx\Parts\metadata.xml" LogicalName="Head.Export.Xlsx.Parts.metadata.xml" />
+    <!-- Phần cố định của tệp .pptx do PptxGenJS 4.0.1 ghi (và của tệp Excel nhúng trong mỗi biểu đồ), giữ nguyên từng byte. -->
+    <EmbeddedResource Include="Pptx\Parts\*.xml" LogicalName="Head.Export.Pptx.Parts.%(Filename)%(Extension)" />
+    <!-- Mã chạy (pa) và kiểu (ma) của trang HTML nhúng, chép nguyên văn từ HEAD 1.0 (epi.oracle.json, embedRuntime). -->
+    <EmbeddedResource Include="Embed\runtime.js" LogicalName="Head.Export.Embed.runtime.js" />
+    <EmbeddedResource Include="Embed\style.css" LogicalName="Head.Export.Embed.style.css" />
   </ItemGroup>
 </Project>

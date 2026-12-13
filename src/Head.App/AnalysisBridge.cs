@@ -98,7 +98,7 @@ internal sealed partial class AnalysisBridge
     public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier)
     {
         if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record" or "analysis.issues"
-            or "analysis.phcrSet" or "analysis.reports"))
+            or "analysis.phcrSet" or "analysis.reports" or "analysis.embedCode"))
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
         }
@@ -141,6 +141,7 @@ internal sealed partial class AnalysisBridge
             list = RecordsRequest.Parse(p, needSrc: method == "analysis.record");
         }
 
+        var embed = method == "analysis.embedCode" ? ParseEmbed(p) : default;
         var request = AnalysisRequest.Parse(p);
         var phcr = ReadPhcr(db);
         var today = Today();
@@ -154,6 +155,7 @@ internal sealed partial class AnalysisBridge
                 "analysis.record" => Record(data, request, list!, phcr, today),
                 "analysis.issues" => Issues(data, request, phcr, today),
                 "analysis.reports" => Reports(data, request, today),
+                "analysis.embedCode" => EmbedCode(data, request, embed.Title, embed.Options, today),
                 _ => Run(data, request, today),
             };
         };

@@ -90,7 +90,29 @@ export function mockReports(cutoff: string | null, tierId: string | null = null)
       rows: [["≤ 7 ngày", 121, pct(121, 230)], ["8–30 ngày", 67, pct(67, 230)], ["> 30 ngày", 38, pct(38, 230)], ["Chưa chuyển", 4, pct(4, 230)]],
     },
   ];
-  return { fileName: "Bao_cao_HIV_20261213.xlsx", nd30: mockNd30(tierId), epiCount: 12, filters: [], tables };
+  const tierCode = tierId ?? "TINH";
+  return {
+    fileName: "Bao_cao_HIV_20261213.xlsx",
+    chartsFile: `HEAD_BieuDo_${tierCode}_20261213.xlsx`,
+    slidesFile: "Trinh_chieu_HIV_20261213.pptx",
+    embedFile: "HIV_Dashboard_Nhung_Web_20261213.html",
+    nd30: mockNd30(tierId),
+    epiCount: 12,
+    filters: [],
+    tables,
+  };
+}
+
+/** Như MapPicture.Parse của C#: ảnh bản đồ gửi kèm phải là PNG (base64) có chỉ số và tỷ lệ hợp lệ. */
+export function checkMapPictures(maps: unknown): void {
+  if (maps == null) return;
+  for (const pic of Object.values(maps as Record<string, unknown>)) {
+    if (pic == null) continue;
+    const { metric, png, ratio } = pic as { metric?: unknown; png?: unknown; ratio?: unknown };
+    if (typeof metric !== "string" || typeof png !== "string" || !png.startsWith("iVBORw0KGgo") || typeof ratio !== "number" || !(ratio > 0.05 && ratio < 20)) {
+      throw new Error("Ảnh bản đồ không hợp lệ.");
+    }
+  }
 }
 
 export const mockExport = (prefix: string, ext = "xlsx"): ExportResult => ({ saved: true, fileName: `${prefix}20261213.${ext}`, folder: "D:\\Bao cao" });

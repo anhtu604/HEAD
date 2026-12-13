@@ -6,6 +6,17 @@ import { HATCH, type LegendItem, type MapShapes } from "../work/communeMap";
 
 const shapeCache = new Map<string, MapShapes>();
 
+/** Hình xã của tập tỉnh, lấy từ bộ nhớ của trang hoặc qua cầu nối (analysis.mapShapes); dùng cả khi vẽ ảnh bản đồ để xuất. */
+export async function loadMapShapes(bridge: Bridge, key: string): Promise<MapShapes> {
+  const hit = shapeCache.get(key);
+  if (hit) return hit;
+  const s = await bridge.call<MapShapes>("analysis.mapShapes", { key });
+  // Giữ vài tập tỉnh gần nhất: địa giới, không phải dữ liệu hồ sơ.
+  if (shapeCache.size >= 6) shapeCache.delete(shapeCache.keys().next().value!);
+  shapeCache.set(key, s);
+  return s;
+}
+
 /** Hình xã của tập tỉnh (analysis.mapShapes); null khi đang lấy hoặc lỗi. */
 export function useMapShapes(bridge: Bridge, key: string | null): { shapes: MapShapes | null; error: string | null } {
   const [state, setState] = useState<{ key: string | null; shapes: MapShapes | null; error: string | null }>(() => ({
@@ -22,12 +33,8 @@ export function useMapShapes(bridge: Bridge, key: string | null): { shapes: MapS
     }
     let live = true;
     setState({ key, shapes: null, error: null });
-    bridge
-      .call<MapShapes>("analysis.mapShapes", { key })
+    loadMapShapes(bridge, key)
       .then((s) => {
-        // Giữ vài tập tỉnh gần nhất: địa giới, không phải dữ liệu hồ sơ.
-        if (shapeCache.size >= 6) shapeCache.delete(shapeCache.keys().next().value!);
-        shapeCache.set(key, s);
         if (live) setState({ key, shapes: s, error: null });
       })
       .catch((e: unknown) => {

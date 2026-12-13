@@ -97,11 +97,22 @@ function loadLegacyApp() {
       reports: { ci, pi, En, pn, Rn, zzPopVal },
       // Số liệu của báo cáo theo NĐ30 (oracle/epi-probes.cjs): báo cáo tuyến xã, báo cáo tuyến tỉnh, Viện, trung ương.
       nd30: { collectXaReportPayload, collectTierReportPayload, summarizeSuspectDuplicates },
+      // Số liệu biểu đồ của tab Tình hình dịch và Chất lượng (ri, Sn, monthlyPeriodSpec) và phần chuẩn hóa khi xuất
+      // Excel biểu đồ, trình chiếu (chartExportSpec, chartExcelFromSpec; oracle/epi-probes.cjs).
+      charts: {
+        ri, Sn, di, monthlyPeriodSpec, chartExportSpec, chartExcelFromSpec, chartExportPeriodText, chartExportText,
+        Yn, chartExcelEpi, chartExcelQuality, buildChartXlsx, addPptChartSlide, writeChartPptx,
+      },
+      // Trang HTML nhúng (Un, oracle/epi-probes.cjs): số liệu (fa), kiểm tra định danh (ya), mã chạy (pa) và kiểu (ma)
+      // chép nguyên văn vào trang.
+      embed: { fa, ya, pa: () => pa, ma: () => ma },
       // Hàm ngày kiểu Việt Nam mà các mô-đun báo cáo NĐ30 dùng (oracle/nd30-probes.cjs).
       dateVi: window.HEADDateVi,
       // Tuyến: phạm vi, thông tin so sánh, bảng 12b, số tham chiếu KVPN (oracle/epi-probes.cjs).
       tiersData: window.__HEAD_TIERS_DATA__,
       input: (id) => document.getElementById(id).value,
+      // Phần tử giả của giao diện (ô đánh dấu, ô nhập, thẻ biểu đồ) để đặt trạng thái mà một hàm đọc từ giao diện.
+      node: (id) => document.getElementById(id),
       tiers: {
         getCompareInfo, getTierMeta, getTierKey, isInTierScope, isInTierBenchScope, buildInstituteComparisonRows,
         kvpnDateMeta, kvpnComposeDateNotes, matchProvinceNameOrCode, matchCommuneNameOrCode, me,

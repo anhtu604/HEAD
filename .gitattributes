@@ -4,3 +4,9 @@ src/Head.Engine/Data/geo.json binary
 
 # Phần cố định của tệp .xlsx (chép từ SheetJS 0.18.5): giữ nguyên từng byte, kể cả ký tự xuống dòng.
 src/Head.Export/Xlsx/Parts/*.xml binary
+
+# Phần cố định của tệp .pptx (chép từ PptxGenJS 4.0.1): giữ nguyên từng byte, kể cả ký tự xuống dòng.
+src/Head.Export/Pptx/Parts/*.xml binary
+# Mã chạy và kiểu của trang HTML nhúng (chép nguyên văn từ HEAD 1.0, mã có CRLF): giữ nguyên từng byte.
+src/Head.Export/Embed/runtime.js binary
+src/Head.Export/Embed/style.css binary

@@ -660,15 +660,15 @@ Bước tiếp theo: các tệp xuất còn lại của §13 (biểu đồ ra Ex
 |---|---|---|
 | Báo cáo 19 bảng | `Bao_cao_HIV_YYYYMMDD.xlsx` | **Đã làm** (13.1): `XlsxWriter` + `ReportWorkbook`, sheet "Bo loc" đầu tiên |
 | Báo cáo theo tuyến (Word, Excel NĐ30) | `Bao_cao_HIV_tuyen_xa_…`, `…_tuyen_tinh_…`, `…_khu_vuc_…`, `…_toan_quoc_…` | **Đã làm** (13.3): `Nd30Payload` + `Nd30Xa`, `Nd30Tier`, chép cách sinh XML của `nd30-core.js`, `report-xa.js`, `report-tier.js` |
-| Biểu đồ ra Excel | `HEAD_BieuDo_…` | Biểu đồ gốc Excel từ `ChartSpec` |
+| Biểu đồ ra Excel | `HEAD_BieuDo_…` | **Đã làm** (13.4): `EpiCharts` + `ChartWorkbook`, biểu đồ gốc Excel, bản đồ là ảnh do giao diện vẽ |
 | Danh sách chất lượng | `Danh_sach_chat_luong_du_lieu_…` | **Đã làm** (13.2): `QualityWorkbook`, sheet "Muc luc" rồi mỗi mục một sheet, ô gây lỗi tô đỏ; chỉ tuyến được xuất định danh |
 | Gộp trùng | `HEAD_DS_gop_trung_…` | **Đã làm** (13.2): `DedupList` + `DedupWorkbook`; chỉ tuyến được xuất định danh |
 | Quyết định gỡ trùng | `HEAD_quyet_dinh_go_trung_…` | Làm cùng chức năng gỡ trùng (HEAD 2.0 chưa có) |
-| Trình chiếu | `Trinh_chieu_HIV_…`, `Trinh_chieu_HMED_…` | Open XML SDK, 16:9, biểu đồ gốc, bản đồ dạng ảnh |
+| Trình chiếu | `Trinh_chieu_HIV_…`, `Trinh_chieu_HMED_…` | **Đã làm** `Trinh_chieu_HIV` (13.5): `SlideDeck` + `PptxChart`, chép cách ghi của PptxGenJS 4.0.1 (không dùng Open XML SDK); `Trinh_chieu_HMED` làm cùng HMED (P4) |
 | Tổng hợp HMED | `Tong_hop_HMED_…` | Open XML SDK |
 | TT05 | Theo `tt05.js` | Open XML SDK |
 | Ghép nối, đối soát | 4 workbook xác minh | Open XML SDK |
-| HTML nhúng | `HIV_Dashboard_Nhung_Web_…` | Runtime `web/embed` dựng thành một tệp; C# chèn dữ liệu ô tổng hợp, quét rò rỉ định danh, nén gzip và Base64 |
+| HTML nhúng | `HIV_Dashboard_Nhung_Web_…` | **Đã làm** (13.6): mã chạy và kiểu chép nguyên văn từ HEAD 1.0; C# dựng số liệu ô tổng hợp (`EmbedData`), quét rò rỉ định danh, nén gzip và Base64 (`EmbedPage`) |
 | Biên bản V29 | Mẫu `bien_ban_v29.html` | Xem câu hỏi mở CH-04 |
 
 Quy tắc chung:
@@ -716,6 +716,43 @@ Kiểm thử: `QualityListParityTests` so bảng xuất của 6.588 mục trong 
 Khác HEAD 1.0: HEAD 1.0 ở tuyến xã thay sổ 19 bảng bằng báo cáo tuyến xã; HEAD 2.0 giữ sổ 19 bảng ở mọi tuyến và thêm hai thẻ NĐ30. Ô số tham chiếu KVPN, cả nước chưa có nên khối so sánh luôn như khi các ô còn trống; chưa có lựa chọn giữ ca phụ và gỡ gộp trùng (dòng gộp trùng của phần chất lượng theo mặc định). Dòng bộ lọc của trang thông tin lấy từ `FilterRows` (như trang "Bo loc" của §13.1) thay cho cách HEAD 1.0 đọc lại ô chọn trên giao diện.
 
 Kiểm thử: `Nd30RenderParityTests` so 139 tệp (67 tuyến xã, 72 tuyến tỉnh, Viện, trung ương; Word và Excel) do ba mô-đun của HEAD 1.0 ghi (`oracle/nd30-probes.cjs`: số liệu của 177 lượt trong `epi.oracle.json` và các bộ số liệu dựng tay cho thể thức nhập tay, PHCR có cảnh báo, chuỗi 95-95-95 có số liệu, HMED đã ghép, nhiều tỉnh, ký tự đặc biệt): mọi phần giống từng byte, sổ Excel nhúng so theo phần sau khi giải nén. `Nd30PayloadParityTests` (chạy trong `EpiOnFiles`) so số liệu báo cáo của 188 lượt với `collectXaReportPayload`, `collectTierReportPayload` (lượt không có ngày chốt: cả hai cùng không lập được). Đã thử làm sai cờ HMED của báo cáo tuyến xã: kiểm thử phát hiện. `AnalysisBridgeTests.Nd30_reports_follow_the_session_tier_keep_the_header_and_hold_no_identities`: tuyến tỉnh, trung ương, xã; thể thức được giữ và mất khi khóa phiên; định dạng, thể thức sai bị từ chối; tệp không có mã, họ tên. Chưa mở thử tệp bằng Word, Excel trên máy này; tệp giống từng byte với tệp HEAD 1.0.
+
+### 13.4. Biểu đồ ra Excel (13/12/2026)
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Số liệu biểu đồ | `src/Head.Engine/Reports/EpiCharts.cs`, `ChartText.cs` | Chép `mn()`/`ri` và phần chuẩn hóa biểu đồ của `chartExcelExport`: các biểu đồ của Tình hình dịch và cascade XNNM theo nhóm (`Yn`), tiêu đề theo tuyến và cách so sánh, kỳ, cảnh báo, bảng số, cột phần trăm. Cùng số liệu dùng cho trình chiếu (13.5) và mục lục trang nhúng (13.6) |
+| Ghi tệp | `src/Head.Export/Reports/ChartWorkbook.cs`, `Xlsx/XlsxWriter.cs` | Chép `buildChartXlsx`: trang "Bo loc" (tuyến, bộ lọc, kỳ, so sánh theo năm, ngày chốt, mốc tính còn sống, giờ xuất), mỗi biểu đồ một trang có bảng số và biểu đồ gốc Excel (cột, cột chồng, đường, tròn; `xl/charts`, `xl/drawings`), trang bản đồ có ảnh PNG và bảng số theo xã. Tên `HEAD_BieuDo_<mã tuyến>_yyyymmdd.xlsx` theo giờ Việt Nam |
+| Ảnh bản đồ | `web/app/src/work/mapPicture.ts`, `ui/CommuneMap.tsx` | Giao diện vẽ bản đồ theo xã thành SVG rồi PNG (rộng 1.800 điểm ảnh, màu của giao diện sáng, chú giải, ô hải đảo) theo chỉ số đang chọn trên màn Tình hình dịch, Chất lượng dữ liệu (lựa chọn giữ ở `AppShell`); C# chỉ nhận ảnh PNG đúng chữ ký, tối đa 8 MB (`MapPicture`) |
+| Cầu nối | `src/Head.App/AnalysisBridge.Charts.cs`, `AnalysisBridge.Reports.cs` | `analysis.exportCharts { filter, period, cutoff, maps?: { epi?, quality? } }`, mỗi ảnh `{ metric, png, ratio }`; chỉ số lạ, ảnh không phải PNG bị từ chối. Chỉ có số tổng hợp nên mọi tuyến đều xuất được. Lưu như §13.1; nhật ký loại `charts` |
+
+Kiểm thử: `ChartParityTests` (chạy trong `EpiOnFiles`, `EpiOnTables`) so số liệu biểu đồ và slide của mọi lượt với `chartExcelExport`, `ua()`. `ChartWorkbookParityTests` so 21 tệp do `buildChartXlsx` của HEAD 1.0 ghi bằng SheetJS 0.18.5 và JSZip 3.10.1 (`oracle/chart-probes.cjs`: biểu đồ của các lượt, trang bản đồ, tên trang khó, ô đặc biệt): cùng danh sách phần theo thứ tự và cùng nội dung từng phần đã giải nén (JSZip nén lại và ghi giờ hiện tại). `mapPicture.test.ts`: màu khớp `index.css`, chú giải, ảnh PNG.
+
+### 13.5. Trình chiếu (13/12/2026)
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Ghi tệp | `src/Head.Export/Pptx/SlideDeck.cs`, `PptxChart.cs`, `Pptx/Parts/*.xml` | Chép phần dựng slide của `ua()` và cách ghi của PptxGenJS 4.0.1: bìa, Tổng quan (8 thẻ KPI và ghi chú), bản đồ chỉ số theo xã (ảnh do giao diện vẽ, khi có), mỗi biểu đồ có số liệu một slide với biểu đồ gốc PowerPoint và sổ Excel nhúng. Phần cố định nhúng nguyên byte (`.gitattributes` đánh dấu `binary`). Tên `Trinh_chieu_HIV_yyyymmdd.pptx` theo giờ Việt Nam |
+| Cầu nối | `src/Head.App/AnalysisBridge.Charts.cs` | `analysis.exportSlides { filter, period, cutoff, maps?: { epi? } }`. Tỷ lệ /100.000 dân theo dân số của tập tỉnh trong bộ lọc ("—" khi chưa có). Mọi tuyến đều xuất được. Nhật ký loại `slides` |
+| Giao diện | `screens/analysis/Reports.tsx`, `ExportCard.tsx` | Màn Báo cáo có thẻ "Biểu đồ Excel" (XLSX) và "Trình chiếu" (PPTX); bấm thẻ thì vẽ ảnh bản đồ trước rồi mới lập tệp; bản đồ không vẽ được thì tệp không có trang, slide bản đồ |
+
+Khác HEAD 1.0: điểm đánh dấu của biểu đồ đường tô màu của chính loạt số liệu (PptxGenJS 4.0.1 tô màu khác); kiểm thử chuẩn hóa điểm này trước khi so.
+
+Kiểm thử: `SlideDeckParityTests` so 16 tệp do PptxGenJS 4.0.1 của HEAD 1.0 ghi (`oracle/pptx-probes.cjs`, đồng hồ đóng băng): cùng danh sách phần, cùng nội dung từng phần, ảnh so theo base64, sổ Excel nhúng so theo phần sau khi giải nén; mở lại cả tệp; tên tệp theo giờ Việt Nam. Đã thử làm sai độ rộng khoảng cách cột và số chuỗi dùng chung của sổ nhúng: kiểm thử phát hiện. `AnalysisBridgeTests.Chart_workbook_and_slides_hold_only_aggregates_and_take_the_map_picture`: số trang, số slide, ảnh, không có mã, họ tên; ảnh sai, chỉ số lạ bị từ chối; tuyến Trung ương xuất được.
+
+### 13.6. Trang HTML nhúng web (13/12/2026)
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Số liệu trang | `src/Head.Engine/Reports/EmbedData.cs` | Chép `fa()`: tiêu đề, ngày chốt, mốc tính còn sống, bốn phần chọn, các năm, kỳ, bộ lọc đang áp dụng, giá trị của bốn chiều (cư trú, giới, nhóm tuổi, đối tượng), danh mục xã, cột có trong tệp, khối KVPN, dân số, ngày so sánh, ô so sánh của bản VIỆN, mục lục biểu đồ, mỗi ô xã × bốn chiều một bộ số (`Kn` theo tháng đã bỏ phần theo xã/tỉnh, số đến cùng ngày khi ngày chốt chưa hết tháng, `Re` chất lượng dữ liệu, số theo xã), bản đồ rút gọn và dòng nguồn. Rút gọn số 0, mảng toàn 0, đối tượng rỗng như `zn` |
+| Kiểm tra định danh | `EmbedData.IdentityScan` | Chép `ya()`: gom mọi chuỗi và tên khóa của số liệu (trừ tên xã, tỉnh, khu vực, đường vẽ của bản đồ) và tiêu đề; chặn khi gặp số CCCD, CMND, BHYT (từ 9 ký tự, có dãy 6 chữ số) hoặc họ tên thật (có khoảng trắng, có chữ, không phải tên giữ chỗ, xuất hiện không quá 2 lần trong tệp) của một hồ sơ thô. Bị chặn thì không trả mã, không lập tệp |
+| Ghi trang | `src/Head.Export/Embed/EmbedPage.cs`, `Embed/runtime.js`, `Embed/style.css` | Mã chạy (`pa`) và kiểu (`ma`) chép nguyên văn từ HEAD 1.0 (lấy từ `embedRuntime` của `epi.oracle.json`; mã có CRLF nên `.gitattributes` đánh dấu `binary`). Số liệu JSON nén gzip (GZipStream của .NET) rồi Base64 trong thẻ `script` kiểu `application/octet-stream`; mã nhúng (`Un`) và trang đứng riêng (`ba`) giữ đúng khuôn của HEAD 1.0. Tên `HIV_Dashboard_Nhung_Web_yyyymmdd.html` theo giờ Việt Nam |
+| Cầu nối | `src/Head.App/AnalysisBridge.Embed.cs` | `analysis.embedCode { filter, period, cutoff, embed? }` trả mã nhúng, số xã, số ô, dung lượng; giao diện chép qua `app.copyText`. `analysis.exportEmbed { …, embed? }` lưu trang như §13.1, nhật ký loại `embedHtml`. `embed = { title, kpi, map, charts, quality }` (mặc định như HEAD 1.0: ba phần đầu bật). Bị chặn: lỗi `analysis.identified` "Đã chặn xuất: phát hiện dữ liệu định danh (…)". Mọi tuyến đều xuất được |
+| Giao diện | `screens/analysis/Reports.tsx` | Thẻ "Trang nhúng web" (HTML) mở hộp thoại: tiêu đề hiển thị, bốn công tắc (KPI tổng hợp, bản đồ theo xã/phường, biểu đồ tình hình dịch, chất lượng dữ liệu), "Chép mã nhúng", "Lưu tệp .html". Tùy chọn giữ khi đóng, mở lại hộp thoại |
+
+Khác HEAD 1.0: chưa có ô nhập dân số và chức năng gỡ gộp trùng nên trang dùng dân số mặc định và không có dòng "Đã gỡ … bản ghi". HEAD 1.0 hiện mã trong ô chữ để xem trước; HEAD 2.0 chỉ chép hoặc lưu.
+
+Kiểm thử: `EmbedParityTests` (chạy trong `EpiOnFiles`, `EpiOnTables`) so số liệu trang của 48 lượt (mỗi lượt thứ tư; đủ năm biến thể tiêu đề và bốn phần, có bản VIỆN, có và không có bản đồ, có số đến cùng ngày, có bản ghi đã gỡ) với `fa()` theo khóa đã sắp (mã chạy đọc theo khóa), từng ô một; kiểm tra định danh so với `ya()` (có lượt bị chặn vì họ tên, CCCD, CMND, BHYT). Mã chạy, kiểu giống nguyên văn `embedRuntime`; khuôn mã nhúng, trang, nén và giải nén, tên tệp. Đã thử làm sai số tử vong của ô so sánh VIỆN, độ dài từ tối thiểu, ngưỡng số lần họ tên, bỏ CMND: kiểm thử phát hiện. `AnalysisBridgeTests.Embed_page_holds_only_aggregates_and_is_blocked_when_identities_leak`: mã nhúng, trang, tắt bản đồ, chặn họ tên và CCCD trong tiêu đề, tùy chọn sai, tuyến Trung ương. Đã mở trang do C# lập trong trình duyệt: KPI, bộ lọc, bản đồ, biểu đồ hiện đủ, không có lỗi.
 
 ## 14. Ngoại tuyến, mạng, nhật ký
 

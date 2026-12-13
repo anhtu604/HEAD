@@ -55,6 +55,12 @@ public sealed record XlsxSheet(string Name, IReadOnlyList<IReadOnlyList<XlsxCell
     /// <summary>Vùng ô gộp (<c>!merges</c>): dòng, cột đầu và cuối, tính từ 0.</summary>
     public IReadOnlyList<(int R1, int C1, int R2, int C2)>? Merges { get; init; }
 
+    /// <summary>
+    /// Liên kết tới vị trí trong sổ (ô <c>l: { Target: "#..." }</c> của SheetJS): dòng, cột tính từ 0 → vị trí, ví dụ
+    /// <c>'Trang'!A1</c>. Chỉ ô có giá trị mới mang liên kết.
+    /// </summary>
+    public IReadOnlyDictionary<(int Row, int Col), string>? Links { get; init; }
+
     /// <summary>Trang được chỉnh sau khi ghi (tô ô hoặc cố định hàng, cột).</summary>
     internal bool Patched => Freeze is not null || Highlights is { Count: > 0 };
 }
@@ -160,14 +166,18 @@ public static partial class XlsxWriter
     }
 
     /// <summary>Nội dung tệp .xlsx (zip, nén deflate, giờ của mọi phần là 01/01/1980 để hai lần ghi cùng dữ liệu ra cùng tệp).</summary>
-    public static byte[] Write(IReadOnlyList<XlsxSheet> sheets, XlsxSession? session = null)
+    public static byte[] Write(IReadOnlyList<XlsxSheet> sheets, XlsxSession? session = null) =>
+        Pack(Parts(sheets, session).Select(p => (p.Path, Encoding.UTF8.GetBytes(p.Content))));
+
+    /// <summary>Gói các phần thành tệp zip nén deflate, giờ của mọi phần là 01/01/1980; tên kết thúc bằng "/" là mục thư mục.</summary>
+    public static byte[] Pack(IEnumerable<(string Path, byte[] Data)> parts)
     {
-        var parts = Parts(sheets, session);
+        ArgumentNullException.ThrowIfNull(parts);
         using var buffer = new MemoryStream();
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
         {
             var stamp = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
-            foreach (var (path, content) in parts)
+            foreach (var (path, data) in parts)
             {
                 var entry = zip.CreateEntry(path, path.EndsWith('/') ? CompressionLevel.NoCompression : CompressionLevel.Optimal);
                 entry.LastWriteTime = stamp;
@@ -177,8 +187,7 @@ public static partial class XlsxWriter
                 }
 
                 using var stream = entry.Open();
-                var bytes = Encoding.UTF8.GetBytes(content);
-                stream.Write(bytes);
+                stream.Write(data);
             }
         }
 
@@ -292,6 +301,21 @@ public static partial class XlsxWriter
             }
 
             sb.Append("</mergeCells>");
+        }
+
+        if (sheet.Links is { Count: > 0 } links)
+        {
+            // !links theo thứ tự ghi ô (từng dòng, trái sang phải); vị trí là phần sau "#" của Target, qua escapexml.
+            sb.Append("<hyperlinks>");
+            foreach (var ((r, c), location) in links.OrderBy(l => l.Key.Row).ThenBy(l => l.Key.Col))
+            {
+                if (r < sheet.Rows.Count && c < sheet.Rows[r].Count && sheet.Rows[r][c] is not null)
+                {
+                    sb.Append("<hyperlink ref=\"").Append(ColumnName(c)).Append(r + 1).Append("\" location=\"").Append(Escape(location)).Append("\"/>");
+                }
+            }
+
+            sb.Append("</hyperlinks>");
         }
 
         sb.Append("<ignoredErrors><ignoredError numberStoredAsText=\"1\" sqref=\"").Append(reference).Append("\"/></ignoredErrors>");

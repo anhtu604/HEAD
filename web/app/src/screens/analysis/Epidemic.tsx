@@ -14,11 +14,13 @@ type Props = {
   tier: TierSelection;
   query: AnalysisQuery;
   update: (change: Partial<AnalysisQuery>) => void;
+  /** Chỉ số đang vẽ trên bản đồ (giữ ở AppShell). */
+  metric: string;
+  onMetric: (id: string) => void;
 };
 
-export function Epidemic({ bridge, result, tier, query, update }: Props) {
+export function Epidemic({ bridge, result, tier, query, update, metric, onMetric }: Props) {
   const e = result.epi;
-  const [metric, setMetric] = useState("cumulative");
   const stats = [
     { k: "Lũy tích", v: e.total, sub: e.firstYear ? `từ ${e.firstYear}` : "" },
     {
@@ -68,7 +70,7 @@ export function Epidemic({ bridge, result, tier, query, update }: Props) {
           update={update}
           canFilter={tier.id !== "XA"}
           metricId={metric}
-          onMetric={setMetric}
+          onMetric={onMetric}
           className="min-[1180px]:col-span-7"
         />
         {tier.id === "XA" ? <BenchCard result={result} tier={tier} /> : <RankCard result={result} />}

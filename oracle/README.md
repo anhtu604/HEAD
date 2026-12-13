@@ -126,8 +126,10 @@ tượng "Nghi ngờ", nơi lấy máu của nhóm lao/nghi AIDS đồng ý XNNM
 | `phcrState`, `issues`, `phcr` | Tab Vấn đề (`sa`): tham số PHCR của lượt (từ lượt 3, bộ ngẫu nhiên riêng: k, SD, tháng T, ngưỡng tháng theo tỉnh); mỗi cảnh báo có mã, mức, nhóm, trọng số, lời mô tả, số hồ sơ liên quan, mã băm SHA-256 số dòng (kèm số dòng khi không quá 40), kiểm tra (`Gt`), khoanh vùng (`Vn`); `phcr` là `evaluatePhcrAll` của lượt: tháng T, cửa sổ, nền, từng xã (số đếm, TB, SD, ngưỡng, mức, tiêu chí, số hồ sơ của X và tháng T), xã cảnh báo, tóm tắt theo tỉnh | `IssueFinder`, `Phcr` |
 | `qualityTables` | Bảng xuất Excel của từng mục chất lượng (`zzBuildQualityTable(item, rows, true)`): nhóm, nhãn, số hồ sơ, tên trang (`zzSheetName`, khi mục có hồ sơ), mã băm SHA-256 của bảng (tiêu đề, ô chữ/số/ngày, ô tô đỏ, có cột lỗi logic, có cột Mã BN); bảng đầy đủ khi không quá 10 dòng, hoặc mọi mục ở lượt đầu của tệp, bảng không quá 400 dòng | `QualityAggregator.Table`, `SheetName` |
 | `reports` | 19 bảng của tab Báo cáo: `ci(A, En(bench, A))` và `pi(Q, pn(), Rn(raw))`; các lượt xen kẽ chế độ giữ ca phụ (`secKeep`) và số hồ sơ đã gỡ khỏi gộp trùng (`unmerged`) | `ReportTables` |
+| `charts` | Biểu đồ của `chartExcelExport` (`excel`: số liệu đã chuẩn hóa của từng biểu đồ) và slide biểu đồ của `ua()` (`slides`: tiêu đề, cảnh báo, số liệu) | `EpiCharts` |
+| `embed` | Mỗi lượt thứ tư: trang HTML nhúng với một trong năm biến thể (tiêu đề mặc định, trống, họ tên của một hồ sơ, ký tự đặc biệt, số CCCD của một hồ sơ; bốn phần bật/tắt theo biến thể): `opt`, `title`, số liệu `fa()` (`data`) và kết quả `ya(data, title)` (`blocked`). Biến thể lấy theo bộ đếm riêng, không dùng bộ ngẫu nhiên của lượt | `EmbedData` |
 
-Ngoài các lượt, tệp có `geo`: địa giới đã chiếu của từng tập tỉnh gặp trong các lượt (khóa là mã tỉnh nối bằng dấu phẩy;
+Ngoài các lượt, tệp có `embedRuntime` (`pa`: mã chạy, `ma`: kiểu của trang nhúng, nguyên văn; HEAD 2.0 lưu ở `src/Head.Export/Embed/`) và `geo`: địa giới đã chiếu của từng tập tỉnh gặp trong các lượt (khóa là mã tỉnh nối bằng dấu phẩy;
 `Be`, `Xe`, `ea`, `je`): tên, mã, khung bao, khu vực của từng xã, mã băm SHA-256 của mọi đường SVG đủ và rút gọn (nối
 bằng dấu xuống dòng), đường đủ và rút gọn của từng xã khi tập chỉ có một tỉnh (để tệp không quá lớn). Mục `scales` là thang
 màu đếm ca `ti` cho các giá trị lớn nhất cho sẵn: bước, số lớp, nhãn, mức màu của từng lớp, lớp của vài giá trị.
@@ -197,6 +199,30 @@ Quy ước: ngày ghi `{"$date": "yyyy-mm-ddTHH:MM:SS.mmm"}` theo giờ địa p
 Các bước dữ liệu của hàm `Bi()` đến ngày chốt. Các phần còn lại của mục 16.1 (KPI, 19 bảng, biểu đồ, bản đồ, cảnh
 báo, PHCR, ghép nối, HMED, A6, TT05, HTML nhúng) và ma trận tuyến × bộ lọc × kỳ báo cáo được thêm ở P1–P4, cùng lúc
 với phần Engine tương ứng.
+
+## Biểu đồ ra Excel (`chart-probes.cjs`)
+
+```
+node oracle/chart-probes.cjs
+```
+
+Cần `oracle/out/epi.oracle.json` (chạy `epi-probes` trước). Ghi `oracle/out/chart.oracle.json`: 21 tệp HEAD_BieuDo do
+`buildChartXlsx` của HEAD 1.0 ghi với SheetJS 0.18.5 và JSZip 3.10.1 bản vendor. Biểu đồ lấy từ trường `charts.excel` của
+các lượt; trang bản đồ (ảnh PNG, bảng số theo xã), tên trang khó, ô đặc biệt là bộ dựng tay. JSZip nén lại và ghi giờ hiện
+tại, nên mỗi tệp ghi danh sách phần theo thứ tự (kể cả mục thư mục) và nội dung từng phần đã giải nén. So với HEAD 2.0 ở
+`ChartWorkbook` (`tests/Head.Parity.Tests/ChartWorkbookParityTests.cs`).
+
+## Trình chiếu (`pptx-probes.cjs`)
+
+```
+node oracle/pptx-probes.cjs
+```
+
+Cần `oracle/out/epi.oracle.json` (chạy `epi-probes` trước). Ghi `oracle/out/pptx.oracle.json`: 16 tệp Trinh_chieu_HIV do phần
+dựng slide của `ua()` và `writeChartPptx` của HEAD 1.0 ghi với PptxGenJS 4.0.1 bản vendor (kèm JSZip 3.10.1), đồng hồ đóng
+băng (13/12/2026 10:20:30 giờ Việt Nam). Slide biểu đồ lấy từ trường `charts.slides` của các lượt; KPI, bộ lọc, ảnh bản đồ
+cho sẵn. Mỗi tệp ghi danh sách phần và nội dung từng phần; sổ Excel nhúng của biểu đồ cũng giải nén thành từng phần. So với
+HEAD 2.0 ở `SlideDeck`, `PptxChart` (`SlideDeckParityTests.cs`; màu điểm đánh dấu của biểu đồ đường được chuẩn hóa trước khi so).
 
 ## Báo cáo theo NĐ30 (`nd30-probes.cjs`)
 

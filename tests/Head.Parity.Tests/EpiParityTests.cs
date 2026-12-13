@@ -211,6 +211,13 @@ public sealed partial class IntakeParityTests
             CompareNd30(miss, at, run, new Nd30Inputs(
                 records, summary, quality, state, tier, map, context, population, kvpn, ReportTables.RegionsByCommune(raw), reportState,
                 PhcrOf(run.GetProperty("phcrState")), Nd30Sources[(k - 1) % Nd30Sources.Length], [], today));
+
+            // Biểu đồ xuất Excel và slide biểu đồ của trình chiếu.
+            CompareCharts(miss, at, run, new ChartInputs(
+                summary.Epi, summary.Bench, records, tier, vien, TierScope.Compare(tier, vien), kvpn, context, map));
+
+            // Số liệu trang HTML nhúng và phần kiểm tra định danh (các lượt có trường embed).
+            CompareEmbed(miss, at, run, records, raw, epi, quality, state, summary.Context, map, tier, vien, kvpn, today);
         }
     }
 

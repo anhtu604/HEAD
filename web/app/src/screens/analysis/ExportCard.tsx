@@ -9,10 +9,11 @@ export type ExportState = { busy: string | null; message: string | null; error: 
 /** Một lần xuất mỗi lúc; <c>busy</c> là thẻ đang chạy (mặc định là tên lệnh; hai thẻ cùng lệnh thì đặt <c>key</c> riêng). */
 export function useExport(bridge: Bridge) {
   const [state, setState] = useState<ExportState>({ busy: null, message: null, error: null });
-  const run = (method: string, params: object, key: string = method) => {
+  /** <c>params</c> là hàm khi phải chuẩn bị trước (vẽ ảnh bản đồ): thẻ báo đang lập ngay từ lúc bấm. */
+  const run = (method: string, params: object | (() => Promise<object>), key: string = method) => {
     setState({ busy: key, message: null, error: null });
-    bridge
-      .call<ExportResult>(method, params, { wait: "unbounded" })
+    Promise.resolve(typeof params === "function" ? params() : params)
+      .then((p) => bridge.call<ExportResult>(method, p, { wait: "unbounded" }))
       .then((r) => setState({ busy: null, message: savedMessage(r), error: null }))
       .catch((e: unknown) => setState({ busy: null, message: null, error: e instanceof Error ? e.message : String(e) }));
   };
@@ -26,9 +27,12 @@ type CardProps = {
   disabled: boolean;
   describedBy: string;
   onClick: () => void;
-  /** Loại tệp: sổ Excel (mặc định) hoặc văn bản Word. */
-  format?: "xlsx" | "docx";
+  /** Loại tệp: sổ Excel (mặc định), văn bản Word, trình chiếu PowerPoint hoặc trang web. */
+  format?: "xlsx" | "docx" | "pptx" | "html";
 };
+
+// Màu nhãn loại tệp theo màu quen thuộc của Excel, Word, PowerPoint, HTML.
+const FORMAT_COLOR = { xlsx: "bg-[#1f7a45]", docx: "bg-[#2b579a]", pptx: "bg-[#c43e1c]", html: "bg-[#b5461f]" } as const;
 
 export function ExportCard({ label, fileName, busy, disabled, describedBy, onClick, format = "xlsx" }: CardProps) {
   return (
@@ -41,7 +45,7 @@ export function ExportCard({ label, fileName, busy, disabled, describedBy, onCli
     >
       <span className="flex items-center gap-2.5">
         <span
-          className={`grid h-[22px] min-w-11 place-items-center rounded-[6px] px-1.5 text-[11.5px] font-bold text-white ${format === "docx" ? "bg-[#2b579a]" : "bg-[#1f7a45]"}`}
+          className={`grid h-[22px] min-w-11 place-items-center rounded-[6px] px-1.5 text-[11.5px] font-bold text-white ${FORMAT_COLOR[format]}`}
         >
           {format.toUpperCase()}
         </span>

@@ -21,6 +21,11 @@ export type Nd30Info =
 export type ReportsResult = {
   /** Tên tệp mặc định của sổ Excel: Bao_cao_HIV_yyyymmdd.xlsx. */
   fileName: string;
+  /** Tên tệp mặc định của Excel biểu đồ (HEAD_BieuDo_<tuyến>_yyyymmdd.xlsx) và trình chiếu (Trinh_chieu_HIV_yyyymmdd.pptx). */
+  chartsFile: string;
+  slidesFile: string;
+  /** Tên tệp mặc định của trang HTML nhúng web: HIV_Dashboard_Nhung_Web_yyyymmdd.html. */
+  embedFile: string;
   nd30: Nd30Info;
   /** Số bảng tình hình dịch (đứng trước các bảng chất lượng dữ liệu). */
   epiCount: number;
@@ -28,6 +33,14 @@ export type ReportsResult = {
   filters: { label: string; value: string }[];
   tables: ReportTable[];
 };
+
+/** Tiêu đề và bốn phần của trang HTML nhúng web (mặc định như HEAD 1.0: ba phần đầu bật, chất lượng dữ liệu tắt). */
+export type EmbedOptions = { title: string; kpi: boolean; map: boolean; charts: boolean; quality: boolean };
+
+export const DEFAULT_EMBED: EmbedOptions = { title: "Tình hình dịch HIV", kpi: true, map: true, charts: true, quality: false };
+
+/** Kết quả analysis.embedCode: mã nhúng, số xã, số ô (xã × cư trú × giới × tuổi × đối tượng), dung lượng KB, tên tệp. */
+export type EmbedCode = { code: string; communes: number; units: number; kb: number; fileName: string };
 
 export type ExportResult = { cancelled: true } | { saved: true; fileName: string; folder: string };
 

@@ -38,9 +38,12 @@ type Props = {
   tier: TierSelection;
   query: AnalysisQuery;
   update: (change: Partial<AnalysisQuery>) => void;
+  /** Chỉ số đang vẽ trên bản đồ chất lượng (giữ ở AppShell). */
+  mapField: string;
+  onMapField: (id: string) => void;
 };
 
-export function Quality({ bridge, result, tier, query, update }: Props) {
+export function Quality({ bridge, result, tier, query, update, mapField, onMapField }: Props) {
   const q = result.quality;
   const [listed, setListed] = useState<string | null>(null);
   const open: Open = canListRecords(tier.id) ? setListed : null;
@@ -108,7 +111,15 @@ export function Quality({ bridge, result, tier, query, update }: Props) {
         <XnnmCard result={result} />
       </div>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
-        <QualityMapCards bridge={bridge} result={result} query={query} update={update} canFilter={tier.id !== "XA"} />
+        <QualityMapCards
+          bridge={bridge}
+          result={result}
+          query={query}
+          update={update}
+          canFilter={tier.id !== "XA"}
+          fieldId={mapField}
+          onField={onMapField}
+        />
       </div>
       {open ? <ListExports bridge={bridge} query={query} /> : null}
       {listed && open ? (

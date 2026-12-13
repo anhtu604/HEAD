@@ -74,6 +74,14 @@ jobs:
       - name: Oracle báo cáo NĐ30 HEAD 1.0
         run: node oracle/nd30-probes.cjs
 
+      # Tệp Excel biểu đồ (SheetJS 0.18.5, JSZip 3.10.1) và tệp trình chiếu (PptxGenJS 4.0.1) của HEAD 1.0; cần số liệu biểu
+      # đồ của bước tổng hợp dịch tễ.
+      - name: Oracle biểu đồ Excel HEAD 1.0
+        run: node oracle/chart-probes.cjs
+
+      - name: Oracle trình chiếu HEAD 1.0
+        run: node oracle/pptx-probes.cjs
+
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 

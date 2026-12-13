@@ -1,6 +1,6 @@
 // Thẻ bản đồ theo xã của màn Tình hình dịch (11 chỉ số, concept đã duyệt) và Chất lượng dữ liệu (4 chỉ số chất lượng),
 // kèm danh sách xã có giá trị cao nhất cho bản đồ chất lượng. Bấm vào xã để lọc theo xã (trừ tuyến xã).
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import type { Bridge } from "../../bridge";
 import { MapLegend, MapView, useMapShapes } from "../../ui/CommuneMap";
 import { Card } from "../../ui/controls";
@@ -136,9 +136,16 @@ function MapNotes({ notes, hint }: { notes: (string | null)[]; hint: string | nu
 }
 
 /** Bản đồ chất lượng (7 cột) và mười xã có tỷ lệ cao nhất (5 cột). */
-export function QualityMapCards({ bridge, result, query, update, canFilter }: Omit<Props, "className">) {
+export function QualityMapCards({
+  bridge,
+  result,
+  query,
+  update,
+  canFilter,
+  fieldId,
+  onField,
+}: Omit<Props, "className"> & { fieldId: string; onField: (id: string) => void }) {
   const map = result.map.quality;
-  const [fieldId, setFieldId] = useState("flag");
   const { shapes, error } = useMapShapes(bridge, map?.key ?? null);
   const field = map?.fields.find((f) => f.id === fieldId) ?? map?.fields[0];
   const { pickable, picked, onPick } = usePick(map, query, update, canFilter);
@@ -166,7 +173,7 @@ export function QualityMapCards({ bridge, result, query, update, canFilter }: Om
                 options={map.fields.map((f) => ({ id: f.id, label: f.available ? f.label : `${f.label} (tệp không có cột)`, disabled: !f.available }))}
                 value={field.id}
                 onPick={(id) => {
-                  setFieldId(id);
+                  onField(id);
                   close();
                 }}
               />

@@ -6,7 +6,7 @@
 import type { AnalysisQuery } from "../work/analysis";
 import { mockAnalysis, mockMapShapes } from "./mockAnalysis";
 import { mockIssues } from "./mockIssues";
-import { mockExport, mockReports } from "./mockReports";
+import { checkMapPictures, mockExport, mockReports } from "./mockReports";
 import { mockRecord, mockRecords } from "./mockRecords";
 import type { PhcrParams } from "../work/issues";
 import type { Transport } from "../bridge";
@@ -49,6 +49,14 @@ class SessionError extends Error {
     message: string,
   ) {
     super(message);
+  }
+}
+
+/** Như C#: tiêu đề mang họ tên của một hồ sơ thì chặn ("Nguyễn Văn" giả lập một họ tên có trong tệp). */
+function checkEmbedTitle(embed: unknown): void {
+  const title = (embed as { title?: unknown } | undefined)?.title;
+  if (typeof title === "string" && /nguyễn văn/i.test(title)) {
+    throw new SessionError("analysis.identified", "Đã chặn xuất: phát hiện dữ liệu định danh (họ tên).");
   }
 }
 
@@ -290,6 +298,30 @@ export function mockTransport(): Transport {
       if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
       const prefix = tier?.id === "XA" ? "Bao_cao_HIV_tuyen_xa_" : tier?.id === "TW" ? "Bao_cao_HIV_toan_quoc_" : "Bao_cao_HIV_tuyen_tinh_";
       return mockExport(prefix, p.format === "xlsx" ? "xlsx" : "docx");
+    },
+    "analysis.exportCharts": (p) => {
+      requireOpen();
+      if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
+      checkMapPictures(p.maps);
+      return mockExport(`HEAD_BieuDo_${tier?.id ?? "TINH"}_`);
+    },
+    "analysis.exportSlides": (p) => {
+      requireOpen();
+      if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
+      checkMapPictures(p.maps);
+      return mockExport("Trinh_chieu_HIV_", "pptx");
+    },
+    "analysis.exportEmbed": (p) => {
+      requireOpen();
+      if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
+      checkEmbedTitle(p.embed);
+      return mockExport("HIV_Dashboard_Nhung_Web_", "html");
+    },
+    "analysis.embedCode": (p) => {
+      requireOpen();
+      if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
+      checkEmbedTitle(p.embed);
+      return { code: '<div class="hivx" data-hivx>…</div>', communes: 12, units: 348, kb: 214, fileName: "HIV_Dashboard_Nhung_Web_20261213.html" };
     },
     "analysis.exportQuality": () => {
       requireOpen();
