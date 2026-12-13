@@ -246,7 +246,7 @@ Các trường chuẩn hóa dùng tên tiếng Anh rõ nghĩa trong mã (theo b�
 | `CommuneShapes`, `MapLayout`, `CommuneMap`, `MapScale` (thư mục `Geo`) | Giải mã địa giới, chiếu tọa độ, khung Côn Đảo, đường SVG rút gọn, ghép hồ sơ vào xã, khu vực của xã, xã trong bộ lọc địa bàn, 11 chỉ số dịch tễ và 4 chỉ số chất lượng theo xã, thang màu đếm ca (đã làm, khớp oracle; chưa có chế độ cảnh báo PHCR) | `Be`, `Xe`, `ea`, `_e`, `Ve`, `je`, `Qi`, `Ji`, `Zi`, `ti`, phần tính số của `St` |
 | `PhcrEngine` | Cảnh báo dịch xã theo dự thảo HD PHCR (4 cửa sổ 12 tháng, μ, σ, k, `minMonthly`) | khối `@phcr-engine`, `HEADAlerts` |
 | `AlertEngine` | 7 loại cảnh báo đang hoạt động, ngưỡng theo tuyến, sắp xếp | `sa`, `_n`, `getTierThreshold` |
-| `HmedParser`, `HmedAnalyzer` | Đọc nhiều tệp HMED, gộp trong OPC, nối ca chuyển OPC, phân tích điều trị | `hmed.js`, `engine.js` (`parseHmed`, `mergeHmed`, `analyzeHmed`) |
+| `HmedParser`, `HmedAnalyzer` | Đọc nhiều tệp HMED, gộp trong OPC, nối ca chuyển OPC, phân tích điều trị. Oracle đã có (bước H1, 13/12/2026): `oracle/make-synth-hmed.cjs` sinh 11 tệp HMED giả, `oracle/hmed-probes.cjs` ghi kết quả đọc, gộp, phân loại, chuẩn bị bản ghi và báo cáo theo 18 bộ lọc (xem `oracle/README.md`) | `hmed.js` (`prepareRecords`, `computeReport`), `engine.js` (`parseHmed`, `mergeHmed`, `classifyHmed`, `analyzeHmed`) |
 | `Linker` | Ghép HIV INFO với HMED theo 5 tầng, khớp nhiều, đối soát chéo, tập hợp nhất | `linkRecords`, `crossCheck`, `buildCombined` |
 | `A6Reconciler` | Đọc Sổ A6, đối soát tử vong TH1–TH6, ánh xạ nguyên nhân | `parseA6`, `reconcileDeaths`, `mapDeathCause` |
 | `Tt05Engine` | Báo cáo Thông tư 05 | `tt05.js`, `tt05-meta.js` |
@@ -818,7 +818,7 @@ Nguồn phát hành: repo `anhtu604/HEAD` ở chế độ riêng tư, nên ứng
 
 - `oracle/` chạy mã JS trong `legacy/` trên Node (giống các tệp `test-*.cjs` hiện có), với cùng múi giờ máy người dùng.
 - Xuất JSON cho từng bước: dòng sau loại ca phụ; nhóm trùng và bản ghi chính; bản ghi chuẩn hóa; 15 cờ theo dòng; các mục chất lượng; KPI; 20 đặc tả biểu đồ; 19 bảng; 11 chỉ số bản đồ theo xã; cảnh báo và PHCR; kết quả ghép nối, HMED, A6, TT05; dữ liệu HTML nhúng.
-- Bộ dữ liệu: dữ liệu giả từ `make-synth-linkage.cjs`, `make-synth-tt05.cjs`, `make-hmed-split.cjs`; bộ hồi quy hcm2 đang dùng; các bộ bổ sung cho từng trường hợp biên (ngày lỗi, CSV UTF-16, thiếu cột, ca phụ). Không dùng dữ liệu thật trong repo.
+- Bộ dữ liệu: dữ liệu giả từ `make-synth-linkage.cjs`, `make-synth-tt05.cjs`, `make-hmed-split.cjs`; bộ hồi quy hcm2 đang dùng (các script này cần tệp mẫu `legacy/testdata` không có trong repo, nên HMED dùng `oracle/make-synth-hmed.cjs` tự sinh toàn bộ); các bộ bổ sung cho từng trường hợp biên (ngày lỗi, CSV UTF-16, thiếu cột, ca phụ). Không dùng dữ liệu thật trong repo.
 - Ma trận chạy: 4 tuyến × các bộ lọc tiêu biểu × kỳ báo cáo × ngày chốt mặc định và tùy chọn.
 
 ### 16.2. Tiêu chí khớp

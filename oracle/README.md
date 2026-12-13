@@ -245,3 +245,50 @@ Trường `nd30` của mỗi lượt trong `epi.oracle.json` (`{ xa, tier }`) l�
 `collectTierReportPayload(null)` của `app.js` lập (bỏ `exportDateObj`; lượt không có ngày chốt ghi `{ error }`). So với
 HEAD 2.0 ở `Nd30Payload` (`tests/Head.Parity.Tests/Nd30PayloadParityTests.cs`, trừ dòng bộ lọc của trang thông tin) và
 `Nd30Xa`, `Nd30Tier` (`Nd30RenderParityTests.cs`: mọi phần giống từng byte).
+
+## Phân tích HMED (`make-synth-hmed.cjs`, `hmed-probes.cjs`)
+
+```
+node oracle/hmed-probes.cjs [--seed 20261213]
+```
+
+`make-synth-hmed.cjs` sinh 11 tệp HMED giả vào `oracle/out/hmed/` (`hmed-probes` tự gọi). Năm tệp là bản xuất của bốn
+tài khoản tỉnh cũ (Bình Dương, Hồ Chí Minh xuất hai lần, Long An, Đồng Nai), sáu tệp lỗi:
+- **Bố cục tệp:**
+  - tiêu đề hai tầng có ô gộp (2 Cấp, 3 Cấp có con "Tỉnh/TP", "Phường/Xã");
+  - cột địa chỉ phẳng và tên cột thay thế;
+  - dòng tiêu đề sau các dòng ghi chú; vùng dữ liệu bắt đầu ở cột B hoặc ô C5;
+  - hệ ngày 1904;
+  - thiếu sheet tùy chọn; sheet dự phòng lao riêng.
+- **Giá trị ô:**
+  - ngày dạng ô Date, số serial (kèm giờ), chuỗi dd/mm/yyyy, yyyy-mm-dd, chuỗi serial, ngày không tồn tại;
+  - tải lượng virus nhiều cách ghi;
+  - CCCD hợp lệ và sai cấu trúc, CMND, giá trị lạ;
+  - nhóm đối tượng ghép.
+- **Ca chuyển OPC:**
+  - nối theo CCCD, CMND, BHYT, họ tên + năm sinh + giới + ngày XNKĐ; chuỗi ba cơ sở;
+  - ca bị từ chối theo từng lý do nghi trùng.
+- **Trùng:**
+  - trùng UUID giữa hai lần xuất và trong cùng sheet;
+  - cùng cơ sở + mã bệnh án khác UUID.
+
+`hmed-probes.cjs` chạy `legacy/src/modules/linkage/engine.js` và phần không giao diện của `hmed/hmed.js` trong một ngữ cảnh
+`vm`. Đồng hồ cố định 01/12/2026 15:30 giờ Việt Nam, vì HEAD 1.0 lấy năm hiện tại để kiểm tra năm sinh. Luồng chạy giống
+HEAD 1.0:
+1. Worker của tab Ghép nối đọc từng tệp bằng SheetJS 0.18.5 bản vendor (`XLSX.read`, `dense`), mỗi tệp một bản SheetJS mới.
+2. `parseHmed` từng tệp.
+3. `mergeHmed` theo thứ tự nạp. Ngày chốt mặc định là ngày khám mới nhất.
+4. `classifyHmed` thêm trường `status`; tóm tắt bằng `analyzeHmed`.
+5. Kết quả qua structured clone, nên mất thuộc tính không liệt kê `maxVisitDate`.
+6. Tab Phân tích HMED gọi `prepareRecords` và `computeReport` (kèm nhận định) với 18 bộ lọc.
+
+Kết quả ghi vào `oracle/out/hmed.oracle.json`:
+
+| Mục JSON | Nội dung | Hàm HEAD 1.0 |
+|---|---|---|
+| `files` | Kết quả đọc từng tệp (bệnh nhân, `maxVisitDate`, `meta`) hoặc thông báo lỗi | `parseHmed` |
+| `scenarios[].merged`, `summaryLine` | 9 kịch bản gộp (một tệp, xuất hai lần, bốn tỉnh, cả năm tệp, thứ tự nạp khác, không có tệp) | `mergeHmed`, `formatHmedSummary` |
+| `scenarios[].runs[]` | Mỗi ngày chốt (mặc định và 1–3 ngày chốt khác): trạng thái từng bệnh nhân, `analyzeHmed`, bản ghi đã chuẩn bị (bỏ `raw`, ghi `idx`), báo cáo theo từng bộ lọc | `classifyHmed`, `analyzeHmed`, `prepareRecords`, `computeReport` |
+
+Trường có giá trị `undefined` trong HEAD 1.0 không có mặt trong JSON. HEAD 2.0 so khớp từ bước H2 (đọc và gộp tệp) và H3
+(phân tích).
