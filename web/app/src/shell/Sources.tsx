@@ -1,5 +1,7 @@
 // Nguồn dữ liệu (concept 8, đã duyệt): mỗi nguồn của tuyến một thẻ (tệp đang dùng, nạp tệp mới, gỡ), rồi các lần nạp trước.
 // Lần nạp trước chỉ còn thông tin tệp: nạp tệp mới hoặc gỡ tệp thì dòng dữ liệu cũ bị xóa khỏi máy.
+// HMED gồm nhiều tệp (mỗi tệp theo một tài khoản tỉnh cũ), như màn Ghép nối của HEAD 1.0: danh sách tệp đang dùng (số bệnh
+// nhân, tỉnh và cơ sở, ngày khám mới nhất), thêm tệp, thay tất cả, gỡ từng tệp hoặc gỡ tất cả.
 import { useState } from "react";
 import { BridgeRequestError, type Bridge } from "../bridge";
 import { Button, Card, Dialog } from "../ui/controls";
@@ -10,6 +12,8 @@ import {
   formatDate,
   formatNumber,
   formatStamp,
+  hmedLatestVisit,
+  hmedOrigin,
   IMPORTABLE,
   sourceName,
   sourcesFor,
@@ -25,17 +29,28 @@ export function Sources({ bridge, tier, data, onDataChanged }: Props) {
   const history = data.datasets.filter((d) => !d.active);
   return (
     <div className="flex max-w-[980px] flex-col gap-[18px]">
-      {sourcesFor(tier).map((s) => (
-        <SourceCard
-          key={s.kind}
-          bridge={bridge}
-          kind={s.kind}
-          name={s.name}
-          use={s.use}
-          active={data.datasets.find((d) => d.kind === s.kind && d.active) ?? null}
-          onDataChanged={onDataChanged}
-        />
-      ))}
+      {sourcesFor(tier).map((s) =>
+        s.kind === "hmed" ? (
+          <HmedCard
+            key={s.kind}
+            bridge={bridge}
+            name={s.name}
+            use={s.use}
+            files={data.datasets.filter((d) => d.kind === "hmed" && d.active).sort((a, b) => a.id - b.id)}
+            onDataChanged={onDataChanged}
+          />
+        ) : (
+          <SourceCard
+            key={s.kind}
+            bridge={bridge}
+            kind={s.kind}
+            name={s.name}
+            use={s.use}
+            active={data.datasets.find((d) => d.kind === s.kind && d.active) ?? null}
+            onDataChanged={onDataChanged}
+          />
+        ),
+      )}
       <Card title="Lần nạp trước" aside={<span className="text-footnote text-muted">Chỉ giữ thông tin tệp, không giữ dữ liệu</span>}>
         {history.length === 0 ? (
           <span className="text-body text-muted">Chưa có</span>
@@ -46,7 +61,9 @@ export function Sources({ bridge, tier, data, onDataChanged }: Props) {
                 <span className="w-24 text-footnote text-muted">{sourceName(h.kind)}</span>
                 <span className="min-w-[200px] flex-1 truncate font-semibold">{h.fileName}</span>
                 <span className="w-[150px] text-footnote text-muted">Xuất {formatDate(h.exportDate)}</span>
-                <span className="w-[110px] text-right text-footnote text-muted">{formatNumber(h.rowCount)} dòng</span>
+                <span className="w-[110px] text-right text-footnote text-muted">
+                  {formatNumber(h.rowCount)} {h.kind === "hmed" ? "bệnh nhân" : "dòng"}
+                </span>
                 <span className="w-[150px] text-right text-footnote text-muted">Nạp {formatStamp(h.importedAt)}</span>
               </li>
             ))}
@@ -116,6 +133,125 @@ function SourceCard({ bridge, kind, name, use, active, onDataChanged }: CardProp
       <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
       {confirm && active ? <RemoveDialog bridge={bridge} dataset={active} onClose={() => setConfirm(false)} onRemoved={onDataChanged} /> : null}
     </Card>
+  );
+}
+
+function HmedCard({ bridge, name, use, files, onDataChanged }: { bridge: Bridge; name: string; use: string; files: Dataset[]; onDataChanged: () => void }) {
+  const imp = useImport(bridge, "hmed", onDataChanged);
+  const [removing, setRemoving] = useState<Dataset | "all" | null>(null);
+  const patients = files.reduce((n, f) => n + f.rowCount, 0);
+  // Gỡ tệp thì thông báo của lần nạp trước không còn đúng.
+  const removed = () => {
+    imp.dismiss();
+    onDataChanged();
+  };
+
+  const actions =
+    files.length > 0 ? (
+      <span className="flex flex-wrap items-center justify-end gap-2">
+        <Button kind="link" className="whitespace-nowrap px-3 text-muted hover:text-alarm" onClick={() => setRemoving("all")} disabled={imp.busy}>
+          Gỡ tất cả
+        </Button>
+        <Button kind="secondary" className="whitespace-nowrap" disabled={imp.busy} onClick={() => void imp.run("replace")}>
+          Thay tất cả
+        </Button>
+        <Button kind="compact" className="whitespace-nowrap" busy={imp.busy} onClick={() => void imp.run("append")}>
+          Thêm tệp
+        </Button>
+      </span>
+    ) : (
+      <Button kind="compact" busy={imp.busy} onClick={() => void imp.run("replace")}>
+        Chọn tệp
+      </Button>
+    );
+
+  return (
+    <Card
+      title={name}
+      aside={
+        <>
+          <span className={`hidden text-footnote text-muted ${files.length > 0 ? "xl:inline" : "sm:inline"}`}>{use}</span>
+          <span className="flex-1" />
+          {actions}
+        </>
+      }
+      className="gap-4"
+    >
+      {files.length > 0 ? (
+        <div className="flex flex-col gap-3.5">
+          <dl className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3.5">
+            <Meta label="Số tệp" value={formatNumber(files.length)} />
+            <Meta label="Bệnh nhân trong các tệp" value={formatNumber(patients)} />
+            <Meta label="Ngày khám mới nhất" value={formatDate(hmedLatestVisit(files))} />
+            <Meta label="Nạp lúc" value={formatStamp(files.reduce((a, f) => (f.importedAt > a ? f.importedAt : a), files[0]!.importedAt))} />
+          </dl>
+          <ul className="flex flex-col">
+            {files.map((f) => (
+              <li key={f.id} className="flex items-center gap-3 border-t border-divider py-[11px]">
+                <span className="flex-none text-muted">
+                  <NavIcon name="file" size={18} />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate text-body font-semibold">{f.fileName}</span>
+                  <span className="text-footnote text-muted">
+                    {hmedOrigin(f.hmed)} · {formatNumber(f.rowCount)} bệnh nhân · khám đến {formatDate(f.hmed?.maxVisitDate || null)}
+                  </span>
+                </span>
+                <Button kind="link" className="flex-none px-2 text-muted hover:text-alarm" onClick={() => setRemoving(f)} disabled={imp.busy} aria-label={`Gỡ tệp ${f.fileName}`}>
+                  Gỡ
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <span className="text-body text-muted">Chưa nạp. Chọn một hay nhiều tệp xuất từ HMED, mỗi tệp theo một tài khoản.</span>
+      )}
+      <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
+      {removing === "all" ? (
+        <RemoveAllDialog bridge={bridge} count={files.length} onClose={() => setRemoving(null)} onRemoved={removed} />
+      ) : removing ? (
+        <RemoveDialog bridge={bridge} dataset={removing} onClose={() => setRemoving(null)} onRemoved={removed} />
+      ) : null}
+    </Card>
+  );
+}
+
+function RemoveAllDialog({ bridge, count, onClose, onRemoved }: { bridge: Bridge; count: number; onClose: () => void; onRemoved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    setBusy(true);
+    try {
+      await bridge.call("data.removeAll", { kind: "hmed" });
+      onClose();
+      onRemoved();
+    } catch (e) {
+      setError(e instanceof BridgeRequestError ? e.message : "Không gỡ được tệp.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog title="Gỡ tất cả tệp HMED?" onClose={busy ? undefined : onClose}>
+      <p className="text-body">
+        Dữ liệu của {formatNumber(count)} tệp HMED bị xóa khỏi máy. Thông tin tệp vẫn còn ở mục Lần nạp trước; muốn phân tích lại phải nạp lại tệp.
+      </p>
+      {error ? (
+        <p role="alert" className="text-footnote text-alarm">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex justify-end gap-2.5 pt-1">
+        <Button kind="secondary" className="min-h-11" onClick={onClose} disabled={busy}>
+          Hủy
+        </Button>
+        <Button kind="danger" className="min-h-11" busy={busy} onClick={() => void remove()}>
+          Gỡ tất cả
+        </Button>
+      </div>
+    </Dialog>
   );
 }
 

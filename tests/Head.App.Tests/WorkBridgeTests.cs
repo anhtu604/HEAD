@@ -129,7 +129,7 @@ public sealed class WorkBridgeTests : IDisposable
         Assert.Equal("file.invalid", Assert.Throws<BridgeException>(() => work.PrepareImport(DatasetKinds.HivInfo, noProvince)).Code);
         var empty = Csv("rong.csv", "Tỉnh/TP hiện tại,Xã/Phường hiện tại");
         Assert.Equal("Tệp không có dòng dữ liệu nào.", Assert.Throws<BridgeException>(() => work.PrepareImport(DatasetKinds.HivInfo, empty)).Message);
-        Assert.Equal("data.unsupported", Assert.Throws<BridgeException>(() => work.EnsureCanImport(DatasetKinds.Hmed)).Code);
+        Assert.Equal("data.unsupported", Assert.Throws<BridgeException>(() => work.EnsureCanImport(DatasetKinds.A6)).Code);
         Assert.Equal("file.missing", Assert.Throws<BridgeException>(() => work.PrepareImport(DatasetKinds.HivInfo, Path.Combine(dir.FullName, "khong-co.csv"))).Code);
         Assert.Empty(session.Database.Datasets.List());
     }

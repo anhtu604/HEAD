@@ -17,4 +17,8 @@ public static class SpreadsheetImport
     /// <exception cref="SpreadsheetReadException">Tệp hỏng hoặc dạng chưa hỗ trợ.</exception>
     public static ImportedTable Read(byte[] data, string fileName) =>
         CsvName.IsMatch(fileName) ? CsvReader.Read(data) : SheetJson.Read(data);
+
+    /// <summary>Mọi sheet của tệp xlsx ở dạng thô, như <c>XLSX.read(bytes, {dense: true})</c> của HEAD 1.0 (tệp HMED).</summary>
+    /// <exception cref="SpreadsheetReadException">Tệp hỏng hoặc dạng chưa hỗ trợ.</exception>
+    public static Head.Domain.Tables.RawWorkbook ReadWorkbook(byte[] data) => XlsxReader.ReadAll(data);
 }

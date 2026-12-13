@@ -110,6 +110,16 @@ public sealed record DatasetInfo(
     long Id, string Kind, string FileName, string Sha256, string? Sheet, string? ExportDate, string ImportedAt, int RowCount,
     IReadOnlyList<string> Columns, string? ColumnMap, bool Active);
 
+/// <summary>Một tài liệu JSON lưu thay cho dòng gốc (HMED lưu kết quả đọc tệp: thông tin tệp và từng bệnh nhân).</summary>
+public sealed record StoredDocument(string Sheet, string Json);
+
+/// <summary>
+/// Một tệp lưu dưới dạng tài liệu JSON. <paramref name="Summary"/> (JSON) nằm ở cột <c>column_map</c>, chỉ chứa thông tin
+/// tệp (kích thước, cơ sở, tỉnh, ngày khám mới nhất), không chứa định danh người nhiễm, nên còn giữ sau khi gỡ.
+/// </summary>
+public sealed record DocumentSet(
+    string FileName, string Sha256, string? ExportDate, int RowCount, string? Summary, IReadOnlyList<StoredDocument> Documents);
+
 public static class DatasetKinds
 {
     public const string HivInfo = "hivinfo";
@@ -207,6 +217,113 @@ public sealed class DatasetStore(SqliteConnection connection)
 
         transaction.Commit();
         return id;
+    }
+
+    /// <summary>
+    /// Lưu nhiều tệp cùng loại, mỗi tệp một bộ dữ liệu đang dùng, trong một transaction. Khác <see cref="Save"/>: các bộ đang
+    /// dùng khác của loại này vẫn dùng (HMED gồm nhiều tệp, mỗi tệp theo một tài khoản), trừ khi <paramref name="replace"/>:
+    /// khi đó các bộ cũ thôi dùng và dòng của chúng bị xóa, chỉ giữ thông tin tệp. Trả về id theo thứ tự <paramref name="sets"/>.
+    /// </summary>
+    public IReadOnlyList<long> SaveDocuments(string kind, IReadOnlyList<DocumentSet> sets, bool replace, DateTimeOffset now)
+    {
+        using var bulk = EncryptedDatabase.BulkWrite(connection);
+        using var transaction = connection.BeginTransaction();
+        if (replace)
+        {
+            RetireKind(kind, transaction);
+        }
+
+        var ids = new List<long>(sets.Count);
+        foreach (var set in sets)
+        {
+            long id;
+            using (var insert = connection.CreateCommand())
+            {
+                insert.Transaction = transaction;
+                insert.CommandText = """
+                    INSERT INTO datasets (kind, file_name, sha256, sheet, export_date, imported_at, row_count, columns, column_map, active)
+                    VALUES ($kind, $file, $sha, NULL, $export, $at, $rows, '[]', $map, 1)
+                    RETURNING id;
+                    """;
+                insert.Parameters.AddWithValue("$kind", kind);
+                insert.Parameters.AddWithValue("$file", FileNameOnly(set.FileName));
+                insert.Parameters.AddWithValue("$sha", set.Sha256);
+                insert.Parameters.AddWithValue("$export", (object?)set.ExportDate ?? DBNull.Value);
+                insert.Parameters.AddWithValue("$at", HeadDatabase.Stamp(now));
+                insert.Parameters.AddWithValue("$rows", set.RowCount);
+                insert.Parameters.AddWithValue("$map", (object?)set.Summary ?? DBNull.Value);
+                id = (long)insert.ExecuteScalar()!;
+            }
+
+            using (var row = connection.CreateCommand())
+            {
+                row.Transaction = transaction;
+                row.CommandText = "INSERT INTO source_rows (dataset_id, sheet, row_no, cells) VALUES ($id, $sheet, $no, $cells);";
+                row.Parameters.AddWithValue("$id", id);
+                var sheet = row.Parameters.Add("$sheet", SqliteType.Text);
+                var no = row.Parameters.Add("$no", SqliteType.Integer);
+                var cells = row.Parameters.Add("$cells", SqliteType.Text);
+                row.Prepare();
+                var counters = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var doc in set.Documents)
+                {
+                    var n = counters.GetValueOrDefault(doc.Sheet);
+                    counters[doc.Sheet] = n + 1;
+                    sheet.Value = doc.Sheet;
+                    no.Value = n;
+                    cells.Value = doc.Json;
+                    row.ExecuteNonQuery();
+                }
+            }
+
+            ids.Add(id);
+        }
+
+        transaction.Commit();
+        return ids;
+    }
+
+    /// <summary>Các tài liệu JSON của một bộ dữ liệu lưu bằng <see cref="SaveDocuments"/>, theo tên nhóm rồi thứ tự lưu.</summary>
+    public IReadOnlyList<StoredDocument> LoadDocuments(long id)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT sheet, cells FROM source_rows WHERE dataset_id = $id ORDER BY sheet, row_no;";
+        command.Parameters.AddWithValue("$id", id);
+        using var reader = command.ExecuteReader();
+        var list = new List<StoredDocument>();
+        while (reader.Read())
+        {
+            list.Add(new StoredDocument(reader.GetString(0), reader.GetString(1)));
+        }
+
+        return list;
+    }
+
+    /// <summary>Gỡ mọi bộ đang dùng của một loại nguồn (như <see cref="Retire"/> cho từng bộ). Trả về các bộ đã gỡ.</summary>
+    public IReadOnlyList<DatasetInfo> RetireKind(string kind)
+    {
+        var active = List(kind).Where(d => d.Active).ToList();
+        using var transaction = connection.BeginTransaction();
+        RetireKind(kind, transaction);
+        transaction.Commit();
+        return active;
+    }
+
+    private void RetireKind(string kind, SqliteTransaction transaction)
+    {
+        using (var drop = connection.CreateCommand())
+        {
+            drop.Transaction = transaction;
+            drop.CommandText = "DELETE FROM source_rows WHERE dataset_id IN (SELECT id FROM datasets WHERE kind = $kind);";
+            drop.Parameters.AddWithValue("$kind", kind);
+            drop.ExecuteNonQuery();
+        }
+
+        using var off = connection.CreateCommand();
+        off.Transaction = transaction;
+        off.CommandText = "UPDATE datasets SET active = 0 WHERE kind = $kind;";
+        off.Parameters.AddWithValue("$kind", kind);
+        off.ExecuteNonQuery();
     }
 
     /// <summary>

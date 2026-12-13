@@ -5,6 +5,8 @@
 // thiếu sheet tùy chọn, có sheet dự phòng lao riêng). Các trường hợp cài sẵn:
 //   - ca chuyển OPC giữa hai tệp và trong cùng tệp, nối theo CCCD, CMND, BHYT, họ tên + năm sinh + giới + ngày XNKĐ;
 //     chuỗi chuyển ba cơ sở; ca bị từ chối (mâu thuẫn, cùng cơ sở, thiếu cơ sở, chồng lấn, thiếu mốc thời gian);
+//     đợt mới chồng lên đợt cũ quanh ngưỡng 30 ngày; nhóm nghi trùng có nhiều lý do;
+//   - đợt điều trị chỉ có loại bệnh nhân, không có ngày (cả trong bản xuất lại);
 //   - xuất lại cùng tài khoản (trùng UUID giữa hai tệp), UUID lặp trong sheet, cùng cơ sở + mã bệnh án khác UUID;
 //   - tiêu đề hai tầng có ô gộp, tiêu đề không ở dòng đầu, vùng dữ liệu bắt đầu ở cột B, hệ ngày 1904;
 //   - ngày dạng ô Date, số serial (kèm giờ), chuỗi dd/mm/yyyy, yyyy-mm-dd, chuỗi serial, ngày không tồn tại;
@@ -261,7 +263,7 @@ function buildCohort(seed) {
 
   // 2. Ca chuyển OPC: đợt cũ kết thúc "Chuyển đi", đợt mới "Chuyển đến" ở cơ sở khác (tệp khác hoặc cùng tệp).
   const transfer = (fromAcc, toAcc, keyKind, opts = {}) => {
-    const person = makePerson(g);
+    const person = opts.person || makePerson(g);
     if (keyKind === "cccd") person.id = ID_CODE[person.home] + ((person.birthYear >= 2000 ? 2 : 0) + (person.sex === "Nữ" ? 1 : 0)) + String(person.birthYear).slice(2) + g.digits(6);
     if (keyKind === "cmnd") person.id = g.digits(9);
     if (keyKind === "bhyt" || keyKind === "demoDx") person.id = "";
@@ -279,7 +281,9 @@ function buildCohort(seed) {
     epA.firstArv = startA;
     epA.transferTo = fB;
     a.episodes.push(epA);
-    const startB = opts.overlap ? addDays(startA, g.int(30, 120)) : addDays(endA || startA, g.int(1, 25));
+    const startB = opts.overlapDays != null
+      ? addDays(endA, -opts.overlapDays)
+      : opts.overlap ? addDays(startA, g.int(30, 120)) : addDays(endA || startA, g.int(1, 25));
     const b = newStint(g, state, { ...person, ...(opts.personB || {}) }, toAcc, fB);
     const epB = makeEpisode(g, { start: startB, exportDate: exB, patientType: "Chuyển đến" });
     epB.transferFrom = startB;
@@ -305,7 +309,7 @@ function buildCohort(seed) {
   for (let i = 0; i < 2; i++) transfer("BD", "HCM", "cmnd", { reasonA: "Bỏ trị" }); // đợt cũ không phải chuyển đi
 
   // 3. Chuỗi chuyển ba cơ sở (hợp lệ và không hợp lệ).
-  const chain = (valid) => {
+  const chain = (valid, overlap = 0) => {
     const person = makePerson(g);
     person.id = ID_CODE[person.home] + ((person.birthYear >= 2000 ? 2 : 0) + (person.sex === "Nữ" ? 1 : 0)) + String(person.birthYear).slice(2) + g.digits(6);
     const route = [["BD", "PKNT Giả định BD-1"], ["HCM", "PKNT Giả định HCM-2"], ["DN", "PKNT Giả định ĐN-1"]];
@@ -320,7 +324,7 @@ function buildCohort(seed) {
       st.episodes.push(ep);
       fillClinical(g, st, exportOf[acc]);
       add(st);
-      start = addDays(end || start, g.int(1, 20));
+      start = addDays(end || start, overlap ? -overlap : g.int(1, 20));
     });
   };
   for (let i = 0; i < 3; i++) chain(true);
@@ -346,8 +350,32 @@ function buildCohort(seed) {
       add(st);
     }
   }
+
+  // 5. Ngưỡng 30 ngày khi nối ca chuyển OPC: đợt mới bắt đầu trước khi đợt cũ kết thúc 10, 25, 30 ngày (nối được) và 31,
+  //    45 ngày (chồng lấn); chuỗi ba cơ sở có đoạn chồng 10 ngày (nối được) và 40 ngày (không nối).
+  for (const days of [10, 25, 30, 31, 45]) transfer("BD", "DN", "cccd", { overlapDays: days });
+  chain(true, 10);
+  chain(true, 40);
+
+  // 6. Nhóm nghi trùng có nhiều lý do: cặp mâu thuẫn họ tên (bị từ chối khi nối), thêm một hồ sơ cùng họ tên, năm sinh,
+  //    giới, địa chỉ thường trú với hồ sơ đầu nhưng khác ngày XNKĐ, không có giấy tờ (khớp mơ hồ theo địa chỉ).
+  for (let i = 0; i < 3; i++) {
+    const person = makePerson(g);
+    person.perm = { province: person.home, commune: g.pick(COMMUNES.get(person.home)), detail: "" };
+    const [a] = transfer("BD", "HCM", "cccd", { person, personB: { name: "Lê Văn Khác Họ" } });
+    const twin = { ...a.person, id: "", bhyt: "", dx: addDays(a.person.dx, 500) };
+    const c = newStint(g, state, twin, "DN", g.pick(ACCOUNTS.DN.facilities));
+    c.episodes.push(makeEpisode(g, { start: addDays(exportOf.DN, -g.int(100, 600)), exportDate: exportOf.DN, patientType: "Bệnh nhân mới" }));
+    fillClinical(g, c, exportOf.DN);
+    add(c);
+  }
+
+  // 7. Đợt điều trị chỉ có loại bệnh nhân, không có ngày: HEAD 1.0 so chuỗi bằng localeCompare, ô trống đứng trước ngày.
+  for (const st of stints.BD.filter((s) => s.episodes.length).slice(0, 6)) st.episodes.push(undatedEpisode());
   return { g, stints, exportOf, state };
 }
+
+const undatedEpisode = () => ({ patientType: "Điều trị lại", start: null, firstArv: null, end: null, reason: "", visits: [], transferFrom: null, transferTo: "" });
 
 // ---------- Ghi ô ----------
 
@@ -573,6 +601,8 @@ function makeFiles(seed) {
       last.visits.push({ ...v, date: addDays(exportOf.HCM, -g.int(0, 3)), next: addDays(exportOf.HCM, 56) });
     }
     if (g.chance(0.1)) copy.uuid = st.uuid + "-x";
+    // Bản xuất lại thiếu ngày của đợt điều trị (chỉ còn loại bệnh nhân, không có lần khám).
+    if (g.chance(0.1)) copy.episodes = [undatedEpisode()];
     return copy;
   });
   push("HMED_HoChiMinh_T11_ban2.xlsx", buildWorkbook(g, again, {

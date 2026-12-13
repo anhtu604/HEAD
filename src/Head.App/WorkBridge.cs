@@ -21,7 +21,7 @@ internal sealed record ImportPlan(
 /// nối. Nạp tệp chia hai bước: <see cref="PrepareImport"/> đọc, kiểm tra tệp (chạy nền, không chạm CSDL) và
 /// <see cref="CommitImport"/> lưu vào CSDL (chạy trên luồng giao diện, như mọi lệnh khác dùng kết nối CSDL).
 /// </summary>
-internal sealed class WorkBridge(SessionManager session, string dataDirectory, TimeProvider? clock = null)
+internal sealed partial class WorkBridge(SessionManager session, string dataDirectory, TimeProvider? clock = null)
 {
     /// <summary>Khóa trong bảng <c>settings</c>: { id, area } của tuyến đã chọn.</summary>
     public const string TierSettingKey = "tier";
@@ -48,6 +48,7 @@ internal sealed class WorkBridge(SessionManager session, string dataDirectory, T
                 "tier.set" => SetTier(p),
                 "data.list" => List(),
                 "data.remove" => Remove(p?["id"]?.GetValue<long>() ?? throw new BridgeException("invalid_params", "Thiếu tham số id.")),
+                "data.removeAll" => RemoveAll(Required(p, "kind")),
                 _ => throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}"),
             };
         }
@@ -69,7 +70,7 @@ internal sealed class WorkBridge(SessionManager session, string dataDirectory, T
             throw new BridgeException(ex.Code, ex.Message);
         }
 
-        if (kind != DatasetKinds.HivInfo)
+        if (kind is not (DatasetKinds.HivInfo or DatasetKinds.Hmed))
         {
             throw new BridgeException("data.unsupported", "Bản này chưa nạp được nguồn dữ liệu này.");
         }
@@ -355,17 +356,33 @@ internal sealed class WorkBridge(SessionManager session, string dataDirectory, T
         return total;
     }
 
-    private static JsonObject DatasetJson(DatasetInfo d) => new()
+    private static JsonObject DatasetJson(DatasetInfo d)
     {
-        ["id"] = d.Id,
-        ["kind"] = d.Kind,
-        ["fileName"] = d.FileName,
-        ["fingerprint"] = d.Sha256.Length >= 8 ? $"{d.Sha256[..4]}·{d.Sha256[4..8]}" : d.Sha256,
-        ["exportDate"] = d.ExportDate,
-        ["importedAt"] = d.ImportedAt,
-        ["rowCount"] = d.RowCount,
-        ["active"] = d.Active,
-    };
+        var json = new JsonObject
+        {
+            ["id"] = d.Id,
+            ["kind"] = d.Kind,
+            ["fileName"] = d.FileName,
+            ["fingerprint"] = d.Sha256.Length >= 8 ? $"{d.Sha256[..4]}·{d.Sha256[4..8]}" : d.Sha256,
+            ["exportDate"] = d.ExportDate,
+            ["importedAt"] = d.ImportedAt,
+            ["rowCount"] = d.RowCount,
+            ["active"] = d.Active,
+        };
+
+        // Tệp HMED: cơ sở, tỉnh cũ, ngày khám mới nhất (danh sách tệp như màn Ghép nối của HEAD 1.0).
+        if (SummaryOf(d) is { } summary)
+        {
+            json["hmed"] = new JsonObject
+            {
+                ["facilities"] = summary["facilities"]?.DeepClone() ?? new JsonArray(),
+                ["provinces"] = summary["provinces"]?.DeepClone() ?? new JsonArray(),
+                ["maxVisitDate"] = summary["maxVisitDate"]?.GetValue<string>() ?? "",
+            };
+        }
+
+        return json;
+    }
 
     private static string Required(JsonNode? p, string name) =>
         p?[name]?.GetValue<string>() ?? throw new BridgeException("invalid_params", $"Thiếu tham số {name}.");

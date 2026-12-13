@@ -77,9 +77,24 @@ internal sealed class XSheet
 
     private static readonly CellEntry Stub = new(CellKind.Empty, "", null);
 
+    /// <summary>
+    /// Chế độ giá trị thô (<see cref="XlsxReader.ReadAll"/>): ô ghi theo dòng, cột như sheet dense của SheetJS, giữ giá trị
+    /// mà <c>sheet_to_json(…, {header: 1, raw: true, defval: ""})</c> trả về; null khi đọc theo cách thường.
+    /// </summary>
+    public Dictionary<int, object?[]>? Raw;
+
+    /// <summary>Các vùng gộp ô (<c>!merges</c>), chỉ đọc ở chế độ giá trị thô.</summary>
+    public readonly List<CellRange> Merges = [];
+
     /// <summary>Ghi ô (ô sau đè ô trước cùng địa chỉ, như gán thuộc tính đối tượng JS).</summary>
     public void Set(string address, XCell cell)
     {
+        if (Raw is not null)
+        {
+            SetRaw(address, cell);
+            return;
+        }
+
         var entry = Compact(cell);
         if (TryParseGrid(address, out var r, out var c))
         {
@@ -227,6 +242,41 @@ internal sealed class XSheet
         c = col - 1;
         return true;
     }
+
+    // Sheet dense: l[K.r][K.c] = A với K = decode_cell(địa chỉ). Chỉ số âm (địa chỉ không có số dòng hoặc chữ cột) thành
+    // thuộc tính của mảng, sheet_to_json không bao giờ đọc tới.
+    private void SetRaw(string address, XCell cell)
+    {
+        var (r, c) = Address.DecodeCell(address);
+        if (r < 0 || c < 0 || r > int.MaxValue || c > GridCols * 64)
+        {
+            return;
+        }
+
+        var row = (int)r;
+        var col = (int)c;
+        if (!Raw!.TryGetValue(row, out var cells) || cells.Length <= col)
+        {
+            var grown = new object?[Math.Max(col + 1, cells is null ? 16 : cells.Length * 2)];
+            cells?.CopyTo(grown, 0);
+            Raw[row] = cells = grown;
+        }
+
+        cells[col] = RawValue(cell);
+    }
+
+    // Giá trị make_json_row ghi với raw: true, defval: "": ô lỗi #NULL! là null, ô lỗi khác và ô không có giá trị là defval
+    // (ghi null ở đây, đọc ra chuỗi rỗng); kiểu lạ ném lỗi khi đọc tới.
+    private static object? RawValue(XCell p) => p.T switch
+    {
+        "e" => p.V is double code && code == 0 ? Head.Domain.Tables.JsNull.Value : null,
+        "s" or "d" or "b" or "n" => p.V switch
+        {
+            JsDate d => d.Ms,
+            var v => v,
+        },
+        _ => new Head.Domain.Tables.BadCell(p.T ?? "undefined"),
+    };
 
     // Phần của sheet_to_json phụ thuộc từng ô (nhánh theo kiểu, format_cell), tính một lần khi ghi.
     private CellEntry Compact(XCell p)
@@ -453,10 +503,14 @@ internal sealed class XlsxReader
     // int.MaxValue (luôn tuần tự) để so hai cách.
     private readonly int parallelMinRows;
 
-    private XlsxReader(List<ZipArchiveEntry> entries, int parallelMinRows)
+    // Chế độ đọc mọi sheet với giá trị thô, không đổi ô ngày thành Date (XLSX.read với {dense: true}, không cellDates).
+    private readonly bool raw;
+
+    private XlsxReader(List<ZipArchiveEntry> entries, int parallelMinRows, bool raw = false)
     {
         this.entries = entries;
         this.parallelMinRows = parallelMinRows;
+        this.raw = raw;
         formats = Ssf.Ssf.BuiltIn.ToDictionary(p => JsNumber.ToString(p.Key), p => p.Value, StringComparer.Ordinal);
     }
 
@@ -464,6 +518,54 @@ internal sealed class XlsxReader
     public static (XSheet? Sheet, string? Name, bool Date1904) Read(byte[] data) => Read(data, parallelMinRows: 64);
 
     internal static (XSheet? Sheet, string? Name, bool Date1904) Read(byte[] data, int parallelMinRows)
+    {
+        CheckSignature(data);
+        using var archive = OpenZip(data);
+        var reader = new XlsxReader(archive.Entries.Where(e => !e.FullName.EndsWith('/')).ToList(), parallelMinRows);
+        var (names, sheets, date1904) = reader.ReadWorkbook(all: false);
+        var chosen = names.Contains("DATA") ? "DATA" : names.Count > 0 ? names[0] : null;
+        return (chosen is not null ? sheets.LastOrDefault(s => s.Name == chosen).Sheet : null, chosen, date1904);
+    }
+
+    /// <summary>
+    /// Đọc mọi sheet như <c>XLSX.read(bytes, {type: "array", dense: true})</c> của HEAD 1.0 (tệp HMED): giá trị thô của ô,
+    /// ô ngày giữ dạng số, kèm vùng gộp ô. Sheet SheetJS bỏ vì lỗi đọc không có trong <see cref="RawWorkbook.Sheets"/>.
+    /// </summary>
+    public static Head.Domain.Tables.RawWorkbook ReadAll(byte[] data) => ReadAll(data, parallelMinRows: 64);
+
+    internal static Head.Domain.Tables.RawWorkbook ReadAll(byte[] data, int parallelMinRows)
+    {
+        CheckSignature(data);
+        using var archive = OpenZip(data);
+        var reader = new XlsxReader(archive.Entries.Where(e => !e.FullName.EndsWith('/')).ToList(), parallelMinRows, raw: true);
+        var (names, sheets, date1904) = reader.ReadWorkbook(all: true);
+        var result = new Dictionary<string, Head.Domain.Tables.RawSheet>(StringComparer.Ordinal);
+        foreach (var (name, sheet) in sheets)
+        {
+            result[name] = ToRaw(sheet);
+        }
+
+        return new Head.Domain.Tables.RawWorkbook(names, result, date1904);
+    }
+
+    private static Head.Domain.Tables.RawSheet ToRaw(XSheet sheet)
+    {
+        Head.Domain.Tables.SheetRange? range = null;
+        if (sheet.Ref is { } refText)
+        {
+            range = ToRange(Address.DecodeRange(refText));
+        }
+
+        return new Head.Domain.Tables.RawSheet(range, [.. sheet.Merges.Select(ToRange)], sheet.Raw!);
+    }
+
+    private static Head.Domain.Tables.SheetRange ToRange(CellRange r) =>
+        new(ToIndex(r.SR), ToIndex(r.SC), ToIndex(r.ER), ToIndex(r.EC));
+
+    private static int ToIndex(double x) =>
+        double.IsNaN(x) ? -1 : x > int.MaxValue ? int.MaxValue : x < int.MinValue ? int.MinValue : (int)x;
+
+    private static void CheckSignature(byte[] data)
     {
         if (data.Length >= 8 && data.AsSpan(0, 8).SequenceEqual(CfbSignature))
         {
@@ -474,10 +576,6 @@ internal sealed class XlsxReader
         {
             throw new SpreadsheetReadException("Định dạng tệp chưa được hỗ trợ. HEAD chỉ đọc tệp .xlsx và .csv.");
         }
-
-        using var archive = OpenZip(data);
-        var reader = new XlsxReader(archive.Entries.Where(e => !e.FullName.EndsWith('/')).ToList(), parallelMinRows);
-        return reader.ReadWorkbook();
     }
 
     // Chữ ký tệp phức hợp OLE (CFB) của .xls: D0 CF 11 E0 A1 B1 1A E1. Quyết định QĐ-09: chưa đọc .xls.
@@ -566,7 +664,9 @@ internal sealed class XlsxReader
 
     // ---------------------------------------------------------------- workbook
 
-    private (XSheet? Sheet, string? Name, bool Date1904) ReadWorkbook()
+    // Đọc sổ tính: tên mọi sheet theo thứ tự, các sheet đã dựng (mọi sheet, hoặc chỉ sheet HEAD 1.0 chọn: DATA nếu có,
+    // không thì sheet đầu), cờ date1904.
+    private (List<string> Names, List<(string Name, XSheet Sheet)> Sheets, bool Date1904) ReadWorkbook(bool all)
     {
         if (Find("META-INF/manifest.xml") is not null || Find("objectdata.xml") is not null || Find("Index/Document.iwa") is not null)
         {
@@ -651,16 +751,16 @@ internal sealed class XlsxReader
 
         var names = sheets.Select(s => s.Name).ToList();
         var chosen = names.Contains("DATA") ? "DATA" : names.Count > 0 ? names[0] : null;
+        var built = new List<(string Name, XSheet Sheet)>();
         if (chosen is null)
         {
-            return (null, null, date1904);
+            return (names, built, date1904);
         }
 
         var zeroBased = Find("xl/worksheets/sheet.xml") is not null ? 1 : 0;
-        XSheet? result = null;
         for (var m = 0; m < sheets.Count; m++)
         {
-            if (names[m] != chosen)
+            if (!all && names[m] != chosen)
             {
                 continue;
             }
@@ -697,7 +797,9 @@ internal sealed class XlsxReader
                     throw new SpreadsheetReadException("Unrecognized sheet type " + kind);
                 }
 
-                result = ParseSheet(ReadText(path)!);
+                var parsed = ParseSheet(ReadText(path)!);
+                built.RemoveAll(b => b.Name == names[m]);
+                built.Add((names[m], parsed));
             }
             catch (Exception)
             {
@@ -705,7 +807,7 @@ internal sealed class XlsxReader
             }
         }
 
-        return (result, chosen, date1904);
+        return (names, built, date1904);
     }
 
     private static readonly Regex XlPrefix = JsRegex.Create(@"[\/]?xl\/");
@@ -1054,6 +1156,7 @@ internal sealed class XlsxReader
     private static readonly Regex Dimension = JsRegex.Create(@"<(?:\w*:)?dimension");
     private static readonly Regex DimensionRef = JsRegex.Create(@"""(\w*:\w*)""");
     private static readonly Regex Hyperlink = JsRegex.Create(@"<(?:\w:)?hyperlink [^>]*>");
+    private static readonly Regex MergeCell = JsRegex.Create(@"<(?:\w:)?mergeCell ref=""[A-Z0-9:]+""\s*[\/]?>");
     internal static readonly Regex RowClose = JsRegex.Create(@"<\/(?:\w+:)?row>");
     internal static readonly Regex CellOpen = JsRegex.Create(@"<(?:\w+:)?c[ \/>]");
     internal static readonly Regex RAttr = JsRegex.Create(@"r=[""']([^""']*)[""']");
@@ -1066,7 +1169,7 @@ internal sealed class XlsxReader
     // Yd (parse_ws_xml)
     private XSheet ParseSheet(string data)
     {
-        var sheet = new XSheet { Formats = formats };
+        var sheet = new XSheet { Formats = formats, Raw = raw ? [] : null };
         var bounds = new CellRange { SR = 2e6, SC = 2e6, ER = 0, EC = 0 };
         string head, tail;
         var h = SheetData.Match(data);
@@ -1099,6 +1202,23 @@ internal sealed class XlsxReader
             // Quét thẳng trên chuỗi tệp theo khoảng của nhóm 1, không chép nội dung sheetData (hàng trăm MB với tệp lớn).
             var body = h.Groups[1];
             ParseSheetData(data, body.Index, body.Index + body.Length, sheet, ref bounds);
+        }
+
+        if (raw)
+        {
+            // k[d] = decode_range(T[d].slice(T[d].indexOf('"') + 1)) với T là các thẻ mergeCell trong phần sau sheetData.
+            foreach (Match merge in MergeCell.Matches(tail))
+            {
+                sheet.Merges.Add(Address.DecodeRange(merge.Value[(merge.Value.IndexOf('"') + 1)..]));
+            }
+
+            // Ô rỗng của vùng siêu liên kết (kiểu "z", không có giá trị) đọc ra như ô không có: bỏ qua.
+            if (sheet.Ref is null && bounds.EC >= bounds.SC && bounds.ER >= bounds.SR)
+            {
+                sheet.Ref = Address.EncodeRange(bounds);
+            }
+
+            return sheet;
         }
 
         foreach (Match link in Hyperlink.Matches(tail))
@@ -1459,12 +1579,30 @@ internal sealed class XlsxReader
                 cell.V = ParseBool(cell.V as string);
                 break;
             case "d":
-                cell.V = new JsDate(ParseDateString(cell.V as string));
+                if (raw)
+                {
+                    // Không cellDates: A.v = datenum(parseDate(v, 1)), A.t = "n".
+                    cell.V = DateToNumber(ParseDateString(cell.V as string));
+                    cell.T = "n";
+                }
+                else
+                {
+                    cell.V = new JsDate(ParseDateString(cell.V as string));
+                }
+
                 break;
             case "e":
                 cell.W = cell.V as string;
                 cell.V = cell.W is not null && ErrorCodes.TryGetValue(cell.W, out var code) ? code : null;
                 break;
+        }
+
+        if (raw)
+        {
+            // sheet_to_json với raw: true chỉ đọc giá trị: chữ định dạng (w) không dùng tới, và không cellDates thì không
+            // đổi ô số mang định dạng ngày.
+            sheet.Set(address, cell);
+            return;
         }
 
         object numFmt = 0.0;

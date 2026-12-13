@@ -21,6 +21,9 @@ export type Commune = { code: string; name: string };
 
 export type DatasetKind = "hivinfo" | "hmed" | "a6" | "tt05";
 
+/** Thông tin tệp HMED (tệp đang dùng hay đã gỡ): cơ sở, tỉnh cũ, ngày khám mới nhất ("yyyy-mm-dd" hoặc rỗng). */
+export type HmedFileInfo = { facilities: string[]; provinces: string[]; maxVisitDate: string };
+
 export type Dataset = {
   id: number;
   kind: DatasetKind;
@@ -30,11 +33,21 @@ export type Dataset = {
   importedAt: string;
   rowCount: number;
   active: boolean;
+  hmed?: HmedFileInfo;
 };
 
 export type DataList = { datasets: Dataset[]; storageBytes: number };
 
 export type ImportReply = { cancelled: true } | { cancelled?: false; dataset: Dataset; cases: number; secondary: number; warnings: string[] };
+
+/** Tệp HMED không nạp: bỏ qua vì trùng, hoặc từ chối vì không đọc được. */
+export type FileNote = { name: string; reason: string };
+
+/** Kết quả nạp HMED: các tệp đã lưu, tệp trùng bị bỏ qua, tệp lỗi bị từ chối. */
+export type HmedImportReply = { cancelled: true } | { cancelled?: false; accepted: Dataset[]; skipped: FileNote[]; rejected: FileNote[] };
+
+/** Nạp HMED: thay mọi tệp đang dùng, hoặc thêm vào. */
+export type ImportMode = "replace" | "append";
 
 /** Thẻ tuyến trên màn Chọn tuyến (concept đã duyệt). */
 export const TIER_CARDS: { id: TierId; name: string; sub: string; level: number }[] = [
@@ -97,7 +110,7 @@ export const SOURCES: { kind: DatasetKind; name: string; use: string; tiers: Tie
 ];
 
 /** Nguồn bản này đã nạp được; các nguồn khác hiện thẻ chỉ đọc. */
-export const IMPORTABLE: DatasetKind[] = ["hivinfo"];
+export const IMPORTABLE: DatasetKind[] = ["hivinfo", "hmed"];
 
 export function sourcesFor(tier: TierId | null) {
   return SOURCES.filter((s) => tier === null || s.tiers.includes(tier));
@@ -146,6 +159,22 @@ export function formatBytes(bytes: number): string {
 export function datasetLine(d: Dataset, now: Date = new Date()): string {
   const saved = formatStamp(d.importedAt, now);
   return `Xuất ngày ${formatDate(d.exportDate)} · ${formatNumber(d.rowCount)} dòng · đã lưu trên máy từ ${saved}`;
+}
+
+/** Cột "Tỉnh / Cơ sở" của danh sách tệp HMED, như HEAD 1.0: tỉnh, rồi tối đa hai cơ sở kèm số cơ sở còn lại. */
+export function hmedOrigin(info: HmedFileInfo | undefined): string {
+  if (!info) return "Không rõ";
+  const provinces = info.provinces.join(", ");
+  const f = info.facilities;
+  const facilities = f.length <= 2 ? f.join("; ") : `${f.slice(0, 2).join("; ")} (+${f.length - 2})`;
+  return [provinces, facilities].filter(Boolean).join(" · ") || "Không rõ";
+}
+
+/** Ngày khám mới nhất giữa các tệp HMED (chuỗi ISO so được theo thứ tự chữ). */
+export function hmedLatestVisit(files: Dataset[]): string | null {
+  let latest = "";
+  for (const f of files) if (f.hmed && f.hmed.maxVisitDate > latest) latest = f.hmed.maxVisitDate;
+  return latest || null;
 }
 
 /** Thông báo cho lỗi nạp tệp (mã của BridgeException ở WorkBridge). */

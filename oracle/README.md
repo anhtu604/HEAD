@@ -267,7 +267,11 @@ tài khoản tỉnh cũ (Bình Dương, Hồ Chí Minh xuất hai lần, Long An
   - nhóm đối tượng ghép.
 - **Ca chuyển OPC:**
   - nối theo CCCD, CMND, BHYT, họ tên + năm sinh + giới + ngày XNKĐ; chuỗi ba cơ sở;
-  - ca bị từ chối theo từng lý do nghi trùng.
+  - ca bị từ chối theo từng lý do nghi trùng;
+  - đợt mới chồng lên đợt cũ 10, 25, 30 ngày (nối được) và 31, 45 ngày (chồng lấn); chuỗi ba cơ sở chồng 10 và 40 ngày;
+  - nhóm nghi trùng có hai lý do (mâu thuẫn thông tin và khớp mơ hồ theo địa chỉ), lý do chính không phải lý do đầu.
+- **Đợt điều trị không có ngày** (chỉ có loại bệnh nhân), cả trong bản xuất lại: HEAD 1.0 xếp đợt bằng `localeCompare`,
+  ô trống đứng trước ngày.
 - **Trùng:**
   - trùng UUID giữa hai lần xuất và trong cùng sheet;
   - cùng cơ sở + mã bệnh án khác UUID.

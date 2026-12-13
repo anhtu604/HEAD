@@ -342,10 +342,10 @@ internal sealed class BridgeHost(
             return;
         }
 
-        if (method is "data.remove")
+        if (method is "data.remove" && (p?["id"]?.GetValue<long>() is not { } removing || work.KindOf(removing) is not Head.Data.DatasetKinds.Hmed))
         {
-            // Bộ dữ liệu đổi: bỏ dữ liệu phân tích đang giữ trong bộ nhớ. Đổi tuyến thì không cần: analysis.run so tuyến
-            // và chỉ tính lại phần theo tuyến.
+            // Bộ HIV INFO đổi: bỏ dữ liệu phân tích đang giữ trong bộ nhớ. Đổi tuyến thì không cần: analysis.run so tuyến
+            // và chỉ tính lại phần theo tuyến. Gỡ tệp HMED không đổi phân tích HIV INFO.
             analysis.Forget();
         }
 
@@ -553,15 +553,40 @@ internal sealed class BridgeHost(
             return;
         }
 
+        var hmed = kind == Head.Data.DatasetKinds.Hmed;
+        var replace = p?["mode"]?.GetValue<string>() != "append";
+        IReadOnlyList<HmedKnownFile> known = [];
+        if (hmed)
+        {
+            try
+            {
+                known = work.HmedKnownFiles();
+            }
+            catch (BridgeException ex)
+            {
+                Volatile.Write(ref importing, 0);
+                Respond(id, "data.import", () => throw ex);
+                return;
+            }
+        }
+
         _ = Task.Run(() =>
         {
             Func<JsonNode?> finish;
             try
             {
-                var paths = window.ShowOpenFile("Chọn tệp HIV INFO", null, false, [("Bảng tính HIV INFO (.xlsx, .csv)", ["*.xlsx", "*.csv"])]);
+                var paths = hmed
+                    ? window.ShowOpenFile("Chọn tệp HMED", null, true, [("Bảng tính HMED (.xlsx)", ["*.xlsx"])])
+                    : window.ShowOpenFile("Chọn tệp HIV INFO", null, false, [("Bảng tính HIV INFO (.xlsx, .csv)", ["*.xlsx", "*.csv"])]);
                 if (paths is not { Length: > 0 } || string.IsNullOrEmpty(paths[0]))
                 {
                     finish = () => new JsonObject { ["cancelled"] = true };
+                }
+                else if (hmed)
+                {
+                    // Nhiều tệp, mỗi tệp theo một tài khoản HMED; phân tích HIV INFO đang giữ không đổi.
+                    var plan = work.PrepareHmedImport(paths.Where(x => !string.IsNullOrEmpty(x)).ToList(), replace, known);
+                    finish = () => work.CommitHmedImport(plan);
                 }
                 else
                 {

@@ -1,7 +1,7 @@
 // Tuyến đã chọn và danh sách bộ dữ liệu của phiên đang mở; nạp tệp qua hộp thoại của hệ điều hành.
 import { useCallback, useEffect, useState } from "react";
 import { BridgeRequestError, type Bridge } from "../bridge";
-import { importErrorText, type DataList, type DatasetKind, type ImportReply, type TierSelection } from "./work";
+import { importErrorText, type DataList, type DatasetKind, type FileNote, type HmedImportReply, type ImportMode, type ImportReply, type TierSelection } from "./work";
 
 export function useWorkspace(bridge: Bridge) {
   const [tier, setTier] = useState<TierSelection | null | undefined>(undefined);
@@ -27,22 +27,35 @@ export function useWorkspace(bridge: Bridge) {
   return { loaded: tier !== undefined && data !== null, tier: tier ?? null, data, active, error, refresh, setTier };
 }
 
-export type ImportOutcome = { cases: number; secondary: number; warnings: string[] };
+export type ImportOutcome =
+  | { kind: "cases"; cases: number; secondary: number; warnings: string[] }
+  | { kind: "files"; accepted: number; skipped: FileNote[]; rejected: FileNote[] };
 
-/** Nạp một loại nguồn: mở hộp thoại chọn tệp ở C#, chờ đọc và kiểm tra xong. Bấm Hủy trong hộp thoại thì không báo gì. */
+/**
+ * Nạp một loại nguồn: mở hộp thoại chọn tệp ở C#, chờ đọc và kiểm tra xong. Bấm Hủy trong hộp thoại thì không báo gì.
+ * HMED chọn được nhiều tệp, `mode` là thay mọi tệp đang dùng hay thêm vào.
+ */
 export function useImport(bridge: Bridge, kind: DatasetKind, onImported: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
 
-  const run = useCallback(async () => {
+  const run = useCallback(async (mode: ImportMode = "replace") => {
     setBusy(true);
     setError(null);
     setOutcome(null);
     try {
+      if (kind === "hmed") {
+        const reply = await bridge.call<HmedImportReply>("data.import", { kind, mode }, { wait: "unbounded" });
+        if (!reply.cancelled) {
+          setOutcome({ kind: "files", accepted: reply.accepted.length, skipped: reply.skipped, rejected: reply.rejected });
+          if (reply.accepted.length > 0) onImported();
+        }
+        return;
+      }
       const reply = await bridge.call<ImportReply>("data.import", { kind }, { wait: "unbounded" });
       if (!reply.cancelled) {
-        setOutcome({ cases: reply.cases, secondary: reply.secondary, warnings: reply.warnings });
+        setOutcome({ kind: "cases", cases: reply.cases, secondary: reply.secondary, warnings: reply.warnings });
         onImported();
       }
     } catch (e) {

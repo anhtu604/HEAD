@@ -8,6 +8,8 @@ import {
   formatBytes,
   formatDate,
   formatStamp,
+  hmedLatestVisit,
+  hmedOrigin,
   importErrorText,
   placeTitle,
   sourcesFor,
@@ -95,5 +97,25 @@ describe("nguồn dữ liệu", () => {
     expect(importErrorText("file.invalid", "Không nhận diện được Tỉnh/TP hiện tại.")).toBe("Không nhận diện được Tỉnh/TP hiện tại.");
     expect(importErrorText("data.busy", "")).toMatch(/^Đang nạp/);
     expect(importErrorText("internal", "")).toBe("Không nạp được tệp.");
+  });
+
+  it("danh sách tệp HMED: tỉnh và cơ sở, ngày khám mới nhất", () => {
+    expect(hmedOrigin({ facilities: ["OPC 1", "OPC 2", "OPC 3", "OPC 4"], provinces: ["Tỉnh An Hòa"], maxVisitDate: "" })).toBe("Tỉnh An Hòa · OPC 1; OPC 2 (+2)");
+    expect(hmedOrigin({ facilities: ["OPC 1"], provinces: [], maxVisitDate: "" })).toBe("OPC 1");
+    expect(hmedOrigin({ facilities: [], provinces: [], maxVisitDate: "" })).toBe("Không rõ");
+    expect(hmedOrigin(undefined)).toBe("Không rõ");
+    const file = (id: number, maxVisitDate: string): Dataset => ({
+      id,
+      kind: "hmed",
+      fileName: `HMED_${id}.xlsx`,
+      fingerprint: "0000·0000",
+      exportDate: "2026-11-28",
+      importedAt: "2026-12-01T01:20:00.000Z",
+      rowCount: 10,
+      active: true,
+      hmed: { facilities: [], provinces: [], maxVisitDate },
+    });
+    expect(hmedLatestVisit([file(1, "2026-11-25"), file(2, "2026-11-27"), file(3, "")])).toBe("2026-11-27");
+    expect(hmedLatestVisit([file(1, "")])).toBeNull();
   });
 });
