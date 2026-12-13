@@ -124,6 +124,7 @@ tượng "Nghi ngờ", nơi lấy máu của nhóm lao/nghi AIDS đồng ý XNNM
 | `map` | Bản đồ theo xã (phần tính số của `St`, chép nguyên các bước): `epi` trên dữ liệu phân tích với 11 chỉ số `Qi`, `quality` trên dữ liệu thô lọc theo ngày tính còn sống với 4 chỉ số chất lượng `[tỷ lệ, mẫu số, tử số]`; cả hai có khóa tập tỉnh, số hồ sơ không ghép được, tháng đánh giá, xã trong bộ lọc địa bàn, khóa xã của hồ sơ trong từng xã. Mỗi lượt thứ ba (từ lượt 4) thêm bộ lọc khu vực, xã hoặc cả hai | `CommuneMap` |
 | `lists` | Danh sách hồ sơ của các mục chất lượng (`zzQItems`): theo từng mục, nhóm, nhãn, có gộp trùng hay không, số hồ sơ, mã băm SHA-256 của danh sách số dòng nối bằng dấu phẩy, và danh sách số dòng khi không quá 40 | `QualityAggregator.ListItems`, `Select` |
 | `phcrState`, `issues`, `phcr` | Tab Vấn đề (`sa`): tham số PHCR của lượt (từ lượt 3, bộ ngẫu nhiên riêng: k, SD, tháng T, ngưỡng tháng theo tỉnh); mỗi cảnh báo có mã, mức, nhóm, trọng số, lời mô tả, số hồ sơ liên quan, mã băm SHA-256 số dòng (kèm số dòng khi không quá 40), kiểm tra (`Gt`), khoanh vùng (`Vn`); `phcr` là `evaluatePhcrAll` của lượt: tháng T, cửa sổ, nền, từng xã (số đếm, TB, SD, ngưỡng, mức, tiêu chí, số hồ sơ của X và tháng T), xã cảnh báo, tóm tắt theo tỉnh | `IssueFinder`, `Phcr` |
+| `qualityTables` | Bảng xuất Excel của từng mục chất lượng (`zzBuildQualityTable(item, rows, true)`): nhóm, nhãn, số hồ sơ, tên trang (`zzSheetName`, khi mục có hồ sơ), mã băm SHA-256 của bảng (tiêu đề, ô chữ/số/ngày, ô tô đỏ, có cột lỗi logic, có cột Mã BN); bảng đầy đủ khi không quá 10 dòng, hoặc mọi mục ở lượt đầu của tệp, bảng không quá 400 dòng | `QualityAggregator.Table`, `SheetName` |
 | `reports` | 19 bảng của tab Báo cáo: `ci(A, En(bench, A))` và `pi(Q, pn(), Rn(raw))`; các lượt xen kẽ chế độ giữ ca phụ (`secKeep`) và số hồ sơ đã gỡ khỏi gộp trùng (`unmerged`) | `ReportTables` |
 
 Ngoài các lượt, tệp có `geo`: địa giới đã chiếu của từng tập tỉnh gặp trong các lượt (khóa là mã tỉnh nối bằng dấu phẩy;
@@ -135,6 +136,10 @@ Mỗi tệp giả có thêm `files[i][0].reasons`: với mọi hồ sơ có cờ
 từng cờ (`logicErrorDetail`) và lý do trùng (`zzDupReasons`, có bảng gộp trùng, CCCD trùng khác người và nhóm nghi trùng
 của lần nạp). Mỗi bảng ngẫu nhiên có `input.reasons` (chỉ nội dung cần rà soát), để đủ 15 loại cờ. So với HEAD 2.0 ở
 `QualityAggregator.LogicDetail`, `DuplicateReasons` (`QualityListParityTests`).
+
+Trước các lượt của mỗi bảng ngẫu nhiên, `zzDedupMaster` và `zzCccdConflict` được đặt lại rỗng (bảng ngẫu nhiên không có
+bảng gộp trùng, CCCD trùng khác người): nếu không, lý do trùng trong `qualityTables` của bảng sẽ còn trạng thái của tệp giả
+nạp trước đó.
 
 Mỗi tệp và bảng có thêm phần tử thứ ba: các lượt riêng của tab Vấn đề (24 mỗi tệp, 8 mỗi bảng; bộ ngẫu nhiên riêng),
 mỗi lượt có tuyến, ngưỡng ngẫu nhiên thay cho `thresholds` của tuyến (đủ các chế độ, có giá trị thiếu và loại bị bỏ;
@@ -150,7 +155,7 @@ Chưa gồm phần khóa bộ lọc tỉnh, xã theo tuyến (`applyTierScopeToC
 node oracle/export-probes.cjs
 ```
 
-Cần `oracle/out/epi.oracle.json` (chạy `epi-probes` trước). Ghi `oracle/out/export.oracle.json`: 33 sổ Excel do SheetJS
+Cần `oracle/out/epi.oracle.json` và các tệp giả trong `oracle/out/epi/` (chạy `epi-probes` trước). Ghi `oracle/out/export.oracle.json`: 171 sổ Excel do SheetJS
 0.18.5 của HEAD 1.0 ghi ra (`XLSX.write`, `type: "array"`), mỗi sổ là danh sách phần của gói zip theo đúng thứ tự (đường
 dẫn và nội dung). SheetJS được nạp lại cho từng sổ, vì bảng định dạng số của nó là biến toàn cục.
 
@@ -158,10 +163,14 @@ dẫn và nội dung). SheetJS được nạp lại cho từng sổ, vì bảng 
 |---|---|
 | `report-0` … `report-27` | "Báo cáo 19 bảng" của 28 lượt trong `epi.oracle.json`: chép phần dựng sổ của `la()` (trang "Bo loc" rồi mỗi bảng `[[tiêu đề], [], tiêu đề cột, …dòng]`, tên trang `n()`, độ rộng cột 10–45). Tuyến, khối KVPN, kỳ báo cáo lấy từ lượt; nguồn, ngày tạo, bộ lọc đang áp dụng, ngày chốt và ngày tính còn sống (có cả ô trống) lấy từ danh sách giả trong tệp |
 | `report-naming` | Tên trang trùng, có ký tự cấm, dài quá 31 ký tự, rỗng; KVPN hai cấp; số gỡ gộp trùng 1.234 |
+| `quality-0` … `quality-131` | "Danh sách chất lượng dữ liệu" của mọi lượt có bảng đầy đủ cho mọi mục có hồ sơ: chép `zzQExport` (trang "Muc luc", mỗi mục một trang, độ rộng cột, bộ lọc tự động) rồi `patchQualityXlsxBytes` với JSZip 3.10.1 nằm đầu `legacy/src/vendor/pptxgen.js` (nạp bằng `vm`, như trong trình duyệt): ô tô đỏ, cố định cột và hàng. Bảng lấy từ `qualityTables`; nguồn, ngày, bộ lọc giả như `report-*` |
+| `dedup-<tệp>-all`, `-province`, `-every7` | "Danh sách gộp trùng" (`exportDedupExcel`, chưa có quyết định gỡ trùng) của hai tệp giả trong `out/epi`, nạp lại như hàm `Bi`; phạm vi là mọi hồ sơ, hồ sơ của một tỉnh, một trong bảy hồ sơ |
 | `sheet-text`, `sheet-numbers`, `sheet-dates`, `sheet-shape` | `aoa_to_sheet` với chữ có ký tự điều khiển, khoảng trắng đầu cuối, xuống dòng, ký tự cần thoát; số nguyên, thập phân, âm, rất lớn, rất nhỏ; ngày 1899, 1900, 1911, 1944, 1960, 1975 với nhiều định dạng; ô `null`, dòng rỗng, độ rộng cột |
 
 Phần cần cho việc dựng sổ được mở thêm ở `lib/legacy-app.cjs`: `excel.excelDateCell`, `excel.aoaToSheetVi`,
-`excel.fmtDateVi`. So với HEAD 2.0 ở `XlsxWriter` và `ReportWorkbook` (`tests/Head.Parity.Tests/ExportParityTests.cs`):
+`excel.fmtDateVi`, `qualityExport` (`zzBuildQualityTable`, `zzSheetName`, `patchQualityXlsxBytes`, `zzExcelColLetters`,
+`isIdentifiedExportAllowed`), `dedupExport` (`HEADDedup`, `formatRawDateCell`). So với HEAD 2.0 ở `XlsxWriter`,
+`ReportWorkbook`, `QualityWorkbook`, `DedupWorkbook` (`tests/Head.Parity.Tests/ExportParityTests.cs`):
 mọi phần của mọi sổ giống từng byte.
 
 Khác biệt đã biết, không chép: trong HEAD 1.0, bảng định dạng số toàn cục của SheetJS còn giữ các định dạng của tệp đã

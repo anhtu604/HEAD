@@ -39,7 +39,13 @@ public sealed class ExportParityTests
     {
         var c = Root.GetProperty("cases").EnumerateArray().First(x => x.GetProperty("name").GetString() == name);
         var input = c.GetProperty("input");
-        var sheets = c.GetProperty("kind").GetString() == "report" ? ReportSheets(input) : PlainSheets(input);
+        var sheets = c.GetProperty("kind").GetString() switch
+        {
+            "report" => ReportSheets(input),
+            "quality" => QualitySheets(input),
+            "dedup" => DedupSheets(input),
+            _ => PlainSheets(input),
+        };
         var mine = XlsxWriter.Parts(sheets);
         var theirs = c.GetProperty("parts").EnumerateArray()
             .Select(p => (Path: p.GetProperty("path").GetString()!, Content: p.GetProperty("content").GetString()!)).ToList();
@@ -104,6 +110,75 @@ public sealed class ExportParityTests
             [.. t.GetProperty("rows").EnumerateArray().Select(r => (IReadOnlyList<ReportCell>)[.. r.EnumerateArray().Select(Cell)])])).ToList();
         return ReportWorkbook.Sheets(info, tables);
     }
+
+    private static IReadOnlyList<XlsxSheet> QualitySheets(JsonElement input)
+    {
+        var info = new QualityExportInfo(
+            Meta(input.GetProperty("meta")),
+            input.GetProperty("source").GetString()!,
+            Date(input.GetProperty("lifeCutoff")),
+            Date(input.GetProperty("cutoff")),
+            input.GetProperty("created").GetDouble(),
+            [.. input.GetProperty("filters").EnumerateArray().Select(f => (f[0].GetString()!, f[1].GetString()!))],
+            input.GetProperty("period").GetString()!,
+            input.GetProperty("comparison").GetString()!);
+        var items = input.GetProperty("items").EnumerateArray().Select(i => new QualityExportItem(
+            i.GetProperty("sec").GetString()!,
+            i.GetProperty("label").GetString()!,
+            i.GetProperty("n").GetInt32(),
+            i.GetProperty("table").ValueKind == JsonValueKind.Object ? QualityTableOf(i.GetProperty("table")) : null)).ToList();
+        return QualityWorkbook.Sheets(info, items);
+    }
+
+    private static Head.Engine.Quality.QualityTable QualityTableOf(JsonElement t) => new(
+        [.. t.GetProperty("headers").EnumerateArray().Select(h => h.GetString()!)],
+        [.. t.GetProperty("rows").EnumerateArray().Select(r => (IReadOnlyList<Head.Engine.Quality.QualityCell>)[.. r.EnumerateArray().Select(QualityCellOf)])],
+        [.. t.GetProperty("highlights").EnumerateArray().Select(h => (IReadOnlySet<int>)h.EnumerateArray().Select(x => x.GetInt32()).ToHashSet())],
+        t.GetProperty("hasLogic").GetBoolean(),
+        t.GetProperty("patientCode").GetBoolean());
+
+    private static Head.Engine.Quality.QualityCell QualityCellOf(JsonElement c)
+    {
+        if (c.TryGetProperty("s", out var s))
+        {
+            return Head.Engine.Quality.QualityCell.Str(s.GetString()!);
+        }
+
+        if (c.TryGetProperty("n", out var n))
+        {
+            return Head.Engine.Quality.QualityCell.Num(n.GetDouble());
+        }
+
+        var f = Head.Domain.Js.JsLocalTime.Fields(Head.Domain.Js.JsLocalTime.UtcToLocal(c.GetProperty("d").GetDouble()));
+        return Head.Engine.Quality.QualityCell.Day(new DateOnly((int)f.Year, f.Month + 1, f.Day));
+    }
+
+    private static readonly Dictionary<string, Head.Engine.Intake.IntakeResult> Intakes = [];
+
+    /// <summary>Danh sách gộp trùng của tệp giả trong out/epi, nạp như <see cref="EpiParityTests"/>.</summary>
+    private static IReadOnlyList<XlsxSheet> DedupSheets(JsonElement input)
+    {
+        var file = input.GetProperty("file").GetString()!;
+        Head.Engine.Intake.IntakeResult intake;
+        lock (Intakes)
+        {
+            if (!Intakes.TryGetValue(file, out intake!))
+            {
+                var epi = Oracle.Load("epi.oracle.json");
+                var today = Oracle.Date(epi.GetProperty("today"))!.Value;
+                var exportDate = Oracle.Date(epi.GetProperty("exportDate"))!.Value;
+                var table = Head.Import.SpreadsheetImport.Read(File.ReadAllBytes(Path.Combine(Oracle.OutDirectory(), "epi", file)), file);
+                intake = Head.Engine.Intake.CaseIntake.Prepare(table, new Head.Engine.Intake.IntakeOptions(exportDate, today.Year));
+                Intakes[file] = intake;
+            }
+        }
+
+        var scope = input.GetProperty("scope").EnumerateArray().Select(x => x.GetInt32()).ToHashSet();
+        return DedupWorkbook.Sheets(Head.Engine.Intake.DedupList.Rows(intake, scope));
+    }
+
+    private static TierMeta Meta(JsonElement m) =>
+        new(Str(m, "id"), Str(m, "label"), Str(m, "shortLabel"), Str(m, "areaLabel"), Str(m, "fullLabel"), Str(m, "compareLabel"));
 
     private static ReportCell Cell(JsonElement v) => v.ValueKind switch
     {

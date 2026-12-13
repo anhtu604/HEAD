@@ -159,6 +159,249 @@ function reportWorkbook(XLSX, app, input) {
   return XLSX.write(t, { bookType: "xlsx", type: "array", compression: !0 });
 }
 
+// JSZip 3.10.1 nằm đầu gói PptxGenJS của HEAD 1.0 (legacy/src/vendor/pptxgen.js), nạp vào window như trình duyệt.
+function loadJsZip() {
+  const vm = require("node:vm");
+  const ctx = { console, setTimeout, clearTimeout, setImmediate, Uint8Array, ArrayBuffer, Promise, TextEncoder, TextDecoder };
+  ctx.window = ctx;
+  ctx.self = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(LEGACY, "src", "vendor", "pptxgen.js"), "utf8"), ctx);
+  return ctx.JSZip;
+}
+
+// Sổ "Danh sách chất lượng dữ liệu": chép phần dựng sổ của zzQExport (legacy/src/app.js) đến patchQualityXlsxBytes, thay
+// biến trạng thái bằng đầu vào như reportWorkbook; bảng của từng mục (zzBuildQualityTable) lấy từ qualityTables của
+// epi.oracle.json.
+async function qualityWorkbook(XLSX, app, JSZip, input) {
+  const { excelDateCell, aoaToSheetVi, fmtDateVi } = app.excel;
+  const { zzSheetName, patchQualityXlsxBytes, zzExcelColLetters } = app.qualityExport;
+  const reportDate = (date) => fmtDateVi(date, "—");
+  const sn = (t) => fmtDateVi(t, "–");
+  const meta = input.meta;
+  const ve = input.source;
+  const lifeCutoff = localDate(input.lifeCutoff);
+  const z = localDate(input.cutoff);
+  const created = new Date(input.created);
+  const un = () => [...input.filters, ["Kỳ báo cáo", input.period], ["So sánh theo năm", input.comparison]];
+  const t = input.items;
+  const e = XLSX.utils.book_new(),
+    n = new Set(["muc luc"]),
+    i = [
+      ["DANH SÁCH CHẤT LƯỢNG DỮ LIỆU HIV INFO — " + meta.fullLabel],
+      ["Tuyến công tác", meta.label],
+      ...(meta.areaLabel ? [["Đơn vị / Địa bàn", meta.areaLabel]] : []),
+      ["Nguồn", ve],
+      ["Mốc kỳ báo cáo (tính tại)", excelDateCell(lifeCutoff) || reportDate(lifeCutoff)],
+      ["Ngày chốt dữ liệu", excelDateCell(z) || sn(z)],
+      ["Ngày tạo", excelDateCell(created, !0)],
+      ["Chú thích", "Ô tô đỏ là trường gây lỗi"],
+      [],
+      ["BỘ LỌC ĐANG ÁP DỤNG"],
+      ...un(),
+      [],
+      ["STT", "Nhóm", "Mục", "Số hồ sơ", "Sheet"],
+    ],
+    s = [],
+    sheetPatches = [];
+  t.forEach((o, l) => {
+    const count = o.n;
+    let h = "";
+    if (count) {
+      h = zzSheetName(o, l, n);
+      const tbl = {
+        aoa: [o.table.headers, ...o.table.rows.map((r) => r.map(decodeCell))],
+        headers: o.table.headers,
+        rows: o.table.rows,
+        highlights: o.table.highlights.map((x) => new Set(x)),
+        hasLogic: o.table.hasLogic,
+        includePatientCode: o.table.patientCode,
+      };
+      const prefixRows = tbl.hasLogic
+        ? [[`${o.sec} — ${o.label}`], ["Ô tô đỏ là trường gây lỗi"]]
+        : [[`${o.sec} — ${o.label}`]];
+      const sheetAoa = [...prefixRows, ...tbl.aoa];
+      const headerRow0 = prefixRows.length;
+      const dataStartRow1 = headerRow0 + 2;
+      const sheetNum = s.length + 2;
+      const highlightRefs = new Set();
+      if (tbl.hasLogic) {
+        tbl.highlights.forEach((colSet, rIdx) => {
+          const excelRow1 = dataStartRow1 + rIdx;
+          for (const cIdx of colSet) {
+            highlightRefs.add(`${zzExcelColLetters(cIdx)}${excelRow1}`);
+          }
+        });
+      }
+      const freezeX = tbl.includePatientCode ? 3 : 2;
+      const freezeY = headerRow0 + 1;
+      s.push({
+        name: h,
+        aoa: sheetAoa,
+        headers: tbl.headers,
+        headerRow0,
+        rowCount: tbl.rows.length,
+        autoFilter: tbl.hasLogic,
+      });
+      sheetPatches.push({
+        sheetNum,
+        highlightRefs,
+        freeze: { xSplit: freezeX, ySplit: freezeY },
+      });
+    }
+    i.push([l + 1, o.sec, o.label, count, h || "(không có hồ sơ)"]);
+  });
+  const a = aoaToSheetVi(XLSX, i);
+  ((a["!cols"] = [{ wch: 6 }, { wch: 30 }, { wch: 70 }, { wch: 10 }, { wch: 32 }]),
+    XLSX.utils.book_append_sheet(e, a, "Muc luc"));
+  for (const item of s) {
+    const c = aoaToSheetVi(XLSX, item.aoa);
+    c["!cols"] = item.headers.map((h) =>
+      h === "STT"
+        ? { wch: 7 }
+        : h === "Mã BN"
+          ? { wch: 16 }
+          : h === "Dòng trong file HIV INFO"
+            ? { wch: 12 }
+            : h === "Số lỗi logic"
+              ? { wch: 13 }
+              : h === "Lỗi logic"
+                ? { wch: 44 }
+                : h === "Nội dung cần rà soát"
+                  ? { wch: 48 }
+                  : { wch: Math.min(30, Math.max(12, String(h).length + 2)) },
+    );
+    if (item.autoFilter && item.headers.length > 0) {
+      const lastCol = zzExcelColLetters(item.headers.length - 1);
+      const startRow1 = item.headerRow0 + 1;
+      const endRow1 = startRow1 + item.rowCount;
+      c["!autofilter"] = { ref: `A${startRow1}:${lastCol}${endRow1}` };
+    }
+    XLSX.utils.book_append_sheet(e, c, item.name);
+  }
+  const rawBytes = XLSX.write(e, { bookType: "xlsx", type: "array", compression: !0 });
+  return patchQualityXlsxBytes(rawBytes, JSZip, sheetPatches);
+}
+
+// Sổ danh sách chất lượng của các lượt đầu (dữ liệu nhỏ) trong epi.oracle.json: mọi mục có bảng đầy đủ.
+function qualityCases(epi) {
+  const runs = [];
+  for (const group of ["files", "tables"]) {
+    for (const pair of epi[group]) {
+      for (const r of pair[1]) {
+        if (r.qualityTables && r.qualityTables.every((q) => !q.n || q.table)) runs.push(r);
+      }
+    }
+  }
+  return runs.map((r, k) => {
+    const cutoff = r.cutoff && r.cutoff.$date ? r.cutoff.$date.slice(0, 10) : null;
+    return {
+      name: `quality-${k}`,
+      kind: "quality",
+      input: {
+        meta: r.meta,
+        source: SOURCES[k % SOURCES.length],
+        lifeCutoff: k % 4 === 1 ? null : cutoff,
+        cutoff: k % 5 === 3 ? null : cutoff,
+        created: Date.UTC(2026, 11, 13, 7, 41, 3, 500) + k * 3600000,
+        filters: FILTER_SETS[k % FILTER_SETS.length],
+        period: `${r.period.y1}–${r.period.y2}, tháng ${r.period.m1}–${r.period.m2}`,
+        comparison: k % 2 ? "Cả năm" : `So sánh cùng kỳ tháng ${r.period.m1}–${r.period.m2} các năm`,
+        items: r.qualityTables.map((q) => ({ sec: q.sec, label: q.label, n: q.n, table: q.table || null })),
+      },
+    };
+  });
+}
+
+// Sổ "Danh sách gộp trùng": chép exportDedupExcel (legacy/src/app.js) khi chưa có quyết định gỡ trùng (dedupPending và
+// dedupUnmergedSrcs rỗng), phạm vi đang xem (dn()) thay bằng danh sách số dòng của đầu vào.
+function dedupWorkbook(XLSX, app, input) {
+  const { excelDateCell, aoaToSheetVi } = app.excel;
+  const { HEADDedup, formatRawDateCell } = app.dedupExport;
+  const { H } = app.fn;
+  const bt = app.map.bt;
+  const { Xt, vi, rawBySrc } = input.state;
+  const inScopeSrcs = new Set(input.scope);
+  const inScopeGroups = vi.filter((g) => {
+    const mems = g.members || g.rows || [g.master, ...(g.removed || [])];
+    return mems.some((src) => inScopeSrcs.has(src));
+  });
+  const header = ["Nhóm", "Bước", "Khóa đầy đủ", "Vai trò", "Dòng file", "Mã BN", "Họ tên", "Giới", "Năm sinh", "CCCD", "CMND", "Ngày XNKĐ", "Trạng thái gỡ"];
+  const rows = [header];
+  let groupNo = 0;
+  const pushRow = (num, step, fullKey, role, src, statusText) => {
+    const rec = rawBySrc.get(src);
+    const raw = (rec && rec._raw) || {};
+    rows.push([
+      num,
+      HEADDedup.STEP_LABELS[step] || step,
+      fullKey,
+      role,
+      src,
+      Xt.patientCode ? H(raw[Xt.patientCode]) : "",
+      Xt.name ? H(raw[Xt.name]) : "",
+      Xt.sex ? H(raw[Xt.sex]) : "",
+      Xt.birth ? H(raw[Xt.birth]) : "",
+      Xt.cccd ? H(raw[Xt.cccd]) : "",
+      Xt.cmnd ? H(raw[Xt.cmnd]) : "",
+      rec && rec.dxDate ? excelDateCell(rec.dxDate) : Xt.dx ? excelDateCell(bt(raw[Xt.dx])) || formatRawDateCell(raw[Xt.dx]) : "",
+      statusText,
+    ]);
+  };
+  for (const g of inScopeGroups) {
+    groupNo++;
+    const sel = new Set();
+    const fullKey = HEADDedup.formatGroupKey(g, { reveal: true });
+    const mems = g.members || [g.master, ...(g.removed || [])];
+    for (const src of mems) {
+      const isMaster = src === g.master;
+      const statusText = isMaster ? "Đang gộp" : sel.has(src) ? "Chọn gỡ (chưa áp dụng)" : "Đang gộp";
+      pushRow(groupNo, g.step, fullKey, isMaster ? "Ca chính" : "Đã gộp", src, statusText);
+    }
+  }
+  const wb = XLSX.utils.book_new();
+  const ws = aoaToSheetVi(XLSX, rows);
+  ws["!cols"] = [8, 12, 44, 11, 11, 16, 24, 9, 10, 16, 14, 13, 22].map((wch) => ({ wch }));
+  XLSX.utils.book_append_sheet(wb, ws, "Danh sach gop trung");
+  return XLSX.write(wb, { bookType: "xlsx", type: "array", compression: !0 });
+}
+
+// Danh sách gộp trùng của các tệp HIV INFO giả trong out/epi (do epi-probes.cjs ghi): gộp trùng như hàm Bi, phạm vi là
+// mọi hồ sơ, hồ sơ của một tỉnh, và một hồ sơ trong mỗi bảy hồ sơ.
+function dedupCases(app, epi) {
+  const { readTable } = require("./lib/read-table.cjs");
+  const cases = [];
+  for (const pair of epi.files) {
+    const file = pair[0].file;
+    const rawAll = readTable(path.join(__dirname, "out", "epi", file));
+    const cols = Object.keys(rawAll[0]);
+    const colMap = app.Ti(cols);
+    const kept = [];
+    const keptSrcs = [];
+    rawAll.forEach((row, idx) => {
+      if (!(colMap.caseType && app.dateUtils.isSecondaryCaseValue(row[colMap.caseType]))) {
+        kept.push(row);
+        keptSrcs.push(idx + 2);
+      }
+    });
+    app.setState({ colMap });
+    const dedup = app.wi(kept, cols, colMap, keptSrcs);
+    const raw = kept.map((row, i) => app.Ne(row, keptSrcs[i], colMap));
+    const deduped = dedup.rows.map((row, i) => app.Ne(row, dedup.srcs[i], colMap));
+    const state = { Xt: colMap, vi: dedup.audit, rawBySrc: new Map(raw.map((h) => [h._src, h])) };
+    const province = deduped.map((r) => r.province).filter(Boolean).sort()[0];
+    const scopes = [
+      ["all", deduped.map((r) => r._src)],
+      ["province", deduped.filter((r) => r.province === province).map((r) => r._src)],
+      ["every7", deduped.filter((r, i) => i % 7 === 0).map((r) => r._src)],
+    ];
+    for (const [label, scope] of scopes) {
+      cases.push({ name: `dedup-${file}-${label}`, kind: "dedup", input: { file, scope }, state });
+    }
+  }
+  return cases;
+}
+
 function sheetWorkbook(XLSX, app, input) {
   const wb = XLSX.utils.book_new();
   for (const s of input.sheets) {
@@ -316,7 +559,7 @@ function sheetCases() {
   ];
 }
 
-function main() {
+async function main() {
   const args = { out: path.join(__dirname, "out") };
   const argv = process.argv.slice(2);
   for (let i = 0; i < argv.length; i++) {
@@ -329,11 +572,17 @@ function main() {
   const epi = JSON.parse(fs.readFileSync(epiPath, "utf8"));
   const app = loadLegacyApp();
 
-  const cases = [...reportCases(epi), namingCase(), ...sheetCases()];
+  const JSZip = loadJsZip();
+  const cases = [...reportCases(epi), namingCase(), ...sheetCases(), ...qualityCases(epi), ...dedupCases(app, epi)];
   for (const c of cases) {
     const XLSX = freshXlsx();
-    const bytes = c.kind === "report" ? reportWorkbook(XLSX, app, c.input) : sheetWorkbook(XLSX, app, c.input);
+    const bytes =
+      c.kind === "report" ? reportWorkbook(XLSX, app, c.input)
+        : c.kind === "quality" ? await qualityWorkbook(XLSX, app, JSZip, c.input)
+          : c.kind === "dedup" ? dedupWorkbook(XLSX, app, { ...c.input, state: c.state })
+          : sheetWorkbook(XLSX, app, c.input);
     c.parts = unzip(bytes);
+    delete c.state;
   }
 
   fs.mkdirSync(args.out, { recursive: true });
@@ -342,4 +591,7 @@ function main() {
   console.log(`Đã ghi ${file}: ${cases.length} ca.`);
 }
 
-main();
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

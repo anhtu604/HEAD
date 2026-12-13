@@ -330,9 +330,9 @@ internal sealed class BridgeHost(
             return;
         }
 
-        if (method == "analysis.exportReport")
+        if (AnalysisBridge.ExportMethods.Contains(method))
         {
-            ExportReport(id, p);
+            SaveExport(id, method, p);
             return;
         }
 
@@ -404,17 +404,16 @@ internal sealed class BridgeHost(
     private int exporting;
 
     /// <summary>
-    /// <c>analysis.exportReport</c>: dựng sổ "Báo cáo 19 bảng" ở luồng nền, mở hộp thoại chọn thư mục (Photino không điền sẵn
-    /// được tên tệp trong hộp thoại lưu, nên HEAD đặt tên mặc định như HEAD 1.0), ghi tệp mới không ghi đè, rồi ghi nhật ký và
-    /// nhớ thư mục trên luồng giao diện. Mỗi lúc chỉ một lần xuất.
+    /// Lệnh xuất tệp (<c>analysis.exportReport</c>, <c>analysis.exportQuality</c>, <c>analysis.exportDedup</c>): dựng sổ Excel ở
+    /// luồng nền, mở hộp thoại chọn thư mục (Photino không điền sẵn được tên tệp trong hộp thoại lưu, nên HEAD đặt tên mặc định
+    /// như HEAD 1.0), ghi tệp mới không ghi đè, rồi ghi nhật ký và nhớ thư mục trên luồng giao diện. Mỗi lúc chỉ một lần xuất.
     /// </summary>
-    private void ExportReport(int id, JsonNode? p)
+    private void SaveExport(int id, string method, JsonNode? p)
     {
-        const string method = "analysis.exportReport";
         Func<ExportFile> build;
         try
         {
-            build = analysis.BeginExport(p, work.CurrentTier());
+            build = analysis.BeginExport(method, p, work.CurrentTier());
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

@@ -156,8 +156,10 @@ public sealed partial class IntakeParityTests
         IReadOnlyList<CaseRecord> raw,
         IReadOnlyList<CaseRecord> secondary,
         DuplicateState state,
-        JsonElement want)
+        JsonElement want,
+        DuplicateDetails? details = null)
     {
+        details ??= new DuplicateDetails(new Dictionary<int, int>(), new Dictionary<int, CccdConflict>(), new Dictionary<int, SuspectGroup>());
         var today = Oracle.Date(EpiRoot.GetProperty("today"))!.Value;
         var exportDate = Oracle.Date(EpiRoot.GetProperty("exportDate"))!.Value;
         var flags = new LogicFlags(columns, map, exportDate, today.Year);
@@ -201,7 +203,7 @@ public sealed partial class IntakeParityTests
             Check(miss, at, "bảng 13–19", Text(ShowReports(ReportTables.Quality(summary, map, ReportTables.RegionsByCommune(raw), reportState))),
                 Text(reports.GetProperty("q")));
             CompareMap(miss, at, run, records, deduped, quality, state, today);
-            CompareLists(miss, at, run, records, quality, summary.Context, state);
+            CompareLists(miss, at, run, records, quality, summary.Context, state, details, tier?.Config?.AllowIdentified ?? true);
             CompareIssues(miss, at, run, records, summary.Quality, quality, state, tier?.Config?.Thresholds);
         }
     }
@@ -228,7 +230,7 @@ public sealed partial class IntakeParityTests
             var table = SpreadsheetImport.Read(File.ReadAllBytes(Path.Combine(Oracle.OutDirectory(), "epi", file)), file);
             var intake = CaseIntake.Prepare(table, new IntakeOptions(exportDate, today.Year));
             CompareEpi(miss, file, table.Columns, intake.Map, intake.DedupedRecords, intake.RawRecords, intake.SecondaryRecords,
-                DuplicateState.From(intake), pair[1]);
+                DuplicateState.From(intake), pair[1], DuplicateDetails.From(intake));
             CompareIssueRuns(miss, file, table.Columns, intake.Map, intake.DedupedRecords, intake.RawRecords, intake.SecondaryRecords,
                 DuplicateState.From(intake), pair[2]);
             count++;

@@ -621,7 +621,7 @@ Chưa có: chế độ cảnh báo dịch PHCR trên bản đồ (làm cùng mà
 
 Kiểm thử: `tests/Head.Parity.Tests/QualityListParityTests.cs` so danh sách của mọi mục trong 188 lượt với HEAD 1.0 (`oracle/epi-probes.cjs`, mục `lists`; số hồ sơ, mã băm danh sách số dòng) và nội dung cần rà soát, lý do trùng của 959 hồ sơ trong hai tệp giả, đủ 15 loại cờ khi tính cả bảng ngẫu nhiên. Đã thử làm sai ranh giới khoảng "≤7 ngày" và chữ "Trạng thái ĐT": kiểm thử phát hiện. `AnalysisBridgeTests`: tuyến Viện, Trung ương bị từ chối; tìm, lọc xã, chi tiết, lý do gộp trùng ở tuyến tỉnh. `web/app/src/work/records.test.ts`. Nhóm nghi trùng hơn 2 hồ sơ chưa có trong dữ liệu thử; thứ tự hồ sơ cùng nhóm đã đối chiếu bằng đọc mã (sắp theo số dòng, bỏ chính hồ sơ).
 
-Chưa có: nút "Chép mã hồ sơ" (webview tắt quyền ghi bộ nhớ tạm từ JavaScript; lệnh cầu nối `app.copyText` đã có từ màn Báo cáo, §12.13) và "Xuất danh sách" (làm cùng phần xuất tệp, §13).
+Nút "Xuất Excel" của khung (mục của màn Chất lượng, không có ở mục của màn Vấn đề) và hai thẻ xuất cuối màn Chất lượng: §13.2. Chưa có: nút "Chép mã hồ sơ" (webview tắt quyền ghi bộ nhớ tạm từ JavaScript; lệnh cầu nối `app.copyText` đã có từ màn Báo cáo, §12.13).
 
 ### 12.12. Màn Vấn đề (P3, bước 4, 13/12/2026)
 
@@ -650,7 +650,7 @@ Theo concept đã duyệt (`docs/concept/BaoCao.dc.html`): thẻ xuất tệp, m
 
 Kiểm thử: `AnalysisBridgeTests.Reports_give_the_tables_and_export_the_workbook_with_its_filter_sheet` (bảng của tệp mẫu, dòng bộ lọc, không lộ định danh, tệp xuất có trang "Bo loc" với tuyến, nguồn, bộ lọc, ghi chú số tham chiếu; ghi không đè, nhật ký không có đường dẫn, nhớ thư mục, từ chối đường dẫn mạng, phiên khóa). `web/app/src/work/reports.test.ts`. Ghi bộ nhớ tạm đã thử trên Windows (chữ Việt, tab, xuống dòng); macOS, Linux chưa thử.
 
-Bước tiếp theo: các tệp xuất còn lại của §13 (báo cáo theo tuyến NĐ30, danh sách chất lượng có định danh, trình chiếu, HTML nhúng).
+Bước tiếp theo: các tệp xuất còn lại của §13 (báo cáo theo tuyến NĐ30, biểu đồ ra Excel, trình chiếu, HTML nhúng); danh sách chất lượng và gộp trùng đã làm (§13.2).
 
 ---
 
@@ -661,8 +661,9 @@ Bước tiếp theo: các tệp xuất còn lại của §13 (báo cáo theo tuy
 | Báo cáo 19 bảng | `Bao_cao_HIV_YYYYMMDD.xlsx` | **Đã làm** (13.1): `XlsxWriter` + `ReportWorkbook`, sheet "Bo loc" đầu tiên |
 | Báo cáo theo tuyến (Word, Excel NĐ30) | `Bao_cao_HIV_tuyen_xa_…`, `…_tuyen_tinh_…`, `…_khu_vuc_…`, `…_toan_quoc_…` | Chuyển cách sinh XML của `nd30-core.js`, `report-xa.js`, `report-tier.js` |
 | Biểu đồ ra Excel | `HEAD_BieuDo_…` | Biểu đồ gốc Excel từ `ChartSpec` |
-| Danh sách chất lượng | `Danh_sach_chat_luong_du_lieu_…` | Nhiều sheet kèm "Muc luc"; chỉ khi tuyến cho phép xuất định danh |
-| Gộp trùng, quyết định gỡ trùng | `HEAD_DS_gop_trung_…`, `HEAD_quyet_dinh_go_trung_…` | Như trên |
+| Danh sách chất lượng | `Danh_sach_chat_luong_du_lieu_…` | **Đã làm** (13.2): `QualityWorkbook`, sheet "Muc luc" rồi mỗi mục một sheet, ô gây lỗi tô đỏ; chỉ tuyến được xuất định danh |
+| Gộp trùng | `HEAD_DS_gop_trung_…` | **Đã làm** (13.2): `DedupList` + `DedupWorkbook`; chỉ tuyến được xuất định danh |
+| Quyết định gỡ trùng | `HEAD_quyet_dinh_go_trung_…` | Làm cùng chức năng gỡ trùng (HEAD 2.0 chưa có) |
 | Trình chiếu | `Trinh_chieu_HIV_…`, `Trinh_chieu_HMED_…` | Open XML SDK, 16:9, biểu đồ gốc, bản đồ dạng ảnh |
 | Tổng hợp HMED | `Tong_hop_HMED_…` | Open XML SDK |
 | TT05 | Theo `tt05.js` | Open XML SDK |
@@ -688,6 +689,18 @@ Quy tắc chung:
 Khác HEAD 1.0: ở tuyến xã HEAD 1.0 xuất báo cáo tuyến xã (`HEADReportXa`) thay cho 19 bảng; HEAD 2.0 xuất 19 bảng ở mọi tuyến, báo cáo tuyến xã NĐ30 làm cùng các báo cáo theo tuyến. Ô số tham chiếu KVPN, cả nước chưa có ở HEAD 2.0 nên trang "Bo loc" luôn ghi chú số còn trống (tuyến xã dùng số toàn tỉnh tính từ tệp). Bảng định dạng số của SheetJS trong HEAD 1.0 còn giữ định dạng của tệp đã nạp; HEAD 2.0 không chép điều này (xem `oracle/README.md`).
 
 Kiểm thử: `tests/Head.Parity.Tests/ExportParityTests.cs` so 33 sổ do SheetJS của HEAD 1.0 ghi (`oracle/export-probes.cjs`: 28 lượt báo cáo từ `epi.oracle.json` với nguồn, bộ lọc, ngày giả; tên trang khó; chữ, số, ngày, hình dạng bảng) với `XlsxWriter`: mọi phần giống từng byte; đọc lại gói zip. `FilterSummaryTests` (10 trường hợp của `mi`, thứ tự `ln`). Chưa mở thử tệp bằng Excel, LibreOffice trên máy này; tệp giống từng byte với tệp HEAD 1.0 vẫn mở được.
+
+### 13.2. Danh sách chất lượng và danh sách gộp trùng (13/12/2026)
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Bảng của mục | `src/Head.Engine/Quality/QualityAggregator.Table.cs` | Chép `zzBuildQualityTable(item, rows, true)`: cột STT, Mã BN (mục có cột lỗi logic, tuyến được xuất định danh), dòng trong tệp, số lỗi, tên lỗi, nội dung cần rà soát, cột gây lỗi, cột địa bàn, bước gộp trùng (mục gộp trùng), các cột còn lại; cột ngày đọc được thành ô ngày; mục "có ít nhất 1 cờ" sắp nhiều cờ trước, rồi tỉnh, xã theo thứ tự tiếng Việt, số dòng; ô gây lỗi theo `zzRowHighlightKeys`. Tên trang theo `zzSheetName` |
+| Ghi xlsx | `src/Head.Export/Xlsx/XlsxWriter.cs` | Thêm bộ lọc tự động (`autoFilter` và tên `_xlnm._FilterDatabase` như SheetJS), cố định cột và hàng tiêu đề, ô tô đỏ, như bước chỉnh tệp `patchQualityXlsxBytes` của HEAD 1.0 (thêm phông chữ đỏ đậm, nền hồng, nhân đôi kiểu ô, đổi `s` của ô tô đỏ; JSZip thêm hai mục thư mục `xl/`, `xl/worksheets/` cuối gói) |
+| Dựng sổ | `src/Head.Export/Reports/QualityWorkbook.cs`, `DedupWorkbook.cs`, `src/Head.Engine/Intake/DedupList.cs` | `zzQExport`: trang "Muc luc" (tuyến, đơn vị, nguồn, mốc tính còn sống, ngày chốt, ngày tạo, chú thích ô tô đỏ, bộ lọc, mục lục) rồi mỗi mục có hồ sơ một trang. `exportDedupExcel`: các nhóm đã gộp có hồ sơ trong dữ liệu thô sau lọc (`dn()`), mỗi thành viên một dòng, khóa đầy đủ (họ tên, giới, năm sinh, giá trị bước), Ngày XNKĐ là ô ngày hoặc chữ gốc ("—" khi trống); trạng thái luôn "Đang gộp" vì chưa có gỡ trùng |
+| Cầu nối | `src/Head.App/AnalysisBridge.Reports.cs`, `Program.cs` (`SaveExport`) | `analysis.exportQuality { filter, period, cutoff, item? }` (có `item`: chỉ mục đó, như `zzQExport([mục])`; mục của màn Vấn đề bị từ chối), `analysis.exportDedup { filter, period, cutoff }`. Từ chối (`analysis.forbidden`) khi tuyến của phiên không được xuất định danh; tuyến lấy từ phiên. Lưu như §13.1; nhật ký loại `qualityList`, `dedupList` |
+| Giao diện | `screens/analysis/ExportCard.tsx`, `Quality.tsx`, `RecordsPanel.tsx`, `Reports.tsx` | Thẻ xuất dùng chung (màn Báo cáo dùng lại). Cuối màn Chất lượng ở tuyến xã, tỉnh: hai thẻ và lời nhắc tệp có định danh. Khung danh sách hồ sơ có nút "Xuất Excel" cho mục đang xem |
+
+Kiểm thử: `QualityListParityTests` so bảng xuất của 6.588 mục trong 188 lượt với `zzBuildQualityTable` (`oracle/epi-probes.cjs`, mục `qualityTables`: tiêu đề, ô, ô tô đỏ, tên trang; bảng đầy đủ khi ít dòng, mã băm khi nhiều). `ExportParityTests` so 132 sổ danh sách chất lượng (dựng bằng SheetJS và `patchQualityXlsxBytes` với JSZip 3.10.1 của HEAD 1.0) và 6 sổ gộp trùng (hai tệp giả × ba phạm vi): mọi phần giống từng byte. Đã thử làm sai thứ tự sắp hồ sơ, cột tô đỏ của cờ 15, kiểu ô tô đỏ, chữ "—" của Ngày XNKĐ trống: kiểm thử phát hiện. `AnalysisBridgeTests`: từ chối khi chưa chọn tuyến và ở tuyến Trung ương, sổ cả danh sách, một mục, mục không có, gộp trùng theo bộ lọc.
 
 ---
 

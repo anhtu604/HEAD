@@ -1,12 +1,15 @@
 // Màn Chất lượng dữ liệu (concept đã duyệt 12/12/2026): hồ sơ không có vấn đề, gộp trùng, CCCD, thiếu thông tin, cờ lỗi
-// logic, xét nghiệm nhiễm mới, bản đồ chất lượng theo xã. Ở tuyến xã và tỉnh, bấm một mục có hồ sơ để mở danh sách hồ sơ.
+// logic, xét nghiệm nhiễm mới, bản đồ chất lượng theo xã. Ở tuyến xã và tỉnh, bấm một mục có hồ sơ để mở danh sách hồ sơ;
+// cuối màn có thẻ xuất danh sách chất lượng dữ liệu và danh sách gộp trùng (có định danh).
 import { useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
 import { Meter, Ring } from "../../ui/charts";
 import { Card } from "../../ui/controls";
 import { percent, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
 import { canListRecords } from "../../work/records";
+import { datedFileName } from "../../work/reports";
 import { formatNumber, type TierSelection } from "../../work/work";
+import { ExportCard, ExportStatus, useExport } from "./ExportCard";
 import { QualityMapCards } from "./MapCards";
 import { RecordsPanel } from "./RecordsPanel";
 
@@ -107,10 +110,42 @@ export function Quality({ bridge, result, tier, query, update }: Props) {
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <QualityMapCards bridge={bridge} result={result} query={query} update={update} canFilter={tier.id !== "XA"} />
       </div>
+      {open ? <ListExports bridge={bridge} query={query} /> : null}
       {listed && open ? (
         <RecordsPanel bridge={bridge} query={query} cutoff={result.cutoff} item={listed} onItem={setListed} onClose={() => setListed(null)} />
       ) : null}
     </>
+  );
+}
+
+/** Xuất danh sách có định danh (zzQExport, exportDedupExcel của HEAD 1.0): chỉ hiện ở tuyến được xem danh sách hồ sơ. */
+function ListExports({ bridge, query }: { bridge: Bridge; query: AnalysisQuery }) {
+  const { state, run } = useExport(bridge);
+  const cards = [
+    { method: "analysis.exportQuality", label: "Danh sách chất lượng dữ liệu", prefix: "Danh_sach_chat_luong_du_lieu_" },
+    { method: "analysis.exportDedup", label: "Danh sách gộp trùng", prefix: "HEAD_DS_gop_trung_" },
+  ];
+  return (
+    <section aria-label="Xuất danh sách" className="flex flex-col gap-2.5">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3.5">
+        {cards.map((c) => (
+          <ExportCard
+            key={c.method}
+            label={c.label}
+            fileName={datedFileName(c.prefix)}
+            busy={state.busy === c.method}
+            disabled={state.busy !== null}
+            describedBy="list-export-status"
+            onClick={() => run(c.method, query)}
+          />
+        ))}
+      </div>
+      <ExportStatus
+        id="list-export-status"
+        state={state}
+        idle="Tệp có họ tên, mã bệnh nhân và số giấy tờ: chỉ lưu trên máy được phép. Danh sách theo bộ lọc, kỳ và ngày chốt đang dùng."
+      />
+    </section>
   );
 }
 

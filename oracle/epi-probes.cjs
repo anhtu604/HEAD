@@ -309,6 +309,37 @@ function qualityListsProbe(app) {
 
 // Lời mô tả trên danh sách hồ sơ của mỗi dòng thô có cờ lỗi logic hoặc lý do trùng lặp: logicErrorDetail cho từng cờ của
 // dòng, zzDupReasons (không chọn tuyến: được ghi mã bệnh nhân của dòng nghi trùng).
+// Bảng của danh sách chất lượng khi xuất Excel (zzBuildQualityTable(item, rows, true) và tên trang zzSheetName như
+// zzQExport): mỗi mục có tên trang, số hồ sơ, mã băm SHA-256 của bảng mã hóa JSON; bảng đầy đủ khi không quá 10 dòng hoặc
+// khi full (lượt đầu của dữ liệu nhỏ, dùng làm đầu vào cho oracle/export-probes.cjs). Ô: { s } chữ, { n } số, { d, z }
+// ngày (mili giây UTC, định dạng).
+function qualityTablesProbe(app, full) {
+  const q = app.qualityExport;
+  const used = new Set(["muc luc"]);
+  const cell = (c) =>
+    c && typeof c === "object" && c.t === "d" ? { d: c.v.getTime(), z: c.z } : typeof c === "number" ? { n: c } : { s: String(c) };
+  return app.qualityLists.zzQItems().map((item, idx) => {
+    const rows = item.f();
+    const tbl = q.zzBuildQualityTable(item, rows, true);
+    const table = {
+      headers: tbl.headers,
+      rows: tbl.aoa.slice(1).map((r) => r.map(cell)),
+      highlights: tbl.highlights.map((h) => [...h].sort((a, b) => a - b)),
+      hasLogic: tbl.hasLogic,
+      patientCode: tbl.includePatientCode,
+    };
+    const out = {
+      sec: item.sec,
+      label: item.label,
+      sheet: rows.length ? q.zzSheetName(item, idx, used) : "",
+      n: rows.length,
+      hash: crypto.createHash("sha256").update(JSON.stringify(table)).digest("hex"),
+    };
+    if (full || rows.length <= 10) out.table = table;
+    return out;
+  });
+}
+
 function reasonsProbe(app, dataset, dupMaster) {
   const q = app.qualityLists;
   app.setState({
@@ -637,6 +668,7 @@ async function runs(app, rand, dataset, count, geo) {
       instituteRows: ctx.instituteRows,
       map,
       lists: qualityListsProbe(app),
+      qualityTables: qualityTablesProbe(app, k === 0 && dataset.raw.length <= 400),
       phcrState: phcrNow,
       ...issuesProbe(app),
     });
@@ -734,6 +766,9 @@ async function main() {
       .map((row) => ({ src: row._src, logic: row.flags.flatMap((on, i) => (on ? [[i, app.qualityLists.logicErrorDetail(row, i)]] : [])) }))
       .filter((r) => r.logic.length);
     const tableData = { colMap, raw, deduped, secondary, state };
+    // Trạng thái trùng lặp của bảng là giả lập: không có dòng giữ lại của gộp trùng và chi tiết trùng CCCD (không để sót
+    // của tệp giả trước đó, dùng ở lý do trùng của danh sách chất lượng).
+    app.setState({ dupMaster: new Map(), cccdConflict: new Map() });
     tables.push([input, await runs(app, rand, tableData, 8, geo), issueRuns(app, tableData, 8)]);
   }
 

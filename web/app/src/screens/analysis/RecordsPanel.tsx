@@ -17,6 +17,7 @@ import {
   type RecordList,
 } from "../../work/records";
 import { formatDate, formatNumber } from "../../work/work";
+import { DownloadIcon, useExport } from "./ExportCard";
 
 type Props = {
   bridge: Bridge;
@@ -44,6 +45,9 @@ export function RecordsPanel({ bridge, query, cutoff, item, onItem, onClose }: P
   const [selected, setSelected] = useState<number | null>(null);
   const [detail, setDetail] = useState<RecordDetail | null>(null);
   const seq = useRef(0);
+  // Xuất Excel mục đang xem (zzQExport([mục]) của HEAD 1.0); mục của màn Vấn đề không có tệp xuất.
+  const exporting = useExport(bridge);
+  const exportable = !item.startsWith("issue.");
 
   // Mục khác (bấm từ phần "các mục khác"): bắt đầu lại từ đầu.
   useEffect(() => {
@@ -131,7 +135,24 @@ export function RecordsPanel({ bridge, query, cutoff, item, onItem, onClose }: P
               {list ? itemTitle(list.item.label) : "Danh sách hồ sơ"}
             </h2>
             <span className="text-footnote font-semibold text-muted">{list ? listSummary(list, cutoff ? formatDate(cutoff) : null) : " "}</span>
+            {exporting.state.message || exporting.state.error ? (
+              <span id={`${titleId}-export`} role="status" className={`text-footnote ${exporting.state.error ? "text-alarm" : "text-ok"}`}>
+                {exporting.state.error ? `Không lưu được tệp: ${exporting.state.error}` : exporting.state.message}
+              </span>
+            ) : null}
           </span>
+          {exportable ? (
+            <button
+              type="button"
+              onClick={() => exporting.run("analysis.exportQuality", { ...query, item })}
+              disabled={exporting.state.busy !== null}
+              aria-describedby={exporting.state.message || exporting.state.error ? `${titleId}-export` : undefined}
+              className="press flex h-9 flex-none cursor-pointer items-center gap-2 rounded-pill px-3.5 text-footnote font-semibold shadow-[inset_0_0_0_1px_var(--color-edge)] hover:bg-surface-2 disabled:cursor-wait disabled:opacity-70"
+            >
+              <DownloadIcon />
+              {exporting.state.busy ? "Đang lập tệp…" : "Xuất Excel"}
+            </button>
+          ) : null}
           <button
             type="button"
             aria-label="Đóng danh sách"

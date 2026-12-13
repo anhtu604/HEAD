@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using Head.Domain.Js;
 
 namespace Head.Export.Xlsx;
@@ -34,7 +36,22 @@ public readonly record struct XlsxCell(XlsxCellKind Kind, string? Text, double N
 /// Một trang: các dòng của mảng <c>aoa</c> (null là ô <c>null</c> của JS: mở rộng vùng dữ liệu nhưng không ghi ô) và độ rộng
 /// cột tính bằng số ký tự (<c>!cols</c> dạng <c>{ wch }</c>).
 /// </summary>
-public sealed record XlsxSheet(string Name, IReadOnlyList<IReadOnlyList<XlsxCell?>> Rows, IReadOnlyList<double>? ColumnWidths = null);
+public sealed record XlsxSheet(string Name, IReadOnlyList<IReadOnlyList<XlsxCell?>> Rows, IReadOnlyList<double>? ColumnWidths = null)
+{
+    /// <summary>Vùng bộ lọc tự động (<c>!autofilter</c>), ví dụ "A3:AF8"; kèm tên định nghĩa <c>_xlnm._FilterDatabase</c>.</summary>
+    public string? AutoFilter { get; init; }
+
+    /// <summary>
+    /// Ô tô đỏ (dòng, cột tính từ 0), như bước chỉnh tệp <c>patchQualityXlsxBytes</c> của HEAD 1.0: chữ đậm đỏ trên nền hồng.
+    /// </summary>
+    public IReadOnlySet<(int Row, int Col)>? Highlights { get; init; }
+
+    /// <summary>Cố định cột và hàng đầu (số cột, số hàng), như <c>patchQualityXlsxBytes</c>.</summary>
+    public (int X, int Y)? Freeze { get; init; }
+
+    /// <summary>Trang được chỉnh sau khi ghi (tô ô hoặc cố định hàng, cột).</summary>
+    internal bool Patched => Freeze is not null || Highlights is { Count: > 0 };
+}
 
 /// <summary>
 /// Ghi tệp .xlsx giống <c>XLSX.write(wb, { bookType: "xlsx", type: "array", compression: true })</c> của SheetJS 0.18.5
@@ -47,7 +64,7 @@ public sealed record XlsxSheet(string Name, IReadOnlyList<IReadOnlyList<XlsxCell
 /// HEAD 1.0 còn chép các định dạng số của tệp HIV INFO đã nạp vào <c>styles.xml</c> (không ô nào dùng). Ở đây bảng định dạng
 /// luôn là bảng gốc của SheetJS cộng các định dạng ô dùng tới, như lần ghi đầu tiên trong một phiên SheetJS mới.
 /// </remarks>
-public static class XlsxWriter
+public static partial class XlsxWriter
 {
     private const string Header = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n";
     private const string MainNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -77,13 +94,30 @@ public static class XlsxWriter
             throw new ArgumentException("Workbook is empty", nameof(sheets));
         }
 
+        // Kiểu ô của mọi ô ngày theo thứ tự ghi, để biết trước số kiểu gốc: ô tô đỏ dùng bản sao của kiểu gốc đứng sau chúng.
         var styles = new StyleTable();
-        var sheetXml = sheets.Select(s => SheetXml(s, styles)).ToList();
+        foreach (var sheet in sheets)
+        {
+            foreach (var row in sheet.Rows)
+            {
+                foreach (var cell in row)
+                {
+                    if (cell is { Kind: XlsxCellKind.Date } d)
+                    {
+                        styles.Index(d.Format);
+                    }
+                }
+            }
+        }
+
+        var highlighted = sheets.Any(s => s.Highlights is { Count: > 0 });
+        var names = new List<(int Sheet, string Ref)>();
+        var sheetXml = sheets.Select((s, i) => SheetXml(s, i, styles, highlighted ? styles.Count : 0, names)).ToList();
         var parts = new List<(string, string)>
         {
             ("xl/_rels/workbook.xml.rels", WorkbookRels(sheets.Count)),
             ("xl/theme/theme1.xml", Theme.Value),
-            ("xl/styles.xml", styles.Xml()),
+            ("xl/styles.xml", styles.Xml(highlighted)),
         };
         for (var i = 0; i < sheetXml.Count; i++)
         {
@@ -91,11 +125,18 @@ public static class XlsxWriter
         }
 
         parts.Add(("xl/metadata.xml", Metadata.Value));
-        parts.Add(("xl/workbook.xml", WorkbookXml(sheets)));
+        parts.Add(("xl/workbook.xml", WorkbookXml(sheets, names)));
         parts.Add(("_rels/.rels", RootRels));
         parts.Add(("docProps/app.xml", AppXml(sheets)));
         parts.Add(("docProps/core.xml", CoreXml));
         parts.Add(("[Content_Types].xml", ContentTypes(sheets.Count)));
+        if (sheets.Any(s => s.Patched))
+        {
+            // HEAD 1.0 chỉnh tệp bằng JSZip (zip.file với createFolders mặc định): gói zip mới có thêm hai mục thư mục ở cuối.
+            parts.Add(("xl/", ""));
+            parts.Add(("xl/worksheets/", ""));
+        }
+
         return parts;
     }
 
@@ -109,8 +150,13 @@ public static class XlsxWriter
             var stamp = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
             foreach (var (path, content) in parts)
             {
-                var entry = zip.CreateEntry(path, CompressionLevel.Optimal);
+                var entry = zip.CreateEntry(path, path.EndsWith('/') ? CompressionLevel.NoCompression : CompressionLevel.Optimal);
                 entry.LastWriteTime = stamp;
+                if (path.EndsWith('/'))
+                {
+                    continue;
+                }
+
                 using var stream = entry.Open();
                 var bytes = Encoding.UTF8.GetBytes(content);
                 stream.Write(bytes);
@@ -142,7 +188,7 @@ public static class XlsxWriter
         return s;
     }
 
-    private static string SheetXml(XlsxSheet sheet, StyleTable styles)
+    private static string SheetXml(XlsxSheet sheet, int index, StyleTable styles, int baseXfs, List<(int Sheet, string Ref)> names)
     {
         // aoa_to_sheet: vùng dữ liệu gồm mọi ô có giá trị khác undefined (kể cả null), cột luôn bắt đầu từ A.
         int sr = -1, er = -1, ec = -1;
@@ -161,7 +207,7 @@ public static class XlsxWriter
         var sb = new StringBuilder(Header);
         sb.Append("<worksheet xmlns=\"").Append(MainNs).Append("\" xmlns:r=\"").Append(RelNs).Append("\">");
         sb.Append("<dimension ref=\"").Append(reference).Append("\"/>");
-        sb.Append("<sheetViews><sheetView workbookViewId=\"0\"/></sheetViews>");
+        sb.Append("<sheetViews>").Append(sheet.Freeze is { } f ? FrozenView(f.X, f.Y) : "<sheetView workbookViewId=\"0\"/>").Append("</sheetViews>");
         if (sheet.ColumnWidths is { Count: > 0 } widths)
         {
             sb.Append("<cols>");
@@ -185,7 +231,8 @@ public static class XlsxWriter
                 {
                     if (row[c] is { } cell)
                     {
-                        cells.Append(CellXml(cell, ColumnName(c) + (r + 1), styles));
+                        var xml = CellXml(cell, ColumnName(c) + (r + 1), styles);
+                        cells.Append(baseXfs > 0 && sheet.Highlights?.Contains((r, c)) == true ? Highlight(xml, baseXfs) : xml);
                     }
                 }
 
@@ -197,10 +244,79 @@ public static class XlsxWriter
         }
 
         sb.Append(rows.Length > 0 ? "<sheetData>" + rows + "</sheetData>" : "<sheetData/>");
+        if (sheet.AutoFilter is { } filter)
+        {
+            // write_autofilter: vùng một dòng thì kéo tới dòng cuối của trang; tên định nghĩa luôn có dấu nháy quanh tên trang.
+            var parts = filter.Split(':');
+            var end = parts.Length > 1 ? parts[1] : parts[0];
+            if (RowOf(parts[0]) == RowOf(end) && hasRef)
+            {
+                filter = parts[0] + ":" + ColOf(end) + (er + 1);
+                if (filter.Split(':') is [var a, var b] && a == b)
+                {
+                    filter = a;
+                }
+            }
+
+            names.Add((index, "'" + sheet.Name + "'!" + filter));
+            sb.Append("<autoFilter ref=\"").Append(Escape(filter)).Append("\"/>");
+        }
+
         sb.Append("<ignoredErrors><ignoredError numberStoredAsText=\"1\" sqref=\"").Append(reference).Append("\"/></ignoredErrors>");
         sb.Append("</worksheet>");
         return sb.ToString();
     }
+
+    /// <summary>
+    /// Ô tô đỏ (<c>patchQualityXlsxBytes</c>): kiểu ô k đổi thành bản sao n + k; ô chưa có kiểu thêm <c>s="n"</c> vào cuối thẻ.
+    /// </summary>
+    private static string Highlight(string cellXml, int baseXfs)
+    {
+        var close = cellXml.IndexOf('>', StringComparison.Ordinal);
+        var head = cellXml[..close];
+        var m = StyleAttr().Match(head);
+        head = m.Success
+            ? head[..m.Index] + "s=\"" + (baseXfs + int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)) + "\"" + head[(m.Index + m.Length)..]
+            : head + " s=\"" + baseXfs + "\"";
+        return head + cellXml[close..];
+    }
+
+    /// <summary>Khung cố định cột, hàng như <c>patchQualityXlsxBytes</c>.</summary>
+    private static string FrozenView(int x, int y)
+    {
+        var topLeft = ColumnName(x) + (y + 1);
+        string pane;
+        if (x > 0 && y > 0)
+        {
+            pane = $"<pane xSplit=\"{x}\" ySplit=\"{y}\" topLeftCell=\"{topLeft}\" activePane=\"bottomRight\" state=\"frozen\"/>"
+                + $"<selection pane=\"topRight\" activeCell=\"{ColumnName(x)}1\" sqref=\"{ColumnName(x)}1\"/>"
+                + $"<selection pane=\"bottomLeft\" activeCell=\"A{y + 1}\" sqref=\"A{y + 1}\"/>"
+                + $"<selection pane=\"bottomRight\" activeCell=\"{topLeft}\" sqref=\"{topLeft}\"/>";
+        }
+        else if (y > 0)
+        {
+            pane = $"<pane ySplit=\"{y}\" topLeftCell=\"A{y + 1}\" activePane=\"bottomLeft\" state=\"frozen\"/>"
+                + $"<selection pane=\"bottomLeft\" activeCell=\"A{y + 1}\" sqref=\"A{y + 1}\"/>";
+        }
+        else if (x > 0)
+        {
+            pane = $"<pane xSplit=\"{x}\" topLeftCell=\"{ColumnName(x)}1\" activePane=\"topRight\" state=\"frozen\"/>"
+                + $"<selection pane=\"topRight\" activeCell=\"{ColumnName(x)}1\" sqref=\"{ColumnName(x)}1\"/>";
+        }
+        else
+        {
+            return "<sheetView workbookViewId=\"0\"/>";
+        }
+
+        return "<sheetView workbookViewId=\"0\">" + pane + "</sheetView>";
+    }
+
+    private static int RowOf(string cellRef) => int.Parse(cellRef.TrimStart('$').SkipWhile(char.IsLetter).Where(char.IsDigit).ToArray(), CultureInfo.InvariantCulture);
+
+    private static string ColOf(string cellRef) => new([.. cellRef.TrimStart('$').TakeWhile(char.IsLetter)]);
+
+    [GeneratedRegex("\\bs=\"(\\d+)\"")]
+    private static partial Regex StyleAttr();
 
     private static string CellXml(XlsxCell cell, string reference, StyleTable styles)
     {
@@ -313,7 +429,7 @@ public static class XlsxWriter
         return sb.ToString();
     }
 
-    private static string WorkbookXml(IReadOnlyList<XlsxSheet> sheets)
+    private static string WorkbookXml(IReadOnlyList<XlsxSheet> sheets, IReadOnlyList<(int Sheet, string Ref)> names)
     {
         var sb = new StringBuilder(Header);
         sb.Append("<workbook xmlns=\"").Append(MainNs).Append("\" xmlns:r=\"").Append(RelNs).Append("\"><workbookPr codeName=\"ThisWorkbook\"/><sheets>");
@@ -323,7 +439,19 @@ public static class XlsxWriter
                 .Append("\" r:id=\"rId").Append(i + 1).Append("\"/>");
         }
 
-        sb.Append("</sheets></workbook>");
+        sb.Append("</sheets>");
+        if (names.Count > 0)
+        {
+            sb.Append("<definedNames>");
+            foreach (var (sheet, reference) in names)
+            {
+                sb.Append(Tag("definedName", Escape(reference), $" name=\"_xlnm._FilterDatabase\" localSheetId=\"{sheet}\""));
+            }
+
+            sb.Append("</definedNames>");
+        }
+
+        sb.Append("</workbook>");
         return sb.ToString();
     }
 
@@ -439,7 +567,10 @@ public static class XlsxWriter
             return FirstCustomFormat + i;
         }
 
-        public string Xml()
+        public int Count => xfs.Count;
+
+        /// <param name="highlighted">Có ô tô đỏ: thêm phông chữ, nền và bản sao của mọi kiểu ô như <c>patchQualityXlsxBytes</c>.</param>
+        public string Xml(bool highlighted)
         {
             var sb = new StringBuilder(Header);
             sb.Append("<styleSheet xmlns=\"").Append(MainNs).Append("\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\">");
@@ -451,14 +582,36 @@ public static class XlsxWriter
             }
 
             sb.Append("</numFmts>");
-            sb.Append("<fonts count=\"1\"><font><sz val=\"12\"/><color theme=\"1\"/><name val=\"Calibri\"/><family val=\"2\"/><scheme val=\"minor\"/></font></fonts>");
-            sb.Append("<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>");
+            const string font = "<font><sz val=\"12\"/><color theme=\"1\"/><name val=\"Calibri\"/><family val=\"2\"/><scheme val=\"minor\"/></font>";
+            const string fills = "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>";
+            if (highlighted)
+            {
+                sb.Append("<fonts count=\"2\">").Append(font)
+                    .Append("<font><b/><sz val=\"11\"/><color rgb=\"FF842029\"/><name val=\"Calibri\"/><family val=\"2\"/></font></fonts>");
+                sb.Append("<fills count=\"3\">").Append(fills)
+                    .Append("<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFF8D7DA\"/><bgColor indexed=\"64\"/></patternFill></fill></fills>");
+            }
+            else
+            {
+                sb.Append("<fonts count=\"1\">").Append(font).Append("</fonts>");
+                sb.Append("<fills count=\"2\">").Append(fills).Append("</fills>");
+            }
+
             sb.Append("<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>");
             sb.Append("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>");
-            sb.Append("<cellXfs count=\"").Append(xfs.Count).Append("\">");
+            sb.Append("<cellXfs count=\"").Append(highlighted ? xfs.Count * 2 : xfs.Count).Append("\">");
             foreach (var id in xfs)
             {
                 sb.Append("<xf numFmtId=\"").Append(id).Append("\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>");
+            }
+
+            if (highlighted)
+            {
+                foreach (var id in xfs)
+                {
+                    sb.Append("<xf numFmtId=\"").Append(id)
+                        .Append("\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" fontId=\"1\" fillId=\"2\" applyFont=\"1\" applyFill=\"1\"/>");
+                }
             }
 
             sb.Append("</cellXfs>");

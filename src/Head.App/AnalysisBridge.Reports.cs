@@ -2,6 +2,8 @@ using System.Text.Json.Nodes;
 using Head.Data;
 using Head.Engine.Epi;
 using Head.Engine.Filters;
+using Head.Engine.Intake;
+using Head.Engine.Quality;
 using Head.Engine.Reports;
 using Head.Engine.Tiers;
 using Head.Export.Reports;
@@ -46,8 +48,6 @@ internal sealed partial class AnalysisBridge
 
         // Số tham chiếu KVPN, cả nước chưa có ô nhập ở HEAD 2.0: khối so sánh như khi các ô còn trống.
         var (kvpn, _) = Kvpn.Build(TierScope.Compare(tier, vien), records.LifeCutoff, new KvpnInputs(), summary.Bench);
-        var choices = FilterLists(data, selection, areaKeys).ToDictionary(
-            l => l.Key, l => (IReadOnlyList<FilterChoice>)[.. l.Options.Select(o => new FilterChoice(o.Value, o.Label))], StringComparer.Ordinal);
         var info = new ReportExportInfo(
             TierScope.Meta(tier, vien),
             kvpn,
@@ -55,11 +55,66 @@ internal sealed partial class AnalysisBridge
             records.LifeCutoff,
             cutoff,
             createdUtcMs,
-            FilterSummary.Rows(choices, selection),
+            FilterRows(data, selection, areaKeys),
             ReportPeriods.PeriodLabel(period, cutoff),
             ReportPeriods.ComparisonLabel(period, cutoff),
             0);
         return ([.. epi, .. quality], epi.Count, info);
+    }
+
+    /// <summary>Dòng "Bộ lọc đang áp dụng" của các sổ xuất (<c>un()</c>, trừ kỳ báo cáo và so sánh theo năm).</summary>
+    private static IReadOnlyList<(string Label, string Value)> FilterRows(
+        LoadedAnalysis data, IReadOnlyDictionary<string, IReadOnlySet<string>> selection, IReadOnlyList<string> areaKeys)
+    {
+        var choices = FilterLists(data, selection, areaKeys).ToDictionary(
+            l => l.Key, l => (IReadOnlyList<FilterChoice>)[.. l.Options.Select(o => new FilterChoice(o.Value, o.Label))], StringComparer.Ordinal);
+        return FilterSummary.Rows(choices, selection);
+    }
+
+    /// <summary>
+    /// Sổ "Danh sách chất lượng dữ liệu" (<c>zzQExport</c>): mọi mục của tab Chất lượng, hoặc chỉ mục <paramref name="onlyItem"/>,
+    /// theo bộ lọc, kỳ, ngày chốt hiện tại. Có định danh.
+    /// </summary>
+    private static ExportFile QualityExport(
+        LoadedAnalysis data, AnalysisRequest request, string? onlyItem, DateOnly today, double createdUtcMs, string? folder)
+    {
+        var tier = data.Tier;
+        var vien = TierScope.InstituteVariant(tier, instituteBuild: false);
+        var (records, cutoff, period, selection, areaKeys) = Filter(data, request, today);
+        var context = QualityContext.Create(records.Cutoff, records.Period, today);
+        var all = data.Quality.ListItems(context, data.State);
+        IReadOnlyList<QualityListItem> items = onlyItem is null
+            ? all
+            : [all.FirstOrDefault(i => i.Id == onlyItem) ?? throw new BridgeException("analysis.noItem", "Tệp không có mục này.")];
+        var exportItems = items.Select(item =>
+        {
+            var rows = QualityAggregator.Select(item, records, context, data.State);
+            var table = rows.Count > 0 ? data.Quality.Table(item, rows, data.State, data.Details, identified: true) : null;
+            return new QualityExportItem(item.Section, item.Label, rows.Count, table);
+        }).ToList();
+        var info = new QualityExportInfo(
+            TierScope.Meta(tier, vien),
+            data.Info.FileName,
+            records.LifeCutoff,
+            cutoff,
+            createdUtcMs,
+            FilterRows(data, selection, areaKeys),
+            ReportPeriods.PeriodLabel(period, cutoff),
+            ReportPeriods.ComparisonLabel(period, cutoff));
+        var sheets = QualityWorkbook.Sheets(info, exportItems);
+        return new ExportFile(
+            "qualityList", QualityWorkbook.FileName(createdUtcMs), Export.Xlsx.XlsxWriter.Write(sheets), sheets.Count,
+            exportItems.Sum(i => i.Table?.Rows.Count ?? 0), folder);
+    }
+
+    /// <summary>Sổ "Danh sách gộp trùng" (<c>exportDedupExcel</c>): các nhóm đã gộp có hồ sơ trong phạm vi lọc. Có định danh.</summary>
+    private static ExportFile DedupExport(LoadedAnalysis data, AnalysisRequest request, DateOnly today, double createdUtcMs, string? folder)
+    {
+        var records = Filter(data, request, today).Records;
+        var rows = DedupList.Rows(data.Intake, records.Raw.Select(r => r.Src).ToHashSet());
+        var sheets = DedupWorkbook.Sheets(rows);
+        return new ExportFile(
+            "dedupList", DedupWorkbook.FileName(createdUtcMs), Export.Xlsx.XlsxWriter.Write(sheets), sheets.Count, rows.Count, folder);
     }
 
     private JsonObject Reports(LoadedAnalysis data, AnalysisRequest request, DateOnly today)
@@ -80,12 +135,37 @@ internal sealed partial class AnalysisBridge
         };
     }
 
+    /// <summary>Các lệnh xuất tệp: lưu qua hộp thoại chọn thư mục của cửa sổ.</summary>
+    internal static readonly IReadOnlySet<string> ExportMethods =
+        new HashSet<string>(StringComparer.Ordinal) { "analysis.exportReport", "analysis.exportQuality", "analysis.exportDedup" };
+
     /// <summary>
-    /// <c>analysis.exportReport</c>, bước 1 trên luồng giao diện: kiểm tra phiên, đọc tham số và thư mục lưu lần trước. Hàm trả
-    /// về chạy ở luồng nền và dựng sổ Excel theo đúng bộ lọc, kỳ, ngày chốt mà màn Báo cáo đang hiện.
+    /// Lệnh xuất tệp (<see cref="ExportMethods"/>), bước 1 trên luồng giao diện: kiểm tra phiên, quyền xuất định danh của tuyến
+    /// (lấy từ phiên), tham số và thư mục lưu lần trước. Hàm trả về chạy ở luồng nền và dựng sổ Excel theo đúng bộ lọc, kỳ,
+    /// ngày chốt mà màn hình đang hiện.
     /// </summary>
-    public Func<ExportFile> BeginExport(JsonNode? p, Tier? tier)
+    public Func<ExportFile> BeginExport(string method, JsonNode? p, Tier? tier)
     {
+        if (!ExportMethods.Contains(method))
+        {
+            throw new BridgeException("unknown_method", "Lệnh không hợp lệ.");
+        }
+
+        // Danh sách chất lượng và gộp trùng có định danh: chỉ tuyến được phép (tiers.json allowIdentifiedExports).
+        if (method != "analysis.exportReport" && tier?.Config?.AllowIdentified != true)
+        {
+            throw new BridgeException("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+        }
+
+        string? onlyItem = null;
+        if (method == "analysis.exportQuality" && p?["item"] is { } itemNode)
+        {
+            onlyItem = itemNode is JsonValue v && v.TryGetValue<string>(out var s) && s.Length is > 0 and <= 300
+                && !s.StartsWith(IssuePrefix, StringComparison.Ordinal)
+                ? s
+                : throw new BridgeException("invalid_params", "Mục danh sách không hợp lệ.");
+        }
+
         HeadDatabase db;
         try
         {
@@ -104,10 +184,19 @@ internal sealed partial class AnalysisBridge
         return () =>
         {
             var data = load();
-            var (tables, _, info) = ReportData(data, request, today, created);
-            var sheets = ReportWorkbook.Sheets(info, tables);
-            return new ExportFile(
-                "report19", ReportWorkbook.FileName(created), Export.Xlsx.XlsxWriter.Write(sheets), sheets.Count, tables.Sum(t => t.Rows.Count), folder);
+            switch (method)
+            {
+                case "analysis.exportQuality":
+                    return QualityExport(data, request, onlyItem, today, created, folder);
+                case "analysis.exportDedup":
+                    return DedupExport(data, request, today, created, folder);
+                default:
+                    var (tables, _, info) = ReportData(data, request, today, created);
+                    var sheets = ReportWorkbook.Sheets(info, tables);
+                    return new ExportFile(
+                        "report19", ReportWorkbook.FileName(created), Export.Xlsx.XlsxWriter.Write(sheets), sheets.Count,
+                        tables.Sum(t => t.Rows.Count), folder);
+            }
         };
     }
 

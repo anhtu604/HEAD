@@ -431,7 +431,7 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.DoesNotContain("Nguyễn Văn Thử", text);
 
         // Tệp xuất: trang "Bo loc" rồi 19 bảng; trang đầu ghi tuyến, nguồn, bộ lọc và ghi chú số tham chiếu còn trống.
-        var file = analysis.BeginExport(p, work.CurrentTier())();
+        var file = analysis.BeginExport("analysis.exportReport", p, work.CurrentTier())();
         Assert.Equal(18, file.Sheets);
         Assert.Equal(r["fileName"]!.GetValue<string>(), file.FileName);
         using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(file.Bytes)))
@@ -457,7 +457,7 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Contains(second, entry.Detail);
         Assert.Contains("\"type\":\"report19\"", entry.Detail);
         Assert.DoesNotContain("xuat", entry.Detail);
-        Assert.Equal(folder, analysis.BeginExport(p, work.CurrentTier())().Folder);
+        Assert.Equal(folder, analysis.BeginExport("analysis.exportReport", p, work.CurrentTier())().Folder);
 
         // Đường dẫn mạng bị từ chối.
         Assert.True(ExportTarget.IsNetwork(@"\\may-chu\chia-se"));
@@ -467,7 +467,68 @@ public sealed class AnalysisBridgeTests : IDisposable
 
         // Phiên khóa: không dựng được tệp.
         session.Lock(LockReason.Manual);
-        Assert.Throws<BridgeException>(() => analysis.BeginExport(p, work.CurrentTier()));
+        Assert.Throws<BridgeException>(() => analysis.BeginExport("analysis.exportReport", p, work.CurrentTier()));
+    }
+
+    [Fact]
+    public void Identified_lists_export_only_at_tiers_that_may_see_identities()
+    {
+        ImportSample();
+        var p = new JsonObject();
+        string[] methods = ["analysis.exportQuality", "analysis.exportDedup"];
+        foreach (var method in methods)
+        {
+            Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(() => analysis.BeginExport(method, p, work.CurrentTier())).Code);
+        }
+
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        foreach (var method in methods)
+        {
+            Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(() => analysis.BeginExport(method, p, work.CurrentTier())).Code);
+        }
+
+        SetProvinceTier();
+
+        // Cả danh sách: trang "Muc luc" rồi mỗi mục có hồ sơ một trang; có mã bệnh nhân.
+        var all = analysis.BeginExport("analysis.exportQuality", p, work.CurrentTier())();
+        Assert.Equal("qualityList", all.Kind);
+        Assert.Matches(@"^Danh_sach_chat_luong_du_lieu_\d{8}\.xlsx$", all.FileName);
+        Assert.True(all.Sheets > 2);
+        Assert.Contains("DANH SÁCH CHẤT LƯỢNG DỮ LIỆU HIV INFO", Sheet(all, 1));
+
+        // Một mục: trang mục lục và trang của mục đó.
+        var one = analysis.BeginExport("analysis.exportQuality", new JsonObject { ["item"] = "missing.4" }, work.CurrentTier())();
+        Assert.Equal(2, one.Sheets);
+        Assert.Equal(2, one.Rows);
+        // Mục không có cột lỗi logic: không có cột Mã BN, có họ tên và số dòng của tệp.
+        var sheet = Sheet(one, 2);
+        Assert.Contains("<v>Hoàng Thị Thử</v>", sheet);
+        Assert.DoesNotContain("BN005", sheet);
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(
+            () => analysis.BeginExport("analysis.exportQuality", new JsonObject { ["item"] = "issue.PHCR_XA.x" }, work.CurrentTier())).Code);
+        Assert.Equal("analysis.noItem", Assert.Throws<BridgeException>(
+            () => analysis.BeginExport("analysis.exportQuality", new JsonObject { ["item"] = "khong-co" }, work.CurrentTier())()).Code);
+
+        // Gộp trùng: BN006 gộp vào BN005 ở bước CCCD.
+        var dedup = analysis.BeginExport("analysis.exportDedup", p, work.CurrentTier())();
+        Assert.Equal("dedupList", dedup.Kind);
+        Assert.Matches(@"^HEAD_DS_gop_trung_\d{8}\.xlsx$", dedup.FileName);
+        Assert.Equal(2, dedup.Rows);
+        sheet = Sheet(dedup, 1);
+        Assert.Contains("<v>Ca chính</v>", sheet);
+        Assert.Contains("<v>Đã gộp</v>", sheet);
+        Assert.Contains("<v>BN006</v>", sheet);
+
+        // Lọc theo xã không có hồ sơ trùng: danh sách rỗng.
+        var other = new JsonObject { ["filter"] = new JsonObject { ["sex"] = new JsonArray("Nam") } };
+        Assert.Equal(0, analysis.BeginExport("analysis.exportDedup", other, work.CurrentTier())().Rows);
+    }
+
+    private static string Sheet(ExportFile file, int n)
+    {
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(file.Bytes));
+        using var reader = new StreamReader(zip.GetEntry($"xl/worksheets/sheet{n}.xml")!.Open());
+        return reader.ReadToEnd();
     }
 
     private const string PhcrDefaults = """{"minExcess":2,"sdMode":"sample","evalMonth":"","minMonthlyByProvince":{}}""";

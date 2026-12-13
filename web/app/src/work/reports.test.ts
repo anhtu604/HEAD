@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellText, numericCell, savedMessage, splitTitle, tableText } from "./reports";
+import { cellText, datedFileName, numericCell, savedMessage, splitTitle, tableText } from "./reports";
 
 describe("reports", () => {
   it("splits table titles into number, name and note", () => {
@@ -33,5 +33,12 @@ describe("reports", () => {
   it("says where the file was saved, and nothing when cancelled", () => {
     expect(savedMessage({ saved: true, fileName: "Bao_cao_HIV_20261213.xlsx", folder: "D:\\Bao cao" })).toBe("Đã lưu Bao_cao_HIV_20261213.xlsx vào D:\\Bao cao");
     expect(savedMessage({ cancelled: true })).toBeNull();
+  });
+});
+
+describe("datedFileName", () => {
+  it("adds today's date as yyyymmdd", () => {
+    expect(datedFileName("HEAD_DS_gop_trung_", new Date(2026, 0, 5, 23, 59))).toBe("HEAD_DS_gop_trung_20260105.xlsx");
+    expect(datedFileName("Danh_sach_chat_luong_du_lieu_", new Date(2026, 11, 13))).toBe("Danh_sach_chat_luong_du_lieu_20261213.xlsx");
   });
 });

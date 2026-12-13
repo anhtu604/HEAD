@@ -283,7 +283,17 @@ export function mockTransport(): Transport {
     "analysis.exportReport": () => {
       requireOpen();
       if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
-      return mockExport();
+      return mockExport("Bao_cao_HIV_");
+    },
+    "analysis.exportQuality": () => {
+      requireOpen();
+      if (tier?.id !== "XA" && tier?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      return mockExport("Danh_sach_chat_luong_du_lieu_");
+    },
+    "analysis.exportDedup": () => {
+      requireOpen();
+      if (tier?.id !== "XA" && tier?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      return mockExport("HEAD_DS_gop_trung_");
     },
     "analysis.phcrSet": (p) => {
       requireOpen();

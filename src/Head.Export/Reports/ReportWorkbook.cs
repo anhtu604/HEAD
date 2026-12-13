@@ -245,21 +245,21 @@ public static class ReportWorkbook
         return widths;
     }
 
-    private static readonly XlsxCell?[] Empty = [];
+    internal static readonly XlsxCell?[] Empty = [];
 
     private static XlsxCell? Cell(ReportCell c) =>
         c.Number is { } n ? XlsxCell.Num(n) : c.Text is { } s ? XlsxCell.Str(s) : (XlsxCell?)null;
 
-    private static XlsxCell?[] Row(params string[] cells) => [.. cells.Select(s => (XlsxCell?)XlsxCell.Str(s))];
+    internal static XlsxCell?[] Row(params string[] cells) => [.. cells.Select(s => (XlsxCell?)XlsxCell.Str(s))];
 
     /// <summary><c>excelDateCell(d, true)</c> dựng lại ngày từ năm, tháng, ngày, giờ, phút, giây địa phương: bỏ phần mili giây.</summary>
-    private static double WholeSeconds(double utcMs)
+    internal static double WholeSeconds(double utcMs)
     {
         var f = JsLocalTime.Fields(JsLocalTime.UtcToLocal(utcMs));
         return JsLocalTime.FromLocal(f.Year, f.Month, f.Day, f.Hour, f.Minute, f.Second);
     }
 
-    private static XlsxCell DateCell(DateOnly? d, string missing) =>
+    internal static XlsxCell DateCell(DateOnly? d, string missing) =>
         d is { } x ? XlsxCell.Date(JsLocalTime.FromLocal(x.Year, x.Month - 1, x.Day), DateFormat) : XlsxCell.Str(missing);
 
     /// <summary><c>w</c>: <c>Number(t || 0).toLocaleString("vi-VN")</c> (tối đa 3 chữ số thập phân).</summary>

@@ -93,4 +93,4 @@ export function mockReports(cutoff: string | null): ReportsResult {
   return { fileName: "Bao_cao_HIV_20261213.xlsx", epiCount: 12, filters: [], tables };
 }
 
-export const mockExport = (): ExportResult => ({ saved: true, fileName: "Bao_cao_HIV_20261213.xlsx", folder: "D:\\Bao cao" });
+export const mockExport = (prefix: string): ExportResult => ({ saved: true, fileName: `${prefix}20261213.xlsx`, folder: "D:\\Bao cao" });

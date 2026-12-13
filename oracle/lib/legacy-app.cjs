@@ -85,6 +85,10 @@ function loadLegacyApp() {
       },
       // Danh sách hồ sơ của tab Chất lượng (zzQItems) và lời mô tả lỗi của từng hồ sơ (oracle/epi-probes.cjs).
       qualityLists: { zzQItems, logicErrorDetail, zzDupReasons, zzBuildCccdConflictMap },
+      // Bảng của danh sách chất lượng xuất Excel (zzQExport, oracle/epi-probes.cjs và oracle/export-probes.cjs).
+      qualityExport: { zzBuildQualityTable, zzSheetName, patchQualityXlsxBytes, zzExcelColLetters, isIdentifiedExportAllowed },
+      // Danh sách gộp trùng xuất Excel (exportDedupExcel, oracle/export-probes.cjs).
+      dedupExport: { HEADDedup, formatRawDateCell },
       // Tab Vấn đề (hàm sa): cảnh báo theo ngưỡng của tuyến, bộ máy PHCR (HEADAlerts), khoanh vùng (Vn), kiểm tra (Gt).
       issues: { sa, Vn, Gt, HEADAlerts, getPhcrOptions, catalog: _n, lastPhcr: () => lastPhcrResult },
       // Tổng hợp dịch tễ và KPI (oracle/epi-probes.cjs).

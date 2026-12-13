@@ -56,3 +56,9 @@ export function tableText(t: ReportTable): string {
 export function savedMessage(r: ExportResult): string | null {
   return "saved" in r ? `Đã lưu ${r.fileName} vào ${r.folder}` : null;
 }
+
+/** Tên tệp mặc định theo ngày hôm nay như C# đặt: "Danh_sach_chat_luong_du_lieu_" → "Danh_sach_chat_luong_du_lieu_20261213.xlsx". */
+export function datedFileName(prefix: string, now: Date = new Date()): string {
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  return `${prefix}${now.getFullYear()}${p2(now.getMonth() + 1)}${p2(now.getDate())}.xlsx`;
+}

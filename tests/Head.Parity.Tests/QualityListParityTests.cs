@@ -23,8 +23,9 @@ public sealed partial class IntakeParityTests
 
     private static void CompareLists(
         Mismatches miss, string at, JsonElement run, FilteredRecords records, QualityAggregator quality, QualityContext context,
-        DuplicateState state)
+        DuplicateState state, DuplicateDetails details, bool identified)
     {
+        CompareQualityTables(miss, at, run, records, quality, context, state, details, identified);
         var want = run.GetProperty("lists").EnumerateArray().ToList();
         var items = quality.ListItems(context, state);
         Check(miss, at, "mục danh sách",
@@ -51,6 +52,79 @@ public sealed partial class IntakeParityTests
                 .Order();
             Check(miss, at, "thuộc mục " + item.Id, string.Join(",", byContains), string.Join(",", srcs.Order()));
         }
+    }
+
+    /// <summary>
+    /// Bảng xuất Excel của từng mục (<c>zzBuildQualityTable(item, rows, true)</c>, mục <c>qualityTables</c>): tên trang
+    /// (<c>zzSheetName</c>), số hồ sơ, mã băm của bảng mã hóa JSON như oracle; khác nhau thì so bảng đầy đủ khi oracle có.
+    /// </summary>
+    private static void CompareQualityTables(
+        Mismatches miss, string at, JsonElement run, FilteredRecords records, QualityAggregator quality, QualityContext context,
+        DuplicateState state, DuplicateDetails details, bool identified)
+    {
+        var want = run.GetProperty("qualityTables").EnumerateArray().ToList();
+        var items = quality.ListItems(context, state);
+        Assert.Equal(want.Count, items.Count);
+        var used = new HashSet<string>(StringComparer.Ordinal) { "muc luc" };
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            var w = want[i];
+            var rows = QualityAggregator.Select(item, records, context, state);
+            var sheet = rows.Count > 0 ? QualityAggregator.SheetName(item, i, used) : "";
+            Check(miss, at, "tên trang " + item.Id, sheet, w.GetProperty("sheet").GetString()!);
+            var table = quality.Table(item, rows, state, details, identified);
+            var json = QualityTableJson(table);
+            var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+            if (hash != w.GetProperty("hash").GetString())
+            {
+                Check(miss, at, "bảng " + item.Id, json, w.TryGetProperty("table", out var full) ? full.GetRawText() : "(mã băm khác, oracle không ghi bảng)");
+            }
+        }
+    }
+
+    /// <summary>Bảng mã hóa như <c>JSON.stringify</c> của oracle: ô { s } chữ, { n } số, { d, z } ngày.</summary>
+    internal static string QualityTableJson(QualityTable t)
+    {
+        var b = new StringBuilder("{\"headers\":[");
+        b.AppendJoin(',', t.Headers.Select(JsJsonString));
+        b.Append("],\"rows\":[");
+        b.AppendJoin(',', t.Rows.Select(r => "[" + string.Join(',', r.Select(c => c.Kind switch
+        {
+            QualityCellKind.Number => "{\"n\":" + Head.Domain.Js.JsNumber.ToString(c.Number) + "}",
+            QualityCellKind.Date => "{\"d\":" + Head.Domain.Js.JsNumber.ToString(Head.Domain.Js.JsLocalTime.FromLocal(c.Date.Year, c.Date.Month - 1, c.Date.Day))
+                + ",\"z\":\"dd/mm/yyyy\"}",
+            _ => "{\"s\":" + JsJsonString(c.Text) + "}",
+        })) + "]"));
+        b.Append("],\"highlights\":[");
+        b.AppendJoin(',', t.Highlights.Select(h => "[" + string.Join(',', h.Order()) + "]"));
+        b.Append("],\"hasLogic\":").Append(t.HasLogic ? "true" : "false");
+        b.Append(",\"patientCode\":").Append(t.PatientCode ? "true" : "false").Append('}');
+        return b.ToString();
+    }
+
+    /// <summary>Chuỗi JSON như <c>JSON.stringify</c>: thoát dấu nháy, gạch chéo ngược và ký tự điều khiển.</summary>
+    internal static string JsJsonString(string s)
+    {
+        var b = new StringBuilder("\"");
+        foreach (var ch in s)
+        {
+            b.Append(ch switch
+            {
+                '"' => "\\\"",
+                '\\' => "\\\\",
+                '\b' => "\\b",
+                '\f' => "\\f",
+                '\n' => "\\n",
+                '\r' => "\\r",
+                '\t' => "\\t",
+                < ' ' => "\\u" + ((int)ch).ToString("x4", System.Globalization.CultureInfo.InvariantCulture),
+                _ when char.IsSurrogate(ch) => ch.ToString(),
+                _ => ch.ToString(),
+            });
+        }
+
+        return b.Append('"').ToString();
     }
 
     [Fact]
