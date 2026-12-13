@@ -23,11 +23,28 @@
     <ProjectReference Include="..\Head.Security\Head.Security.csproj" />
     <ProjectReference Include="..\Head.Session\Head.Session.csproj" />
   </ItemGroup>
-  <!-- Giao diện web (web/app/dist) được nhúng vào tệp chạy và phục vụ qua app://head/. Dựng web trước: npm run build -->
+  <!--
+    Giao diện web (web/app/dist) được nhúng vào tệp chạy và phục vụ qua app://head/. Khi mã web (src, index.html, cấu hình)
+    mới hơn bản đã dựng, bản dựng .NET tự chạy 'npm run build' trong web/app trước khi nhúng, để tệp chạy Debug hay Release
+    không mang giao diện cũ. Bỏ bước này: dotnet build -p:SkipWebBuild=true (khi đó dùng nguyên web/app/dist đang có).
+  -->
+  <PropertyGroup>
+    <WebApp>$(MSBuildThisFileDirectory)..\..\web\app\</WebApp>
+  </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="$(WebDist)**\*" LogicalName="web/%(RecursiveDir)%(Filename)%(Extension)" />
+    <WebSource Include="$(WebApp)src\**\*;$(WebApp)public\**\*;$(WebApp)index.html;$(WebApp)package.json;$(WebApp)package-lock.json;$(WebApp)vite.config.ts;$(WebApp)tsconfig*.json" />
   </ItemGroup>
-  <Target Name="CheckWebDist" BeforeTargets="BeforeBuild" Condition="!Exists('$(WebDist)index.html')">
-    <Message Importance="high" Text="Chưa có web/app/dist. Chạy 'npm run build' trong web/app để nhúng giao diện." />
+  <Target Name="BuildWeb" BeforeTargets="BeforeBuild" Condition="'$(SkipWebBuild)' != 'true'" Inputs="@(WebSource)" Outputs="$(WebDist)index.html">
+    <Error Condition="!Exists('$(WebApp)node_modules')" Text="Chưa cài gói của giao diện web. Chạy 'npm ci' trong web/app, hoặc dựng với -p:SkipWebBuild=true." />
+    <Message Importance="high" Text="Dựng giao diện web (npm run build)…" />
+    <Exec Command="npm run build" WorkingDirectory="$(WebApp)" />
+  </Target>
+  <!-- Nhúng trong target (không ở mức dự án) để lấy đúng danh sách tệp sau khi vừa dựng web: tên tệp JS, CSS đổi mỗi lần dựng. -->
+  <Target Name="EmbedWeb" BeforeTargets="BeforeBuild" AfterTargets="BuildWeb">
+    <Message Importance="high" Condition="!Exists('$(WebDist)index.html')" Text="Chưa có web/app/dist. Chạy 'npm run build' trong web/app để nhúng giao diện." />
+    <ItemGroup>
+      <_WebFile Include="$(WebDist)**\*" />
+      <EmbeddedResource Include="@(_WebFile)" LogicalName="web/%(_WebFile.RecursiveDir)%(_WebFile.Filename)%(_WebFile.Extension)" />
+    </ItemGroup>
   </Target>
 </Project>
