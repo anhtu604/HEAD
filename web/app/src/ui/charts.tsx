@@ -62,8 +62,10 @@ export function Legend({ color, label, line }: { color: string; label: string; l
   );
 }
 
-/** Cột ca mới theo năm và đường tử vong, chung một trục. */
-export function YearChart({ rows, label }: { rows: { label: string; bar: number; line: number }[]; label: string }) {
+type YearRow = { label: string; bar: number; line: number };
+
+/** Cột ca mới theo năm và đường tử vong, chung một trục (<paramref name="tip"/>: chú thích khi trỏ vào cột). */
+export function YearChart({ rows, label, tip }: { rows: YearRow[]; label: string; tip?: (r: YearRow) => string }) {
   const W = 620;
   const H = 250;
   const left = 44;
@@ -75,6 +77,8 @@ export function YearChart({ rows, label }: { rows: { label: string; bar: number;
   const scale = (base - top) / ticks[ticks.length - 1]!;
   const slot = (W - left - right) / Math.max(1, rows.length);
   const barW = Math.min(40, slot * 0.6);
+  // Cột hẹp (nhiều quý): ghi nhãn cách quãng, tính từ cột cuối, để nhãn không chồng nhau.
+  const every = Math.max(1, Math.ceil(40 / slot));
   const x = (i: number) => left + slot * i + slot / 2;
   const y = (v: number) => base - v * scale;
   const line = rows.map((r, i) => `${x(i).toFixed(1)},${y(r.line).toFixed(1)}`).join(" ");
@@ -91,11 +95,13 @@ export function YearChart({ rows, label }: { rows: { label: string; bar: number;
       {rows.map((r, i) => (
         <g key={r.label}>
           <rect x={x(i) - barW / 2} y={y(r.bar)} width={barW} height={Math.max(0, base - y(r.bar))} rx={5} fill="var(--color-s-a)">
-            <title>{`${r.label}: ${formatNumber(r.bar)} ca mới, ${formatNumber(r.line)} tử vong`}</title>
+            <title>{tip ? tip(r) : `${r.label}: ${formatNumber(r.bar)} ca mới, ${formatNumber(r.line)} tử vong`}</title>
           </rect>
-          <text x={x(i)} y={H - 8} textAnchor="middle" className="fill-muted" style={{ fontSize: 11 }}>
-            {r.label}
-          </text>
+          {(rows.length - 1 - i) % every === 0 ? (
+            <text x={x(i)} y={H - 8} textAnchor="middle" className="fill-muted" style={{ fontSize: 11 }}>
+              {r.label}
+            </text>
+          ) : null}
         </g>
       ))}
       {rows.length > 1 ? <polyline points={line} fill="none" stroke="var(--color-s-b)" strokeWidth={2.5} strokeLinejoin="round" /> : null}

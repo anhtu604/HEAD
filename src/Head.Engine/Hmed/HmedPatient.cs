@@ -196,5 +196,7 @@ public sealed class HmedMerged
 [JsonSerializable(typeof(HmedPrepared))]
 [JsonSerializable(typeof(HmedRecord))]
 [JsonSerializable(typeof(HmedReport))]
+[JsonSerializable(typeof(HmedFilterOptions))]
+[JsonSerializable(typeof(HmedMapView))]
 [JsonSerializable(typeof(List<string>))]
 public sealed partial class HmedJson : JsonSerializerContext;

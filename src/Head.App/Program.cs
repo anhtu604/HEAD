@@ -84,7 +84,7 @@ public static class Program
             session.Database.Settings.Set("probe", "true", DateTimeOffset.UtcNow);
         }
 
-        var host = new BridgeHost(window, options, webviewTemp, new SessionBridge(session), new WorkBridge(session, dataDirectory), new AnalysisBridge(session));
+        var host = new BridgeHost(window, options, webviewTemp, new SessionBridge(session), new WorkBridge(session, dataDirectory), new AnalysisBridge(session), new HmedBridge(session));
         session.Locked += host.NotifyLocked;
         var lockMonitor = SystemLockMonitor.Start(reason => session.Lock(reason));
         window.RegisterWebMessageReceivedHandler((_, message) => host.Handle(message));
@@ -294,7 +294,7 @@ internal static class WebAssets
 
 /// <summary>Xử lý tin nhắn từ giao diện: { id, method, params } → { id, result } hoặc { id, error }.</summary>
 internal sealed class BridgeHost(
-    PhotinoWindow window, Options options, string webviewTemp, SessionBridge session, WorkBridge work, AnalysisBridge analysis)
+    PhotinoWindow window, Options options, string webviewTemp, SessionBridge session, WorkBridge work, AnalysisBridge analysis, HmedBridge hmed)
 {
     public static string AppVersion =>
         typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
@@ -338,7 +338,13 @@ internal sealed class BridgeHost(
 
         if (AnalysisBridge.Handles(method))
         {
-            Analyze(id, method, p);
+            Analyze(id, method, () => analysis.Begin(method, p, work.CurrentTier()));
+            return;
+        }
+
+        if (HmedBridge.Handles(method))
+        {
+            Analyze(id, method, () => hmed.Begin(method, p));
             return;
         }
 
@@ -489,15 +495,15 @@ internal sealed class BridgeHost(
     }
 
     /// <summary>
-    /// <c>analysis.*</c>: đọc tuyến và dòng gốc trên luồng giao diện, tính ở luồng nền, gửi kết quả trên luồng giao diện.
-    /// Các lần gọi độc lập với nhau; giao diện chỉ dùng kết quả của lần gọi mới nhất.
+    /// <c>analysis.*</c>, <c>hmed.*</c>: đọc tuyến và dữ liệu đã lưu trên luồng giao diện (<paramref name="begin"/>), tính ở
+    /// luồng nền, gửi kết quả trên luồng giao diện. Các lần gọi độc lập với nhau; giao diện chỉ dùng kết quả của lần gọi mới nhất.
     /// </summary>
-    private void Analyze(int id, string method, JsonNode? p)
+    private void Analyze(int id, string method, Func<Func<JsonNode?>> begin)
     {
         Func<JsonNode?> compute;
         try
         {
-            compute = analysis.Begin(method, p, work.CurrentTier());
+            compute = begin();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

@@ -14,6 +14,8 @@ type PillProps = {
 
 export function PillMenu({ caption, value, set, disabled, width = 300, align = "left", children }: PillProps) {
   const [open, setOpen] = useState(false);
+  // Bảng nổi lật sang phía kia khi phía đã chọn không đủ chỗ trong cửa sổ (viên ở mép phải khi cửa sổ hẹp).
+  const [side, setSide] = useState(align);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -52,7 +54,15 @@ export function PillMenu({ caption, value, set, disabled, width = 300, align = "
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         aria-label={`${caption}: ${value}`}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open && root.current) {
+            const r = root.current.getBoundingClientRect();
+            const fitsLeft = r.left + width <= window.innerWidth - 12;
+            const fitsRight = r.right - width >= 12;
+            setSide(align === "left" ? (fitsLeft || !fitsRight ? "left" : "right") : fitsRight || !fitsLeft ? "right" : "left");
+          }
+          setOpen((v) => !v);
+        }}
         className={`press inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-pill bg-surface px-3.5 text-body disabled:cursor-default disabled:opacity-50 ${
           set ? "text-brand shadow-[inset_0_0_0_1.5px_var(--color-brand)]" : "shadow-[inset_0_0_0_1px_var(--color-edge)] hover:shadow-[inset_0_0_0_1px_var(--color-brand)]"
         }`}
@@ -63,7 +73,7 @@ export function PillMenu({ caption, value, set, disabled, width = 300, align = "
       {open ? (
         <div
           id={id}
-          className={`fade-in absolute top-full z-40 mt-1.5 flex flex-col overflow-hidden rounded-[14px] bg-raised shadow-menu ring-1 ring-edge ${align === "right" ? "right-0" : "left-0"}`}
+          className={`fade-in absolute top-full z-40 mt-1.5 flex flex-col overflow-hidden rounded-[14px] bg-raised shadow-menu ring-1 ring-edge ${side === "right" ? "right-0" : "left-0"}`}
           style={{ width }}
         >
           {children(close)}

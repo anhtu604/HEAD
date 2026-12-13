@@ -200,17 +200,22 @@ internal sealed partial class WorkBridge
         var sources = new List<HmedSource>();
         foreach (var info in db.Datasets.List(DatasetKinds.Hmed).Where(d => d.Active).OrderBy(d => d.Id))
         {
-            var docs = db.Datasets.LoadDocuments(info.Id);
-            var meta = docs.FirstOrDefault(d => d.Sheet == HmedMetaSheet) is { } m
-                ? JsonSerializer.Deserialize(m.Json, HmedJson.Default.HmedFileMeta) ?? new HmedFileMeta()
-                : new HmedFileMeta();
-            var rows = docs.Where(d => d.Sheet == HmedPatientSheet).ToList();
-            var patients = new HmedPatient[rows.Count];
-            Parallel.For(0, rows.Count, i => patients[i] = JsonSerializer.Deserialize(rows[i].Json, HmedJson.Default.HmedPatient)!);
-            sources.Add(new HmedSource(new HmedParsedFile { Patients = [.. patients], Meta = meta }, info.FileName));
+            sources.Add(HmedSourceOf(info.FileName, db.Datasets.LoadDocuments(info.Id)));
         }
 
         return sources;
+    }
+
+    /// <summary>Kết quả <c>parseHmed</c> của một tệp đã lưu (nhóm <c>meta</c> và <c>patients</c>), dùng cho <c>mergeHmed</c>.</summary>
+    internal static HmedSource HmedSourceOf(string fileName, IReadOnlyList<StoredDocument> docs)
+    {
+        var meta = docs.FirstOrDefault(d => d.Sheet == HmedMetaSheet) is { } m
+            ? JsonSerializer.Deserialize(m.Json, HmedJson.Default.HmedFileMeta) ?? new HmedFileMeta()
+            : new HmedFileMeta();
+        var rows = docs.Where(d => d.Sheet == HmedPatientSheet).ToList();
+        var patients = new HmedPatient[rows.Count];
+        Parallel.For(0, rows.Count, i => patients[i] = JsonSerializer.Deserialize(rows[i].Json, HmedJson.Default.HmedPatient)!);
+        return new HmedSource(new HmedParsedFile { Patients = [.. patients], Meta = meta }, fileName);
     }
 
     /// <summary><c>data.removeAll</c>: gỡ mọi tệp đang dùng của một loại nguồn (nút "Gỡ tất cả" của HMED).</summary>

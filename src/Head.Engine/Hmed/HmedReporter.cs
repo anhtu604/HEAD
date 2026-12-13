@@ -84,7 +84,8 @@ public static class HmedReporter
         return k.Length == 0 ? "" : OldToNewProvince.GetValueOrDefault(k, k);
     }
 
-    private static string StripProvincePrefix(string name) => JsString.Trim(ProvincePrefix.Replace(Clean(name), "", 1));
+    /// <summary><c>stripProvPrefix</c>: bỏ "Thành phố", "Tỉnh", "TP." ở đầu tên tỉnh.</summary>
+    internal static string StripProvincePrefix(string name) => JsString.Trim(ProvincePrefix.Replace(Clean(name), "", 1));
 
     /// <summary><c>cmpVi</c>: <c>localeCompare(…, "vi", { numeric: true, sensitivity: "base" })</c>.</summary>
     internal static int CompareVi(string? a, string? b) =>

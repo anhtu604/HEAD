@@ -8,12 +8,15 @@ import { Avatar } from "../ui/controls";
 import { Mark, NavIcon, type IconName } from "../ui/icons";
 import { formatBytes, tierBadge, type DataList, type TierId, type TierSelection } from "../work/work";
 import { Epidemic } from "../screens/analysis/Epidemic";
+import { Hmed, HmedCutoffPill, HmedFilterBar } from "../screens/analysis/Hmed";
 import { CutoffPill, FilterBar } from "../screens/analysis/FilterBar";
 import { Issues } from "../screens/analysis/Issues";
 import { Reports } from "../screens/analysis/Reports";
 import { Quality } from "../screens/analysis/Quality";
 import { headerLine, type AnalysisResult } from "../work/analysis";
 import { useAnalysis } from "../work/useAnalysis";
+import { hmedSourceLine } from "../work/hmed";
+import { useHmed } from "../work/useHmed";
 import { DEFAULT_MAP_CHOICE, type MapChoice } from "../work/mapPicture";
 import { Settings } from "./Settings";
 import { Sources } from "./Sources";
@@ -82,6 +85,13 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   const badge = tierBadge(tier);
   const activeId = data.datasets.find((d) => d.kind === "hivinfo" && d.active)?.id ?? null;
   const analysis = useAnalysis(bridge, activeId);
+  // Tập tệp HMED đang dùng: đổi tệp thì phân tích lại từ đầu. Chỉ chạy khi đang mở màn Phân tích HMED.
+  const hmedFiles = data.datasets
+    .filter((d) => d.kind === "hmed" && d.active)
+    .map((d) => d.id)
+    .sort((a, b) => a - b)
+    .join(",");
+  const hmed = useHmed(bridge, hmedFiles, screen === "hmed");
   const analytic = screen === "epi" || screen === "quality" || screen === "issues" || screen === "reports";
   const result = analysis.result;
   // Chỉ số đang chọn của hai bản đồ: giữ khi chuyển màn để ảnh bản đồ của tệp xuất (màn Báo cáo) vẽ đúng chỉ số đang xem.
@@ -148,7 +158,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
               Lưu mã hóa trên máy · {formatBytes(data.storageBytes)}
             </span>
           ) : null}
-          {analytic && analysis.busy ? (
+          {(analytic && analysis.busy) || (screen === "hmed" && hmed.busy) ? (
             <span role="status" className="text-footnote text-muted">
               Đang tính…
             </span>
@@ -160,7 +170,17 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
             </span>
           ) : null}
           {(screen === "quality" || screen === "issues" || screen === "reports") && result ? <CutoffPill result={result} query={analysis.query} update={analysis.update} /> : null}
+          {screen === "hmed" && hmed.result ? (
+            <>
+              <span className="flex items-center gap-2 text-footnote text-muted">
+                <span aria-hidden className="size-2 rounded-pill bg-ok" />
+                {hmedSourceLine(hmed.result)}
+              </span>
+              <HmedCutoffPill result={hmed.result} query={hmed.query} update={hmed.update} />
+            </>
+          ) : null}
         </header>
+        {screen === "hmed" && hmed.result ? <HmedFilterBar result={hmed.result} query={hmed.query} update={hmed.update} /> : null}
         {analytic && result ? (
           <FilterBar result={result} query={analysis.query} update={analysis.update} withPeriod={screen !== "quality"} />
         ) : null}
@@ -177,6 +197,24 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
           />
         ) : screen === "sources" ? (
           <Sources bridge={bridge} tier={tier.id} data={data} onDataChanged={onDataChanged} />
+        ) : screen === "hmed" ? (
+          hmedFiles === "" ? (
+            <NoHmed onSources={() => setChosen("sources")} />
+          ) : hmed.error ? (
+            <div role="alert" className="flex items-center gap-3 rounded-card bg-alarm-wash px-6 py-5 text-body text-alarm">
+              <span className="flex-1">Không phân tích được tệp HMED: {hmed.error}</span>
+              <button type="button" onClick={() => hmed.update({})} className="press cursor-pointer font-semibold text-brand">
+                Thử lại
+              </button>
+            </div>
+          ) : hmed.result ? (
+            <Hmed bridge={bridge} result={hmed.result} query={hmed.query} update={hmed.update} />
+          ) : (
+            <div className="flex flex-col gap-2 rounded-card bg-surface px-6 py-8 shadow-[inset_0_0_0_1px_var(--color-divider)]">
+              <span className="text-headline font-semibold">Đang gộp các tệp HMED</span>
+              <span className="text-body text-muted">Lần đầu mở sau khi mở khóa hoặc đổi tệp, HEAD gộp lại các tệp và nối ca chuyển cơ sở.</span>
+            </div>
+          )
         ) : analytic ? (
           <AnalysisBody
             error={analysis.error}
@@ -254,6 +292,18 @@ function AnalysisBody({ error, result, areaLabel, onRetry, children }: {
     );
   }
   return <>{children}</>;
+}
+
+function NoHmed({ onSources }: { onSources: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-card bg-surface px-6 py-8 shadow-[inset_0_0_0_1px_var(--color-divider)]">
+      <span className="text-headline font-semibold">Chưa có tệp HMED</span>
+      <span className="text-body text-muted">Nạp một hoặc nhiều tệp xuất từ HMED ở mục Nguồn dữ liệu; các tệp được gộp và nối ca chuyển cơ sở.</span>
+      <button type="button" onClick={onSources} className="press cursor-pointer text-body font-semibold text-brand hover:text-accent">
+        Mở Nguồn dữ liệu ›
+      </button>
+    </div>
+  );
 }
 
 function Empty() {

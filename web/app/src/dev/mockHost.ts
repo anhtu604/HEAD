@@ -6,6 +6,8 @@
 // Tỉnh, xã, tên tệp đều bịa; không có tệp thật nào được đọc.
 import type { AnalysisQuery } from "../work/analysis";
 import { mockAnalysis, mockMapShapes } from "./mockAnalysis";
+import { mockHmed } from "./mockHmed";
+import type { HmedQuery } from "../work/hmed";
 import { mockIssues } from "./mockIssues";
 import { checkMapPictures, mockExport, mockReports } from "./mockReports";
 import { mockRecord, mockRecords } from "./mockRecords";
@@ -378,6 +380,12 @@ export function mockTransport(): Transport {
         minMonthlyByProvince: (p.minMonthlyByProvince as Record<string, number | null> | undefined) ?? {},
       };
       return phcr;
+    },
+    "hmed.run": (p) => {
+      requireOpen();
+      const files = datasets.filter((d) => d.kind === "hmed" && d.active).length;
+      if (files === 0) throw new SessionError("hmed.noData", "Chưa có tệp HMED.");
+      return mockHmed(p as Partial<HmedQuery>, files);
     },
     "analysis.mapShapes": () => {
       requireOpen();
