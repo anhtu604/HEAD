@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mockCascade, mockLink } from "../dev/mockLink";
 import { a6SourceLine } from "../screens/analysis/A6";
 import {
+  linkExportFileName,
   CMND_FLAG,
   DEATH_SCOPES,
   FLAG_PERMANENT,
@@ -218,5 +219,15 @@ describe("Sổ A6 ở Nguồn dữ liệu", () => {
     ];
     expect(a6SourceLine(files)).toBe("HIV INFO · HMED · Sổ A6: 3 tệp, 2 xã/phường, tháng 1–11/2026");
     expect(a6SourceLine([file({ minDeathDate: "2025-12-01", maxDeathDate: "2026-02-01", communes: [] })])).toBe("HIV INFO · HMED · Sổ A6: 1 tệp, 12/2025 – 2/2026");
+  });
+});
+
+describe("tệp xuất đối soát", () => {
+  it("đặt tên như HEAD 1.0: tiền tố, gạch dưới, ngày yyyy-mm-dd", () => {
+    const d = new Date(2026, 11, 1, 15, 30);
+    expect(linkExportFileName("reconciliation", d)).toBe("HEAD_Danh_sach_doi_soat_2026-12-01.xlsx");
+    expect(linkExportFileName("warnings", d)).toBe("HEAD_Ca_chua_khop_Canh_bao_2026-12-01.xlsx");
+    expect(linkExportFileName("combined", d)).toBe("HEAD_Bo_du_lieu_chung_2026-12-01.xlsx");
+    expect(linkExportFileName("deaths", new Date(2027, 0, 9))).toBe("HEAD_Doi_soat_tu_vong_A6_2027-01-09.xlsx");
   });
 });

@@ -526,6 +526,7 @@ async function main() {
 
   const runs = [];
   let hivMapped = null;
+  let firstSnapshot = null;
   for (const spec of runSpecs) {
     const { tier, cutoff, localProvince, includeCascade, includeA6, sources, dataCutoff } = spec.job;
     const out = { name: spec.name, job: { tier, cutoff, a6Files: spec.job.files.map((f) => path.basename(f)), localProvince, includeCascade, includeA6, sources, dataCutoff } };
@@ -538,6 +539,7 @@ async function main() {
       continue;
     }
     if (!hivMapped) hivMapped = result.hivMapped;
+    if (!firstSnapshot) firstSnapshot = result.snapshot;
     out.a6Rows = result.a6Rows;
     out.result = result.value;
     if (spec.cascade) {
@@ -568,6 +570,27 @@ async function main() {
   }
 
   const edges = edgeCases(link, merged.patients, hivMapped, runs[0].result.comparisons, hmedCutoff);
+
+  // Tệp xuất của lượt đầu với vài hồ sơ HMED đang điều trị đã ghép được sửa tay (kết quả ghép, bộ dữ liệu chung, đối soát tử
+  // vong giữ nguyên): hạn BHYT đúng ngày chốt, có thẻ không có hạn, có hạn không có thẻ; năm sinh khác HIV INFO; CCCD và CMND
+  // cùng 9 số nhưng khác nhau.
+  const exportEdges = (() => {
+    const active = runs[0].result.comparisons.filter((c) => c.check.hmedStatus === "Đang điều trị").slice(0, 3);
+    const born = (c) => (Number(hivMapped[c.hivIdx].birthYear) || 1980) + 1;
+    const patches = [
+      { hmedIdx: active[0].hmedIdx, patch: { bhyt: "DN4797912345670", bhytExpiry: firstSnapshot.cutoff, birthYear: born(active[0]) } },
+      { hmedIdx: active[1].hmedIdx, patch: { bhyt: "DN4797912345671", bhytExpiry: "", id: "023456781", cmnd: "023456782" } },
+      { hmedIdx: active[2].hmedIdx, patch: { bhyt: "", bhytExpiry: "2027-01-01", birthYear: null } },
+    ];
+    const patients = firstSnapshot.patients.slice();
+    for (const { hmedIdx, patch } of patches) patients[hmedIdx] = { ...patients[hmedIdx], ...patch };
+    const snapshot = { ...firstSnapshot, patients };
+    const exports = {};
+    for (const kind of ["reconciliation", "warnings"]) {
+      exports[kind] = runExport(ctx, snapshot, { kind, includeA6: true, treatmentSourceNote: "Bản ghi sau ghép HIV INFO – HMED" });
+    }
+    return { run: runs[0].name, patches, exports };
+  })();
   // mapHivRecord trên bản ghi của app (nguồn TT05 của chuỗi 95-95-95): dòng gốc trước, trường bản ghi app sau.
   const mappedApp = cloneInto(hivData.records.map(({ r, ...rest }) => rest), EngineDate).map((rec) => plain(link.mapHivRecord(rec)));
 
@@ -606,6 +629,7 @@ async function main() {
     hmed: { files: hmedNames, patients: merged.patients.length, maxVisitDate: merged.patients.maxVisitDate || "", meta: plain(merged.meta) },
     a6Files,
     edges,
+    exportEdges,
     deathCauses,
     runs,
   };

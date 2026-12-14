@@ -1,6 +1,7 @@
 // Màn Tử vong A6 (chỉ tuyến xã; concept đã duyệt 12/12/2026, nội dung theo tab Tử vong A6 của HEAD 1.0): đối soát tử vong ba
 // nguồn HIV INFO, HMED, Sổ A6. Sáu chỉ số, ma trận TH1–TH6, việc cần làm theo trường hợp, danh sách rà soát lọc theo phạm vi.
 // Dùng chung kết quả link.run với màn Ghép nối (cùng ngày chốt).
+import type { Bridge } from "../../bridge";
 import { Card } from "../../ui/controls";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
 import {
@@ -14,6 +15,7 @@ import {
   type LinkResult,
 } from "../../work/link";
 import { formatDate, formatNumber, type Dataset } from "../../work/work";
+import { LinkExports, type LinkExportParams } from "./LinkExports";
 import { RowsTable, Person, Tag } from "./LinkTable";
 
 const big = "text-[34px] leading-[1.1] font-light tracking-[-0.01em]";
@@ -33,7 +35,17 @@ export function a6SourceLine(files: Dataset[]): string {
   return `HIV INFO · HMED · Sổ A6: ${parts.join(", ")}`;
 }
 
-export function A6({ result: r, a6Files, scope, onScope, onSources }: { result: LinkResult; a6Files: number; scope: DeathScope; onScope: (s: DeathScope) => void; onSources: () => void }) {
+type Props = {
+  bridge: Bridge;
+  exportParams: LinkExportParams;
+  result: LinkResult;
+  a6Files: number;
+  scope: DeathScope;
+  onScope: (s: DeathScope) => void;
+  onSources: () => void;
+};
+
+export function A6({ bridge, exportParams, result: r, a6Files, scope, onScope, onSources }: Props) {
   const d = r.deaths;
   const k = d.kpi;
   const alerts = d.cases.filter((c) => c.communityDeath).length;
@@ -151,6 +163,7 @@ export function A6({ result: r, a6Files, scope, onScope, onSources }: { result: 
 
       <DeathList cases={d.cases} scope={scope} onScope={onScope} />
       <span className="text-footnote text-muted">Tử vong theo Sổ A6 hoặc HMED không làm đổi mẫu số của chuỗi 95-95-95 (chỉ loại tử vong theo HIV INFO).</span>
+      <LinkExports bridge={bridge} kinds={["deaths"]} params={exportParams} id="a6-export" />
     </>
   );
 }

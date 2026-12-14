@@ -1,3 +1,5 @@
+using System.IO.Compression;
+using System.Text;
 using System.Text.Json.Nodes;
 using Head.App;
 using Head.Data;
@@ -12,8 +14,8 @@ namespace Head.App.Tests;
 /// Màn Ghép nối HMED và Tử vong A6 (bước G4): nạp tệp HIV INFO, HMED, Sổ A6 giả của <c>oracle/make-synth-linkage.cjs</c> qua
 /// <see cref="WorkBridge"/> như người dùng, rồi so <c>link.run</c>, <c>link.cascade</c> với kết quả HEAD 1.0 của từng lượt
 /// trong <c>oracle/out/linkage.oracle.json</c> (cặp ghép, so sánh song song, bộ dữ liệu chung, đối soát tử vong, chuỗi
-/// 95-95-95 theo bộ lọc). Thêm: tệp Sổ A6 lỗi bị từ chối khi nạp kèm lý do của HEAD 1.0, tuyến kiểm tra ở C#, thiếu nguồn,
-/// tham số sai, khóa phiên.
+/// 95-95-95 theo bộ lọc), và bốn sổ đối soát của <c>link.export</c> (bước G5) với tệp HEAD 1.0 ghi ra. Thêm: tệp Sổ A6 lỗi bị
+/// từ chối khi nạp kèm lý do của HEAD 1.0, tuyến kiểm tra ở C#, thiếu nguồn, tham số sai, khóa phiên.
 /// </summary>
 public sealed class LinkBridgeTests : IDisposable
 {
@@ -108,6 +110,30 @@ public sealed class LinkBridgeTests : IDisposable
     }
 
     private JsonNode Call(string method, JsonObject? p = null) => link.Begin(method, p ?? new JsonObject(), work.CurrentTier())()!;
+
+    private ExportFile Export(string kind, JsonObject? p = null)
+    {
+        var q = p is null ? new JsonObject() : (JsonObject)p.DeepClone();
+        q["kind"] = kind;
+        return link.BeginExport("link.export", q, work.CurrentTier())();
+    }
+
+    /// <summary>Các phần của gói zip theo thứ tự thư mục trung tâm, so với phần HEAD 1.0 ghi ra.</summary>
+    private static void SameParts(JsonNode expected, byte[] xlsx, string what)
+    {
+        using var zip = new ZipArchive(new MemoryStream(xlsx), ZipArchiveMode.Read);
+        var mine = zip.Entries.Select(e =>
+        {
+            using var r = new StreamReader(e.Open(), Encoding.UTF8);
+            return (Path: e.FullName, Content: r.ReadToEnd());
+        }).ToList();
+        var theirs = expected.AsArray().Select(x => (Path: x!["path"]!.GetValue<string>(), Content: x["content"]!.GetValue<string>())).ToList();
+        Assert.Equal(theirs.Select(x => x.Path), mine.Select(x => x.Path));
+        foreach (var (m, t) in mine.Zip(theirs))
+        {
+            Assert.True(m.Content == t.Content, $"{what} · {m.Path} khác tệp HEAD 1.0");
+        }
+    }
 
     private static JsonNode? Clean(JsonNode? node, params string[] drop)
     {
@@ -277,6 +303,89 @@ public sealed class LinkBridgeTests : IDisposable
         }
 
         Assert.Equal(8, checkedRuns);
+    }
+
+    [Fact]
+    public void Exports_match_head10_through_the_app()
+    {
+        SetTier("XA");
+        ImportHiv();
+        ImportHmed();
+        var compared = 0;
+        foreach (var run in Oracle.Value["runs"]!.AsArray())
+        {
+            if (run!["exports"] is not JsonObject exports)
+            {
+                continue;
+            }
+
+            var name = run["name"]!.GetValue<string>();
+            var job = run["job"]!;
+            var tier = job["tier"]!.GetValue<string>();
+            if (tier == "XA")
+            {
+                SetTier("XA");
+                ImportA6(true, [.. job["a6Files"]!.AsArray().Select(f => f!.GetValue<string>())]);
+            }
+
+            SetTier(tier);
+            var p = new JsonObject
+            {
+                ["cutoff"] = job["cutoff"]!.GetValue<string>(),
+                ["localProvince"] = job["localProvince"]!.GetValue<string>(),
+                ["dataCutoff"] = job["dataCutoff"]!.GetValue<string>(),
+            };
+            foreach (var (kind, parts) in exports)
+            {
+                if (kind == "deathsError")
+                {
+                    var ex = Assert.Throws<BridgeException>(() => Export("deaths", p));
+                    Assert.Equal("link.forbidden", ex.Code);
+                    Assert.Equal(parts!.GetValue<string>(), ex.Message);
+                    continue;
+                }
+
+                var file = Export(kind, p);
+                SameParts(parts!, file.Bytes, $"{name} · {kind}");
+                Assert.EndsWith("_2026-12-01.xlsx", file.FileName, StringComparison.Ordinal);
+                Assert.Equal("link-" + kind, file.Kind);
+                compared++;
+            }
+        }
+
+        Assert.Equal(7, compared);
+    }
+
+    [Fact]
+    public void Exports_are_checked_in_csharp()
+    {
+        SetTier("XA");
+        ImportHiv();
+        Assert.Equal("link.noSource", Assert.Throws<BridgeException>(() => Export("combined")).Code);
+        ImportHmed();
+
+        // Tuyến xã chưa có Sổ A6: không có ca tử vong A6 để xuất; các sổ khác vẫn xuất được.
+        Assert.Equal("link.noA6Deaths", Assert.Throws<BridgeException>(() => Export("deaths")).Code);
+        Assert.Equal("HEAD_Bo_du_lieu_chung_2026-12-01.xlsx", Export("combined").FileName);
+
+        Assert.Equal("link.invalid", Assert.Throws<BridgeException>(() => Export("all")).Code);
+        Assert.Equal("link.invalid", Assert.Throws<BridgeException>(() => Export("warnings", new JsonObject { ["cutoff"] = "31/12/2025" })).Code);
+        Assert.Equal("unknown_method", Assert.Throws<BridgeException>(() =>
+            link.BeginExport("link.run", new JsonObject { ["kind"] = "combined" }, work.CurrentTier())).Code);
+
+        SetTier("TINH");
+        Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Export("deaths")).Code);
+        foreach (var id in new[] { "VIEN", "TW" })
+        {
+            work.Invoke("tier.set", id == "VIEN"
+                ? new JsonObject { ["id"] = id, ["area"] = new JsonObject { ["institute"] = Head.Engine.Tiers.TierRegistry.Institutes[0].Id } }
+                : new JsonObject { ["id"] = id });
+            Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Export("combined")).Code);
+        }
+
+        SetTier("TINH");
+        session.Lock(LockReason.Manual);
+        Assert.Equal("locked", Assert.Throws<BridgeException>(() => Export("combined")).Code);
     }
 
     [Fact]

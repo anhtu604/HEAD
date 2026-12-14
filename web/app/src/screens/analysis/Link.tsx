@@ -3,6 +3,7 @@
 // soát tử vong HIV INFO – OPC (khi không dùng Sổ A6), lệch trạng thái, chưa ghép được, rà soát CCCD/CMND, quy tắc áp dụng.
 // Danh sách có họ tên và mã hồ sơ: C# chỉ trả ở tuyến xã và tuyến tỉnh.
 import { useState, type ReactNode } from "react";
+import type { Bridge } from "../../bridge";
 import { Legend } from "../../ui/charts";
 import { Button, Card } from "../../ui/controls";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
@@ -30,6 +31,7 @@ import {
   type PriorityTarget,
 } from "../../work/link";
 import { formatDate, formatNumber } from "../../work/work";
+import { LinkExports, type LinkExportParams } from "./LinkExports";
 import { Kpis, Pair, Person, RowsTable, Tag } from "./LinkTable";
 
 const big = "text-[34px] leading-[1.1] font-light tracking-[-0.01em]";
@@ -109,13 +111,15 @@ export function LocalProvincePill({ result, query, update }: { result: LinkResul
 }
 
 type Props = {
+  bridge: Bridge;
+  exportParams: LinkExportParams;
   result: LinkResult;
   cascade: { filters: CascadeFilters; setFilter: (c: Partial<CascadeFilters>) => void; estimate: string; setEstimate: (v: string) => void; reply: CascadeReply | null; error: string | null };
   onOpen: (target: PriorityTarget) => void;
   onSources: () => void;
 };
 
-export function Link({ result: r, cascade, onOpen, onSources }: Props) {
+export function Link({ bridge, exportParams, result: r, cascade, onOpen, onSources }: Props) {
   const [filter, setFilter] = useState<ComparisonFilter>("");
   const hasHmed = r.source.hmedFiles > 0;
   const suspect = r.tiers.slice(1).reduce((n, t) => n + t.count, 0);
@@ -171,6 +175,7 @@ export function Link({ result: r, cascade, onOpen, onSources }: Props) {
       <UnmatchedCard result={r} />
       {r.opc ? <IdentityCard result={r} /> : null}
       <RulesCard withA6={r.tier.a6} />
+      <LinkExports bridge={bridge} kinds={["reconciliation", "warnings", "combined"]} params={exportParams} id="lk-export" />
     </>
   );
 }

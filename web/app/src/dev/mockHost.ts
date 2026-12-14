@@ -10,6 +10,7 @@ import { checkHmedPictures, mockHmed } from "./mockHmed";
 import type { HmedQuery } from "../work/hmed";
 import { mockIssues } from "./mockIssues";
 import { mockCascade, mockLink } from "./mockLink";
+import { LINK_EXPORTS, type LinkExportKind } from "../work/link";
 import { checkMapPictures, mockExport, mockReports } from "./mockReports";
 import { mockRecord, mockRecords } from "./mockRecords";
 import type { PhcrParams } from "../work/issues";
@@ -434,6 +435,17 @@ export function mockTransport(): Transport {
       const t = tier as { id: string } | null;
       if (t?.id !== "TINH") throw new SessionError("link.forbidden", "Tuyến xã không tính chuỗi 95-95-95.");
       return mockCascade(p);
+    },
+    "link.export": (p) => {
+      requireOpen();
+      const t = tier as { id: string } | null;
+      if (!t || (t.id !== "XA" && t.id !== "TINH")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã và tuyến tỉnh.");
+      const kind = String(p.kind ?? "");
+      const prefix = LINK_EXPORTS[kind as LinkExportKind]?.prefix;
+      if (!prefix) throw new SessionError("link.invalid", "Loại tệp xuất không hợp lệ.");
+      if (kind === "deaths" && t.id !== "XA") throw new SessionError("link.forbidden", "Tuyến hiện tại không sử dụng Sổ A6.");
+      if (kind === "deaths" && !datasets.some((d) => d.kind === "a6" && d.active)) throw new SessionError("link.noA6Deaths", "Sổ A6 chưa có ca tử vong để xuất.");
+      return { saved: true, fileName: `${prefix}_2026-12-13.xlsx`, folder: "D:\\Bao cao" };
     },
     "hmed.exportExcel": (p) => {
       requireOpen();

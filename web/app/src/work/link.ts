@@ -366,6 +366,24 @@ export function priorities(r: LinkResult): Priority[] {
   return list;
 }
 
+// ——— Tệp xuất đối soát ———
+
+export type LinkExportKind = "reconciliation" | "warnings" | "combined" | "deaths";
+
+/** Bốn sổ đối soát (nút xuất của tab Ghép nối, Tử vong A6 HEAD 1.0): nhãn và tiền tố tên tệp như HEAD 1.0. */
+export const LINK_EXPORTS: Record<LinkExportKind, { label: string; prefix: string }> = {
+  reconciliation: { label: "Danh sách đối soát", prefix: "HEAD_Danh_sach_doi_soat" },
+  warnings: { label: "Ca chưa khớp và cảnh báo", prefix: "HEAD_Ca_chua_khop_Canh_bao" },
+  combined: { label: "Bộ dữ liệu chung", prefix: "HEAD_Bo_du_lieu_chung" },
+  deaths: { label: "Đối soát tử vong A6", prefix: "HEAD_Doi_soat_tu_vong_A6" },
+};
+
+/** Tên tệp mặc định: tiền tố, gạch dưới, ngày yyyy-mm-dd (như C#, giờ của máy). */
+export function linkExportFileName(kind: LinkExportKind, now: Date = new Date()): string {
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  return `${LINK_EXPORTS[kind].prefix}_${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}.xlsx`;
+}
+
 /** Dòng nguồn ở đầu màn: "1.094 hồ sơ HIV INFO · 876 bệnh nhân HMED · ghép trong 0,4 giây". */
 export function linkSourceLine(r: LinkResult, withA6: boolean): string {
   const parts = [`${formatNumber(r.source.hivRecords)} hồ sơ HIV INFO`];

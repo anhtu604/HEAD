@@ -347,6 +347,12 @@ internal sealed class BridgeHost(
             return;
         }
 
+        if (LinkBridge.ExportMethods.Contains(method))
+        {
+            SaveExport(id, method, () => link.BeginExport(method, p, work.CurrentTier()));
+            return;
+        }
+
         if (AnalysisBridge.Handles(method))
         {
             Analyze(id, method, () => analysis.Begin(method, p, work.CurrentTier()));
@@ -430,7 +436,7 @@ internal sealed class BridgeHost(
     /// <summary>
     /// Lệnh xuất tệp (<c>analysis.exportReport</c>, <c>analysis.exportQuality</c>, <c>analysis.exportDedup</c>,
     /// <c>analysis.exportNd30</c>, <c>analysis.exportCharts</c>, <c>analysis.exportSlides</c>, <c>analysis.exportEmbed</c>,
-    /// <c>hmed.exportExcel</c>, <c>hmed.exportSlides</c>): dựng tệp ở luồng nền, mở hộp thoại chọn thư mục (Photino không điền sẵn được tên tệp trong
+    /// <c>hmed.exportExcel</c>, <c>hmed.exportSlides</c>, <c>link.export</c>): dựng tệp ở luồng nền, mở hộp thoại chọn thư mục (Photino không điền sẵn được tên tệp trong
     /// hộp thoại lưu, nên HEAD đặt tên mặc định như HEAD 1.0), ghi tệp mới không ghi đè, rồi ghi nhật ký và nhớ thư mục trên luồng giao diện. Mỗi lúc chỉ một lần xuất.
     /// </summary>
     private void SaveExport(int id, string method, Func<Func<ExportFile>> begin)

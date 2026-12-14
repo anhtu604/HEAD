@@ -7,6 +7,8 @@ using Head.Engine.Hmed;
 using Head.Engine.Linkage;
 using Head.Engine.Text;
 using Head.Engine.Tiers;
+using Head.Export.Linkage;
+using Head.Export.Xlsx;
 using Head.Session;
 
 namespace Head.App;
@@ -61,7 +63,8 @@ internal sealed record LinkSnapshot(
     IReadOnlyList<string> HmedProvinces,
     int HmedFiles,
     int A6Files,
-    double ElapsedMs);
+    double ElapsedMs,
+    string HivFile);
 
 /// <summary>
 /// Màn Ghép nối HMED và Tử vong A6 (tab Ghép nối, Tử vong A6 của HEAD 1.0, <c>linkage/ui.js</c>): việc <c>link</c> của bộ xử lý
@@ -131,18 +134,92 @@ internal sealed class LinkBridge
             throw new BridgeException("link.forbidden", "Tuyến xã không tính chuỗi 95-95-95.");
         }
 
-        HeadDatabase db;
+        var cascade = method == "link.cascade" ? CascadeRequest.Parse(p) : null;
+        var load = Prepare(Database(), p, tier);
+        return () =>
+        {
+            var data = load();
+            return cascade is null ? RunJson(data, tier) : CascadeJson(data, cascade);
+        };
+    }
+
+    /// <summary>Lệnh xuất bốn sổ đối soát: lưu qua hộp thoại chọn thư mục như các tệp xuất khác.</summary>
+    internal static readonly IReadOnlySet<string> ExportMethods = new HashSet<string>(StringComparer.Ordinal) { "link.export" };
+
+    /// <summary>
+    /// <c>link.export</c> (nút xuất của tab Ghép nối, Tử vong A6 HEAD 1.0), bước 1 trên luồng giao diện: kiểm tra tuyến (xã, tỉnh, được
+    /// xuất danh sách có định danh; sổ tử vong A6 chỉ ở tuyến xã), loại tệp và tham số ghép như <c>link.run</c>, đọc dữ liệu khi
+    /// cần, tên các tệp nguồn và thư mục lưu lần trước. Hàm trả về chạy ở luồng nền: dùng lại kết quả ghép đang giữ khi cùng tham
+    /// số, dựng sổ (<see cref="LinkWorkbooks"/>). Tệp có họ tên và mã hồ sơ.
+    /// </summary>
+    public Func<ExportFile> BeginExport(string method, JsonNode? p, Tier? tier)
+    {
+        if (!ExportMethods.Contains(method))
+        {
+            throw new BridgeException("unknown_method", "Lệnh không hợp lệ.");
+        }
+
+        if (!Allowed(tier))
+        {
+            throw new BridgeException("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã và tuyến tỉnh.");
+        }
+
+        if (tier?.Config?.AllowIdentified != true)
+        {
+            throw new BridgeException("link.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+        }
+
+        var kind = p?["kind"] is JsonValue v && v.TryGetValue<string>(out var k) && LinkExportKinds.All.Contains(k)
+            ? k
+            : throw LinkRequest.Invalid("Loại tệp xuất không hợp lệ.");
+        var includeA6 = UsesA6(tier);
+        if (kind == LinkExportKinds.Deaths && !includeA6)
+        {
+            throw new BridgeException("link.forbidden", "Tuyến hiện tại không sử dụng Sổ A6.");
+        }
+
+        var db = Database();
+        var load = Prepare(db, p, tier);
+        var hmedNames = SourceNames(db, DatasetKinds.Hmed);
+        var a6Names = includeA6 ? SourceNames(db, DatasetKinds.A6) : [];
+        var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
+        var created = time.GetUtcNow().ToUnixTimeMilliseconds();
+        return () =>
+        {
+            var s = load();
+            if (kind == LinkExportKinds.Deaths && s.Deaths.Kpi.A6Deaths == 0)
+            {
+                throw new BridgeException("link.noA6Deaths", "Sổ A6 chưa có ca tử vong để xuất.");
+            }
+
+            var data = new LinkExportData(
+                s.Hiv, s.Patients, s.A6, s.Link, s.Comparisons, s.Combined, s.Deaths, s.Cutoff, s.HivFile, hmedNames, a6Names, includeA6);
+            var sheets = LinkWorkbooks.Sheets(kind, data);
+            return new ExportFile(
+                "link-" + kind, LinkWorkbooks.FileName(kind, created), XlsxWriter.Write(sheets), sheets.Count,
+                sheets.Sum(x => Math.Max(0, x.Rows.Count - 1)), folder);
+        };
+    }
+
+    private static List<string> SourceNames(HeadDatabase db, string kind) =>
+        [.. db.Datasets.List(kind).Where(d => d.Active).OrderBy(d => d.Id).Select(d => d.FileName)];
+
+    private HeadDatabase Database()
+    {
         try
         {
-            db = session.Database;
+            return session.Database;
         }
         catch (SessionException ex)
         {
             throw new BridgeException(ex.Code, ex.Message);
         }
+    }
 
+    /// <summary>Đọc tham số ghép và dữ liệu đã lưu (luồng giao diện); hàm trả về dựng hoặc dùng lại kết quả ghép (luồng nền).</summary>
+    private Func<LinkSnapshot> Prepare(HeadDatabase db, JsonNode? p, Tier? tier)
+    {
         var request = LinkRequest.Parse(p);
-        var cascade = method == "link.cascade" ? CascadeRequest.Parse(p) : null;
         var today = DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
         var hiv = analysis.HivLoader(db, tier, today);
         var hmedSource = hmed.SourceOrNull(db, today);
@@ -153,11 +230,7 @@ internal sealed class LinkBridge
         }
 
         var tierKey = TierScope.Key(tier);
-        return () =>
-        {
-            var data = Snapshot(hiv, hmedSource, a6, request, tier, tierKey, today);
-            return cascade is null ? RunJson(data, tier) : CascadeJson(data, cascade);
-        };
+        return () => Snapshot(hiv, hmedSource, a6, request, tier, tierKey, today);
     }
 
     /// <summary>Các tệp Sổ A6 đang dùng (đọc trên luồng giao diện khi chưa có trong bộ nhớ); không có tệp thì null.</summary>
@@ -235,7 +308,8 @@ internal sealed class LinkBridge
         var opc = merged is null ? null : HmedAnalyzer.Analyze(patients, cutoff, maxVisitDate);
         var result = new LinkSnapshot(
             key, hiv, patients, a6Rows, link, combined, deaths, comparisons, population, opc, cutoff, defaultCutoff, dataCutoff,
-            request.LocalProvince, merged?.Merged.Meta.Provinces ?? [], merged?.Files ?? 0, a6?.Files ?? 0, watch.Elapsed.TotalMilliseconds);
+            request.LocalProvince, merged?.Merged.Meta.Provinces ?? [], merged?.Files ?? 0, a6?.Files ?? 0, watch.Elapsed.TotalMilliseconds,
+            hivData.Info.FileName);
         lock (gate)
         {
             snapshot = result;
