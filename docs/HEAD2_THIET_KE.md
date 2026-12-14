@@ -908,6 +908,8 @@ Các con số dưới đây là mục tiêu khởi điểm, chốt lại sau khi
 | Đổi chỉ số bản đồ | ≤ 150 mili giây |
 | Xuất báo cáo Excel 19 bảng | ≤ 3 giây |
 | Bộ nhớ khi mở 200.000 dòng | ≤ 1,5 GB |
+| Ghép 200.000 hồ sơ HIV INFO với 160.000 bệnh nhân HMED (cả việc ghép của `link.run`) | ≤ 30 giây (duyệt 14/12/2026, §17.1) |
+| Xuất một sổ đối soát của Ghép nối, Tử vong A6 ở cỡ trên | ≤ 10 giây (duyệt 14/12/2026, §17.1) |
 
 Không đặt mục tiêu tỷ lệ chênh lệch giữa CSDL mã hóa và không mã hóa (quyết định 11/12/2026, sau số đo P0 ở Phụ lục D). Chi phí mã hóa được đánh giá qua các mục tiêu thời gian ở bảng trên, đo trên CSDL mã hóa.
 
@@ -953,7 +955,7 @@ Hai thay đổi sau lần đo đầu:
   (rồi quần thể 95-95-95) trong `LinkBridge.Compute`; các bước này chỉ đọc dữ liệu vào. Trong `DeathReconciler`, hai lần
   ghép Sổ A6 (với HIV INFO, với HMED) cũng chạy song song.
 
-Mục tiêu đề xuất, chờ duyệt: ghép 200.000 hồ sơ HIV INFO với 160.000 bệnh nhân HMED ≤ 30 giây; mỗi sổ đối soát ≤ 10 giây;
+Mục tiêu đã duyệt (14/12/2026), ghi ở bảng đầu mục 17: ghép 200.000 hồ sơ HIV INFO với 160.000 bệnh nhân HMED ≤ 30 giây; mỗi sổ đối soát ≤ 10 giây;
 kết quả `link.run` không lớn theo số hồ sơ. Việc có thể làm tiếp nếu cần nhanh hơn: tính khóa ghép của HIV INFO, HMED một lần
 và dùng lại cho hai lần ghép Sổ A6; đo bộ nhớ (760 MB, phần lớn là các tệp gốc nhân bản giữ trong bộ nhớ của công cụ đo).
 
