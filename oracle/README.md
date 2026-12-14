@@ -333,6 +333,45 @@ của sáu ô và dòng bộ lọc; bản đồ tỉnh mặc định, ở bộ l
 số BN theo mã xã, số ghép được và chưa khớp, thang, 10 xã nhiều nhất, dòng trạng thái. Ghi
 `oracle/out/hmed-view.oracle.json`; `HmedViewParityTests` so khớp (bước H6).
 
+## Ghép nối và Sổ A6 (`make-synth-linkage.cjs`, `linkage-probes.cjs`)
+
+```
+node oracle/linkage-probes.cjs [--seed 20261214]
+```
+
+`make-synth-linkage.cjs` sinh dữ liệu giả vào `oracle/out/linkage/` (`linkage-probes` tự gọi):
+- **HMED:** năm tệp hợp lệ của `make-synth-hmed.cjs` (cùng seed, giữ nguyên từng byte; `makeCohortFiles` trả thêm mô hình
+  người và đợt) và tệp `HMED_HoChiMinh_GhepNoi_T11.xlsx` cho các ca ghép đặc biệt:
+  - cầu nối: HMED không giấy tờ, khác ngày XNKĐ và địa chỉ với HIV INFO; Sổ A6 khớp HIV INFO theo CCCD, khớp HMED theo
+    địa chỉ;
+  - một hồ sơ HIV INFO có CCCD và CMND, mỗi số khớp một bệnh nhân HMED (khớp nhiều ở tầng 1);
+  - hai bệnh nhân HMED cùng họ tên, năm sinh, giới, ngày XNKĐ (khớp nhiều ở tầng 2).
+- **HIV INFO** (`HIVINFO_GhepNoi.xlsx`, qua luồng nạp của `app.js`):
+  - người lấy từ mô hình HMED, mỗi người giữ đúng một khóa chung với HMED theo tầng định sẵn (CCCD/CMND, ngày XNKĐ, BHYT,
+    địa chỉ thường trú, địa chỉ hiện tại), hoặc lệch tên để không ghép được; họ tên viết hoa, bỏ dấu, thừa khoảng trắng;
+    tên xã bỏ tiền tố, tên tỉnh bỏ "Thành phố"/"Tỉnh";
+  - người chỉ có ở HIV INFO; cặp hồ sơ cùng địa chỉ thường trú, khác ngày XNKĐ (khớp nhiều ở tầng 4);
+  - trạng thái sống còn, điều trị khớp hoặc lệch với đợt cuối của HMED; ngày tử vong lệch, không có, không hợp lệ, trước
+    ngày XNKĐ; ARV trước XNKĐ; ngày kết thúc điều trị ARV; tải lượng virus; bản sao trùng CCCD, ca phụ.
+- **Sổ A6:**
+  - `A6_Xa_mau_so.xlsx`: mẫu sổ 21 cột, ghi chú đầu trang, dòng đánh số cột, dòng "Cộng", giấy tờ ghi dạng số (mất số 0
+    đầu), đơn vị nhập "Việt Nam/Tỉnh/Xã/", địa chỉ "Ấp, Xã, Tỉnh";
+  - `A6_Xa_gon.xlsx`: sheet hướng dẫn đứng trước, cột Nam, Nữ đánh dấu, địa chỉ "xã/tỉnh" hoặc "xã, tỉnh", ô Date;
+  - `A6_Xa_1904.xlsx`: hệ ngày 1904 (ngày là số serial), cột "CMND/CCCD", địa chỉ thường trú, BHYT, ngày XNKĐ, bản ghi
+    trùng tệp mẫu sổ (gộp, điền ô trống);
+  - `A6_Loi_khong_tieu_de.xlsx`: không có tiêu đề (lỗi dừng cả lệnh ghép);
+  - ca tử vong ở cả ba nguồn, chỉ HIV INFO, chỉ HMED, chỉ A6, A6 khi HMED còn điều trị, A6 sau ngày chốt, hai dòng A6 cho
+    cùng người, dòng thiếu năm sinh hoặc giới; nguyên nhân và mã VN (ICD) phủ các nhánh ánh xạ nguyên nhân tử vong.
+
+`linkage-probes.cjs` chạy `engine.js` trong `vm` (đồng hồ cố định 01/12/2026 15:30) theo luồng của tab Ghép nối: worker
+nhận dòng gốc HIV INFO đã gộp trùng (`row._raw || row`), đọc và gộp HMED theo thứ tự nạp, đọc và gộp Sổ A6; lệnh "link"
+(`linkRecords`, `buildCombined`, `reconcileDeaths`, `crossCheck` từng cặp, `cascadePopulation`); `cascade959595` theo các bộ
+lọc của giao diện và theo nguồn TT05 (bản ghi Ne của app); lệnh "export" cho từng loại tệp, kể cả phần bỏ sheet và cột Sổ A6
+ở tuyến không dùng Sổ A6. Chín lượt: tuyến xã (Sổ A6, không có chuỗi 95-95-95) với ngày chốt mặc định, 31/12/2025,
+30/06/2024, không có Sổ A6, có tệp A6 lỗi; tuyến tỉnh (không Sổ A6, có chuỗi 95-95-95) với ngày chốt mặc định, hai tỉnh tham
+chiếu, 30/06/2024. Tệp xuất ghi theo từng phần của gói zip ở lượt mặc định của mỗi tuyến. Thêm `mapDeathCause` trên mọi cặp
+mã VN (ICD) và nguyên nhân. Ghi `oracle/out/linkage.oracle.json`.
+
 ## Sắp xếp của V8 (`sort-probes.cjs`)
 
 ```

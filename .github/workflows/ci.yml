@@ -98,6 +98,10 @@ jobs:
       - name: Oracle sắp xếp V8
         run: node oracle/sort-probes.cjs
 
+      # Ghép HIV INFO – HMED, đối soát tử vong Sổ A6, chuỗi 95-95-95 và bốn tệp xuất xác minh (engine.js của Ghép nối).
+      - name: Oracle ghép nối và Sổ A6 HEAD 1.0
+        run: node oracle/linkage-probes.cjs
+
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 

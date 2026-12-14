@@ -606,6 +606,11 @@ function buildWorkbook(g, stints, layout) {
 const STANDARD = ["THONG_TIN_BENH_NHAN_", "DOT_DIEU_TRI", "LICH_SU_KHAM_", "XET_NGHIEM_", "DIEU_TRI_LAO_"];
 
 function makeFiles(seed) {
+  return makeCohortFiles(seed).files;
+}
+
+// Các tệp kèm mô hình người và đợt đã dùng để sinh, cho oracle ghép nối (make-synth-linkage.cjs).
+function makeCohortFiles(seed) {
   const cohort = buildCohort(seed);
   const { g, stints, exportOf } = cohort;
   const files = [];
@@ -673,7 +678,7 @@ function makeFiles(seed) {
   broken("Loi_tieu_de_khong_day_du.xlsx", (wb) => {
     wb.Sheets.DIEU_TRI_LAO_ = sheetOf([["Ghi chú"], ["Mã UUID", "Ngày khám"], ["x", "y"]]);
   });
-  return files;
+  return { files, cohort };
 }
 
 function write(files, out) {
@@ -692,4 +697,7 @@ if (require.main === module) {
   for (const file of write(makeFiles(args.seed), args.out)) console.log(file);
 }
 
-module.exports = { makeFiles, write };
+module.exports = {
+  makeFiles, makeCohortFiles, write, makeGenerator, makePerson, makeEpisode, newStint, fillClinical, buildWorkbook,
+  ACCOUNTS, ID_CODE, HOME, COMMUNES, RISKS, REGIMENS, VL_RESULTS, STANDARD, DAY, addDays, utc, iso,
+};
