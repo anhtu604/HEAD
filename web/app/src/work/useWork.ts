@@ -33,7 +33,7 @@ export type ImportOutcome =
 
 /**
  * Nạp một loại nguồn: mở hộp thoại chọn tệp ở C#, chờ đọc và kiểm tra xong. Bấm Hủy trong hộp thoại thì không báo gì.
- * HMED chọn được nhiều tệp, `mode` là thay mọi tệp đang dùng hay thêm vào.
+ * HMED, Sổ A6 chọn được nhiều tệp, `mode` là thay mọi tệp đang dùng hay thêm vào.
  */
 export function useImport(bridge: Bridge, kind: DatasetKind, onImported: () => void) {
   const [busy, setBusy] = useState(false);
@@ -45,7 +45,7 @@ export function useImport(bridge: Bridge, kind: DatasetKind, onImported: () => v
     setError(null);
     setOutcome(null);
     try {
-      if (kind === "hmed") {
+      if (kind === "hmed" || kind === "a6") {
         const reply = await bridge.call<HmedImportReply>("data.import", { kind, mode }, { wait: "unbounded" });
         if (!reply.cancelled) {
           setOutcome({ kind: "files", accepted: reply.accepted.length, skipped: reply.skipped, rejected: reply.rejected });

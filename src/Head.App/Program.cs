@@ -84,7 +84,11 @@ public static class Program
             session.Database.Settings.Set("probe", "true", DateTimeOffset.UtcNow);
         }
 
-        var host = new BridgeHost(window, options, webviewTemp, new SessionBridge(session), new WorkBridge(session, dataDirectory), new AnalysisBridge(session), new HmedBridge(session));
+        var analysisBridge = new AnalysisBridge(session);
+        var hmedBridge = new HmedBridge(session);
+        var host = new BridgeHost(
+            window, options, webviewTemp, new SessionBridge(session), new WorkBridge(session, dataDirectory), analysisBridge, hmedBridge,
+            new LinkBridge(session, analysisBridge, hmedBridge));
         session.Locked += host.NotifyLocked;
         var lockMonitor = SystemLockMonitor.Start(reason => session.Lock(reason));
         window.RegisterWebMessageReceivedHandler((_, message) => host.Handle(message));
@@ -294,7 +298,8 @@ internal static class WebAssets
 
 /// <summary>Xử lý tin nhắn từ giao diện: { id, method, params } → { id, result } hoặc { id, error }.</summary>
 internal sealed class BridgeHost(
-    PhotinoWindow window, Options options, string webviewTemp, SessionBridge session, WorkBridge work, AnalysisBridge analysis, HmedBridge hmed)
+    PhotinoWindow window, Options options, string webviewTemp, SessionBridge session, WorkBridge work, AnalysisBridge analysis, HmedBridge hmed,
+    LinkBridge link)
 {
     public static string AppVersion =>
         typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
@@ -354,7 +359,14 @@ internal sealed class BridgeHost(
             return;
         }
 
-        if (method is "data.remove" && (p?["id"]?.GetValue<long>() is not { } removing || work.KindOf(removing) is not Head.Data.DatasetKinds.Hmed))
+        if (LinkBridge.Handles(method))
+        {
+            Analyze(id, method, () => link.Begin(method, p, work.CurrentTier()));
+            return;
+        }
+
+        if (method is "data.remove" && (p?["id"]?.GetValue<long>() is not { } removing
+            || work.KindOf(removing) is not (Head.Data.DatasetKinds.Hmed or Head.Data.DatasetKinds.A6)))
         {
             // Bộ HIV INFO đổi: bỏ dữ liệu phân tích đang giữ trong bộ nhớ. Đổi tuyến thì không cần: analysis.run so tuyến
             // và chỉ tính lại phần theo tuyến. Gỡ tệp HMED không đổi phân tích HIV INFO.
@@ -502,7 +514,7 @@ internal sealed class BridgeHost(
     }
 
     /// <summary>
-    /// <c>analysis.*</c>, <c>hmed.*</c>: đọc tuyến và dữ liệu đã lưu trên luồng giao diện (<paramref name="begin"/>), tính ở
+    /// <c>analysis.*</c>, <c>hmed.*</c>, <c>link.*</c>: đọc tuyến và dữ liệu đã lưu trên luồng giao diện (<paramref name="begin"/>), tính ở
     /// luồng nền, gửi kết quả trên luồng giao diện. Các lần gọi độc lập với nhau; giao diện chỉ dùng kết quả của lần gọi mới nhất.
     /// </summary>
     private void Analyze(int id, string method, Func<Func<JsonNode?>> begin)
@@ -567,13 +579,19 @@ internal sealed class BridgeHost(
         }
 
         var hmed = kind == Head.Data.DatasetKinds.Hmed;
+        var a6 = kind == Head.Data.DatasetKinds.A6;
         var replace = p?["mode"]?.GetValue<string>() != "append";
         IReadOnlyList<HmedKnownFile> known = [];
-        if (hmed)
+        if (hmed || a6)
         {
             try
             {
-                known = work.HmedKnownFiles();
+                if (a6)
+                {
+                    work.EnsureA6Tier();
+                }
+
+                known = work.KnownFiles(kind);
             }
             catch (BridgeException ex)
             {
@@ -590,6 +608,8 @@ internal sealed class BridgeHost(
             {
                 var paths = hmed
                     ? window.ShowOpenFile("Chọn tệp HMED", null, true, [("Bảng tính HMED (.xlsx)", ["*.xlsx"])])
+                    : a6
+                    ? window.ShowOpenFile("Chọn tệp Sổ A6", null, true, [("Sổ A6 (.xlsx)", ["*.xlsx"])])
                     : window.ShowOpenFile("Chọn tệp HIV INFO", null, false, [("Bảng tính HIV INFO (.xlsx, .csv)", ["*.xlsx", "*.csv"])]);
                 if (paths is not { Length: > 0 } || string.IsNullOrEmpty(paths[0]))
                 {
@@ -599,6 +619,12 @@ internal sealed class BridgeHost(
                 {
                     // Nhiều tệp, mỗi tệp theo một tài khoản HMED; phân tích HIV INFO đang giữ không đổi.
                     var plan = work.PrepareHmedImport(paths.Where(x => !string.IsNullOrEmpty(x)).ToList(), replace, known);
+                    finish = () => work.CommitHmedImport(plan);
+                }
+                else if (a6)
+                {
+                    // Nhiều tệp từ nhiều trạm và tháng; phân tích HIV INFO đang giữ không đổi.
+                    var plan = work.PrepareA6Import(paths.Where(x => !string.IsNullOrEmpty(x)).ToList(), replace, known);
                     finish = () => work.CommitHmedImport(plan);
                 }
                 else

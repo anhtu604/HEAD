@@ -1,7 +1,8 @@
 // Nguồn dữ liệu (concept 8, đã duyệt): mỗi nguồn của tuyến một thẻ (tệp đang dùng, nạp tệp mới, gỡ), rồi các lần nạp trước.
 // Lần nạp trước chỉ còn thông tin tệp: nạp tệp mới hoặc gỡ tệp thì dòng dữ liệu cũ bị xóa khỏi máy.
 // HMED gồm nhiều tệp (mỗi tệp theo một tài khoản tỉnh cũ), như màn Ghép nối của HEAD 1.0: danh sách tệp đang dùng (số bệnh
-// nhân, tỉnh và cơ sở, ngày khám mới nhất), thêm tệp, thay tất cả, gỡ từng tệp hoặc gỡ tất cả.
+// nhân, tỉnh và cơ sở, ngày khám mới nhất), thêm tệp, thay tất cả, gỡ từng tệp hoặc gỡ tất cả. Sổ A6 (tuyến xã) cũng gồm nhiều
+// tệp, mỗi tệp một trạm y tế hay một kỳ: cùng khung thẻ, mỗi tệp ghi xã/phường và khoảng ngày tử vong.
 import { useState } from "react";
 import { BridgeRequestError, type Bridge } from "../bridge";
 import { Button, Card, Dialog } from "../ui/controls";
@@ -12,6 +13,9 @@ import {
   formatDate,
   formatNumber,
   formatStamp,
+  a6LatestDeath,
+  a6Origin,
+  a6Range,
   hmedLatestVisit,
   hmedOrigin,
   IMPORTABLE,
@@ -30,13 +34,14 @@ export function Sources({ bridge, tier, data, onDataChanged }: Props) {
   return (
     <div className="flex max-w-[980px] flex-col gap-[18px]">
       {sourcesFor(tier).map((s) =>
-        s.kind === "hmed" ? (
-          <HmedCard
+        s.kind === "hmed" || s.kind === "a6" ? (
+          <FilesCard
             key={s.kind}
             bridge={bridge}
+            kind={s.kind}
             name={s.name}
             use={s.use}
-            files={data.datasets.filter((d) => d.kind === "hmed" && d.active).sort((a, b) => a.id - b.id)}
+            files={data.datasets.filter((d) => d.kind === s.kind && d.active).sort((a, b) => a.id - b.id)}
             onDataChanged={onDataChanged}
           />
         ) : (
@@ -136,10 +141,31 @@ function SourceCard({ bridge, kind, name, use, active, onDataChanged }: CardProp
   );
 }
 
-function HmedCard({ bridge, name, use, files, onDataChanged }: { bridge: Bridge; name: string; use: string; files: Dataset[]; onDataChanged: () => void }) {
-  const imp = useImport(bridge, "hmed", onDataChanged);
+/** Nội dung riêng của thẻ nhiều tệp: số liệu tóm tắt, dòng mô tả từng tệp, lời nhắc khi chưa nạp. */
+const FILES_TEXT = {
+  hmed: {
+    unit: "bệnh nhân",
+    totalLabel: "Bệnh nhân trong các tệp",
+    latestLabel: "Ngày khám mới nhất",
+    latest: (files: Dataset[]) => hmedLatestVisit(files),
+    line: (f: Dataset) => `${hmedOrigin(f.hmed)} · ${formatNumber(f.rowCount)} bệnh nhân · khám đến ${formatDate(f.hmed?.maxVisitDate || null)}`,
+    empty: "Chưa nạp. Chọn một hay nhiều tệp xuất từ HMED, mỗi tệp theo một tài khoản.",
+  },
+  a6: {
+    unit: "dòng",
+    totalLabel: "Dòng tử vong trong các tệp",
+    latestLabel: "Ngày tử vong mới nhất",
+    latest: (files: Dataset[]) => a6LatestDeath(files),
+    line: (f: Dataset) => `${a6Origin(f.a6)} · ${formatNumber(f.rowCount)} dòng · ${a6Range(f.a6)}`,
+    empty: "Chưa nạp. Chọn một hay nhiều tệp Sổ A6 (.xlsx) của trạm y tế xã, phường.",
+  },
+} as const;
+
+function FilesCard({ bridge, kind, name, use, files, onDataChanged }: { bridge: Bridge; kind: "hmed" | "a6"; name: string; use: string; files: Dataset[]; onDataChanged: () => void }) {
+  const imp = useImport(bridge, kind, onDataChanged);
+  const text = FILES_TEXT[kind];
   const [removing, setRemoving] = useState<Dataset | "all" | null>(null);
-  const patients = files.reduce((n, f) => n + f.rowCount, 0);
+  const rows = files.reduce((n, f) => n + f.rowCount, 0);
   // Gỡ tệp thì thông báo của lần nạp trước không còn đúng.
   const removed = () => {
     imp.dismiss();
@@ -181,8 +207,8 @@ function HmedCard({ bridge, name, use, files, onDataChanged }: { bridge: Bridge;
         <div className="flex flex-col gap-3.5">
           <dl className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3.5">
             <Meta label="Số tệp" value={formatNumber(files.length)} />
-            <Meta label="Bệnh nhân trong các tệp" value={formatNumber(patients)} />
-            <Meta label="Ngày khám mới nhất" value={formatDate(hmedLatestVisit(files))} />
+            <Meta label={text.totalLabel} value={formatNumber(rows)} />
+            <Meta label={text.latestLabel} value={formatDate(text.latest(files))} />
             <Meta label="Nạp lúc" value={formatStamp(files.reduce((a, f) => (f.importedAt > a ? f.importedAt : a), files[0]!.importedAt))} />
           </dl>
           <ul className="flex flex-col">
@@ -193,9 +219,7 @@ function HmedCard({ bridge, name, use, files, onDataChanged }: { bridge: Bridge;
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="truncate text-body font-semibold">{f.fileName}</span>
-                  <span className="text-footnote text-muted">
-                    {hmedOrigin(f.hmed)} · {formatNumber(f.rowCount)} bệnh nhân · khám đến {formatDate(f.hmed?.maxVisitDate || null)}
-                  </span>
+                  <span className="text-footnote text-muted">{text.line(f)}</span>
                 </span>
                 <Button kind="link" className="flex-none px-2 text-muted hover:text-alarm" onClick={() => setRemoving(f)} disabled={imp.busy} aria-label={`Gỡ tệp ${f.fileName}`}>
                   Gỡ
@@ -205,11 +229,11 @@ function HmedCard({ bridge, name, use, files, onDataChanged }: { bridge: Bridge;
           </ul>
         </div>
       ) : (
-        <span className="text-body text-muted">Chưa nạp. Chọn một hay nhiều tệp xuất từ HMED, mỗi tệp theo một tài khoản.</span>
+        <span className="text-body text-muted">{text.empty}</span>
       )}
       <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
       {removing === "all" ? (
-        <RemoveAllDialog bridge={bridge} count={files.length} onClose={() => setRemoving(null)} onRemoved={removed} />
+        <RemoveAllDialog bridge={bridge} kind={kind} count={files.length} onClose={() => setRemoving(null)} onRemoved={removed} />
       ) : removing ? (
         <RemoveDialog bridge={bridge} dataset={removing} onClose={() => setRemoving(null)} onRemoved={removed} />
       ) : null}
@@ -217,14 +241,14 @@ function HmedCard({ bridge, name, use, files, onDataChanged }: { bridge: Bridge;
   );
 }
 
-function RemoveAllDialog({ bridge, count, onClose, onRemoved }: { bridge: Bridge; count: number; onClose: () => void; onRemoved: () => void }) {
+function RemoveAllDialog({ bridge, kind, count, onClose, onRemoved }: { bridge: Bridge; kind: "hmed" | "a6"; count: number; onClose: () => void; onRemoved: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function remove() {
     setBusy(true);
     try {
-      await bridge.call("data.removeAll", { kind: "hmed" });
+      await bridge.call("data.removeAll", { kind });
       onClose();
       onRemoved();
     } catch (e) {
@@ -234,9 +258,9 @@ function RemoveAllDialog({ bridge, count, onClose, onRemoved }: { bridge: Bridge
   }
 
   return (
-    <Dialog title="Gỡ tất cả tệp HMED?" onClose={busy ? undefined : onClose}>
+    <Dialog title={`Gỡ tất cả tệp ${sourceName(kind)}?`} onClose={busy ? undefined : onClose}>
       <p className="text-body">
-        Dữ liệu của {formatNumber(count)} tệp HMED bị xóa khỏi máy. Thông tin tệp vẫn còn ở mục Lần nạp trước; muốn phân tích lại phải nạp lại tệp.
+        Dữ liệu của {formatNumber(count)} tệp {sourceName(kind)} bị xóa khỏi máy. Thông tin tệp vẫn còn ở mục Lần nạp trước; muốn phân tích lại phải nạp lại tệp.
       </p>
       {error ? (
         <p role="alert" className="text-footnote text-alarm">

@@ -2,13 +2,14 @@
 // giao diện trong trình duyệt. Không có mã hóa hay lưu trữ thật. Chỉ được nạp khi import.meta.env.DEV.
 // Thêm ?state=locked hoặc ?state=unlocked vào địa chỉ để bắt đầu ở trạng thái đó (mật khẩu thử: matkhau-thu-1).
 // Thêm &data=1 để có sẵn tuyến tỉnh và một tệp HIV INFO giả (vào thẳng khung chính); &import=invalid để thử lỗi nạp tệp.
-// Nạp HMED giả: mỗi lần chọn hai tệp; từ lần thứ hai có thêm một tệp trùng và một tệp lỗi, để thấy thông báo bỏ qua, từ chối.
+// ?data=1&tier=XA: tuyến xã có sẵn hai tệp Sổ A6. Nạp HMED giả: mỗi lần chọn hai tệp; từ lần thứ hai có thêm một tệp trùng và một tệp lỗi, để thấy thông báo bỏ qua, từ chối.
 // Tỉnh, xã, tên tệp đều bịa; không có tệp thật nào được đọc.
 import type { AnalysisQuery } from "../work/analysis";
 import { mockAnalysis, mockMapShapes } from "./mockAnalysis";
 import { checkHmedPictures, mockHmed } from "./mockHmed";
 import type { HmedQuery } from "../work/hmed";
 import { mockIssues } from "./mockIssues";
+import { mockCascade, mockLink } from "./mockLink";
 import { checkMapPictures, mockExport, mockReports } from "./mockReports";
 import { mockRecord, mockRecords } from "./mockRecords";
 import type { PhcrParams } from "../work/issues";
@@ -54,6 +55,7 @@ type MockDataset = {
   rowCount: number;
   active: boolean;
   hmed?: MockHmed;
+  a6?: { minDeathDate: string; maxDeathDate: string; communes: string[] };
 };
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
@@ -118,6 +120,32 @@ export function mockTransport(): Transport {
     const accepted = picks.map((f) => addHmed(f.name, "2026-11-28", f.rows, f.hmed));
     return { accepted: accepted.map((d) => ({ ...d })), skipped, rejected };
   };
+  /** Sổ A6 giả: mỗi lần chọn hai tệp của hai trạm; từ lần thứ hai có thêm một tệp không có dòng tiêu đề bị từ chối. */
+  let a6Round = 0;
+  const importA6 = (mode: unknown) => {
+    if ((tier as { id?: string } | null)?.id !== "XA") throw new SessionError("data.forbidden", "Sổ A6 chỉ dùng ở tuyến xã.");
+    a6Round++;
+    const current = datasets.filter((d) => d.kind === "a6" && d.active);
+    if (mode !== "append") for (const d of current) d.active = false;
+    const accepted = [`A6_TramAnLac_T${a6Round}.xlsx`, `A6_TramTanPhu_T${a6Round}.xlsx`].map((fileName, i) => {
+      const fingerprint = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("");
+      const d: MockDataset = {
+        id: nextDataset++,
+        kind: "a6",
+        fileName,
+        fingerprint: `${fingerprint.slice(0, 4)}·${fingerprint.slice(4)}`,
+        exportDate: "2026-11-30",
+        importedAt: new Date().toISOString(),
+        rowCount: 28 + i * 6,
+        active: true,
+        a6: { minDeathDate: "2026-01-04", maxDeathDate: "2026-11-21", communes: [i ? "Phường Tân Phú" : "Phường An Lạc"] },
+      };
+      datasets.unshift(d);
+      return { ...d };
+    });
+    const rejected = a6Round > 1 ? [{ name: "A6_khong_tieu_de.xlsx", reason: "Không tìm thấy tiêu đề Họ tên và Ngày tử vong của Sổ A6 trong 30 dòng đầu." }] : [];
+    return { accepted, skipped: [], rejected };
+  };
   const tierJson = (id: string, area: Record<string, string | null>) => {
     const [label, shortLabel] = TIER_LABELS[id]!;
     const inst = INSTITUTES.find((i) => i.id === area.institute);
@@ -132,6 +160,11 @@ export function mockTransport(): Transport {
     addHmed("HMED_AnHoa_T11.xlsx", "2026-11-28", 6412, { facilities: ["PKNT Giả định An Hòa 1", "PKNT Giả định An Hòa 2"], provinces: ["Tỉnh An Hòa"], maxVisitDate: "2026-11-27" }, "2026-12-01T01:20:00.000Z");
     // ?tier=TW: thử tuyến không được xem danh sách hồ sơ.
     if (params.get("tier") === "TW") tier = tierJson("TW", { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: null });
+    // ?tier=XA: tuyến xã, có sẵn hai tệp Sổ A6 (màn Tử vong A6).
+    if (params.get("tier") === "XA") {
+      tier = tierJson("XA", { provinceCode: "90", provinceName: "Tỉnh An Hòa", communeCode: "90001", communeName: "Phường An Lạc", institute: null });
+      importA6("replace");
+    }
   }
 
   const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => ALPHABET[b % 32]).join("");
@@ -387,6 +420,21 @@ export function mockTransport(): Transport {
       if (files === 0) throw new SessionError("hmed.noData", "Chưa có tệp HMED.");
       return mockHmed(p as Partial<HmedQuery>, files);
     },
+    "link.run": (p) => {
+      requireOpen();
+      const t = tier as { id: string } | null;
+      if (!t || (t.id !== "XA" && t.id !== "TINH")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã và tuyến tỉnh.");
+      const hmedFiles = datasets.filter((d) => d.kind === "hmed" && d.active).length;
+      const a6Files = t.id === "XA" ? datasets.filter((d) => d.kind === "a6" && d.active).length : 0;
+      if (hmedFiles === 0 && a6Files === 0) throw new SessionError("link.noSource", t.id === "XA" ? "Chưa có tệp HMED hoặc Sổ A6." : "Chưa có tệp HMED.");
+      return mockLink(t.id, p, hmedFiles, a6Files);
+    },
+    "link.cascade": (p) => {
+      requireOpen();
+      const t = tier as { id: string } | null;
+      if (t?.id !== "TINH") throw new SessionError("link.forbidden", "Tuyến xã không tính chuỗi 95-95-95.");
+      return mockCascade(p);
+    },
     "hmed.exportExcel": (p) => {
       requireOpen();
       if (!datasets.some((d) => d.kind === "hmed" && d.active)) throw new SessionError("hmed.noData", "Chưa có tệp HMED.");
@@ -426,6 +474,10 @@ export function mockTransport(): Transport {
           requireOpen();
           if (p.kind === "hmed") {
             resolve(importHmed(p.mode));
+            return;
+          }
+          if (p.kind === "a6") {
+            resolve(importA6(p.mode));
             return;
           }
           if (p.kind !== "hivinfo") throw new SessionError("data.unsupported", "Bản này chưa nạp được nguồn dữ liệu này.");

@@ -70,7 +70,7 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
             throw new BridgeException(ex.Code, ex.Message);
         }
 
-        if (kind is not (DatasetKinds.HivInfo or DatasetKinds.Hmed))
+        if (kind is not (DatasetKinds.HivInfo or DatasetKinds.Hmed or DatasetKinds.A6))
         {
             throw new BridgeException("data.unsupported", "Bản này chưa nạp được nguồn dữ liệu này.");
         }
@@ -369,6 +369,18 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
             ["rowCount"] = d.RowCount,
             ["active"] = d.Active,
         };
+
+        // Tệp Sổ A6: khoảng ngày tử vong, xã/phường nơi cư trú.
+        if (d.Kind == DatasetKinds.A6 && SummaryOf(d) is { } a6)
+        {
+            json["a6"] = new JsonObject
+            {
+                ["minDeathDate"] = a6["minDeathDate"]?.GetValue<string>() ?? "",
+                ["maxDeathDate"] = a6["maxDeathDate"]?.GetValue<string>() ?? "",
+                ["communes"] = a6["communes"]?.DeepClone() ?? new JsonArray(),
+            };
+            return json;
+        }
 
         // Tệp HMED: cơ sở, tỉnh cũ, ngày khám mới nhất (danh sách tệp như màn Ghép nối của HEAD 1.0).
         if (SummaryOf(d) is { } summary)

@@ -1,0 +1,357 @@
+using System.Text.Json.Nodes;
+using Head.App;
+using Head.Data;
+using Head.Engine.Geo;
+using Head.Security;
+using Head.Session;
+using Microsoft.Data.Sqlite;
+
+namespace Head.App.Tests;
+
+/// <summary>
+/// Màn Ghép nối HMED và Tử vong A6 (bước G4): nạp tệp HIV INFO, HMED, Sổ A6 giả của <c>oracle/make-synth-linkage.cjs</c> qua
+/// <see cref="WorkBridge"/> như người dùng, rồi so <c>link.run</c>, <c>link.cascade</c> với kết quả HEAD 1.0 của từng lượt
+/// trong <c>oracle/out/linkage.oracle.json</c> (cặp ghép, so sánh song song, bộ dữ liệu chung, đối soát tử vong, chuỗi
+/// 95-95-95 theo bộ lọc). Thêm: tệp Sổ A6 lỗi bị từ chối khi nạp kèm lý do của HEAD 1.0, tuyến kiểm tra ở C#, thiếu nguồn,
+/// tham số sai, khóa phiên.
+/// </summary>
+public sealed class LinkBridgeTests : IDisposable
+{
+    private static readonly KdfParameters Fast = new(8 * 1024, 1);
+
+    // Đồng hồ của oracle: 01/12/2026 15:30 giờ Việt Nam.
+    private static readonly DateTimeOffset Now = new(2026, 12, 1, 8, 30, 0, TimeSpan.Zero);
+    private readonly DirectoryInfo dir = Directory.CreateTempSubdirectory("head-link-");
+    private readonly SessionManager session;
+    private readonly WorkBridge work;
+    private readonly AnalysisBridge analysis;
+    private readonly HmedBridge hmed;
+    private readonly LinkBridge link;
+    private readonly CatalogProvince province = AreaCatalog.Default.FindProvince("79")!;
+
+    public LinkBridgeTests()
+    {
+        session = new SessionManager(dir.FullName, "2.0.0-test", kdf: Fast);
+        session.CreateAccount("Cán bộ thử", "mat-khau-thu-nghiem-1", withRecovery: false);
+        var clock = new FixedClock(Now);
+        work = new WorkBridge(session, dir.FullName, clock);
+        analysis = new AnalysisBridge(session, clock);
+        hmed = new HmedBridge(session, clock);
+        link = new LinkBridge(session, analysis, hmed, clock);
+    }
+
+    public void Dispose()
+    {
+        session.Dispose();
+        SqliteConnection.ClearAllPools();
+        dir.Delete(recursive: true);
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private static string RepoRoot()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d is not null; d = d.Parent)
+        {
+            if (File.Exists(Path.Combine(d.FullName, "Head.slnx")))
+            {
+                return d.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("Không tìm thấy thư mục gốc repo.");
+    }
+
+    private static readonly Lazy<JsonNode> Oracle = new(() =>
+    {
+        var path = Path.Combine(RepoRoot(), "oracle", "out", "linkage.oracle.json");
+        return File.Exists(path)
+            ? JsonNode.Parse(File.ReadAllText(path))!
+            : throw new InvalidOperationException($"Thiếu {path}. Chạy 'node oracle/linkage-probes.cjs' ở thư mục gốc repo trước.");
+    });
+
+    /// <summary>Chép tệp giả vào thư mục thử; ngày sửa tệp là 01/12/2026 giờ Việt Nam (ngày xuất của oracle).</summary>
+    private string Copy(string name)
+    {
+        var path = Path.Combine(dir.FullName, name);
+        File.Copy(Path.Combine(RepoRoot(), "oracle", "out", "linkage", name), path, overwrite: true);
+        File.SetLastWriteTimeUtc(path, new DateTime(2026, 11, 30, 20, 0, 0, DateTimeKind.Utc));
+        return path;
+    }
+
+    private void ImportHiv() => work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, Copy("HIVINFO_GhepNoi.xlsx")));
+
+    private void ImportHmed()
+    {
+        var names = Oracle.Value["hmed"]!["files"]!.AsArray().Select(f => f is JsonObject o ? o["name"]!.GetValue<string>() : f!.GetValue<string>()).ToList();
+        work.CommitHmedImport(work.PrepareHmedImport([.. names.Select(Copy)], true, work.HmedKnownFiles()));
+    }
+
+    private JsonObject ImportA6(bool replace, params string[] names)
+    {
+        work.EnsureA6Tier();
+        return work.CommitHmedImport(work.PrepareA6Import([.. names.Select(Copy)], replace, work.KnownFiles(DatasetKinds.A6)));
+    }
+
+    private void SetTier(string id)
+    {
+        var area = new JsonObject { ["provinceCode"] = province.Code };
+        if (id == "XA")
+        {
+            area["communeCode"] = province.Communes[0].Code;
+        }
+
+        work.Invoke("tier.set", id is "XA" or "TINH" ? new JsonObject { ["id"] = id, ["area"] = area } : new JsonObject { ["id"] = id });
+    }
+
+    private JsonNode Call(string method, JsonObject? p = null) => link.Begin(method, p ?? new JsonObject(), work.CurrentTier())()!;
+
+    private static JsonNode? Clean(JsonNode? node, params string[] drop)
+    {
+        var copy = node?.DeepClone();
+        void Walk(JsonNode? n)
+        {
+            switch (n)
+            {
+                case JsonObject o:
+                    foreach (var k in drop)
+                    {
+                        o.Remove(k);
+                    }
+
+                    foreach (var (_, v) in o)
+                    {
+                        Walk(v);
+                    }
+
+                    break;
+                case JsonArray a:
+                    foreach (var v in a)
+                    {
+                        Walk(v);
+                    }
+
+                    break;
+            }
+        }
+
+        Walk(copy);
+        return copy is null ? null : JsonNode.Parse(copy.ToJsonString());
+    }
+
+    private static void Same(JsonNode? expected, JsonNode? actual, string what) =>
+        Assert.True(JsonNode.DeepEquals(expected, actual), $"{what}: HEAD 1.0 {Short(expected)} ≠ C# {Short(actual)}");
+
+    private static string Short(JsonNode? n) => n?.ToJsonString() is { } s && s.Length > 400 ? s[..400] + "…" : n?.ToJsonString() ?? "null";
+
+    [Fact]
+    public void Runs_match_head10_through_the_app()
+    {
+        SetTier("XA");
+        ImportHiv();
+        ImportHmed();
+        string? a6Set = null;
+        var checkedRuns = 0;
+        foreach (var run in Oracle.Value["runs"]!.AsArray())
+        {
+            var name = run!["name"]!.GetValue<string>();
+            var job = run["job"]!;
+            var tier = job["tier"]!.GetValue<string>();
+            var files = job["a6Files"]!.AsArray().Select(f => f!.GetValue<string>()).ToArray();
+            SetTier("XA");
+            if (run["error"] is { } error)
+            {
+                // HEAD 2.0 đọc Sổ A6 khi nạp: tệp không có tiêu đề bị từ chối, lý do như lỗi của HEAD 1.0.
+                var bad = files[^1];
+                var reply = ImportA6(false, bad);
+                Assert.Empty(reply["accepted"]!.AsArray());
+                var reason = reply["rejected"]!.AsArray().Single()!["reason"]!.GetValue<string>();
+                Assert.EndsWith(": " + reason, error.GetValue<string>(), StringComparison.Ordinal);
+                continue;
+            }
+
+            if (tier == "XA" && string.Join(",", files) != a6Set)
+            {
+                if (files.Length == 0)
+                {
+                    work.Invoke("data.removeAll", new JsonObject { ["kind"] = DatasetKinds.A6 });
+                }
+                else
+                {
+                    ImportA6(true, files);
+                }
+
+                a6Set = string.Join(",", files);
+            }
+
+            SetTier(tier);
+            var p = new JsonObject
+            {
+                ["cutoff"] = job["cutoff"]!.GetValue<string>(),
+                ["localProvince"] = job["localProvince"]!.GetValue<string>(),
+                ["dataCutoff"] = job["dataCutoff"]!.GetValue<string>(),
+            };
+            var r = Call("link.run", (JsonObject)p.DeepClone());
+            var expected = run["result"]!;
+
+            Assert.Equal(tier == "XA", r["tier"]!["a6"]!.GetValue<bool>());
+            Assert.Equal(tier == "TINH", r["tier"]!["cascade"]!.GetValue<bool>());
+            Assert.Equal(job["cutoff"]!.GetValue<string>(), r["cutoff"]!.GetValue<string>());
+            Assert.Equal(job["dataCutoff"]!.GetValue<string>(), r["dataCutoff"]!.GetValue<string>());
+            Assert.Equal(tier == "XA" ? run["a6Rows"]!.AsArray().Count : 0, r["source"]!["a6Rows"]!.GetValue<int>());
+
+            var l = expected["link"]!;
+            Assert.Equal(l["pairs"]!.AsArray().Count, r["link"]!["pairs"]!.GetValue<int>());
+            Assert.Equal(l["ambiguous"]!.AsArray().Count, r["link"]!["ambiguous"]!.GetValue<int>());
+            Assert.Equal(l["unmatchedHiv"]!.AsArray().Count, r["link"]!["unmatchedHiv"]!.GetValue<int>());
+            Assert.Equal(l["unmatchedHmed"]!.AsArray().Count, r["link"]!["unmatchedHmed"]!.GetValue<int>());
+
+            // So sánh song song: mỗi cặp với các trường và kết quả đối soát của HEAD 1.0.
+            var comparisons = expected["comparisons"]!.AsArray().Select(c => (JsonNode?)new JsonObject
+            {
+                ["hivIdx"] = c!["hivIdx"]!.DeepClone(),
+                ["hmedIdx"] = c["hmedIdx"]!.DeepClone(),
+                ["tier"] = c["tier"]!.DeepClone(),
+                ["left"] = c["left"]!.DeepClone(),
+                ["right"] = c["right"]!.DeepClone(),
+                ["cmnd9"] = c["cmnd9"]!.DeepClone(),
+                ["flags"] = c["check"]!["flags"]!.DeepClone(),
+                ["statusFlags"] = c["check"]!["statusFlags"]!.DeepClone(),
+                ["hivStatus"] = c["check"]!["hivStatus"]!.DeepClone(),
+                ["hivTreatment"] = c["check"]!["hivTreatment"]!.DeepClone(),
+                ["hmedStatus"] = c["check"]!["hmedStatus"]!.DeepClone(),
+            }).ToArray();
+            Same(Clean(new JsonArray(comparisons)), Clean(r["comparisons"], "hivCode", "hmedCode", "name"), name + " so sánh song song");
+
+            // Bộ dữ liệu chung: gộp theo nguồn hồ sơ, trạng thái, phạm vi như bảng của tab Ghép nối.
+            var groups = new List<JsonObject>();
+            foreach (var c in expected["combinedSummary"]!["counts"]!.AsArray())
+            {
+                var g = groups.FirstOrDefault(x => x["nhom"]!.GetValue<string>() == c!["nhom"]!.GetValue<string>()
+                    && x["subGroup"]!.GetValue<string>() == c["subGroup"]!.GetValue<string>()
+                    && x["jurisdiction"]!.GetValue<string>() == c["jurisdiction"]!.GetValue<string>());
+                if (g is null)
+                {
+                    groups.Add(new JsonObject
+                    {
+                        ["nhom"] = c!["nhom"]!.DeepClone(),
+                        ["subGroup"] = c["subGroup"]!.DeepClone(),
+                        ["jurisdiction"] = c["jurisdiction"]!.DeepClone(),
+                        ["count"] = c["count"]!.GetValue<int>(),
+                    });
+                }
+                else
+                {
+                    g["count"] = g["count"]!.GetValue<int>() + c!["count"]!.GetValue<int>();
+                }
+            }
+
+            Same(Clean(new JsonArray([.. groups])), Clean(r["combined"]!["groups"]), name + " bộ dữ liệu chung");
+            Same(Clean(expected["combinedSummary"]!["treatmentConnection"]), Clean(r["combined"]!["connection"]), name + " kết nối điều trị");
+            var unmatched = expected["combined"]!.AsArray().Count(c => c!["hivIdx"] is null || c["hmedIdx"] is null);
+            Assert.Equal(unmatched, r["unmatched"]!.AsArray().Count);
+
+            // Đối soát tử vong (kèm nhóm Mã VN, nhân khẩu như bộ xử lý nền của HEAD 1.0).
+            Same(Clean(expected["a6Summary"], "compareDays"), Clean(r["deaths"], "hivCode", "hmedCode", "name"), name + " đối soát tử vong");
+
+            if (tier == "TINH")
+            {
+                foreach (var c in run["cascades"]!.AsArray())
+                {
+                    var q = (JsonObject)p.DeepClone();
+                    q["filters"] = c!["filters"]!.DeepClone();
+                    q["estimate"] = c["estimate"]!.DeepClone();
+                    var cascade = Call("link.cascade", q);
+                    Same(Clean(c["result"]), Clean(cascade["result"]), $"{name} 95-95-95 {c["name"]}");
+                }
+            }
+            else
+            {
+                Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Call("link.cascade", p)).Code);
+            }
+
+            checkedRuns++;
+        }
+
+        Assert.Equal(8, checkedRuns);
+    }
+
+    [Fact]
+    public void Tier_and_sources_are_checked_in_csharp()
+    {
+        SetTier("TINH");
+        Assert.Equal("analysis.noData", Assert.Throws<BridgeException>(() => Call("link.run")).Code);
+        ImportHiv();
+        Assert.Equal("link.noSource", Assert.Throws<BridgeException>(() => Call("link.run")).Code);
+
+        // Sổ A6 chỉ nạp được ở tuyến xã; ở tuyến xã có Sổ A6 là đủ để ghép.
+        Assert.Equal("data.forbidden", Assert.Throws<BridgeException>(() => work.EnsureA6Tier()).Code);
+        SetTier("XA");
+        var reply = ImportA6(true, "A6_Xa_mau_so.xlsx");
+        var saved = reply["accepted"]!.AsArray().Single()!;
+        Assert.Equal(DatasetKinds.A6, saved["kind"]!.GetValue<string>());
+        Assert.NotEqual("", saved["a6"]!["maxDeathDate"]!.GetValue<string>());
+        var xa = Call("link.run");
+        Assert.True(xa["tier"]!["a6"]!.GetValue<bool>());
+        Assert.False(xa["tier"]!["cascade"]!.GetValue<bool>());
+        Assert.True(xa["source"]!["a6Rows"]!.GetValue<int>() > 0);
+        Assert.Null(xa["opc"]);
+        Assert.Equal(0, xa["link"]!["pairs"]!.GetValue<int>());
+
+        // Tệp trùng bị bỏ qua.
+        var again = ImportA6(false, "A6_Xa_mau_so.xlsx");
+        Assert.Single(again["skipped"]!.AsArray());
+
+        // Tuyến tỉnh không dùng Sổ A6 đã nạp: vẫn thiếu nguồn.
+        SetTier("TINH");
+        Assert.Equal("link.noSource", Assert.Throws<BridgeException>(() => Call("link.run")).Code);
+        ImportHmed();
+        var tinh = Call("link.run");
+        Assert.Equal(0, tinh["source"]!["a6Rows"]!.GetValue<int>());
+
+        // Ngày chốt mặc định: ngày khám mới nhất của các tệp HMED (HEAD 1.0), không phải ngày chốt của HIV INFO.
+        var maxVisit = Oracle.Value["hmed"]!["maxVisitDate"]!.GetValue<string>();
+        Assert.Equal(maxVisit, tinh["defaultCutoff"]!.GetValue<string>());
+        Assert.Equal(maxVisit, tinh["cutoff"]!.GetValue<string>());
+        Assert.NotEqual(maxVisit, tinh["dataCutoff"]!.GetValue<string>());
+        Assert.True(tinh["opc"]!["total"]!.GetValue<int>() > 0);
+
+        // Tuyến Viện, Trung ương không có màn Ghép nối.
+        foreach (var id in new[] { "VIEN", "TW" })
+        {
+            work.Invoke("tier.set", id == "VIEN"
+                ? new JsonObject { ["id"] = id, ["area"] = new JsonObject { ["institute"] = Head.Engine.Tiers.TierRegistry.Institutes[0].Id } }
+                : new JsonObject { ["id"] = id });
+            Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Call("link.run")).Code);
+        }
+    }
+
+    [Fact]
+    public void Bad_params_unknown_methods_and_lock_are_refused()
+    {
+        SetTier("TINH");
+        ImportHiv();
+        ImportHmed();
+        Assert.Equal("link.invalid", Assert.Throws<BridgeException>(() => Call("link.run", new JsonObject { ["cutoff"] = "31/12/2025" })).Code);
+        Assert.Equal("link.invalid", Assert.Throws<BridgeException>(() => Call("link.run", new JsonObject { ["localProvince"] = 3 })).Code);
+        Assert.Equal("link.invalid", Assert.Throws<BridgeException>(() =>
+            Call("link.cascade", new JsonObject { ["filters"] = new JsonObject { ["residence"] = "x" } })).Code);
+        Assert.Equal("unknown_method", Assert.Throws<BridgeException>(() => Call("link.export")).Code);
+
+        var first = Call("link.run");
+        var cascade = Call("link.cascade", new JsonObject { ["filters"] = new JsonObject { ["residence"] = "permanent" }, ["estimate"] = "1500" });
+        Assert.Equal(1500, cascade["result"]!["estimate"]!.GetValue<double>());
+        Assert.NotEmpty(cascade["options"]!["provinces"]!.AsArray());
+
+        // Đổi ngày chốt: tính lại; ngày chốt mặc định là ngày khám mới nhất của HMED.
+        Assert.Equal(first["defaultCutoff"]!.GetValue<string>(), first["cutoff"]!.GetValue<string>());
+        var other = Call("link.run", new JsonObject { ["cutoff"] = "2025-12-31" });
+        Assert.Equal("2025-12-31", other["cutoff"]!.GetValue<string>());
+
+        session.Lock(LockReason.Manual);
+        Assert.Equal("locked", Assert.Throws<BridgeException>(() => Call("link.run")).Code);
+    }
+}

@@ -204,12 +204,16 @@ internal sealed class HmedBridge
     /// Trên luồng giao diện: danh sách tệp HMED đang dùng và (khi chưa có kết quả gộp trong bộ nhớ) nội dung đã lưu của chúng.
     /// Hàm trả về chạy ở luồng nền và cho kết quả gộp.
     /// </summary>
-    private Func<(string Key, HmedMerged Merged, int Files)> Source(HeadDatabase db, DateOnly today)
+    private Func<(string Key, HmedMerged Merged, int Files)> Source(HeadDatabase db, DateOnly today) =>
+        SourceOrNull(db, today) ?? throw new BridgeException("hmed.noData", "Chưa có tệp HMED.");
+
+    /// <summary>Như <see cref="Source"/>, nhưng chưa có tệp HMED thì null (màn Ghép nối vẫn chạy được với Sổ A6).</summary>
+    internal Func<(string Key, HmedMerged Merged, int Files)>? SourceOrNull(HeadDatabase db, DateOnly today)
     {
         var infos = db.Datasets.List(DatasetKinds.Hmed).Where(d => d.Active).OrderBy(d => d.Id).ToList();
         if (infos.Count == 0)
         {
-            throw new BridgeException("hmed.noData", "Chưa có tệp HMED.");
+            return null;
         }
 
         // Năm hiện tại là mốc kiểm tra năm sinh khi gộp: đổi năm thì gộp lại.

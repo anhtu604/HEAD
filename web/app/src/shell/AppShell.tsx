@@ -9,6 +9,8 @@ import { Mark, NavIcon, type IconName } from "../ui/icons";
 import { formatBytes, tierBadge, type DataList, type TierId, type TierSelection } from "../work/work";
 import { Epidemic } from "../screens/analysis/Epidemic";
 import { Hmed, HmedCutoffPill, HmedFilterBar } from "../screens/analysis/Hmed";
+import { A6, a6SourceLine } from "../screens/analysis/A6";
+import { Link, LinkCutoffPill, LocalProvincePill, jumpTo } from "../screens/analysis/Link";
 import { CutoffPill, FilterBar } from "../screens/analysis/FilterBar";
 import { Issues } from "../screens/analysis/Issues";
 import { Reports } from "../screens/analysis/Reports";
@@ -17,6 +19,8 @@ import { headerLine, type AnalysisResult } from "../work/analysis";
 import { useAnalysis } from "../work/useAnalysis";
 import { hmedSourceLine } from "../work/hmed";
 import { useHmed } from "../work/useHmed";
+import { linkSourceLine, type DeathScope, type PriorityTarget } from "../work/link";
+import { useCascade, useLink } from "../work/useLink";
 import { DEFAULT_MAP_CHOICE, type MapChoice } from "../work/mapPicture";
 import { Settings } from "./Settings";
 import { Sources } from "./Sources";
@@ -92,6 +96,25 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
     .sort((a, b) => a - b)
     .join(",");
   const hmed = useHmed(bridge, hmedFiles, screen === "hmed");
+  // Ghép nối và Tử vong A6 dùng chung một lần ghép: đổi tệp HIV INFO, HMED, Sổ A6 hoặc tuyến thì ghép lại từ đầu. Ngày chốt
+  // của HIV INFO là ngày chốt đang chọn ở các màn phân tích (như HEAD 1.0).
+  const a6List = data.datasets.filter((d) => d.kind === "a6" && d.active);
+  const linkScreen = screen === "link" || screen === "a6";
+  const linkKey = [activeId, hmedFiles, a6List.map((d) => d.id).sort((a, b) => a - b).join(","), tier.id, tier.areaLabel].join("|");
+  const dataCutoff = analysis.query.cutoff ?? "";
+  const link = useLink(bridge, linkKey, linkScreen && activeId !== null, dataCutoff);
+  const cascade = useCascade(bridge, screen === "link" ? link.result : null, link.query, dataCutoff);
+  const [deathScope, setDeathScope] = useState<DeathScope>("");
+  const openTarget = (t: PriorityTarget) => {
+    if (t.screen === "a6") {
+      setDeathScope(t.deathScope ?? "");
+      setChosen("a6");
+      // Màn mới dựng xong mới cuộn tới danh sách được.
+      window.setTimeout(() => jumpTo(t.section), 120);
+      return;
+    }
+    jumpTo(t.section);
+  };
   const analytic = screen === "epi" || screen === "quality" || screen === "issues" || screen === "reports";
   const result = analysis.result;
   // Chỉ số đang chọn của hai bản đồ: giữ khi chuyển màn để ảnh bản đồ của tệp xuất (màn Báo cáo) vẽ đúng chỉ số đang xem.
@@ -158,7 +181,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
               Lưu mã hóa trên máy · {formatBytes(data.storageBytes)}
             </span>
           ) : null}
-          {(analytic && analysis.busy) || (screen === "hmed" && hmed.busy) ? (
+          {(analytic && analysis.busy) || (screen === "hmed" && hmed.busy) || (linkScreen && link.busy) ? (
             <span role="status" className="text-footnote text-muted">
               Đang tính…
             </span>
@@ -177,6 +200,16 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                 {hmedSourceLine(hmed.result)}
               </span>
               <HmedCutoffPill result={hmed.result} query={hmed.query} update={hmed.update} />
+            </>
+          ) : null}
+          {linkScreen && link.result ? (
+            <>
+              <span className="flex items-center gap-2 text-footnote text-muted">
+                <span aria-hidden className="size-2 rounded-pill bg-ok" />
+                {screen === "a6" ? a6SourceLine(a6List) : linkSourceLine(link.result, tier.id === "XA")}
+              </span>
+              {screen === "link" ? <LocalProvincePill result={link.result} query={link.query} update={link.update} /> : null}
+              <LinkCutoffPill result={link.result} query={link.query} update={link.update} />
             </>
           ) : null}
         </header>
@@ -213,6 +246,30 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
             <div className="flex flex-col gap-2 rounded-card bg-surface px-6 py-8 shadow-[inset_0_0_0_1px_var(--color-divider)]">
               <span className="text-headline font-semibold">Đang gộp các tệp HMED</span>
               <span className="text-body text-muted">Lần đầu mở sau khi mở khóa hoặc đổi tệp, HEAD gộp lại các tệp và nối ca chuyển cơ sở.</span>
+            </div>
+          )
+        ) : linkScreen ? (
+          link.error ? (
+            link.error.code === "link.noSource" ? (
+              <NoLinkSource xa={tier.id === "XA"} onSources={() => setChosen("sources")} />
+            ) : (
+              <div role="alert" className="flex items-center gap-3 rounded-card bg-alarm-wash px-6 py-5 text-body text-alarm">
+                <span className="flex-1">Không ghép được: {link.error.message}</span>
+                <button type="button" onClick={link.retry} className="press cursor-pointer font-semibold text-brand">
+                  Thử lại
+                </button>
+              </div>
+            )
+          ) : link.result ? (
+            screen === "a6" ? (
+              <A6 result={link.result} a6Files={a6List.length} scope={deathScope} onScope={setDeathScope} onSources={() => setChosen("sources")} />
+            ) : (
+              <Link result={link.result} cascade={cascade} onOpen={openTarget} onSources={() => setChosen("sources")} />
+            )
+          ) : (
+            <div className="flex flex-col gap-2 rounded-card bg-surface px-6 py-8 shadow-[inset_0_0_0_1px_var(--color-divider)]">
+              <span className="text-headline font-semibold">Đang ghép HIV INFO với HMED{tier.id === "XA" ? " và Sổ A6" : ""}</span>
+              <span className="text-body text-muted">Lần đầu mở sau khi mở khóa hoặc đổi tệp, HEAD đọc lại các tệp rồi ghép; tệp lớn có thể mất vài chục giây.</span>
             </div>
           )
         ) : analytic ? (
@@ -299,6 +356,20 @@ function NoHmed({ onSources }: { onSources: () => void }) {
     <div className="flex flex-col items-start gap-3 rounded-card bg-surface px-6 py-8 shadow-[inset_0_0_0_1px_var(--color-divider)]">
       <span className="text-headline font-semibold">Chưa có tệp HMED</span>
       <span className="text-body text-muted">Nạp một hoặc nhiều tệp xuất từ HMED ở mục Nguồn dữ liệu; các tệp được gộp và nối ca chuyển cơ sở.</span>
+      <button type="button" onClick={onSources} className="press cursor-pointer text-body font-semibold text-brand hover:text-accent">
+        Mở Nguồn dữ liệu ›
+      </button>
+    </div>
+  );
+}
+
+function NoLinkSource({ xa, onSources }: { xa: boolean; onSources: () => void }) {
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-card bg-surface px-6 py-8 shadow-[inset_0_0_0_1px_var(--color-divider)]">
+      <span className="text-headline font-semibold">{xa ? "Chưa có tệp HMED hoặc Sổ A6" : "Chưa có tệp HMED"}</span>
+      <span className="text-body text-muted">
+        {xa ? "Nạp tệp xuất từ HMED hoặc Sổ A6 của trạm y tế ở mục Nguồn dữ liệu để ghép với HIV INFO." : "Nạp một hoặc nhiều tệp xuất từ HMED ở mục Nguồn dữ liệu để ghép với HIV INFO."}
+      </span>
       <button type="button" onClick={onSources} className="press cursor-pointer text-body font-semibold text-brand hover:text-accent">
         Mở Nguồn dữ liệu ›
       </button>

@@ -24,6 +24,9 @@ export type DatasetKind = "hivinfo" | "hmed" | "a6" | "tt05";
 /** Thông tin tệp HMED (tệp đang dùng hay đã gỡ): cơ sở, tỉnh cũ, ngày khám mới nhất ("yyyy-mm-dd" hoặc rỗng). */
 export type HmedFileInfo = { facilities: string[]; provinces: string[]; maxVisitDate: string };
 
+/** Thông tin tệp Sổ A6: khoảng ngày tử vong ("yyyy-mm-dd" hoặc rỗng), tối đa ba xã/phường ghi nhiều nhất. */
+export type A6FileInfo = { minDeathDate: string; maxDeathDate: string; communes: string[] };
+
 export type Dataset = {
   id: number;
   kind: DatasetKind;
@@ -34,19 +37,20 @@ export type Dataset = {
   rowCount: number;
   active: boolean;
   hmed?: HmedFileInfo;
+  a6?: A6FileInfo;
 };
 
 export type DataList = { datasets: Dataset[]; storageBytes: number };
 
 export type ImportReply = { cancelled: true } | { cancelled?: false; dataset: Dataset; cases: number; secondary: number; warnings: string[] };
 
-/** Tệp HMED không nạp: bỏ qua vì trùng, hoặc từ chối vì không đọc được. */
+/** Tệp HMED, Sổ A6 không nạp: bỏ qua vì trùng, hoặc từ chối vì không đọc được. */
 export type FileNote = { name: string; reason: string };
 
-/** Kết quả nạp HMED: các tệp đã lưu, tệp trùng bị bỏ qua, tệp lỗi bị từ chối. */
+/** Kết quả nạp HMED, Sổ A6: các tệp đã lưu, tệp trùng bị bỏ qua, tệp lỗi bị từ chối. */
 export type HmedImportReply = { cancelled: true } | { cancelled?: false; accepted: Dataset[]; skipped: FileNote[]; rejected: FileNote[] };
 
-/** Nạp HMED: thay mọi tệp đang dùng, hoặc thêm vào. */
+/** Nạp HMED, Sổ A6: thay mọi tệp đang dùng, hoặc thêm vào. */
 export type ImportMode = "replace" | "append";
 
 /** Thẻ tuyến trên màn Chọn tuyến (concept đã duyệt). */
@@ -110,7 +114,7 @@ export const SOURCES: { kind: DatasetKind; name: string; use: string; tiers: Tie
 ];
 
 /** Nguồn bản này đã nạp được; các nguồn khác hiện thẻ chỉ đọc. */
-export const IMPORTABLE: DatasetKind[] = ["hivinfo", "hmed"];
+export const IMPORTABLE: DatasetKind[] = ["hivinfo", "hmed", "a6"];
 
 export function sourcesFor(tier: TierId | null) {
   return SOURCES.filter((s) => tier === null || s.tiers.includes(tier));
@@ -174,6 +178,26 @@ export function hmedOrigin(info: HmedFileInfo | undefined): string {
 export function hmedLatestVisit(files: Dataset[]): string | null {
   let latest = "";
   for (const f of files) if (f.hmed && f.hmed.maxVisitDate > latest) latest = f.hmed.maxVisitDate;
+  return latest || null;
+}
+
+/** Xã/phường ghi nhiều nhất trong một tệp Sổ A6. */
+export function a6Origin(info: A6FileInfo | undefined): string {
+  return info?.communes.length ? info.communes.join(", ") : "Không rõ xã, phường";
+}
+
+/** "tử vong 04/01/2026 – 21/11/2026". */
+export function a6Range(info: A6FileInfo | undefined): string {
+  if (!info?.maxDeathDate) return "không có ngày tử vong";
+  return info.minDeathDate && info.minDeathDate !== info.maxDeathDate
+    ? `tử vong ${formatDate(info.minDeathDate)} – ${formatDate(info.maxDeathDate)}`
+    : `tử vong ${formatDate(info.maxDeathDate)}`;
+}
+
+/** Ngày tử vong mới nhất giữa các tệp Sổ A6. */
+export function a6LatestDeath(files: Dataset[]): string | null {
+  let latest = "";
+  for (const f of files) if (f.a6 && f.a6.maxDeathDate > latest) latest = f.a6.maxDeathDate;
   return latest || null;
 }
 

@@ -164,6 +164,12 @@ internal sealed partial class AnalysisBridge
     private DateOnly Today() => DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
 
     /// <summary>
+    /// Bộ HIV INFO đang dùng cho màn Ghép nối (<c>getHivRecords</c> của HEAD 1.0: hồ sơ đã gộp trùng): như
+    /// <see cref="Loader"/>, phải gọi trên luồng giao diện, hàm trả về chạy ở luồng nền.
+    /// </summary>
+    internal Func<LoadedAnalysis> HivLoader(HeadDatabase db, Tier? tier, DateOnly today) => Loader(db, tier, today);
+
+    /// <summary>
     /// Trên luồng giao diện: tìm bộ HIV INFO đang dùng và (khi chưa có trong bộ nhớ) đọc dòng gốc từ CSDL. Hàm trả về chạy ở
     /// luồng nền: dùng lại bộ đã nạp cùng tuyến, hoặc kết quả nạp cùng tệp khác tuyến, hoặc chạy các bước nạp.
     /// </summary>

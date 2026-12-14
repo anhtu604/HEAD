@@ -84,6 +84,9 @@ public static class DeathReconciler
         [LinkCheck.Alive + "|" + HmedStatus.Dead + "|false"] = "TH6",
     };
 
+    /// <summary>Hướng xử lý của từng tình huống TH1–TH6 (<c>SCENARIO_ACTIONS</c>).</summary>
+    public static IReadOnlyDictionary<string, string> ScenarioActions => Actions;
+
     private static readonly Dictionary<string, string> Actions = new(StringComparer.Ordinal)
     {
         ["TH1"] = "Đối chiếu ngày tử vong giữa ba nguồn",

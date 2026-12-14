@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Head.Data;
+using Head.Domain.Tables;
 using Head.Engine.Hmed;
 using Head.Import;
 using Head.Import.Xlsx;
@@ -15,9 +16,15 @@ internal sealed record HmedKnownFile(string Name, long Size, string Sha256);
 /// <summary>Tệp không nạp: bị bỏ qua vì trùng, hoặc bị từ chối vì không đọc được.</summary>
 internal sealed record HmedFileNote(string Name, string Reason);
 
-/// <summary>Các tệp HMED đã đọc xong, chờ lưu (bước 2 của <c>data.import</c> với <c>kind: "hmed"</c>).</summary>
+/// <summary>
+/// Các tệp HMED hoặc Sổ A6 đã đọc xong, chờ lưu (bước 2 của <c>data.import</c> với <c>kind: "hmed"</c> hoặc <c>"a6"</c>).
+/// </summary>
 internal sealed record HmedImportPlan(
-    bool Replace, IReadOnlyList<DocumentSet> Accepted, IReadOnlyList<HmedFileNote> Skipped, IReadOnlyList<HmedFileNote> Rejected);
+    bool Replace, IReadOnlyList<DocumentSet> Accepted, IReadOnlyList<HmedFileNote> Skipped, IReadOnlyList<HmedFileNote> Rejected)
+{
+    /// <summary>Loại nguồn của các tệp.</summary>
+    public string Kind { get; init; } = DatasetKinds.Hmed;
+}
 
 /// <summary>
 /// Nạp HMED như màn Ghép nối của HEAD 1.0 (<c>linkage/ui.js</c>, việc <c>load</c>): chọn một hay nhiều tệp, chế độ thay
@@ -32,11 +39,14 @@ internal sealed partial class WorkBridge
     internal const string HmedPatientSheet = "patients";
 
     /// <summary>Tệp HMED đang dùng (đọc trên luồng giao diện trước khi đọc tệp ở luồng nền).</summary>
-    public IReadOnlyList<HmedKnownFile> HmedKnownFiles()
+    public IReadOnlyList<HmedKnownFile> HmedKnownFiles() => KnownFiles(DatasetKinds.Hmed);
+
+    /// <summary>Tệp đang dùng của một nguồn nhiều tệp (HMED, Sổ A6), để bỏ tệp trùng khi thêm tệp.</summary>
+    public IReadOnlyList<HmedKnownFile> KnownFiles(string kind)
     {
         try
         {
-            return session.Database.Datasets.List(DatasetKinds.Hmed)
+            return session.Database.Datasets.List(kind)
                 .Where(d => d.Active)
                 .Select(d => new HmedKnownFile(d.FileName, SummaryOf(d)?["size"]?.GetValue<long>() ?? -1, d.Sha256))
                 .ToList();
@@ -48,7 +58,41 @@ internal sealed partial class WorkBridge
     }
 
     /// <summary>Đọc các tệp đã chọn; không ghi gì. Tệp lỗi không làm hỏng cả lần nạp mà vào danh sách từ chối.</summary>
-    public HmedImportPlan PrepareHmedImport(IReadOnlyList<string> paths, bool replace, IReadOnlyList<HmedKnownFile> known)
+    public HmedImportPlan PrepareHmedImport(IReadOnlyList<string> paths, bool replace, IReadOnlyList<HmedKnownFile> known) =>
+        PrepareFiles(
+            paths,
+            replace,
+            known,
+            "Tệp lớn hơn 300 MB, không phải tệp xuất từ HMED.",
+            "Không đọc được tệp. Cần tệp .xlsx xuất từ HMED.",
+            (workbook, name, year) =>
+            {
+                try
+                {
+                    var parsed = HmedParser.Parse(workbook, name, year);
+                    return (size, hash, exportDate) => HmedDocuments(parsed, name, size, hash, exportDate);
+                }
+                catch (HmedParseException ex)
+                {
+                    throw new FileRejectedException(ex.Message);
+                }
+            }) with { Kind = DatasetKinds.Hmed };
+
+    /// <summary>Tệp không nhận: lý do hiện cho người dùng.</summary>
+    private sealed class FileRejectedException(string message) : Exception(message);
+
+    /// <summary>
+    /// Phần chung của nạp nhiều tệp: bỏ tệp trùng tên và kích thước hoặc trùng nội dung, đọc bảng tính, rồi
+    /// <paramref name="parse"/> đọc nội dung (báo <see cref="FileRejectedException"/> khi tệp không đúng loại) và trả về hàm
+    /// dựng tài liệu lưu theo kích thước, dấu vân, ngày xuất của tệp.
+    /// </summary>
+    private HmedImportPlan PrepareFiles(
+        IReadOnlyList<string> paths,
+        bool replace,
+        IReadOnlyList<HmedKnownFile> known,
+        string tooLarge,
+        string unreadable,
+        Func<RawWorkbook, string, int, Func<long, string, string?, DocumentSet>> parse)
     {
         var baseList = replace ? [] : known;
         var seenNameSize = new HashSet<string>(baseList.Select(k => k.Name + "\0" + k.Size), StringComparer.Ordinal);
@@ -77,7 +121,7 @@ internal sealed partial class WorkBridge
 
             if (size > MaxFileBytes)
             {
-                rejected.Add(new HmedFileNote(name, "Tệp lớn hơn 300 MB, không phải tệp xuất từ HMED."));
+                rejected.Add(new HmedFileNote(name, tooLarge));
                 continue;
             }
 
@@ -100,12 +144,12 @@ internal sealed partial class WorkBridge
                 continue;
             }
 
-            HmedParsedFile parsed;
+            Func<long, string, string?, DocumentSet> documents;
             try
             {
-                parsed = HmedParser.Parse(SpreadsheetImport.ReadWorkbook(bytes), name, currentYear);
+                documents = parse(SpreadsheetImport.ReadWorkbook(bytes), name, currentYear);
             }
-            catch (HmedParseException ex)
+            catch (FileRejectedException ex)
             {
                 rejected.Add(new HmedFileNote(name, ex.Message));
                 continue;
@@ -118,13 +162,13 @@ internal sealed partial class WorkBridge
             catch (Exception ex) when (ex is SpreadsheetReadException or InvalidDataException or IOException or FormatException
                 or System.Xml.XmlException or ArgumentException)
             {
-                rejected.Add(new HmedFileNote(name, "Không đọc được tệp. Cần tệp .xlsx xuất từ HMED."));
+                rejected.Add(new HmedFileNote(name, unreadable));
                 continue;
             }
 
             // Ngày xuất dữ liệu: ngày sửa tệp theo giờ Việt Nam, như tệp HIV INFO.
             var exportDate = DateOnly.FromDateTime((file.LastWriteTimeUtc + VietnamOffset).Date);
-            accepted.Add(HmedDocuments(parsed, name, size, hash, exportDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+            accepted.Add(documents(size, hash, exportDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
             seenNameSize.Add(name + "\0" + size);
             seenHash.Add(hash);
         }
@@ -161,18 +205,18 @@ internal sealed partial class WorkBridge
             var saved = new JsonArray();
             if (plan.Accepted.Count > 0)
             {
-                var retired = plan.Replace ? db.Datasets.List(DatasetKinds.Hmed).Where(d => d.Active).ToList() : [];
-                var ids = db.Datasets.SaveDocuments(DatasetKinds.Hmed, plan.Accepted, plan.Replace, now);
+                var retired = plan.Replace ? db.Datasets.List(plan.Kind).Where(d => d.Active).ToList() : [];
+                var ids = db.Datasets.SaveDocuments(plan.Kind, plan.Accepted, plan.Replace, now);
                 foreach (var old in retired)
                 {
                     db.Audit.Append(AuditKinds.DatasetRemoved, new JsonObject { ["kind"] = old.Kind, ["file"] = old.FileName }.ToJsonString(), now);
                 }
 
-                var infos = db.Datasets.List(DatasetKinds.Hmed);
+                var infos = db.Datasets.List(plan.Kind);
                 for (var i = 0; i < ids.Count; i++)
                 {
                     var set = plan.Accepted[i];
-                    var detail = new JsonObject { ["kind"] = DatasetKinds.Hmed, ["file"] = set.FileName, ["rows"] = set.RowCount };
+                    var detail = new JsonObject { ["kind"] = plan.Kind, ["file"] = set.FileName, ["rows"] = set.RowCount };
                     db.Audit.Append(AuditKinds.DatasetImported, detail.ToJsonString(), now);
                     saved.Add(DatasetJson(infos.First(d => d.Id == ids[i])));
                 }
@@ -244,10 +288,10 @@ internal sealed partial class WorkBridge
         }
     }
 
-    /// <summary>Thông tin tệp HMED lưu ở cột <c>column_map</c>; bộ khác hoặc giá trị hỏng thì null.</summary>
+    /// <summary>Thông tin tệp HMED, Sổ A6 lưu ở cột <c>column_map</c>; bộ khác hoặc giá trị hỏng thì null.</summary>
     private static JsonObject? SummaryOf(DatasetInfo d)
     {
-        if (d.Kind != DatasetKinds.Hmed || d.ColumnMap is null)
+        if (d.Kind is not (DatasetKinds.Hmed or DatasetKinds.A6) || d.ColumnMap is null)
         {
             return null;
         }
