@@ -9,7 +9,7 @@ import { mockAnalysis, mockMapShapes } from "./mockAnalysis";
 import { checkHmedPictures, mockHmed } from "./mockHmed";
 import type { HmedQuery } from "../work/hmed";
 import { mockIssues } from "./mockIssues";
-import { mockCascade, mockLink } from "./mockLink";
+import { mockCascade, mockLink, mockLinkRows } from "./mockLink";
 import { LINK_EXPORTS, type LinkExportKind } from "../work/link";
 import { checkMapPictures, mockExport, mockReports } from "./mockReports";
 import { mockRecord, mockRecords } from "./mockRecords";
@@ -429,6 +429,16 @@ export function mockTransport(): Transport {
       const a6Files = t.id === "XA" ? datasets.filter((d) => d.kind === "a6" && d.active).length : 0;
       if (hmedFiles === 0 && a6Files === 0) throw new SessionError("link.noSource", t.id === "XA" ? "Chưa có tệp HMED hoặc Sổ A6." : "Chưa có tệp HMED.");
       return mockLink(t.id, p, hmedFiles, a6Files);
+    },
+    "link.rows": (p) => {
+      requireOpen();
+      const t = tier as { id: string } | null;
+      if (!t || (t.id !== "XA" && t.id !== "TINH")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã và tuyến tỉnh.");
+      const hmedFiles = datasets.filter((d) => d.kind === "hmed" && d.active).length;
+      const a6Files = t.id === "XA" ? datasets.filter((d) => d.kind === "a6" && d.active).length : 0;
+      const page = mockLinkRows(t.id, p, hmedFiles, a6Files);
+      if (!page) throw new SessionError("link.invalid", "Danh sách không hợp lệ.");
+      return page;
     },
     "link.cascade": (p) => {
       requireOpen();

@@ -1,6 +1,28 @@
-// Kết quả link.run, link.cascade bịa cho máy chủ giả khi phát triển (không có trong bản dựng). Họ tên, mã hồ sơ, địa chỉ đều
-// bịa; số liệu cố định theo ngày chốt để thấy giao diện đổi khi chọn ngày khác.
-import type { CascadeFilters, CascadeReply, Comparison, DeathCase, FieldView, LinkResult } from "../work/link";
+// Kết quả link.run, link.rows, link.cascade bịa cho máy chủ giả khi phát triển (không có trong bản dựng). Họ tên, mã hồ sơ, địa
+// chỉ đều bịa; số liệu cố định theo ngày chốt để thấy giao diện đổi khi chọn ngày khác. Danh sách lọc bằng các hàm tham chiếu
+// của link.ts (C# lọc như vậy).
+import {
+  DEATH_SCOPES,
+  WARNINGS,
+  comparisonMatches,
+  deathMatches,
+  isTwoSourceDiscrepancy,
+  unmatchedMatches,
+  type CascadeFilters,
+  type CascadeReply,
+  type Cmnd9Row,
+  type Comparison,
+  type ComparisonFilter,
+  type DeathCase,
+  type DeathScope,
+  type DeathSummary,
+  type FieldView,
+  type IdentityRow,
+  type LinkResult,
+  type LinkRowsList,
+  type UnmatchedFilter,
+  type UnmatchedRow,
+} from "../work/link";
 
 const STATES = ["Đang điều trị", "Chuyển đến", "Chuyển đi", "Bỏ trị / Mất dấu", "Thiếu ngày khám", "Tử vong", "Chưa có đợt điều trị", "Chưa xác định ARV tại ngày chốt", "Đã ngừng điều trị"];
 const TIER_LABELS = ["CCCD/CMND", "Ngày XNKĐ", "BHYT", "Địa chỉ thường trú", "Địa chỉ tạm trú/hiện tại"];
@@ -111,7 +133,61 @@ function deaths(n: number, withA6: boolean): DeathCase[] {
   });
 }
 
-export function mockLink(tierId: string, p: { cutoff?: unknown; localProvince?: unknown }, hmedFiles: number, a6Files: number): LinkResult {
+type MockLinkData = Omit<LinkResult, "counts" | "deaths"> & {
+  deaths: DeathSummary & { cases: DeathCase[] };
+  comparisons: Comparison[];
+  identities: IdentityRow[];
+  cmnd9: Cmnd9Row[];
+  unmatched: UnmatchedRow[];
+};
+
+type LinkParams = { cutoff?: unknown; localProvince?: unknown };
+
+export function mockLink(tierId: string, p: LinkParams, hmedFiles: number, a6Files: number): LinkResult {
+  const { comparisons: cmp, identities, cmnd9, unmatched, deaths: d, ...rest } = mockLinkData(tierId, p, hmedFiles, a6Files);
+  const { cases, ...summary } = d;
+  const count = <T,>(rows: T[], keep: (row: T) => boolean) => rows.filter(keep).length;
+  return {
+    ...rest,
+    counts: {
+      pairs: cmp.length,
+      warnings: Object.fromEntries(WARNINGS.filter((w) => w.key !== "cmnd").map((w) => [w.key, count(cmp, (c) => comparisonMatches(c, w.key))])) as LinkResult["counts"]["warnings"],
+      cmnd9: cmnd9.length,
+      mismatch: count(cmp, (c) => c.statusFlags.length > 0),
+      identities: identities.length,
+      unmatched: Object.fromEntries((["", "hiv", "hmed", "ambiguous"] as UnmatchedFilter[]).map((f) => [f, count(unmatched, (u) => unmatchedMatches(u, f))])) as Record<UnmatchedFilter, number>,
+      opcDeaths: {
+        matchedTwo: count(cases, (c) => c.deathEvidence && c.hivStatus === "Tử vong" && c.hmedStatus === "Tử vong"),
+        discrepancies: count(cases, isTwoSourceDiscrepancy),
+      },
+      deathScopes: Object.fromEntries(DEATH_SCOPES.map((s) => [s.id, count(cases, (c) => deathMatches(c, s.id))])) as Record<DeathScope, number>,
+    },
+    deaths: summary,
+  };
+}
+
+/** Một trang của danh sách (link.rows). */
+export function mockLinkRows(tierId: string, p: LinkParams & { list?: unknown; filter?: unknown; offset?: unknown; limit?: unknown }, hmedFiles: number, a6Files: number) {
+  const data = mockLinkData(tierId, p, hmedFiles, a6Files);
+  const list = String(p.list ?? "") as LinkRowsList;
+  const filter = String(p.filter ?? "");
+  const offset = typeof p.offset === "number" ? p.offset : 0;
+  const limit = typeof p.limit === "number" ? p.limit : 50;
+  const lists: Record<LinkRowsList, () => unknown[]> = {
+    compare: () => data.comparisons.filter((c) => comparisonMatches(c, filter as ComparisonFilter)),
+    mismatch: () => data.comparisons.filter((c) => c.statusFlags.length > 0),
+    cmnd9: () => data.cmnd9,
+    identities: () => data.identities,
+    unmatched: () => data.unmatched.filter((u) => unmatchedMatches(u, filter as UnmatchedFilter)),
+    opcDeaths: () => data.deaths.cases.filter(isTwoSourceDiscrepancy),
+    deaths: () => data.deaths.cases.filter((c) => deathMatches(c, filter as DeathScope)),
+  };
+  const rows = lists[list]?.();
+  if (!rows) return null;
+  return { list, filter, total: rows.length, offset, rows: rows.slice(offset, offset + limit) };
+}
+
+function mockLinkData(tierId: string, p: LinkParams, hmedFiles: number, a6Files: number): MockLinkData {
   const withA6 = tierId === "XA";
   const cutoff = typeof p.cutoff === "string" && p.cutoff ? p.cutoff : "2026-11-27";
   const k = cutoff < "2026-01-01" ? 0.8 : 1;

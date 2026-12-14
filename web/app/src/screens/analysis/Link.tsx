@@ -14,9 +14,8 @@ import {
   cascadeBars,
   cascadeRows,
   comparisonAdvice,
+  comparisonRows,
   demoText,
-  filterComparisons,
-  isTwoSourceDiscrepancy,
   priorities,
   statusDate,
   twoSourceAction,
@@ -27,12 +26,14 @@ import {
   type ComparisonFilter,
   type DeathCase,
   type LinkQuery,
+  type UnmatchedFilter,
   type LinkResult,
   type PriorityTarget,
 } from "../../work/link";
+import type { LinkRowsSource } from "../../work/useLink";
 import { formatDate, formatNumber } from "../../work/work";
 import { LinkExports, type LinkExportParams } from "./LinkExports";
-import { Kpis, Pair, Person, RowsTable, Tag } from "./LinkTable";
+import { Kpis, Pair, Person, RowsTable, Table, Tag } from "./LinkTable";
 
 const big = "text-[34px] leading-[1.1] font-light tracking-[-0.01em]";
 const selectClass =
@@ -113,13 +114,14 @@ export function LocalProvincePill({ result, query, update }: { result: LinkResul
 type Props = {
   bridge: Bridge;
   exportParams: LinkExportParams;
+  rows: LinkRowsSource;
   result: LinkResult;
   cascade: { filters: CascadeFilters; setFilter: (c: Partial<CascadeFilters>) => void; estimate: string; setEstimate: (v: string) => void; reply: CascadeReply | null; error: string | null };
   onOpen: (target: PriorityTarget) => void;
   onSources: () => void;
 };
 
-export function Link({ bridge, exportParams, result: r, cascade, onOpen, onSources }: Props) {
+export function Link({ bridge, exportParams, rows, result: r, cascade, onOpen, onSources }: Props) {
   const [filter, setFilter] = useState<ComparisonFilter>("");
   const hasHmed = r.source.hmedFiles > 0;
   const suspect = r.tiers.slice(1).reduce((n, t) => n + t.count, 0);
@@ -169,11 +171,11 @@ export function Link({ bridge, exportParams, result: r, cascade, onOpen, onSourc
       {hasHmed && r.tier.cascade ? <CascadeDetail cascade={cascade} /> : null}
 
       <CombinedCard result={r} />
-      {hasHmed ? <CompareCard result={r} filter={filter} onFilter={setFilter} /> : null}
-      {!r.tier.a6 ? <OpcDeathCard result={r} /> : null}
-      {hasHmed ? <MismatchCard result={r} /> : null}
-      <UnmatchedCard result={r} />
-      {r.opc ? <IdentityCard result={r} /> : null}
+      {hasHmed ? <CompareCard rows={rows} result={r} filter={filter} onFilter={setFilter} /> : null}
+      {!r.tier.a6 ? <OpcDeathCard rows={rows} result={r} /> : null}
+      {hasHmed ? <MismatchCard rows={rows} result={r} /> : null}
+      <UnmatchedCard rows={rows} result={r} />
+      {r.opc ? <IdentityCard rows={rows} result={r} /> : null}
       <RulesCard withA6={r.tier.a6} />
       <LinkExports bridge={bridge} kinds={["reconciliation", "warnings", "combined"]} params={exportParams} id="lk-export" />
     </>
@@ -443,7 +445,7 @@ function CombinedCard({ result }: { result: LinkResult }) {
   const c = result.combined.connection;
   return (
     <Section id="lk-combined" title="Bộ dữ liệu chung" aside={<span className="text-footnote text-muted">Mỗi người một dòng sau ghép</span>}>
-      <RowsTable
+      <Table
         rows={result.combined.groups}
         rowKey={(g) => `${g.nhom}|${g.subGroup}|${g.jurisdiction}`}
         columns={[
@@ -464,9 +466,12 @@ function CombinedCard({ result }: { result: LinkResult }) {
 
 const TIER_FILTERS: { id: ComparisonFilter; label: string }[] = [1, 2, 3, 4, 5].map((t) => ({ id: `tier${t}` as ComparisonFilter, label: `Tầng ${t}` }));
 
-function CompareCard({ result, filter, onFilter }: { result: LinkResult; filter: ComparisonFilter; onFilter: (f: ComparisonFilter) => void }) {
+type CardProps = { rows: LinkRowsSource; result: LinkResult };
+
+function CompareCard({ rows, result, filter, onFilter }: CardProps & { filter: ComparisonFilter; onFilter: (f: ComparisonFilter) => void }) {
+  const source = comparisonRows(filter);
   const options = [
-    { id: "", label: `Tất cả cặp (${formatNumber(result.comparisons.length)})` },
+    { id: "", label: `Tất cả cặp (${formatNumber(result.counts.pairs)})` },
     ...WARNINGS.map((w) => ({ id: w.key, label: `${w.label} (${formatNumber(warningCount(result, w.key))})` })),
     ...TIER_FILTERS.map((t) => ({ ...t, label: `${t.label}: ${result.tiers[Number(t.id.slice(4)) - 1]?.label ?? ""}` })),
   ];
@@ -503,9 +508,10 @@ function CompareCard({ result, filter, onFilter }: { result: LinkResult; filter:
           );
         })}
       </div>
-      {filter === "cmnd" ? (
+      {source.list === "cmnd9" ? (
         <RowsTable
-          rows={result.cmnd9}
+          source={rows}
+          list="cmnd9"
           rowKey={(r) => r.hmed}
           columns={[
             { head: "Họ tên, mã hồ sơ", width: "30%", cell: (r) => <Person name={r.name} hivCode={r.hivCode} hmedCode={r.hmedCode} /> },
@@ -516,7 +522,9 @@ function CompareCard({ result, filter, onFilter }: { result: LinkResult; filter:
         />
       ) : (
         <RowsTable
-          rows={filterComparisons(result, filter)}
+          source={rows}
+          list="compare"
+          filter={source.filter}
           rowKey={(c) => `${c.hivIdx}-${c.hmedIdx}`}
           columns={[
             { head: "Họ tên, mã hồ sơ", width: "18%", cell: (c) => <Person name={c.name} hivCode={c.hivCode} hmedCode={c.hmedCode} /> },
@@ -542,10 +550,8 @@ function Advice({ c }: { c: Comparison }) {
   );
 }
 
-function OpcDeathCard({ result }: { result: LinkResult }) {
-  const cases = result.deaths.cases.filter((c) => c.deathEvidence);
-  const discrepancies = cases.filter(isTwoSourceDiscrepancy);
-  const matchedTwo = cases.filter((c) => c.hivStatus === "Tử vong" && c.hmedStatus === "Tử vong").length;
+function OpcDeathCard({ rows, result }: CardProps) {
+  const { matchedTwo, discrepancies } = result.counts.opcDeaths;
   return (
     <Section id="lk-opc-deaths" title="Đối soát tử vong HIV INFO – OPC">
       <Kpis
@@ -553,19 +559,20 @@ function OpcDeathCard({ result }: { result: LinkResult }) {
           { label: "Tử vong HIV INFO", value: result.deaths.kpi.hivDeaths },
           { label: "Tử vong OPC", value: result.deaths.kpi.hmedDeaths },
           { label: "Khớp tử vong 2 nguồn", value: matchedTwo },
-          { label: "Lệch tử vong HIV INFO – OPC", value: discrepancies.length, tone: "alarm" },
+          { label: "Lệch tử vong HIV INFO – OPC", value: discrepancies, tone: "alarm" },
         ]}
       />
-      <DeathRows rows={discrepancies} action={twoSourceAction} />
+      <DeathRows rows={rows} action={twoSourceAction} />
     </Section>
   );
 }
 
-/** Danh sách tử vong hai nguồn (bảng lk-opc-death-table của HEAD 1.0). */
-function DeathRows({ rows, action }: { rows: DeathCase[]; action: (row: DeathCase) => string }) {
+/** Danh sách lệch tử vong hai nguồn (bảng lk-opc-death-table của HEAD 1.0). */
+function DeathRows({ rows, action }: { rows: LinkRowsSource; action: (row: DeathCase) => string }) {
   return (
     <RowsTable
-      rows={rows}
+      source={rows}
+      list="opcDeaths"
       rowKey={(r, i) => `${r.hivIdx}-${r.hmedIdx}-${i}`}
       columns={[
         { head: "Họ tên, mã hồ sơ", width: "20%", cell: (r) => <Person name={r.name} hivCode={r.hivCode} hmedCode={r.hmedCode} /> },
@@ -578,12 +585,12 @@ function DeathRows({ rows, action }: { rows: DeathCase[]; action: (row: DeathCas
   );
 }
 
-function MismatchCard({ result }: { result: LinkResult }) {
-  const rows = result.comparisons.filter((c) => c.statusFlags.length > 0);
+function MismatchCard({ rows, result }: CardProps) {
   return (
-    <Section id="lk-mismatch" title="Lệch trạng thái HIV INFO và OPC" aside={<span className="text-footnote text-muted">{formatNumber(rows.length)} cặp</span>}>
+    <Section id="lk-mismatch" title="Lệch trạng thái HIV INFO và OPC" aside={<span className="text-footnote text-muted">{formatNumber(result.counts.mismatch)} cặp</span>}>
       <RowsTable
-        rows={rows}
+        source={rows}
+        list="mismatch"
         rowKey={(c) => `${c.hivIdx}-${c.hmedIdx}`}
         columns={[
           { head: "Họ tên, mã hồ sơ", width: "22%", cell: (c) => <Person name={c.name} hivCode={c.hivCode} hmedCode={c.hmedCode} /> },
@@ -597,13 +604,10 @@ function MismatchCard({ result }: { result: LinkResult }) {
   );
 }
 
-function UnmatchedCard({ result }: { result: LinkResult }) {
-  const [side, setSide] = useState<"" | "hiv" | "hmed" | "ambiguous">("");
-  const rows = result.unmatched.filter((u) =>
-    side === "" ? true : side === "ambiguous" ? u.nhom.startsWith("Khớp nhiều") : side === "hiv" ? u.hiv != null && !u.nhom.startsWith("Khớp nhiều") : u.hiv == null && !u.nhom.startsWith("Khớp nhiều"),
-  );
+function UnmatchedCard({ rows, result }: CardProps) {
+  const [side, setSide] = useState<UnmatchedFilter>("");
   const options = [
-    { id: "", label: `Tất cả (${formatNumber(result.unmatched.length)})` },
+    { id: "", label: `Tất cả (${formatNumber(result.counts.unmatched[""])})` },
     { id: "hiv", label: "Chỉ HIV INFO" },
     { id: "hmed", label: "Chỉ OPC" },
     { id: "ambiguous", label: "Khớp nhiều" },
@@ -626,7 +630,9 @@ function UnmatchedCard({ result }: { result: LinkResult }) {
         Chỉ HIV INFO: {formatNumber(result.link.unmatchedHiv)} · Chỉ OPC: {formatNumber(result.link.unmatchedHmed)} · Khớp nhiều: {formatNumber(result.link.ambiguous)} nhóm.
       </span>
       <RowsTable
-        rows={rows}
+        source={rows}
+        list="unmatched"
+        filter={side}
         rowKey={(u, i) => `${u.hiv}-${u.hmed}-${i}`}
         columns={[
           { head: "Họ tên, mã hồ sơ", width: "22%", cell: (u) => <Person name={u.name} hivCode={u.hivCode} hmedCode={u.hmedCode} /> },
@@ -641,7 +647,7 @@ function UnmatchedCard({ result }: { result: LinkResult }) {
   );
 }
 
-function IdentityCard({ result }: { result: LinkResult }) {
+function IdentityCard({ rows, result }: CardProps) {
   const id = result.opc!.identity;
   return (
     <Section id="lk-identity" title="Rà soát CCCD/CMND OPC">
@@ -655,7 +661,8 @@ function IdentityCard({ result }: { result: LinkResult }) {
         ]}
       />
       <RowsTable
-        rows={result.identities}
+        source={rows}
+        list="identities"
         rowKey={(r) => r.hmed}
         columns={[
           { head: "Họ tên, mã OPC", width: "28%", cell: (r) => <Person name={r.name} hivCode="" hmedCode={r.hmedCode} /> },

@@ -104,7 +104,8 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   const dataCutoff = analysis.query.cutoff ?? "";
   const link = useLink(bridge, linkKey, linkScreen && activeId !== null, dataCutoff);
   const cascade = useCascade(bridge, screen === "link" ? link.result : null, link.query, dataCutoff);
-  const linkExport = { cutoff: link.query.cutoff ?? "", localProvince: link.query.localProvince, dataCutoff };
+  // Xuất tệp và danh sách theo trang dùng tham số của lần ghép đang xem (không ghép lại khi vừa đổi ngày chốt).
+  const linkExport = link.rows?.params ?? { cutoff: link.query.cutoff ?? "", localProvince: link.query.localProvince, dataCutoff };
   const [deathScope, setDeathScope] = useState<DeathScope>("");
   const openTarget = (t: PriorityTarget) => {
     if (t.screen === "a6") {
@@ -261,11 +262,11 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                 </button>
               </div>
             )
-          ) : link.result ? (
+          ) : link.result && link.rows ? (
             screen === "a6" ? (
-              <A6 bridge={bridge} exportParams={linkExport} result={link.result} a6Files={a6List.length} scope={deathScope} onScope={setDeathScope} onSources={() => setChosen("sources")} />
+              <A6 bridge={bridge} exportParams={linkExport} rows={link.rows} result={link.result} a6Files={a6List.length} scope={deathScope} onScope={setDeathScope} onSources={() => setChosen("sources")} />
             ) : (
-              <Link bridge={bridge} exportParams={linkExport} result={link.result} cascade={cascade} onOpen={openTarget} onSources={() => setChosen("sources")} />
+              <Link bridge={bridge} exportParams={linkExport} rows={link.rows} result={link.result} cascade={cascade} onOpen={openTarget} onSources={() => setChosen("sources")} />
             )
           ) : (
             <div className="flex flex-col gap-2 rounded-card bg-surface px-6 py-8 shadow-[inset_0_0_0_1px_var(--color-divider)]">

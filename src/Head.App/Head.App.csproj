@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Head.App.Tests" />
+    <InternalsVisibleTo Include="Head.Bench" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Head.Domain\Head.Domain.csproj" />

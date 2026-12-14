@@ -105,6 +105,11 @@ jobs:
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 
+      # Chạy thử công cụ đo Ghép nối trên dữ liệu giả nhân 3 lần (tools/Head.Bench, chế độ link): ghép song song phải cho cùng
+      # kết quả với chạy lần lượt, kết quả link.run không vượt 256 KB. Số đo đầy đủ (nhân 180 lần) ở mục 17 của thiết kế.
+      - name: Thử công cụ đo Ghép nối
+        run: dotnet run -c Release --no-build --project tools/Head.Bench -- link 3 1
+
       - name: Thư viện cho webview (Ubuntu)
         if: runner.os == 'Linux'
         run: |

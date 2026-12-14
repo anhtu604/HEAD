@@ -1,6 +1,7 @@
-// Ghép nối HMED và Tử vong A6 (tab Ghép nối, Tử vong A6 của HEAD 1.0, linkage/ui.js): kiểu kết quả của link.run, link.cascade
-// và các hàm hiển thị (việc cần làm, lọc bảng so sánh, lọc danh sách tử vong, dòng chuỗi 95-95-95). Danh sách có họ tên và mã
-// hồ sơ: C# chỉ trả ở tuyến xã và tuyến tỉnh.
+// Ghép nối HMED và Tử vong A6 (tab Ghép nối, Tử vong A6 của HEAD 1.0, linkage/ui.js): kiểu kết quả của link.run, link.rows,
+// link.cascade và các hàm hiển thị (việc cần làm, bộ lọc của các danh sách, dòng chuỗi 95-95-95). link.run chỉ trả số liệu tổng
+// và số dòng của từng danh sách; các dòng (có họ tên, mã hồ sơ, chỉ ở tuyến xã và tuyến tỉnh) lấy theo trang qua link.rows, lọc ở
+// C#. Các hàm lọc ở đây (deathMatches, isTwoSourceDiscrepancy) là bản tham chiếu cho máy chủ giả và kiểm thử.
 import { formatDate, formatNumber } from "./work";
 import { rate } from "./hmed";
 
@@ -57,9 +58,9 @@ export type DeathCase = {
 
 export type DeathKpi = { hivDeaths: number; hmedDeaths: number; a6Deaths: number; matchedThree: number; discrepancies: number; lostToReview: number };
 
+/** Phần tổng của đối soát tử vong; danh sách ca lấy theo trang (link.rows "deaths", "opcDeaths"). */
 export type DeathSummary = {
   cutoffDate: string;
-  cases: DeathCase[];
   scenarios: Record<string, number>;
   unmatchedA6: number;
   ambiguousA6: number;
@@ -98,13 +99,40 @@ export type LinkResult = {
     groups: { nhom: string; subGroup: string; jurisdiction: string; count: number }[];
     connection: { connected: number; alive: number; rate: number | null };
   };
-  comparisons: Comparison[];
-  identities: IdentityRow[];
-  cmnd9: Cmnd9Row[];
-  unmatched: UnmatchedRow[];
+  counts: LinkCounts;
   deaths: DeathSummary;
   scenarioActions: Record<string, string>;
 };
+
+export type UnmatchedFilter = "" | "hiv" | "hmed" | "ambiguous";
+
+/** Số dòng của từng danh sách và bộ lọc (bằng "total" của link.rows cùng danh sách, bộ lọc). */
+export type LinkCounts = {
+  pairs: number;
+  warnings: Record<"permanent" | "current" | "risk" | "dxDate", number>;
+  cmnd9: number;
+  mismatch: number;
+  identities: number;
+  unmatched: Record<UnmatchedFilter, number>;
+  opcDeaths: { matchedTwo: number; discrepancies: number };
+  deathScopes: Record<DeathScope, number>;
+};
+
+/** Danh sách của link.rows và kiểu dòng của từng danh sách. */
+export type LinkRowTypes = {
+  compare: Comparison;
+  mismatch: Comparison;
+  cmnd9: Cmnd9Row;
+  identities: IdentityRow;
+  unmatched: UnmatchedRow;
+  opcDeaths: DeathCase;
+  deaths: DeathCase;
+};
+export type LinkRowsList = keyof LinkRowTypes;
+export type LinkRowsReply<L extends LinkRowsList> = { list: L; filter: string; total: number; offset: number; rows: LinkRowTypes[L][] };
+
+/** Tham số của lần ghép đang xem (link.run); link.rows và link.export gửi lại đúng các tham số này. */
+export type LinkRunParams = { cutoff: string; localProvince: string; dataCutoff: string };
 
 export type LinkQuery = { cutoff: string | null; localProvince: string };
 export const emptyLinkQuery = (): LinkQuery => ({ cutoff: null, localProvince: "" });
@@ -263,17 +291,26 @@ export const WARNINGS: { key: Exclude<ComparisonFilter, "" | `tier${number}`>; l
 
 /** Số dòng của mỗi nút cảnh báo; "Đổi CCCD" đếm mọi bệnh nhân HMED dùng CMND 9 số. */
 export function warningCount(r: LinkResult, key: (typeof WARNINGS)[number]["key"]): number {
-  if (key === "cmnd") return r.opc?.identity.cmnd9 ?? 0;
-  const flag = WARNINGS.find((w) => w.key === key)!.flag;
-  return r.comparisons.filter((c) => c.flags.includes(flag)).length;
+  return key === "cmnd" ? r.counts.cmnd9 : r.counts.warnings[key];
 }
 
-/** Các cặp theo bộ lọc của bảng so sánh (trừ "cmnd": bảng riêng các bệnh nhân CMND 9 số). */
-export function filterComparisons(r: LinkResult, filter: ComparisonFilter): Comparison[] {
-  if (!filter) return r.comparisons;
+/** Danh sách link.rows của bảng so sánh theo bộ lọc: "cmnd" là bảng riêng các bệnh nhân CMND 9 số. */
+export function comparisonRows(filter: ComparisonFilter): { list: "compare" | "cmnd9"; filter: string } {
+  return filter === "cmnd" ? { list: "cmnd9", filter: "" } : { list: "compare", filter };
+}
+
+/** Bộ lọc của bảng so sánh (renderComparison của HEAD 1.0): bản tham chiếu của C#. */
+export function comparisonMatches(c: Comparison, filter: ComparisonFilter): boolean {
+  if (!filter) return true;
   const w = WARNINGS.find((x) => x.key === filter);
-  if (w) return r.comparisons.filter((c) => c.flags.includes(w.flag));
-  return r.comparisons.filter((c) => `tier${c.tier}` === filter);
+  if (w) return c.flags.includes(w.flag);
+  return `tier${c.tier}` === filter;
+}
+
+/** Bộ lọc "Hiển thị" của danh sách chưa ghép được: bản tham chiếu của C#. */
+export function unmatchedMatches(u: UnmatchedRow, filter: UnmatchedFilter): boolean {
+  const ambiguous = u.nhom.startsWith("Khớp nhiều");
+  return filter === "" ? true : filter === "ambiguous" ? ambiguous : filter === "hiv" ? u.hiv != null && !ambiguous : u.hiv == null && !ambiguous;
 }
 
 const SUGGESTIONS: Record<string, string> = {
@@ -300,8 +337,7 @@ export type Priority = { key: string; label: string; sub: string; count: number;
 
 /** Việc cần làm ưu tiên (renderSummary của HEAD 1.0 và concept Ghép nối HMED). */
 export function priorities(r: LinkResult): Priority[] {
-  const cases = r.deaths.cases;
-  const alerts = cases.filter((c) => c.communityDeath).length;
+  const alerts = r.counts.deathScopes.alerts;
   const list: Priority[] = [
     {
       key: "alerts",
@@ -324,7 +360,7 @@ export function priorities(r: LinkResult): Priority[] {
           key: "two-source",
           label: "Lệch tử vong HIV INFO – OPC",
           sub: "OPC ghi tử vong, HIV INFO còn sống, hoặc ngược lại",
-          count: cases.filter(isTwoSourceDiscrepancy).length,
+          count: r.counts.opcDeaths.discrepancies,
           level: "red",
           target: { screen: "link", section: "lk-opc-deaths" },
         },
@@ -340,7 +376,7 @@ export function priorities(r: LinkResult): Priority[] {
       key: "mismatch",
       label: "Lệch trạng thái HIV INFO và OPC",
       sub: "Trạng thái điều trị hai bên khác nhau",
-      count: r.comparisons.filter((c) => c.statusFlags.length > 0).length,
+      count: r.counts.mismatch,
       level: "yellow",
       target: { screen: "link", section: "lk-mismatch" },
     },
@@ -350,7 +386,7 @@ export function priorities(r: LinkResult): Priority[] {
       key: "identity",
       label: "Rà soát CCCD/CMND OPC",
       sub: "Sai mã tỉnh, giới, thế kỷ hoặc năm sinh trên CCCD 12 số; thiếu giấy tờ",
-      count: r.identities.length,
+      count: r.counts.identities,
       level: "yellow",
       target: { screen: "link", section: "lk-identity" },
     });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mockCascade, mockLink } from "../dev/mockLink";
+import { mockCascade, mockLink, mockLinkRows } from "../dev/mockLink";
 import { a6SourceLine } from "../screens/analysis/A6";
 import {
   linkExportFileName,
@@ -11,14 +11,15 @@ import {
   causeNeedsReview,
   causeText,
   comparisonAdvice,
+  comparisonRows,
   deathMatches,
   demoText,
-  filterComparisons,
   isTwoSourceDiscrepancy,
   priorities,
   statusDate,
   twoSourceAction,
   warningCount,
+  type Comparison,
   type DeathCase,
 } from "./link";
 import { a6Origin, a6Range, type Dataset } from "./work";
@@ -117,7 +118,8 @@ describe("việc cần làm ưu tiên", () => {
     const p = priorities(r);
     expect(p.map((x) => x.key)).toEqual(["alerts", "verify", "ambiguous", "mismatch", "identity", "unmatched"]);
     expect(p[0]!.target).toEqual({ screen: "a6", section: "a6-list", deathScope: "alerts" });
-    expect(p[0]!.count).toBe(r.deaths.cases.filter((c) => c.communityDeath).length);
+    expect(p[0]!.count).toBe(mockLinkRows("XA", { list: "deaths", filter: "alerts" }, 2, 2)!.total);
+    expect(p[0]!.count).toBeGreaterThan(0);
     expect(p[1]!.count).toBe(r.deaths.kpi.discrepancies);
     expect(p.find((x) => x.key === "unmatched")!.count).toBe(r.link.unmatchedHiv + r.link.unmatchedHmed);
   });
@@ -127,7 +129,8 @@ describe("việc cần làm ưu tiên", () => {
     const p = priorities(r);
     expect(p.map((x) => x.key)).toEqual(["alerts", "two-source", "ambiguous", "mismatch", "identity", "unmatched"]);
     expect(p[0]!.target).toEqual({ screen: "link", section: "lk-opc-deaths" });
-    expect(p[1]!.count).toBe(r.deaths.cases.filter(isTwoSourceDiscrepancy).length);
+    expect(p[1]!.count).toBe(mockLinkRows("TINH", { list: "opcDeaths" }, 2, 0)!.total);
+    expect(p[1]!.count).toBeGreaterThan(0);
     expect(p.every((x) => x.target.screen === "link")).toBe(true);
   });
 
@@ -141,17 +144,46 @@ describe("việc cần làm ưu tiên", () => {
 describe("so sánh song song", () => {
   const r = mockLink("TINH", {}, 2, 0);
 
+  const rows = (filter: string, offset = 0, limit = 500) => mockLinkRows("TINH", { list: "compare", filter, offset, limit }, 2, 0)!;
+  const first = rows("").rows[0] as Comparison;
+
   it("lọc theo cảnh báo hoặc theo tầng", () => {
-    expect(filterComparisons(r, "")).toHaveLength(r.comparisons.length);
-    const permanent = filterComparisons(r, "permanent");
-    expect(permanent.length).toBe(warningCount(r, "permanent"));
-    expect(permanent.every((c) => c.flags.includes(FLAG_PERMANENT))).toBe(true);
-    expect(filterComparisons(r, "tier1").every((c) => c.tier === 1)).toBe(true);
-    expect(warningCount(r, "cmnd")).toBe(r.opc!.identity.cmnd9);
+    expect(rows("").total).toBe(r.counts.pairs);
+    const permanent = rows("permanent");
+    expect(permanent.total).toBe(warningCount(r, "permanent"));
+    expect(permanent.total).toBeGreaterThan(0);
+    expect((permanent.rows as Comparison[]).every((c) => c.flags.includes(FLAG_PERMANENT))).toBe(true);
+    expect((rows("tier1").rows as Comparison[]).every((c) => c.tier === 1)).toBe(true);
+    expect(comparisonRows("cmnd")).toEqual({ list: "cmnd9", filter: "" });
+    expect(comparisonRows("tier2")).toEqual({ list: "compare", filter: "tier2" });
+    expect(warningCount(r, "cmnd")).toBe(r.counts.cmnd9);
+  });
+
+  it("trang: vị trí và số dòng", () => {
+    const all = rows("").rows;
+    const page = rows("", 10, 5);
+    expect(page.offset).toBe(10);
+    expect(page.total).toBe(all.length);
+    expect(page.rows).toEqual(all.slice(10, 15));
+    expect(rows("", all.length + 5, 5).rows).toEqual([]);
+  });
+
+  it("số đếm của link.run bằng tổng dòng của link.rows", () => {
+    for (const [tierId, a6] of [["XA", 2], ["TINH", 0]] as const) {
+      const run = mockLink(tierId, {}, 2, a6);
+      const total = (list: string, filter = "") => mockLinkRows(tierId, { list, filter }, 2, a6)!.total;
+      expect(total("mismatch")).toBe(run.counts.mismatch);
+      expect(total("identities")).toBe(run.counts.identities);
+      expect(total("cmnd9")).toBe(run.counts.cmnd9);
+      expect(total("opcDeaths")).toBe(run.counts.opcDeaths.discrepancies);
+      for (const f of ["", "hiv", "hmed", "ambiguous"] as const) expect(total("unmatched", f)).toBe(run.counts.unmatched[f]);
+      for (const s of DEATH_SCOPES) expect(total("deaths", s.id)).toBe(run.counts.deathScopes[s.id]);
+    }
+    expect(mockLinkRows("XA", { list: "all" }, 2, 2)).toBeNull();
   });
 
   it("đề xuất theo cờ, CMND 9 số và cặp nghi trùng", () => {
-    const c = { ...r.comparisons[0]!, tier: 3, cmnd9: true, flags: [FLAG_PERMANENT], statusFlags: [] };
+    const c = { ...first, tier: 3, cmnd9: true, flags: [FLAG_PERMANENT], statusFlags: [] };
     const a = comparisonAdvice(c);
     expect(a.flags).toEqual([CMND_FLAG, FLAG_PERMANENT]);
     expect(a.actions).toBe("Xác minh lại địa bàn thường trú · Thu thập CCCD 12 số · Xác minh cặp nghi trùng");

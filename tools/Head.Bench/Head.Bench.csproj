@@ -11,5 +11,8 @@
     <ProjectReference Include="..\..\src\Head.Security\Head.Security.csproj" />
     <ProjectReference Include="..\..\src\Head.Engine\Head.Engine.csproj" />
     <ProjectReference Include="..\..\src\Head.Import\Head.Import.csproj" />
+    <ProjectReference Include="..\..\src\Head.Export\Head.Export.csproj" />
+    <!-- Đo kích thước kết quả link.run gửi giao diện (LinkBridge.RunJson). -->
+    <ProjectReference Include="..\..\src\Head.App\Head.App.csproj" />
   </ItemGroup>
 </Project>

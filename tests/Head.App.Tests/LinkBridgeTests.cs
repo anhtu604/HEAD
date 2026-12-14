@@ -111,6 +111,72 @@ public sealed class LinkBridgeTests : IDisposable
 
     private JsonNode Call(string method, JsonObject? p = null) => link.Begin(method, p ?? new JsonObject(), work.CurrentTier())()!;
 
+    /// <summary>Mọi dòng của một danh sách qua <c>link.rows</c>, từng trang 200 dòng; kiểm tổng và vị trí của mỗi trang.</summary>
+    private JsonArray AllRows(string list, string filter, JsonObject p)
+    {
+        var all = new JsonArray();
+        int? total = null;
+        do
+        {
+            var q = (JsonObject)p.DeepClone();
+            q["list"] = list;
+            q["filter"] = filter;
+            q["offset"] = all.Count;
+            q["limit"] = 200;
+            var page = Call("link.rows", q);
+            Assert.Equal(all.Count, page["offset"]!.GetValue<int>());
+            total ??= page["total"]!.GetValue<int>();
+            Assert.Equal(total, page["total"]!.GetValue<int>());
+            var rows = page["rows"]!.AsArray();
+            Assert.True(rows.Count == Math.Min(200, total.Value - all.Count), $"{list}/{filter}: trang {rows.Count} dòng");
+            foreach (var row in rows)
+            {
+                all.Add(row!.DeepClone());
+            }
+        }
+        while (all.Count < total);
+        return all;
+    }
+
+    /// <summary>Số đếm trong <c>link.run</c> bằng tổng dòng của <c>link.rows</c> với cùng danh sách, bộ lọc.</summary>
+    private void CountsMatchRows(JsonNode r, JsonObject p, string what)
+    {
+        var counts = r["counts"]!;
+        int Total(string list, string filter = "")
+        {
+            var q = (JsonObject)p.DeepClone();
+            q["list"] = list;
+            q["filter"] = filter;
+            q["limit"] = 1;
+            return Call("link.rows", q)["total"]!.GetValue<int>();
+        }
+
+        Assert.Equal(counts["pairs"]!.GetValue<int>(), Total("compare"));
+        foreach (var (key, value) in counts["warnings"]!.AsObject())
+        {
+            Assert.True(value!.GetValue<int>() == Total("compare", key), $"{what} cảnh báo {key}");
+        }
+
+        for (var t = 1; t <= 5; t++)
+        {
+            Assert.Equal(r["tiers"]![t - 1]!["count"]!.GetValue<int>(), Total("compare", "tier" + t));
+        }
+
+        Assert.Equal(counts["cmnd9"]!.GetValue<int>(), Total("cmnd9"));
+        Assert.Equal(counts["mismatch"]!.GetValue<int>(), Total("mismatch"));
+        Assert.Equal(counts["identities"]!.GetValue<int>(), Total("identities"));
+        foreach (var (key, value) in counts["unmatched"]!.AsObject())
+        {
+            Assert.True(value!.GetValue<int>() == Total("unmatched", key), $"{what} chưa ghép được {key}");
+        }
+
+        Assert.Equal(counts["opcDeaths"]!["discrepancies"]!.GetValue<int>(), Total("opcDeaths"));
+        foreach (var (key, value) in counts["deathScopes"]!.AsObject())
+        {
+            Assert.True(value!.GetValue<int>() == Total("deaths", key), $"{what} phạm vi tử vong {key}");
+        }
+    }
+
     private ExportFile Export(string kind, JsonObject? p = null)
     {
         var q = p is null ? new JsonObject() : (JsonObject)p.DeepClone();
@@ -250,7 +316,7 @@ public sealed class LinkBridgeTests : IDisposable
                 ["hivTreatment"] = c["check"]!["hivTreatment"]!.DeepClone(),
                 ["hmedStatus"] = c["check"]!["hmedStatus"]!.DeepClone(),
             }).ToArray();
-            Same(Clean(new JsonArray(comparisons)), Clean(r["comparisons"], "hivCode", "hmedCode", "name"), name + " so sánh song song");
+            Same(Clean(new JsonArray(comparisons)), Clean(AllRows("compare", "", p), "hivCode", "hmedCode", "name"), name + " so sánh song song");
 
             // Bộ dữ liệu chung: gộp theo nguồn hồ sơ, trạng thái, phạm vi như bảng của tab Ghép nối.
             var groups = new List<JsonObject>();
@@ -278,10 +344,17 @@ public sealed class LinkBridgeTests : IDisposable
             Same(Clean(new JsonArray([.. groups])), Clean(r["combined"]!["groups"]), name + " bộ dữ liệu chung");
             Same(Clean(expected["combinedSummary"]!["treatmentConnection"]), Clean(r["combined"]!["connection"]), name + " kết nối điều trị");
             var unmatched = expected["combined"]!.AsArray().Count(c => c!["hivIdx"] is null || c["hmedIdx"] is null);
-            Assert.Equal(unmatched, r["unmatched"]!.AsArray().Count);
+            Assert.Equal(unmatched, r["counts"]!["unmatched"]![""]!.GetValue<int>());
 
-            // Đối soát tử vong (kèm nhóm Mã VN, nhân khẩu như bộ xử lý nền của HEAD 1.0).
-            Same(Clean(expected["a6Summary"], "compareDays"), Clean(r["deaths"], "hivCode", "hmedCode", "name"), name + " đối soát tử vong");
+            // Đối soát tử vong (kèm nhóm Mã VN, nhân khẩu như bộ xử lý nền của HEAD 1.0): phần tổng trong link.run, danh sách ca
+            // theo trang ở link.rows.
+            var deaths = r["deaths"]!.DeepClone().AsObject();
+            Assert.Null(deaths["cases"]);
+            deaths["cases"] = AllRows("deaths", "", p);
+            Same(Clean(expected["a6Summary"], "compareDays"), Clean(deaths, "hivCode", "hmedCode", "name"), name + " đối soát tử vong");
+            CountsMatchRows(r, p, name);
+            Assert.Null(r["comparisons"]);
+            Assert.Null(r["unmatched"]);
 
             if (tier == "TINH")
             {
@@ -435,6 +508,7 @@ public sealed class LinkBridgeTests : IDisposable
                 ? new JsonObject { ["id"] = id, ["area"] = new JsonObject { ["institute"] = Head.Engine.Tiers.TierRegistry.Institutes[0].Id } }
                 : new JsonObject { ["id"] = id });
             Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Call("link.run")).Code);
+            Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Call("link.rows", new JsonObject { ["list"] = "compare" })).Code);
         }
     }
 
@@ -449,6 +523,15 @@ public sealed class LinkBridgeTests : IDisposable
         Assert.Equal("link.invalid", Assert.Throws<BridgeException>(() =>
             Call("link.cascade", new JsonObject { ["filters"] = new JsonObject { ["residence"] = "x" } })).Code);
         Assert.Equal("unknown_method", Assert.Throws<BridgeException>(() => Call("link.export")).Code);
+        Assert.Equal("link.invalid", Assert.Throws<BridgeException>(() => Call("link.rows", new JsonObject { ["list"] = "all" })).Code);
+        Assert.Equal("link.invalid", Assert.Throws<BridgeException>(() => Call("link.rows", new JsonObject { ["list"] = "compare", ["filter"] = "tier6" })).Code);
+        Assert.Equal("link.invalid", Assert.Throws<BridgeException>(() => Call("link.rows", new JsonObject { ["list"] = "deaths", ["filter"] = "TH7" })).Code);
+        Assert.Equal("link.invalid", Assert.Throws<BridgeException>(() => Call("link.rows", new JsonObject { ["list"] = "mismatch", ["filter"] = "x" })).Code);
+        Assert.Equal("link.invalid", Assert.Throws<BridgeException>(() => Call("link.rows", new JsonObject { ["list"] = "compare", ["limit"] = 201 })).Code);
+        Assert.Equal("link.invalid", Assert.Throws<BridgeException>(() => Call("link.rows", new JsonObject { ["list"] = "compare", ["offset"] = -1 })).Code);
+        var past = Call("link.rows", new JsonObject { ["list"] = "compare", ["offset"] = 1_000_000 });
+        Assert.Empty(past["rows"]!.AsArray());
+        Assert.True(past["total"]!.GetValue<int>() > 0);
 
         var first = Call("link.run");
         var cascade = Call("link.cascade", new JsonObject { ["filters"] = new JsonObject { ["residence"] = "permanent" }, ["estimate"] = "1500" });

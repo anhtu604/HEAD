@@ -672,14 +672,14 @@ Theo concept `docs/concept/GhepNoi.dc.html`, `docs/concept/TuVongA6.dc.html` (đ
 
 | Phần | Tệp | Ghi chú |
 |---|---|---|
-| Cầu nối | `src/Head.App/LinkBridge.cs`, `BridgeHost.Analyze` trong `Program.cs` | `link.run { cutoff?, localProvince?, dataCutoff? }` chạy như việc `link` của bộ xử lý nền HEAD 1.0: hồ sơ HIV INFO sau gộp trùng (toàn bộ tệp, không theo địa bàn) qua `HivLinkRecord.Map`, gộp HMED (dùng lại `HmedBridge`), Sổ A6 đã lưu (tuyến xã, theo thứ tự nạp), rồi `Linker.Link`, `CombinedSet.Build`, `DeathReconciler` (kèm nhóm Mã VN, nhân khẩu), `LinkCheck.Comparisons`, `Cascade.Population` (tuyến tỉnh). Ngày chốt mặc định là ngày khám mới nhất của HMED, không có HMED thì ngày chốt HIV INFO; `dataCutoff` là ngày chốt đang chọn ở các màn phân tích. Kết quả giữ theo tập tệp, tuyến, ngày chốt và tỉnh tham chiếu; bỏ khi khóa phiên. `link.cascade { …, filters, estimate }` tính chuỗi theo bộ lọc (địa bàn hiện tại/thường trú, tỉnh, xã, giới, nhóm tuổi) và số ước tính, kèm lựa chọn bộ lọc. Tuyến được kiểm tra ở C#: Viện, Trung ương nhận `link.forbidden`; tuyến xã gọi `link.cascade` cũng vậy. Lỗi khác: `link.noSource` (chưa có HMED, và ở tuyến xã chưa có cả Sổ A6), `link.invalid`, `analysis.noData` |
-| Dữ liệu định danh | `LinkBridge.RunJson` | Danh sách (so sánh song song, CMND 9 số, rà soát CCCD, chưa ghép được, tử vong) có họ tên, mã hồ sơ HIV INFO và mã OPC như concept đã duyệt; chỉ trả ở hai tuyến được dùng màn này. Các số tổng không có trường định danh |
-| Màn Ghép nối | `web/app/src/screens/analysis/Link.tsx`, `LinkTable.tsx`, `work/link.ts`, `work/useLink.ts`, `AppShell.tsx` | Đầu màn: dòng nguồn, viên Tỉnh tham chiếu (chỉ khi HMED thuộc từ hai tỉnh), viên Ngày chốt. Dải số (có ở cả hai, chỉ HIV INFO, chỉ HMED, khớp nhiều); Việc cần làm ưu tiên (`renderSummary`: rà soát cập nhật tử vong, ca tử vong cần xác minh ở tuyến xã hoặc lệch tử vong HIV INFO – OPC ở tuyến tỉnh, khớp nhiều, lệch trạng thái, rà soát CCCD/CMND, chưa ghép được; bấm để cuộn tới mục, mục tử vong ở tuyến xã mở màn Tử vong A6 đúng phạm vi); tầng ghép (bấm để lọc bảng so sánh); trạng thái quản lý OPC (toàn bộ, đã ghép); chuỗi 95-95-95 và bảng cách tính với bộ lọc, ước tính (tuyến tỉnh); bộ dữ liệu chung và kết nối điều trị; so sánh song song (nút cảnh báo, lọc theo tầng, cờ và đề xuất); đối soát tử vong HIV INFO – OPC (khi không dùng Sổ A6); lệch trạng thái; chưa ghép được; rà soát CCCD/CMND; quy tắc áp dụng. Bảng hiện 50 dòng mỗi lần. Không có HMED (tuyến xã chỉ có Sổ A6): lời nhắn và nút mở Nguồn dữ liệu |
+| Cầu nối | `src/Head.App/LinkBridge.cs`, `BridgeHost.Analyze` trong `Program.cs` | `link.run { cutoff?, localProvince?, dataCutoff? }` chạy như việc `link` của bộ xử lý nền HEAD 1.0: hồ sơ HIV INFO sau gộp trùng (toàn bộ tệp, không theo địa bàn) qua `HivLinkRecord.Map`, gộp HMED (dùng lại `HmedBridge`), Sổ A6 đã lưu (tuyến xã, theo thứ tự nạp), rồi `Linker.Link`, `CombinedSet.Build`, `DeathReconciler` (kèm nhóm Mã VN, nhân khẩu), `LinkCheck.Comparisons`, `Cascade.Population` (tuyến tỉnh). Ngày chốt mặc định là ngày khám mới nhất của HMED, không có HMED thì ngày chốt HIV INFO; `dataCutoff` là ngày chốt đang chọn ở các màn phân tích. Kết quả giữ theo tập tệp, tuyến, ngày chốt và tỉnh tham chiếu; bỏ khi khóa phiên. `link.cascade { …, filters, estimate }` tính chuỗi theo bộ lọc (địa bàn hiện tại/thường trú, tỉnh, xã, giới, nhóm tuổi) và số ước tính, kèm lựa chọn bộ lọc. `link.rows { …, list, filter, offset, limit }` trả một trang của một danh sách (từ bước G6, §17.1). Tuyến được kiểm tra ở C#: Viện, Trung ương nhận `link.forbidden`; tuyến xã gọi `link.cascade` cũng vậy. Lỗi khác: `link.noSource` (chưa có HMED, và ở tuyến xã chưa có cả Sổ A6), `link.invalid`, `analysis.noData` |
+| Dữ liệu định danh | `LinkBridge.RunJson`, `LinkBridge.RowsJson` (`LinkBridge.Rows.cs`) | Danh sách (so sánh song song, CMND 9 số, rà soát CCCD, chưa ghép được, tử vong) có họ tên, mã hồ sơ HIV INFO và mã OPC như concept đã duyệt; chỉ trả ở hai tuyến được dùng màn này. `link.run` chỉ trả số tổng và số dòng của từng danh sách theo từng bộ lọc (`counts`), không có trường định danh; các dòng lấy theo trang qua `link.rows` |
+| Màn Ghép nối | `web/app/src/screens/analysis/Link.tsx`, `LinkTable.tsx`, `work/link.ts`, `work/useLink.ts`, `AppShell.tsx` | Đầu màn: dòng nguồn, viên Tỉnh tham chiếu (chỉ khi HMED thuộc từ hai tỉnh), viên Ngày chốt. Dải số (có ở cả hai, chỉ HIV INFO, chỉ HMED, khớp nhiều); Việc cần làm ưu tiên (`renderSummary`: rà soát cập nhật tử vong, ca tử vong cần xác minh ở tuyến xã hoặc lệch tử vong HIV INFO – OPC ở tuyến tỉnh, khớp nhiều, lệch trạng thái, rà soát CCCD/CMND, chưa ghép được; bấm để cuộn tới mục, mục tử vong ở tuyến xã mở màn Tử vong A6 đúng phạm vi); tầng ghép (bấm để lọc bảng so sánh); trạng thái quản lý OPC (toàn bộ, đã ghép); chuỗi 95-95-95 và bảng cách tính với bộ lọc, ước tính (tuyến tỉnh); bộ dữ liệu chung và kết nối điều trị; so sánh song song (nút cảnh báo, lọc theo tầng, cờ và đề xuất); đối soát tử vong HIV INFO – OPC (khi không dùng Sổ A6); lệch trạng thái; chưa ghép được; rà soát CCCD/CMND; quy tắc áp dụng. Bảng lấy 50 dòng mỗi lần qua `link.rows` (bộ lọc chạy ở C#), bấm để lấy thêm. Không có HMED (tuyến xã chỉ có Sổ A6): lời nhắn và nút mở Nguồn dữ liệu |
 | Màn Tử vong A6 | `web/app/src/screens/analysis/A6.tsx` | Dùng chung kết quả `link.run`. Sáu số (tử vong HIV INFO, OPC, Sổ A6, khớp ba nguồn, cần xác minh, bỏ trị/mất dấu cần rà soát); lối tắt HIV INFO cần rà soát cập nhật tử vong; ma trận TH1–TH6 (bấm để lọc), việc cần làm theo trường hợp, ghi chú dòng Sổ A6 chưa ghép, khớp nhiều, sau ngày chốt; danh sách rà soát lọc theo phạm vi của HEAD 1.0 thêm "Nguyên nhân cần xem lại" của concept |
 
 Chưa làm ở bước này: nguồn TT05 cho chuỗi 95-95-95 (chờ module TT05). Bốn tệp xuất đối soát: bước G5, §13.8.
 
-Kiểm thử: `tests/Head.App.Tests/LinkBridgeTests.cs` nạp các tệp HIV INFO, HMED, Sổ A6 giả của `oracle/make-synth-linkage.cjs` qua `WorkBridge` rồi so `link.run`, `link.cascade` với kết quả HEAD 1.0 của cả 9 lượt trong `oracle/out/linkage.oracle.json` (cặp ghép, so sánh song song, bộ dữ liệu chung, kết nối điều trị, đối soát tử vong, 16 bộ lọc chuỗi 95-95-95 mỗi lượt tuyến tỉnh; tệp Sổ A6 lỗi bị từ chối khi nạp với lý do của HEAD 1.0); kiểm tra tuyến, thiếu nguồn, tham số sai, khóa phiên. Cài sáu lỗi thử vào `LinkBridge` (bỏ nhân khẩu tử vong, bỏ tỉnh tham chiếu, sai ngày chốt dữ liệu, bỏ ước tính, đảo thứ tự Sổ A6, sai ngày chốt mặc định): kiểm thử bắt cả sáu. `web/app/src/work/link.test.ts` kiểm các hàm hiển thị (lệch tử vong hai nguồn, phạm vi danh sách, việc cần làm theo tuyến, lọc so sánh, chuỗi 95-95-95, dòng nguồn Sổ A6). Máy chủ giả có `link.run`, `link.cascade`, nạp Sổ A6 (`dev/mockLink.ts`; `&data=1&tier=XA` để vào tuyến xã có sẵn Sổ A6). Đã thử trên trình duyệt với máy chủ giả ở tuyến tỉnh và tuyến xã: đủ các mục, lối tắt sang Tử vong A6, nạp thêm Sổ A6 và tệp bị từ chối; không có lỗi.
+Kiểm thử: `tests/Head.App.Tests/LinkBridgeTests.cs` nạp các tệp HIV INFO, HMED, Sổ A6 giả của `oracle/make-synth-linkage.cjs` qua `WorkBridge` rồi so `link.run`, `link.cascade` với kết quả HEAD 1.0 của cả 9 lượt trong `oracle/out/linkage.oracle.json` (cặp ghép, so sánh song song, bộ dữ liệu chung, kết nối điều trị, đối soát tử vong, 16 bộ lọc chuỗi 95-95-95 mỗi lượt tuyến tỉnh; tệp Sổ A6 lỗi bị từ chối khi nạp với lý do của HEAD 1.0); kiểm tra tuyến, thiếu nguồn, tham số sai, khóa phiên. Cài sáu lỗi thử vào `LinkBridge` (bỏ nhân khẩu tử vong, bỏ tỉnh tham chiếu, sai ngày chốt dữ liệu, bỏ ước tính, đảo thứ tự Sổ A6, sai ngày chốt mặc định): kiểm thử bắt cả sáu. `web/app/src/work/link.test.ts` kiểm các hàm hiển thị (lệch tử vong hai nguồn, phạm vi danh sách, việc cần làm theo tuyến, lọc so sánh, chuỗi 95-95-95, dòng nguồn Sổ A6). Máy chủ giả có `link.run`, `link.rows` (từ bước G6), `link.cascade`, nạp Sổ A6 (`dev/mockLink.ts`; `&data=1&tier=XA` để vào tuyến xã có sẵn Sổ A6). Đã thử trên trình duyệt với máy chủ giả ở tuyến tỉnh và tuyến xã: đủ các mục, lối tắt sang Tử vong A6, nạp thêm Sổ A6 và tệp bị từ chối; không có lỗi.
 
 ---
 
@@ -696,7 +696,7 @@ Kiểm thử: `tests/Head.App.Tests/LinkBridgeTests.cs` nạp các tệp HIV INF
 | Trình chiếu | `Trinh_chieu_HIV_…`, `Trinh_chieu_HMED_…` | **Đã làm** `Trinh_chieu_HIV` (13.5): `SlideDeck` + `PptxChart`, chép cách ghi của PptxGenJS 4.0.1 (không dùng Open XML SDK); **đã làm** `Trinh_chieu_HMED` (13.7): `HmedDeck` dùng chung `SlideDeck` |
 | Tổng hợp HMED | `Tong_hop_HMED_…` | **Đã làm** (13.7): `HmedWorkbook`, `XlsxWriter` rồi nhúng ảnh biểu đồ như `embedPngsIntoXlsx` |
 | TT05 | Theo `tt05.js` | Open XML SDK |
-| Ghép nối, đối soát | 4 workbook xác minh | Open XML SDK |
+| Ghép nối, đối soát | `HEAD_Danh_sach_doi_soat_…`, `HEAD_Ca_chua_khop_Canh_bao_…`, `HEAD_Bo_du_lieu_chung_…`, `HEAD_Doi_soat_tu_vong_A6_…` | **Đã làm** (13.8): `LinkWorkbooks`, `XlsxWriter`; chỉ tuyến xã, tuyến tỉnh; sổ tử vong chỉ tuyến xã |
 | HTML nhúng | `HIV_Dashboard_Nhung_Web_…` | **Đã làm** (13.6): mã chạy và kiểu chép nguyên văn từ HEAD 1.0; C# dựng số liệu ô tổng hợp (`EmbedData`), quét rò rỉ định danh, nén gzip và Base64 (`EmbedPage`) |
 | Biên bản V29 | Mẫu `bien_ban_v29.html` | Xem câu hỏi mở CH-04 |
 
@@ -889,7 +889,7 @@ Nguồn phát hành: repo `anhtu604/HEAD` ở chế độ riêng tư, nên ứng
 | Đơn vị | Từng hàm Engine, đặc biệt các bẫy ở mục 8.2 |
 | Import | Mỗi định dạng tệp, mã hóa ký tự, ô ngày |
 | Bảo mật | Sai mật khẩu, đổi mật khẩu, mã khôi phục, keystore hỏng, CSDL bị sửa (HMAC trang báo lỗi), khóa phiên xóa dữ liệu |
-| Hiệu năng | Đo theo mục 17 trên CI và trên máy tham chiếu |
+| Hiệu năng | Đo theo mục 17 trên máy tham chiếu bằng `tools/Head.Bench`; CI chạy thử chế độ `link` trên dữ liệu giả nhân 3 lần (ghép song song phải cho cùng kết quả với chạy lần lượt, kết quả `link.run` không vượt 256 KB) |
 | Giao diện | Component, luồng chính với cầu nối giả lập, kiểm tra cả hai chế độ sáng và tối |
 | Chạy song song | Giai đoạn P6: cùng dữ liệu thật trên HEAD 1.0 và HEAD 2.0, đối chiếu tại máy người dùng |
 
@@ -913,6 +913,49 @@ Không đặt mục tiêu tỷ lệ chênh lệch giữa CSDL mã hóa và khôn
 
 Số đo nạp và mở lại 200.000 dòng sau lần tối ưu 12/12/2026 ở Phụ lục D.6: mở lại đạt 8 giây; nạp tệp .csv mới đạt 10 giây ở
 lượt máy ít tải, tệp .xlsx chưa đạt (12–15 giây); bộ nhớ chưa đạt.
+
+### 17.1. Ghép nối và bốn sổ đối soát (bước G6, 14/12/2026)
+
+Đo bằng `dotnet run -c Release --project tools/Head.Bench -- link [số bản sao] [số lượt]` (`LinkBench.cs`): các tệp giả của
+`oracle/make-synth-linkage.cjs` (1.094 hồ sơ HIV INFO, 876 bệnh nhân HMED, 140 dòng Sổ A6) nhân 180 lần thành 196.920 hồ sơ
+HIV INFO, 157.680 bệnh nhân HMED, 25.200 dòng Sổ A6. Mỗi bản sao đổi họ tên, số giấy tờ, số BHYT, mã hồ sơ theo cùng một cách
+ở cả ba nguồn, nên kết quả của tệp gốc lặp lại trong từng bản sao mà không ghép chéo: 99.180 cặp, 4.320 nhóm khớp nhiều,
+39.420 ca tử vong, giống nhau ở HEAD 1.0 và HEAD 2.0. Cùng cách nhân bản chạy trên lõi HEAD 1.0 (`engine.js`) bằng Node để
+so sánh. Máy đo có tải khác (Docker, trình duyệt), số đo dao động khoảng 20%.
+
+| Việc | HEAD 1.0 (Node) | HEAD 2.0 |
+|---|---|---|
+| Ghép 5 tầng | 22,8 giây | 5,3–7,5 giây |
+| Bộ dữ liệu chung | 19,8 giây | 3,6–5,7 giây |
+| Đối soát tử vong | 26,9 giây | 8,0–8,2 giây (hai lần ghép Sổ A6 chạy song song; trước đó 7,7–10,9 giây) |
+| So sánh từng cặp | 17,6 giây | 4,6–7,4 giây |
+| Quần thể 95-95-95 | 12,2 giây | 0,9–2,0 giây |
+| Cả việc ghép của `link.run` | 99,3 giây (cộng các bước) | 22,3–25,7 giây (song song); 30,6–31,7 giây nếu chạy lần lượt ở cùng lượt đo |
+| Kết quả gửi giao diện | 264,5 MB (bản sao có cấu trúc của bộ xử lý nền) | khoảng 5 KB, 0,2–0,3 giây; mỗi trang 50 dòng của `link.rows` 3–60 mili giây, 11–57 KB |
+| Sổ `HEAD_Danh_sach_doi_soat` (16,3 MB) | 47,7 giây | 6,2–7,2 giây |
+| Sổ `HEAD_Ca_chua_khop_Canh_bao` (4,6 MB) | 23,9 giây | 1,5–2,1 giây |
+| Sổ `HEAD_Bo_du_lieu_chung` (26,8 MB) | 52,5 giây | 6,3–7,7 giây |
+| Sổ `HEAD_Doi_soat_tu_vong_A6` (1,6 MB) | 11,2 giây | 0,4–0,8 giây |
+| Bộ nhớ sau khi ghép và xuất | | khoảng 760 MB |
+
+Hai thay đổi sau lần đo đầu:
+
+- Danh sách theo trang. Ở lần đo đầu, `link.run` gửi đủ các danh sách một lần: 193,1 MB JSON qua cầu nối (so sánh song
+  song 89,6 MB, chưa ghép được 43,9 MB, tử vong 41,3 MB, rà soát CCCD 13,8 MB, CMND 9 số 4,4 MB), trong khi mỗi bảng chỉ hiện
+  50 dòng một lần. Nay `link.run` chỉ trả số tổng và số dòng theo từng bộ lọc (`counts`: cảnh báo của bảng so sánh, lệch
+  trạng thái, CMND 9 số, rà soát CCCD, chưa ghép được theo nguồn, lệch tử vong hai nguồn, 13 phạm vi của danh sách tử vong);
+  `link.rows` trả từng trang, lọc ở C# theo đúng các bộ lọc của HEAD 1.0 (`renderComparison`, `isTwoSourceDeathDiscrepancy`,
+  `deathMatches`). Giao diện lấy trang đầu khi mở bảng hoặc đổi bộ lọc, "Hiện thêm" lấy trang kế tiếp, và gửi lại đúng tham
+  số của lần ghép đang xem (không ghép lại khi vừa đổi ngày chốt). `LinkBridgeTests` lấy mọi trang của danh sách so sánh và
+  danh sách tử vong rồi so với oracle như trước, và kiểm số đếm của `link.run` bằng tổng dòng của `link.rows` ở mọi bộ lọc,
+  cả 8 lượt.
+- Chạy song song. Sau khi ghép 5 tầng, bộ dữ liệu chung, so sánh từng cặp và trạng thái OPC chạy cùng lúc với đối soát tử vong
+  (rồi quần thể 95-95-95) trong `LinkBridge.Compute`; các bước này chỉ đọc dữ liệu vào. Trong `DeathReconciler`, hai lần
+  ghép Sổ A6 (với HIV INFO, với HMED) cũng chạy song song.
+
+Mục tiêu đề xuất, chờ duyệt: ghép 200.000 hồ sơ HIV INFO với 160.000 bệnh nhân HMED ≤ 30 giây; mỗi sổ đối soát ≤ 10 giây;
+kết quả `link.run` không lớn theo số hồ sơ. Việc có thể làm tiếp nếu cần nhanh hơn: tính khóa ghép của HIV INFO, HMED một lần
+và dùng lại cho hai lần ghép Sổ A6; đo bộ nhớ (760 MB, phần lớn là các tệp gốc nhân bản giữ trong bộ nhớ của công cụ đo).
 
 ---
 
@@ -940,7 +983,7 @@ lượt máy ít tải, tệp .xlsx chưa đạt (12–15 giây); bộ nhớ ch�
 | **P1. Lõi dữ liệu** | Import, chuẩn hóa văn bản, ngày, nhận diện cột, ca phụ, gộp trùng, chuẩn hóa bản ghi, 15 cờ, KPI, 19 bảng | Khớp oracle 100% |
 | **P2. Concept giao diện** | Mockup Chọn tuyến, Tình hình dịch, Chất lượng dữ liệu; tài khoản và phiên | Người dùng duyệt concept |
 | **P3. Ba tab chính và xuất** | Tình hình dịch, Chất lượng, Vấn đề, Báo cáo; PHCR; bản đồ; xuất xlsx, docx, pptx, HTML | Khớp oracle; tệp mở được trong Office |
-| **P4. Module mở rộng** | Ghép nối, HMED, A6, TT05, biên bản V29, trợ giúp | Khớp oracle |
+| **P4. Module mở rộng** | Ghép nối, HMED, A6, TT05, biên bản V29, trợ giúp. Đã xong HMED (H1–H6) và Ghép nối, Sổ A6 (G1–G6, 14/12/2026) | Khớp oracle |
 | **P5. Phát hành** | Velopack, ký số, nguồn phát hành, trình cài | Cài, cập nhật, migration chạy đúng trên ba hệ điều hành |
 | **P6. Chạy song song** | Dùng thử với dữ liệu thật tại một số đơn vị, đối chiếu với HEAD 1.0 | Không còn khác biệt chưa giải thích; quyết định ngừng HEAD 1.0 |
 
@@ -986,7 +1029,7 @@ Trong suốt P0–P6, HEAD 1.0 vẫn là bản người dùng đang dùng.
 | `preferences.json` | Bảng `settings` trong CSDL mã hóa |
 | `src/app.js` | `Head.Engine` (logic), `web/app` (giao diện) |
 | `src/welcome/` | Màn Chọn tuyến và địa bàn |
-| `src/modules/linkage/engine.js` | `Head.Engine`: `Linker`, `HmedParser`, `A6Reconciler` |
+| `src/modules/linkage/engine.js` | `Head.Engine`: `Linker`, `LinkCheck`, `CombinedSet`, `HivLinkRecord`, `A6Register`, `DeathReconciler`, `DeathCause`, `Cascade` (Ghép nối, Sổ A6), `HmedParser`, `HmedMerge`, `HmedStatus`, `HmedAnalyzer` (HMED); `Head.Export`: `LinkWorkbooks`; `Head.App`: `LinkBridge` (việc `link` của bộ xử lý nền) |
 | `src/modules/linkage/ui.js`, `hmed/hmed.js`, `tt05/tt05.js` | Phần logic vào `Head.Engine`, phần giao diện vào `web/app` |
 | `src/modules/report/*`, `report-xa`, `report-tier` | `Head.Export` |
 | `src/modules/help/*` | Nội dung trợ giúp trong `web/app` |

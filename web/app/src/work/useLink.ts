@@ -1,22 +1,34 @@
 // Ghép nối: một truy vấn (ngày chốt, tỉnh tham chiếu) dùng chung cho màn Ghép nối HMED và Tử vong A6; đổi tệp hoặc tuyến thì
-// ghép lại từ đầu. Chuỗi 95-95-95 (tuyến tỉnh) tính lại theo bộ lọc riêng, không ghép lại.
-import { useCallback, useEffect, useRef, useState } from "react";
+// ghép lại từ đầu. Chuỗi 95-95-95 (tuyến tỉnh) tính lại theo bộ lọc riêng, không ghép lại. Các danh sách lấy theo trang (link.rows)
+// với đúng tham số của lần ghép đang xem.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BridgeRequestError, type Bridge } from "../bridge";
-import { emptyCascadeFilters, emptyLinkQuery, type CascadeFilters, type CascadeReply, type LinkQuery, type LinkResult } from "./link";
+import {
+  emptyCascadeFilters,
+  emptyLinkQuery,
+  type CascadeFilters,
+  type CascadeReply,
+  type LinkQuery,
+  type LinkResult,
+  type LinkRowTypes,
+  type LinkRowsList,
+  type LinkRowsReply,
+  type LinkRunParams,
+} from "./link";
 
 export type LinkError = { code: string; message: string };
 
 /** <paramref name="key"/>: khóa của tập tệp và tuyến đang dùng; <paramref name="dataCutoff"/>: ngày chốt của HIV INFO (rỗng là mặc định). */
 export function useLink(bridge: Bridge, key: string, enabled: boolean, dataCutoff: string) {
   const [query, setQuery] = useState<LinkQuery>(emptyLinkQuery);
-  const [result, setResult] = useState<LinkResult | null>(null);
+  const [run, setRun] = useState<{ result: LinkResult; params: LinkRunParams } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<LinkError | null>(null);
   const seq = useRef(0);
 
   useEffect(() => {
     setQuery(emptyLinkQuery());
-    setResult(null);
+    setRun(null);
     setError(null);
   }, [key]);
 
@@ -24,16 +36,17 @@ export function useLink(bridge: Bridge, key: string, enabled: boolean, dataCutof
     if (!enabled) return;
     const mine = ++seq.current;
     setBusy(true);
+    const params: LinkRunParams = { cutoff: query.cutoff ?? "", localProvince: query.localProvince, dataCutoff };
     bridge
-      .call<LinkResult>("link.run", { cutoff: query.cutoff ?? "", localProvince: query.localProvince, dataCutoff }, { wait: "unbounded" })
+      .call<LinkResult>("link.run", params, { wait: "unbounded" })
       .then((r) => {
         if (mine !== seq.current) return;
-        setResult(r);
+        setRun({ result: r, params });
         setError(null);
       })
       .catch((e: unknown) => {
         if (mine !== seq.current) return;
-        setResult(null);
+        setRun(null);
         setError({ code: e instanceof BridgeRequestError ? e.code : "", message: e instanceof Error ? e.message : String(e) });
       })
       .finally(() => {
@@ -42,7 +55,53 @@ export function useLink(bridge: Bridge, key: string, enabled: boolean, dataCutof
   }, [bridge, key, enabled, query, dataCutoff]);
 
   const update = useCallback((change: Partial<LinkQuery>) => setQuery((q) => ({ ...q, ...change })), []);
-  return { query, update, result, busy, error, retry: () => setQuery((q) => ({ ...q })) };
+  const rows = useMemo<LinkRowsSource | null>(() => (run ? { bridge, params: run.params, result: run.result } : null), [bridge, run]);
+  return { query, update, result: run?.result ?? null, rows, busy, error, retry: () => setQuery((q) => ({ ...q })) };
+}
+
+/** Nguồn của các danh sách: lần ghép đang xem (kết quả và tham số của nó). */
+export type LinkRowsSource = { bridge: Bridge; params: LinkRunParams; result: LinkResult };
+
+export const ROWS_PAGE = 50;
+
+/**
+ * Một danh sách của lần ghép đang xem, lấy dần từng trang 50 dòng (link.rows): đổi danh sách, bộ lọc hoặc lần ghép thì lấy lại
+ * từ trang đầu; "Hiện thêm" lấy trang kế tiếp. Trả lời cũ (đã đổi bộ lọc) bị bỏ.
+ */
+export function useLinkRows<L extends LinkRowsList>(source: LinkRowsSource, list: L, filter: string) {
+  const [state, setState] = useState<{ rows: LinkRowTypes[L][]; total: number | null; busy: boolean; error: string | null }>({
+    rows: [],
+    total: null,
+    busy: true,
+    error: null,
+  });
+  const seq = useRef(0);
+  const { bridge, params, result } = source;
+
+  const load = useCallback(
+    (offset: number, mine: number) => {
+      setState((s) => ({ ...s, busy: true, error: null }));
+      bridge
+        .call<LinkRowsReply<L>>("link.rows", { ...params, list, filter, offset, limit: ROWS_PAGE }, { wait: "unbounded" })
+        .then((r) => {
+          if (mine !== seq.current) return;
+          setState((s) => ({ rows: offset === 0 ? r.rows : [...s.rows, ...r.rows], total: r.total, busy: false, error: null }));
+        })
+        .catch((e: unknown) => {
+          if (mine === seq.current) setState((s) => ({ ...s, busy: false, error: e instanceof Error ? e.message : String(e) }));
+        });
+    },
+    [bridge, params, list, filter],
+  );
+
+  useEffect(() => {
+    const mine = ++seq.current;
+    setState({ rows: [], total: null, busy: true, error: null });
+    load(0, mine);
+  }, [load, result]);
+
+  const more = useCallback(() => load(state.rows.length, seq.current), [load, state.rows.length]);
+  return { ...state, more };
 }
 
 /** Chuỗi 95-95-95 theo bộ lọc và số ước tính; chạy lại khi kết quả ghép đổi. */

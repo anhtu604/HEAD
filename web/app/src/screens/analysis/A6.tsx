@@ -9,11 +9,10 @@ import {
   DEATH_SCOPES,
   causeNeedsReview,
   causeText,
-  deathMatches,
-  type DeathCase,
   type DeathScope,
   type LinkResult,
 } from "../../work/link";
+import type { LinkRowsSource } from "../../work/useLink";
 import { formatDate, formatNumber, type Dataset } from "../../work/work";
 import { LinkExports, type LinkExportParams } from "./LinkExports";
 import { RowsTable, Person, Tag } from "./LinkTable";
@@ -38,6 +37,7 @@ export function a6SourceLine(files: Dataset[]): string {
 type Props = {
   bridge: Bridge;
   exportParams: LinkExportParams;
+  rows: LinkRowsSource;
   result: LinkResult;
   a6Files: number;
   scope: DeathScope;
@@ -45,10 +45,10 @@ type Props = {
   onSources: () => void;
 };
 
-export function A6({ bridge, exportParams, result: r, a6Files, scope, onScope, onSources }: Props) {
+export function A6({ bridge, exportParams, rows, result: r, a6Files, scope, onScope, onSources }: Props) {
   const d = r.deaths;
   const k = d.kpi;
-  const alerts = d.cases.filter((c) => c.communityDeath).length;
+  const alerts = r.counts.deathScopes.alerts;
   const pick = (s: DeathScope) => {
     onScope(s);
     document.getElementById("a6-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -161,7 +161,7 @@ export function A6({ bridge, exportParams, result: r, a6Files, scope, onScope, o
         </Card>
       </div>
 
-      <DeathList cases={d.cases} scope={scope} onScope={onScope} />
+      <DeathList rows={rows} counts={r.counts.deathScopes} scope={scope} onScope={onScope} />
       <span className="text-footnote text-muted">Tử vong theo Sổ A6 hoặc HMED không làm đổi mẫu số của chuỗi 95-95-95 (chỉ loại tử vong theo HIV INFO).</span>
       <LinkExports bridge={bridge} kinds={["deaths"]} params={exportParams} id="a6-export" />
     </>
@@ -184,9 +184,8 @@ function A6Notes({ result }: { result: LinkResult }) {
   ) : null;
 }
 
-function DeathList({ cases, scope, onScope }: { cases: DeathCase[]; scope: DeathScope; onScope: (s: DeathScope) => void }) {
-  const rows = cases.filter((c) => deathMatches(c, scope));
-  const options = DEATH_SCOPES.map((s) => ({ id: s.id, label: `${s.label} (${formatNumber(cases.filter((c) => deathMatches(c, s.id)).length)})` }));
+function DeathList({ rows, counts, scope, onScope }: { rows: LinkRowsSource; counts: Record<DeathScope, number>; scope: DeathScope; onScope: (s: DeathScope) => void }) {
+  const options = DEATH_SCOPES.map((s) => ({ id: s.id, label: `${s.label} (${formatNumber(counts[s.id])})` }));
   return (
     <section id="a6-list" className="scroll-mt-6">
       <Card
@@ -202,12 +201,13 @@ function DeathList({ cases, scope, onScope }: { cases: DeathCase[]; scope: Death
         }
       >
         <span className="text-footnote text-muted">
-          {formatNumber(rows.length)} ca · {formatNumber(cases.filter(causeNeedsReview).length)} ca có nguyên nhân cần xem lại
+          {formatNumber(counts[scope])} ca · {formatNumber(counts.cause)} ca có nguyên nhân cần xem lại
         </span>
-        {/* Khóa theo phạm vi: đổi phạm vi thì bảng hiện lại từ 50 dòng đầu. */}
+        {/* Đổi phạm vi thì bảng lấy lại từ 50 dòng đầu. */}
         <RowsTable
-          key={scope}
-          rows={rows}
+          source={rows}
+          list="deaths"
+          filter={scope}
           rowKey={(c, i) => `${c.hivIdx}-${c.hmedIdx}-${c.a6Idx}-${i}`}
           columns={[
             { head: "TH", width: "6%", cell: (c) => (c.scenario ? <Tag tone="warn">{c.scenario}</Tag> : <span className="text-muted">–</span>) },

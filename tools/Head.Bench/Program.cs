@@ -2,12 +2,20 @@
 // trong CSDL mã hóa so với không mã hóa. Dữ liệu hoàn toàn là dữ liệu giả.
 // Chạy: dotnet run -c Release --project tools/Head.Bench -- [số dòng] [thư mục tạm]
 // Đo nạp tệp HIV INFO giả: dotnet run -c Release --project tools/Head.Bench -- pipeline <tệp> [số lượt] (PipelineBench.cs)
+// Đo ghép nối và bốn sổ đối soát: dotnet run -c Release --project tools/Head.Bench -- link [số bản sao] [số lượt] (LinkBench.cs)
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Head.Data;
 using Head.Security;
 using Microsoft.Data.Sqlite;
+
+if (args is ["link", ..])
+{
+    Console.OutputEncoding = Encoding.UTF8;
+    LinkBench.Run(args[1..]);
+    return;
+}
 
 if (args is ["pipeline", ..])
 {

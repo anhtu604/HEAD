@@ -15,6 +15,7 @@ namespace Head.Engine.Linkage;
 [JsonSerializable(typeof(TreatmentConnection))]
 [JsonSerializable(typeof(DeathCauseResult))]
 [JsonSerializable(typeof(DeathSummary))]
+[JsonSerializable(typeof(DeathCase))]
 [JsonSerializable(typeof(List<CascadePerson>))]
 [JsonSerializable(typeof(CascadeResult))]
 public sealed partial class LinkJson : JsonSerializerContext;

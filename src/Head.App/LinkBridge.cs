@@ -73,7 +73,7 @@ internal sealed record LinkSnapshot(
 /// chuỗi 95-95-95 ẩn ở tuyến xã (<c>hideCascade959595</c>). Tuyến kiểm tra ở đây, lấy từ phiên, không lấy từ giao diện.
 /// Danh sách trong kết quả có họ tên và mã hồ sơ: hai tuyến này được xem danh sách có định danh.
 /// </summary>
-internal sealed class LinkBridge
+internal sealed partial class LinkBridge
 {
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
 
@@ -119,7 +119,7 @@ internal sealed class LinkBridge
     /// <returns>Phần tính toán, chạy được ở luồng nền.</returns>
     public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier)
     {
-        if (method is not ("link.run" or "link.cascade"))
+        if (method is not ("link.run" or "link.cascade" or "link.rows"))
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
         }
@@ -135,11 +135,12 @@ internal sealed class LinkBridge
         }
 
         var cascade = method == "link.cascade" ? CascadeRequest.Parse(p) : null;
+        var rows = method == "link.rows" ? LinkRowsRequest.Parse(p) : null;
         var load = Prepare(Database(), p, tier);
         return () =>
         {
             var data = load();
-            return cascade is null ? RunJson(data, tier) : CascadeJson(data, cascade);
+            return cascade is not null ? CascadeJson(data, cascade) : rows is not null ? RowsJson(data, rows) : RunJson(data, tier);
         };
     }
 
@@ -299,13 +300,8 @@ internal sealed class LinkBridge
         var hiv = intake.DedupedRecords.Select(r => HivLinkRecord.Map(intake.Columns, r.Raw, year)).ToList();
         IReadOnlyList<HmedPatient> patients = merged?.Merged.Patients ?? [];
         IReadOnlyList<A6Row> a6Rows = a6?.Rows ?? [];
-        var link = Linker.Link([.. hiv.Select(LinkIdentity.Of)], [.. patients.Select(LinkIdentity.Of)], year);
-        var combined = CombinedSet.Build(hiv, patients, link, cutoff, request.LocalProvince, maxVisitDate);
-        var deaths = DeathReconciler.Reconcile(hiv, patients, a6Rows, link, cutoff, maxVisitDate, year);
-        DeathReconciler.AddViews(deaths, hiv, patients, a6Rows);
-        var comparisons = LinkCheck.Comparisons(hiv, patients, link, cutoff);
-        var population = ShowsCascade(tier) ? Cascade.Population(hiv, patients, link, deaths, cutoff, dataCutoff, maxVisitDate) : null;
-        var opc = merged is null ? null : HmedAnalyzer.Analyze(patients, cutoff, maxVisitDate);
+        var (link, combined, deaths, comparisons, population, opc) = Compute(
+            hiv, patients, a6Rows, cutoff, request.LocalProvince, maxVisitDate, dataCutoff, year, ShowsCascade(tier), merged is not null);
         var result = new LinkSnapshot(
             key, hiv, patients, a6Rows, link, combined, deaths, comparisons, population, opc, cutoff, defaultCutoff, dataCutoff,
             request.LocalProvince, merged?.Merged.Meta.Provinces ?? [], merged?.Files ?? 0, a6?.Files ?? 0, watch.Elapsed.TotalMilliseconds,
@@ -318,7 +314,27 @@ internal sealed class LinkBridge
         return result;
     }
 
-    private static JsonObject RunJson(LinkSnapshot s, Tier? tier)
+    /// <summary>
+    /// Việc <c>link</c> của bộ xử lý nền HEAD 1.0: ghép 5 tầng, rồi bộ dữ liệu chung, đối soát tử vong (rồi quần thể 95-95-95),
+    /// so sánh từng cặp, trạng thái OPC. Các bước sau khi ghép chỉ đọc dữ liệu vào nên chạy song song (bước G6: ở cỡ 200.000
+    /// hồ sơ HIV INFO, chạy lần lượt mất khoảng gấp đôi).
+    /// </summary>
+    internal static (LinkResult Link, List<CombinedRow> Combined, DeathSummary Deaths, List<LinkComparison> Comparisons,
+        List<CascadePerson>? Population, HmedAnalysis? Opc) Compute(
+        IReadOnlyList<HivLinkRecord> hiv, IReadOnlyList<HmedPatient> patients, IReadOnlyList<A6Row> a6Rows, string cutoff,
+        string localProvince, string maxVisitDate, string dataCutoff, int year, bool cascade, bool withOpc)
+    {
+        var link = Linker.Link([.. hiv.Select(LinkIdentity.Of)], [.. patients.Select(LinkIdentity.Of)], year);
+        var combined = Task.Run(() => CombinedSet.Build(hiv, patients, link, cutoff, localProvince, maxVisitDate));
+        var comparisons = Task.Run(() => LinkCheck.Comparisons(hiv, patients, link, cutoff));
+        var opc = Task.Run(() => withOpc ? HmedAnalyzer.Analyze(patients, cutoff, maxVisitDate) : null);
+        var deaths = DeathReconciler.Reconcile(hiv, patients, a6Rows, link, cutoff, maxVisitDate, year);
+        DeathReconciler.AddViews(deaths, hiv, patients, a6Rows);
+        var population = cascade ? Cascade.Population(hiv, patients, link, deaths, cutoff, dataCutoff, maxVisitDate) : null;
+        return (link, combined.GetAwaiter().GetResult(), deaths, comparisons.GetAwaiter().GetResult(), population, opc.GetAwaiter().GetResult());
+    }
+
+    internal static JsonObject RunJson(LinkSnapshot s, Tier? tier)
     {
         var tiers = new int[Linker.TierLabels.Length];
         var matched = HmedStatus.Order.ToDictionary(x => x, _ => 0, StringComparer.Ordinal);
@@ -343,7 +359,6 @@ internal sealed class LinkBridge
             }
         }
 
-        var byOpc = s.Comparisons.ToDictionary(c => c.HmedIdx);
         return new JsonObject
         {
             ["tier"] = new JsonObject { ["a6"] = UsesA6(tier), ["cascade"] = ShowsCascade(tier) },
@@ -392,47 +407,7 @@ internal sealed class LinkBridge
                 })]),
                 ["connection"] = JsonSerializer.SerializeToNode(summary.TreatmentConnection, LinkJson.Default.TreatmentConnection),
             },
-            ["comparisons"] = new JsonArray([.. s.Comparisons.Select(c => (JsonNode?)ComparisonJson(s, c))]),
-            ["identities"] = new JsonArray([.. s.Patients
-                .Where(p => p.IdCheck.Flags.Count > 0 || p.IdCheck.Kind == "EMPTY")
-                .Select(p => (JsonNode?)new JsonObject
-                {
-                    ["hmed"] = p.Idx,
-                    ["hmedCode"] = p.CaseCode,
-                    ["name"] = p.Name,
-                    ["birthYear"] = p.BirthYear,
-                    ["sex"] = p.Sex,
-                    ["kind"] = p.IdCheck.Kind,
-                    ["flags"] = Strings(p.IdCheck.Flags),
-                })]),
-            ["cmnd9"] = new JsonArray([.. s.Patients
-                .Where(p => p.IdCheck.Kind == "CMND9")
-                .Select(p => (JsonNode?)new JsonObject
-                {
-                    ["hiv"] = byOpc.TryGetValue(p.Idx, out var pair) ? pair.HivIdx : null,
-                    ["hmed"] = p.Idx,
-                    ["hivCode"] = byOpc.TryGetValue(p.Idx, out var pair2) ? s.Hiv[pair2.HivIdx].PatientCode : "",
-                    ["hmedCode"] = p.CaseCode,
-                    ["name"] = p.Name,
-                    ["birthYear"] = p.BirthYear,
-                    ["sex"] = p.Sex,
-                    ["area"] = Join(p.CurCommune, p.CurProvince),
-                })]),
-            ["unmatched"] = new JsonArray([.. s.Combined
-                .Where(r => r.HivIdx is null || r.HmedIdx is null)
-                .Select(r => (JsonNode?)new JsonObject
-                {
-                    ["hiv"] = r.HivIdx,
-                    ["hmed"] = r.HmedIdx,
-                    ["hivCode"] = r.HivIdx is { } h ? s.Hiv[h].PatientCode : "",
-                    ["hmedCode"] = r.HmedIdx is { } o ? s.Patients[o].CaseCode : "",
-                    ["name"] = r.HivIdx is { } h2 ? s.Hiv[h2].Name : r.HmedIdx is { } o2 ? s.Patients[o2].Name : "",
-                    ["nhom"] = r.Nhom,
-                    ["status"] = r.HivStatus.Length > 0 ? r.HivStatus : r.HmedStatus,
-                    ["area"] = Join(r.CurCommune.Length > 0 ? r.CurCommune : r.PermCommune, r.CurProvince.Length > 0 ? r.CurProvince : r.PermProvince),
-                    ["sex"] = r.Sex,
-                    ["ageGroup"] = r.AgeGroup,
-                })]),
+            ["counts"] = CountsJson(s),
             ["deaths"] = DeathsJson(s),
             ["scenarioActions"] = new JsonObject([.. DeathReconciler.ScenarioActions.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),
         };
@@ -469,22 +444,11 @@ internal sealed class LinkBridge
         return json;
     }
 
+    /// <summary>Đối soát tử vong không kèm danh sách ca (danh sách theo trang ở <c>link.rows</c>).</summary>
     private static JsonObject DeathsJson(LinkSnapshot s)
     {
-        var json = (JsonObject)JsonSerializer.SerializeToNode(s.Deaths, LinkJson.Default.DeathSummary)!;
-        var cases = (JsonArray)json["cases"]!;
-        for (var i = 0; i < s.Deaths.Cases.Count; i++)
-        {
-            var c = s.Deaths.Cases[i];
-            var row = (JsonObject)cases[i]!;
-            row["hivCode"] = c.HivIdx is { } h ? s.Hiv[h].PatientCode : "";
-            row["hmedCode"] = c.HmedIdx is { } o ? s.Patients[o].CaseCode : "";
-            row["name"] = c.HivIdx is { } h2 && s.Hiv[h2].Name.Length > 0 ? s.Hiv[h2].Name
-                : c.HmedIdx is { } o2 ? s.Patients[o2].Name
-                : c.A6Idx is { } a && a < s.A6.Count ? s.A6[a].Name : "";
-            row.Remove("compareDays");
-        }
-
+        var json = (JsonObject)JsonSerializer.SerializeToNode(s.Deaths with { Cases = [] }, LinkJson.Default.DeathSummary)!;
+        json.Remove("cases");
         return json;
     }
 

@@ -196,8 +196,10 @@ public static class DeathReconciler
         LinkResult A6Link(IReadOnlyList<LinkIdentity> records) => eligible.Count > 0
             ? Linker.Link([.. eligible.Select(r => r?.Identity ?? default)], records, currentYear, a6: true)
             : new LinkResult([], [], [], []);
+        // Hai lần ghép Sổ A6 (với HIV INFO, với HMED) độc lập, chỉ đọc dữ liệu vào: chạy song song.
+        var toHmed = Task.Run(() => A6Link([.. patients.Select(LinkIdentity.Of)]));
         var a6ToHiv = A6Link([.. hiv.Select(LinkIdentity.Of)]);
-        var a6ToHmed = A6Link([.. patients.Select(LinkIdentity.Of)]);
+        var a6ToHmed = toHmed.GetAwaiter().GetResult();
         var candidates = a6Rows.Select(_ => new Candidate()).ToList();
         foreach (var (source, lookup, isHiv) in new[] { (a6ToHiv, byHiv, true), (a6ToHmed, byHmed, false) })
         {
