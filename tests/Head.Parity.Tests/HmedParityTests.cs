@@ -168,9 +168,9 @@ public sealed class HmedParityTests
     }
 
     /// <summary>Ngày giờ cố định của oracle (01/12/2026): ngày chốt khi không có ngày chốt và không có lần khám.</summary>
-    private static readonly DateOnly OracleToday = new(2026, 12, 1);
+    internal static readonly DateOnly OracleToday = new(2026, 12, 1);
 
-    private static IEnumerable<(string Name, HmedMerged Merged, JsonElement Run)> Runs()
+    internal static IEnumerable<(string Name, HmedMerged Merged, JsonElement Run)> Runs()
     {
         foreach (var scenario in Root.GetProperty("scenarios").EnumerateArray())
         {
@@ -237,7 +237,7 @@ public sealed class HmedParityTests
         mismatches.AssertNone();
     }
 
-    private static HmedFilters Filters(JsonElement set)
+    internal static HmedFilters Filters(JsonElement set)
     {
         IReadOnlySet<string>? Set(string key) => set.TryGetProperty(key, out var v)
             ? v.EnumerateArray().Select(x => x.GetString()!).ToHashSet(StringComparer.Ordinal)

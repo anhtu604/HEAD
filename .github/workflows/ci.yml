@@ -90,6 +90,14 @@ jobs:
       - name: Oracle xuất tệp HMED HEAD 1.0
         run: node oracle/hmed-export-probes.cjs
 
+      # Lựa chọn bộ lọc, dòng bộ lọc và bản đồ xã của Phân tích HMED (hàm giao diện của hmed.js chạy nguyên văn).
+      - name: Oracle bộ lọc và bản đồ HMED HEAD 1.0
+        run: node oracle/hmed-view-probes.cjs
+
+      # Thứ tự của Array.prototype.sort (V8) với hàm so sánh nhất quán và không nhất quán.
+      - name: Oracle sắp xếp V8
+        run: node oracle/sort-probes.cjs
+
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 

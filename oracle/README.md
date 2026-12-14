@@ -266,7 +266,8 @@ tài khoản tỉnh cũ (Bình Dương, Hồ Chí Minh xuất hai lần, Long An
   - CCCD hợp lệ và sai cấu trúc, CMND, giá trị lạ;
   - nhóm đối tượng ghép.
 - **Ca chuyển OPC:**
-  - nối theo CCCD, CMND, BHYT, họ tên + năm sinh + giới + ngày XNKĐ; chuỗi ba cơ sở;
+  - nối theo CCCD, CMND, BHYT, họ tên + năm sinh + giới + ngày XNKĐ; chuỗi ba cơ sở (có chuỗi mà cơ sở đầu thêm một
+    đợt không ngày: HEAD 1.0 vẫn coi cơ sở đầu là "chuyển đi" vì `localeCompare` xếp ô trống trước chữ số);
   - ca bị từ chối theo từng lý do nghi trùng;
   - đợt mới chồng lên đợt cũ 10, 25, 30 ngày (nối được) và 31, 45 ngày (chồng lấn); chuỗi ba cơ sở chồng 10 và 40 ngày;
   - nhóm nghi trùng có hai lý do (mâu thuẫn thông tin và khớp mơ hồ theo địa chỉ), lý do chính không phải lý do đầu.
@@ -314,3 +315,31 @@ văn `autoCols`, `embedPngsIntoXlsx`, phần dựng sổ của `exportExcel` và
 giả do probe tự tạo. Ghi `oracle/out/hmed-export.oracle.json`: 58 lượt, mỗi lượt có đầu vào (báo cáo, dòng bộ lọc, tuyến,
 phiên bản, chế độ xu hướng, dòng trạng thái bản đồ, ảnh, thời điểm tạo), các phần của sổ Excel và của tệp trình chiếu, số
 slide. `HmedExportParityTests` so khớp (bước H5).
+
+### Bộ lọc và bản đồ xã HMED (`hmed-view-probes.cjs`)
+
+```
+node oracle/hmed-probes.cjs
+node oracle/hmed-view-probes.cjs
+```
+
+Các hàm `initFilterControls`, `cascadeCommunes`, `getFilterSummaryRows`, `loadGeoData`, `buildCountLegendScale`,
+`renderMapSection` nằm ở phần giao diện của `hmed.js`, sau đoạn `module.exports`. Probe nạp `hmed.js` trong `vm` có chèn
+một dòng `ns.__eval = (src) => eval(src);` ở cuối phần lõi, rồi chạy nguyên văn các hàm trên (cắt từ mã nguồn) trong phạm vi
+của `hmed.js`, với DOM giả tối thiểu; `setOptions`, `active` của ô chọn nhiều cũng cắt nguyên văn. `renderMapSection` được
+chèn một lời gọi ghi lại kết quả ghép xã ngay trước khi vẽ. Địa giới đọc từ `legacy/src/data/geo.json`. Với mọi lượt của
+`hmed.oracle.json`: chọn trên các ô như người dùng (tỉnh trước, rồi xã) theo 18 bộ lọc và bốn cách chọn thêm, ghi lựa chọn
+của sáu ô và dòng bộ lọc; bản đồ tỉnh mặc định, ở bộ lọc đầu thêm từng tỉnh và một khóa tỉnh không có, ghi tỉnh được vẽ,
+số BN theo mã xã, số ghép được và chưa khớp, thang, 10 xã nhiều nhất, dòng trạng thái. Ghi
+`oracle/out/hmed-view.oracle.json`; `HmedViewParityTests` so khớp (bước H6).
+
+## Sắp xếp của V8 (`sort-probes.cjs`)
+
+```
+node oracle/sort-probes.cjs [--seed 20261214]
+```
+
+Sinh mảng ngẫu nhiên 2 đến 2.000 phần tử, bốn dạng (ngẫu nhiên, nhiều giá trị trùng, có "Không rõ", gồm các đoạn tăng hoặc
+giảm sẵn), sắp bằng `Array.prototype.sort` của Node với một hàm so sánh nhất quán và ba hàm không nhất quán (như "Không rõ"
+luôn đứng sau của HEAD 1.0), ghi thứ tự kết quả vào `oracle/out/sort.oracle.json`. `JsArrayParityTests` so với
+`Head.Domain.Js.JsArray`. TimSort của V8 không đổi từ 2019, nên Node của CI cho cùng thứ tự với Electron của HEAD 1.0.

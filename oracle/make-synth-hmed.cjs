@@ -6,7 +6,7 @@
 //   - ca chuyển OPC giữa hai tệp và trong cùng tệp, nối theo CCCD, CMND, BHYT, họ tên + năm sinh + giới + ngày XNKĐ;
 //     chuỗi chuyển ba cơ sở; ca bị từ chối (mâu thuẫn, cùng cơ sở, thiếu cơ sở, chồng lấn, thiếu mốc thời gian);
 //     đợt mới chồng lên đợt cũ quanh ngưỡng 30 ngày; nhóm nghi trùng có nhiều lý do;
-//   - đợt điều trị chỉ có loại bệnh nhân, không có ngày (cả trong bản xuất lại);
+//   - đợt điều trị chỉ có loại bệnh nhân, không có ngày (cả trong bản xuất lại, cả ở cơ sở đầu của chuỗi chuyển ba cơ sở);
 //   - xuất lại cùng tài khoản (trùng UUID giữa hai tệp), UUID lặp trong sheet, cùng cơ sở + mã bệnh án khác UUID;
 //   - tiêu đề hai tầng có ô gộp, tiêu đề không ở dòng đầu, vùng dữ liệu bắt đầu ở cột B, hệ ngày 1904;
 //   - ngày dạng ô Date, số serial (kèm giờ), chuỗi dd/mm/yyyy, yyyy-mm-dd, chuỗi serial, ngày không tồn tại;
@@ -309,8 +309,10 @@ function buildCohort(seed) {
   for (let i = 0; i < 2; i++) transfer("HCM", "DN", "cccd", { noEpisodes: true }); // thiếu mốc thời gian
   for (let i = 0; i < 2; i++) transfer("BD", "HCM", "cmnd", { reasonA: "Bỏ trị" }); // đợt cũ không phải chuyển đi
 
-  // 3. Chuỗi chuyển ba cơ sở (hợp lệ và không hợp lệ).
-  const chain = (valid, overlap = 0) => {
+  // 3. Chuỗi chuyển ba cơ sở (hợp lệ và không hợp lệ). `undated`: cơ sở đầu có thêm một đợt chỉ có loại bệnh nhân, không có
+  //    ngày. HEAD 1.0 chọn đợt mới nhất bằng localeCompare: "|" của ô trống đứng trước chữ số, nên đợt "Chuyển đi" có ngày vẫn
+  //    là đợt mới nhất và chuỗi được nối; so theo mã ký tự thì đợt không ngày thắng, cơ sở đầu mất "chuyển đi", chuỗi bị từ chối.
+  const chain = (valid, overlap = 0, undated = false) => {
     const person = makePerson(g);
     person.id = ID_CODE[person.home] + ((person.birthYear >= 2000 ? 2 : 0) + (person.sex === "Nữ" ? 1 : 0)) + String(person.birthYear).slice(2) + g.digits(6);
     const route = [["BD", "PKNT Giả định BD-1"], ["HCM", "PKNT Giả định HCM-2"], ["DN", "PKNT Giả định ĐN-1"]];
@@ -324,12 +326,14 @@ function buildCohort(seed) {
       ep.firstArv = k ? null : start;
       st.episodes.push(ep);
       fillClinical(g, st, exportOf[acc]);
+      if (undated && k === 0) st.episodes.push(undatedEpisode());
       add(st);
       start = addDays(end || start, overlap ? -overlap : g.int(1, 20));
     });
   };
   for (let i = 0; i < 3; i++) chain(true);
   for (let i = 0; i < 2; i++) chain(false);
+  for (let i = 0; i < 2; i++) chain(true, 0, true);
 
   // 4. Nghi trùng không gộp: trùng số giấy tờ khác người, khớp mơ hồ theo địa chỉ (không giấy tờ).
   for (let i = 0; i < 3; i++) {
