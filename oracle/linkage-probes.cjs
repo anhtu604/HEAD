@@ -312,6 +312,102 @@ const TT05_SOURCES = [
   { kind: "tt05", endDate: "30/09/2024", treated: "abc", viralTested: null, suppressed: 12.5, period: "2024Q3", provinces: "không phải mảng" },
 ];
 
+// Trường hợp biên của ghép nối, đối soát từng cặp, bộ dữ liệu chung, trên dữ liệu tự dựng (bên HIV INFO qua mapHivRecord,
+// giá trị là chữ như dòng gốc; bên HMED của phép ghép chỉ có các trường định danh).
+function edgeCases(link, patients, hiv, comparisons, cutoff) {
+  const L = (o) => ({ name: "Nguyễn Văn An", birthYear: "1980", sex: "Nam", ...o });
+  const R = (o) => ({ name: "Nguyễn Văn An", birthYear: 1980, sex: "Nam", ...o });
+  const A = "079080000001";
+  const C = "079080000003";
+  const B = "023456781";
+  const linkSpecs = [
+    { name: "thành phần liên thông, chỉ số vào không theo thứ tự", a6: false,
+      left: [L({ cccd: A }), L({ cccd: C }), L({ cmnd: B }), L({ cccd: A })],
+      right: [R({ cmnd: B }), R({ cccd: A, cmnd: B })] },
+    { name: "CCCD có cờ không dùng ở tầng 1", a6: false,
+      left: [L({ cccd: "079085000001", dxDate: "2020-01-01" }), L({ name: "Lê Thị Bình", sex: "Nữ", cccd: "079180000002" })],
+      right: [R({ cccd: "079085000001", dxDate: "01/01/2020" }), R({ name: "Lê Thị Bình", sex: "Nữ", cccd: "079180000002" })] },
+    { name: "khớp nhiều ở tầng ngày XNKĐ, BHYT", a6: false,
+      left: [L({ dxDate: "2019-05-05" }), L({ dxDate: "05/05/2019" }), L({ bhyt: "dn4791234567890" }), L({ bhyt: "GD-479-1234" })],
+      right: [R({ dxDate: "2019-05-05", bhyt: "DN4791234567890" }), R({ bhyt: "GD4791234" })] },
+    { name: "thiếu họ tên, năm sinh hoặc giới", a6: false,
+      left: [L({ name: "Không rõ", cccd: A }), L({ birthYear: "", birthDate: "12/03/1980", cccd: A }), L({ sex: "", cccd: A }), L({ birthYear: "1899", cccd: A })],
+      right: [R({ cccd: A }), R({ cccd: A, birthYear: null })] },
+  ];
+  for (const a6 of [true, false]) {
+    linkSpecs.push({ name: "địa chỉ hiện tại so với thường trú" + (a6 ? " (Sổ A6)" : ""), a6,
+      left: [L({ curProvince: "Long An", curCommune: "Xã Mỹ Lạc" }),
+        L({ name: "Trần Hùng", permProvince: "Đồng Nai", permCommune: "Biên Hòa", curProvince: "Đồng Nai", curCommune: "Tân Phong" })],
+      right: [R({ permProvince: "Tỉnh Long An", permCommune: "Mỹ Lạc" }),
+        R({ name: "Trần Hùng", curProvince: "Tỉnh Đồng Nai", curCommune: "Phường Tân Phong" })] });
+  }
+  const linkCases = linkSpecs.map((c) => ({ ...c, result: plain(link.linkRecords(c.left, c.right, { a6: c.a6 })) }));
+
+  // Đối soát một cặp khi hồ sơ HIV INFO đổi vài trường (giá trị đã chuẩn hóa), ở hai ngày chốt.
+  const VARIANTS = [
+    {},
+    { status: "Tử vong", deathDate: "", treatStatus: "Đang điều trị" },
+    { dxDate: "2020-01-01", deathDate: "2020-01-01", treatStatus: "Đang điều trị" },
+    { deathDate: "2025-06-01", treatStatus: "Đang điều trị ARV" },
+    { deathDateInvalid: true, deathDate: "", treatStatus: "Đang dùng ARV" },
+    { treatStatus: "Chuyển đến", arvDate: "2000-01-01" },
+    { treatStatus: "Chưa điều trị", dxDate: "" },
+    { cmnd: "123456789", risk: "", permProvince: "", curCommune: "Khác" },
+    { treatStatus: "Không điều trị", dxDate: "2030-01-01" },
+    { status: "Còn sống", deathDate: "", deathDateInvalid: false, treatStatus: "đang điều trị" },
+  ];
+  const perStatus = new Map();
+  const picked = comparisons.filter((c) => {
+    const n = perStatus.get(c.check.hmedStatus) || 0;
+    perStatus.set(c.check.hmedStatus, n + 1);
+    return n < 2;
+  });
+  const checkCases = [];
+  for (const c of picked) for (const variant of VARIANTS) for (const cut of [cutoff, "2025-12-31"]) {
+    checkCases.push({ hivIdx: c.hivIdx, hmedIdx: c.hmedIdx, cutoff: cut, variant,
+      result: plain(link.crossCheck({ hiv: { ...hiv[c.hivIdx], ...variant }, hmed: patients[c.hmedIdx], cutoffDate: cut })) });
+  }
+
+  // Bộ dữ liệu chung: địa bàn bổ sung từ bên kia, phạm vi trong tỉnh, ngoại tỉnh, nhóm tuổi tại ngày tử vong.
+  const byStatus = (status) => patients[comparisons.find((c) => c.check.hmedStatus === status).hmedIdx];
+  const active = byStatus("Đang điều trị");
+  const dead = byStatus("Tử vong");
+  const moved = byStatus("Chuyển đến");
+  const H = (o) => ({ name: "Nguyễn Văn An", birthYear: "1980", sex: "Nam", dxDate: "2015-03-04", ...o });
+  const hivRows = [
+    H({ permProvince: "Long An", permCommune: "", curProvince: "", curCommune: "Xã A" }),
+    H({ deathDate: "2020-02-02", permProvince: "Long An", permCommune: "Xã B" }),
+    H({ dxDate: "2030-01-01" }),
+    H({ sex: "", birthYear: "", status: "Tử vong" }),
+    H({ curProvince: "Tây Ninh", curCommune: "" }),
+  ];
+  const basePatients = [
+    { ...active, permProvince: "", permCommune: "Xã Mỹ Lạc", curProvince: "Tỉnh Long An", curCommune: "", province: "Long An" },
+    { ...dead, permProvince: "Đồng Nai", permCommune: "", province: "Đồng Nai", birthYear: 1950 },
+    { ...active, permProvince: "", province: "Long An" },
+    { ...moved, permProvince: "Tỉnh Long An", permCommune: "Xã C", province: "Long An" },
+    { ...dead, birthYear: 2010, sex: "Nữ", curProvince: "Tây Ninh", curCommune: "Xã D" },
+  ];
+  const lk = {
+    pairs: [{ hivIdx: 0, hmedIdx: 0, tier: 1 }, { hivIdx: 4, hmedIdx: 4, tier: 3 }],
+    ambiguous: [{ hivIdxs: [3], hmedIdxs: [3], tier: 2 }],
+    unmatchedHiv: [1, 2], unmatchedHmed: [1, 2],
+  };
+  const combinedCases = [];
+  for (const [label, localProvince, pts] of [
+    ["không có tỉnh tham chiếu, nhiều tỉnh", "", basePatients],
+    ["tỉnh tham chiếu Long An", "Long An", basePatients],
+    ["một tỉnh HMED", "", basePatients.map((p) => ({ ...p, province: "Tỉnh Long An" }))],
+  ]) {
+    for (const cut of [cutoff, "2019-12-31"]) {
+      const combined = link.buildCombined(hivRows, pts, lk, cut, { localProvince });
+      combinedCases.push({ name: label + " @" + cut, cutoff: cut, localProvince, patients: plain(pts), link: lk,
+        combined: plain(combined), summary: plain(link.summarizeCombined(combined)) });
+    }
+  }
+  return { linkCases, checkCases, combinedHiv: hivRows, combinedCases };
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const offset = new Date(2026, 0, 1).getTimezoneOffset();
@@ -376,6 +472,7 @@ async function main() {
   ];
 
   const runs = [];
+  let hivMapped = null;
   for (const spec of runSpecs) {
     const { tier, cutoff, localProvince, includeCascade, includeA6, sources, dataCutoff } = spec.job;
     const out = { name: spec.name, job: { tier, cutoff, a6Files: spec.job.files.map((f) => path.basename(f)), localProvince, includeCascade, includeA6, sources, dataCutoff } };
@@ -387,6 +484,7 @@ async function main() {
       runs.push(out);
       continue;
     }
+    if (!hivMapped) hivMapped = result.hivMapped;
     out.a6Rows = result.a6Rows;
     out.result = result.value;
     if (spec.cascade) {
@@ -416,6 +514,27 @@ async function main() {
     runs.push(out);
   }
 
+  const edges = edgeCases(link, merged.patients, hivMapped, runs[0].result.comparisons, hmedCutoff);
+
+  // mapHivRecord trên các dòng tự dựng: tên cột viết khác (bỏ dấu, chữ hoa, tên trường), cột trùng nghĩa, nhiều cột ngày
+  // kết thúc điều trị, ngày tử vong không hợp lệ, giá trị "không rõ".
+  const mapCases = [
+    { "Họ tên": "  Nguyễn  Văn   An ", "Giới tính": "male", "Ngày sinh": "05/06/1980", "Số CCCD": "079 080 001 234", "CMND": "12345678.0",
+      "Thẻ BHYT": "dn-4-79-1234567890", "Ngày XNKĐ": "2020-01-02", "Ngày ARV": "", "Ngày điều trị ARV lần đầu": "03/02/2020",
+      "Ngày kết thúc điều trị": "10/10/2025", "Ngày chuyển đi": "01/09/2025", "Ngày tử vong": "abc", "Trạng thái 2": "Tử vong",
+      "Đối tượng": "NCMT; MD", "Tỉnh thường trú": " TP. Hồ Chí Minh ", "Xã thường trú": "Phường  Bến Nghé" },
+    { "Mã BN": "X1", "Họ và tên": "không rõ", "Giới": "F", "Năm sinh": "1890", "Ngày sinh": "1990", "Ngày tử vong": "31/02/2024",
+      "Tỉnh HT": "TP. HCM", "Xã HT": "P. 1", "Tỉnh hiện tại": "Khác", "Trạng thái điều trị": "Bỏ trị", "Nguyên nhân TV": "AIDS" },
+    { "HO VA TEN": "Lê Thị B", "gioi": "Nữ", "NAM SINH": "1975", "ngay xnkd": "1/2/2003", "Trang thai dieu tri": "Đang điều trị",
+      "Tai luong virus": "<200", "Ngay XN TLVR": "15/03/2024", "Ngày ngừng điều trị": "2024-02-30", "Ngày bỏ trị": "20/01/2024" },
+    { "name": "Phạm B", "sex": "Nữ", "birthYear": "2001", "cccd": "079301000001", "arvEndDate": "2024-05-05", "Ngày bỏ trị": "2024-04-04",
+      "status": "Còn sống", "Trạng thái người nhiễm": "Tử vong", "risk": "", "Đối tượng 2": "Vợ/chồng/bạn tình của NNHIV" },
+    { "Họ tên": "Trần C", "Năm sinh": "85", "Ngày sinh": "", "Giới tính": "Nam", "Số CMND": "023 456 789", "Số thẻ BHYT": "GD4797912345678",
+      "Ngày XN khẳng định đầu tiên": "31/12/2019", "Ngày tử vong": "01/01/2019", "Cơ sở điều trị hiện tại": "  OPC   Quận 1 " },
+    {},
+  ];
+  const mapped = mapCases.map((row) => ({ row, result: plain(link.mapHivRecord(row)) }));
+
   // Ánh xạ nguyên nhân tử vong: mọi cặp mã VN (ICD) và nguyên nhân của bộ dữ liệu giả.
   const icds = [...new Set(A6_CAUSES.map(([, icd]) => icd).concat(["A15 - A19", "b20.1", "J12-J18; X70", "C22", "Y85", "R96", "O80", "N18", "Z99", "40. Đột quỵ", "51 . Suy thận mạn", "79. Già yếu", "12. Tai nạn khác (V01)"]))];
   const causes = [...new Set(A6_CAUSES.map(([cause]) => cause).concat(["Chết do AIDS", "Bệnh do HIV", "mắc lao phổi", "Tự sát", "Sốc heroin", "khác: ung thư", "Sốt về chiều tối"]))];
@@ -428,9 +547,10 @@ async function main() {
     timezone: process.env.TZ,
     now: new Date(NOW).toISOString(),
     seed: args.seed,
-    hiv: { file: hivName, ...hivData.summary, dataCutoff: hivData.dataCutoff },
+    hiv: { file: hivName, ...hivData.summary, dataCutoff: hivData.dataCutoff, mapped: hivMapped, mapCases: mapped },
     hmed: { files: hmedNames, patients: merged.patients.length, maxVisitDate: merged.patients.maxVisitDate || "", meta: plain(merged.meta) },
     a6Files,
+    edges,
     deathCauses,
     runs,
   };

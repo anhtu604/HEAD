@@ -370,7 +370,12 @@ lọc của giao diện và theo nguồn TT05 (bản ghi Ne của app); lệnh "
 ở tuyến không dùng Sổ A6. Chín lượt: tuyến xã (Sổ A6, không có chuỗi 95-95-95) với ngày chốt mặc định, 31/12/2025,
 30/06/2024, không có Sổ A6, có tệp A6 lỗi; tuyến tỉnh (không Sổ A6, có chuỗi 95-95-95) với ngày chốt mặc định, hai tỉnh tham
 chiếu, 30/06/2024. Tệp xuất ghi theo từng phần của gói zip ở lượt mặc định của mỗi tuyến. Thêm `mapDeathCause` trên mọi cặp
-mã VN (ICD) và nguyên nhân. Ghi `oracle/out/linkage.oracle.json`.
+mã VN (ICD) và nguyên nhân; hồ sơ HIV INFO sau `mapHivRecord` (`hiv.mapped`) và vài dòng tự dựng (`hiv.mapCases`: tên cột
+bỏ dấu, chữ hoa, tên trường, nhiều cột ngày kết thúc điều trị); trường hợp biên (`edges`): `linkRecords` trên hồ sơ tự dựng
+(thành phần liên thông có chỉ số vào không theo thứ tự, CCCD có cờ, khớp nhiều ở tầng ngày XNKĐ và BHYT, thiếu họ tên, năm
+sinh, giới, tầng địa chỉ của Sổ A6), `crossCheck` của các cặp đại diện cho từng trạng thái HMED khi hồ sơ HIV INFO đổi trạng
+thái sống còn, điều trị, ngày tháng, `buildCombined` và `summarizeCombined` trên bộ nhỏ (địa bàn lấy từ bên kia, trong tỉnh,
+ngoại tỉnh, nhóm tuổi tại ngày tử vong). Ghi `oracle/out/linkage.oracle.json`.
 
 ## Sắp xếp của V8 (`sort-probes.cjs`)
 
