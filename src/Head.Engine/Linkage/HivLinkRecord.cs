@@ -87,9 +87,38 @@ public sealed record HivLinkRecord
     /// <param name="columns">Tên cột của bảng, theo thứ tự của dòng.</param>
     /// <param name="row">Dòng gốc.</param>
     /// <param name="currentYear">Năm hiện tại, mốc trên của năm sinh hợp lệ.</param>
-    public static HivLinkRecord Map(IReadOnlyList<string> columns, ImportedRow row, int currentYear)
+    public static HivLinkRecord Map(IReadOnlyList<string> columns, ImportedRow row, int currentYear) =>
+        Build(Cells(columns, row), null, false, currentYear);
+
+    /// <summary>
+    /// <c>mapHivRecord(record)</c> trên bản ghi của app (nguồn TT05 của chuỗi 95-95-95): ô của dòng gốc trước, trường
+    /// nào dòng gốc không có cột thì lấy trường cùng tên của bản ghi app (ngày, năm sinh, giới, đối tượng, trạng thái,
+    /// trạng thái điều trị, nguyên nhân tử vong, tải lượng virus); ngày tử vong không hợp lệ theo cả bản ghi app.
+    /// </summary>
+    public static HivLinkRecord MapCase(IReadOnlyList<string> columns, Records.CaseRecord record, int currentYear)
     {
-        var cells = new Dictionary<string, string?>(StringComparer.Ordinal);
+        static object? Day(DateOnly? d) => d?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var fallback = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["dxdate"] = Day(record.DxDate),
+            ["arvdate"] = Day(record.ArvDate),
+            ["deathdate"] = Day(record.DeathDate),
+            ["arvenddate"] = Day(record.ArvEndDate),
+            ["vldate"] = Day(record.VlDate),
+            ["birthyear"] = record.BirthYear,
+            ["sex"] = record.Sex,
+            ["risk"] = record.Risk,
+            ["status"] = record.Status,
+            ["artstatus"] = record.ArtStatus,
+            ["deathcause"] = record.DeathCause,
+            ["vl"] = record.Vl,
+        };
+        return Build(Cells(columns, record.Raw), fallback, record.DeathDateInvalid, currentYear);
+    }
+
+    private static Dictionary<string, object?> Cells(IReadOnlyList<string> columns, ImportedRow row)
+    {
+        var cells = new Dictionary<string, object?>(StringComparer.Ordinal);
         for (var i = 0; i < columns.Count; i++)
         {
             if (row.Has(i))
@@ -98,13 +127,21 @@ public sealed record HivLinkRecord
             }
         }
 
-        string Pick(string field)
+        return cells;
+    }
+
+    private static HivLinkRecord Build(Dictionary<string, object?> cells, Dictionary<string, object?>? fallback, bool deathDateInvalid, int currentYear)
+    {
+        object Pick(string field)
         {
-            foreach (var name in Keys[field])
+            foreach (var source in fallback is null ? [cells] : new[] { cells, fallback })
             {
-                if (cells.TryGetValue(name, out var v) && !string.IsNullOrEmpty(v))
+                foreach (var name in Keys[field])
                 {
-                    return v;
+                    if (source.TryGetValue(name, out var v) && v is not null && !(v is string s && s.Length == 0))
+                    {
+                        return v;
+                    }
                 }
             }
 
@@ -136,12 +173,16 @@ public sealed record HivLinkRecord
             TreatStatus = Clean(Pick("treatStatus")),
             Facility = Clean(Pick("facility")),
             Risk = Clean(Pick("risk")),
-            Vl = Pick("vl"),
+            Vl = Str(Pick("vl")),
             VlDate = NormalizeDate(Pick("vlDate")),
-            ArvEndDate = IsoMin(Keys["arvEndDate"].Select(name => NormalizeDate(cells.GetValueOrDefault(name)))),
+            ArvEndDate = IsoMin(Keys["arvEndDate"].SelectMany(name => new[]
+            {
+                NormalizeDate(cells.GetValueOrDefault(name)),
+                fallback is null ? "" : NormalizeDate(fallback.GetValueOrDefault(name)),
+            })),
             DeathDate = deathDate,
             DeathCause = Clean(Pick("deathCause")),
-            DeathDateInvalid = Clean(deathValue).Length > 0 && deathDate.Length == 0,
+            DeathDateInvalid = deathDateInvalid || (Clean(deathValue).Length > 0 && deathDate.Length == 0),
         };
     }
 }

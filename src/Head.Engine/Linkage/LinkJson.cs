@@ -9,4 +9,9 @@ namespace Head.Engine.Linkage;
 [JsonSerializable(typeof(List<CombinedRow>))]
 [JsonSerializable(typeof(List<LinkComparison>))]
 [JsonSerializable(typeof(CombinedSummary))]
+[JsonSerializable(typeof(List<A6Row>))]
+[JsonSerializable(typeof(DeathCauseResult))]
+[JsonSerializable(typeof(DeathSummary))]
+[JsonSerializable(typeof(List<CascadePerson>))]
+[JsonSerializable(typeof(CascadeResult))]
 public sealed partial class LinkJson : JsonSerializerContext;

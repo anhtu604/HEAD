@@ -405,7 +405,60 @@ function edgeCases(link, patients, hiv, comparisons, cutoff) {
         combined: plain(combined), summary: plain(link.summarizeCombined(combined)) });
     }
   }
-  return { linkCases, checkCases, combinedHiv: hivRows, combinedCases };
+  // Đối soát tử vong trên bộ nhỏ: Sổ A6 khớp HMED ở tầng 1 khi cặp HIV INFO – HMED khớp tầng 1 (dùng cho 95-95-95), dòng A6
+  // khớp nhiều ở HIV INFO làm hồ sơ của cặp phải xác minh, tử vong đúng ngày chốt và sau ngày chốt, cầu nối, HMED tử vong
+  // không rõ ngày, nguyên nhân tử vong ghi "Mã 7".
+  const A6 = (o) => ({ idx: 0, sheet: "A6", name: "", sex: "Nam", vnGroup: "", paper: false, birthDate: "", birthYear: 1980, cccd: "", cmnd: "",
+    bhyt: "", dxDate: "", permProvince: "", permCommune: "", curProvince: "", curCommune: "", permAddress: "", curAddress: "",
+    deathDate: "", deathPlace: "", deathCause: "", icd: "", ...o });
+  const P = (base, o) => ({ ...base, birthYear: 1980, sex: "Nam", cccd: "", cmnd: "", id: "", bhyt: "", dxDate: "", permProvince: "",
+    permCommune: "", curProvince: "", curCommune: "", ...o });
+  const deathHiv = [
+    H({ name: "Phan Văn Một", cmnd: "111111111", permProvince: "Long An", permCommune: "Xã Một" }),
+    H({ name: "Võ Thị Hai", birthYear: "1975", sex: "Nữ", cccd: "079175000020", dxDate: "2010-01-01" }),
+    H({ name: "Võ Thị Hai", birthYear: "1975", sex: "Nữ", dxDate: "2010-01-01" }),
+    H({ name: "Đỗ Văn Ba", cccd: "079080000030" }),
+    H({ name: "Đỗ Văn Bốn", cccd: "079080000040" }),
+    H({ name: "Lý Văn Năm", cccd: "079080000050", dxDate: "2016-06-06" }),
+    H({ name: "Mai Văn Sáu", cccd: "079080000060", status: "Tử vong", deathDate: "2026-03-03", deathCause: "Mã 7 - Không rõ" }),
+    H({ name: "Hà Văn Bảy", cccd: "079080000070", deathDate: "2026-02-02", deathCause: "0" }),
+  ];
+  const deathPatients = [
+    P(active, { name: "Phan Văn Một", cccd: "079080000010", cmnd: "111111111" }),
+    P(active, { name: "Võ Thị Hai", birthYear: 1975, sex: "Nữ", cccd: "079175000020", bhyt: "HC4790000000002", dxDate: "2011-11-11" }),
+    P(dead, { name: "Lý Văn Năm", permProvince: "Tây Ninh", permCommune: "Xã Năm", dxDate: "2017-07-07" }),
+    P(dead, { name: "Mai Văn Sáu", cccd: "079080000060", endDate: "" }),
+    P(dead, { name: "Hà Văn Bảy", cccd: "079080000070" }),
+  ];
+  const deathA6 = [
+    A6({ name: "Phan Văn Một", cccd: "079080000010", deathDate: "2026-10-01", curProvince: "Long An", curCommune: "Xã Một", icd: "40. Bệnh mạch máu não" }),
+    A6({ name: "Võ Thị Hai", birthYear: 1975, sex: "Nữ", dxDate: "2010-01-01", deathDate: "2026-09-09" }),
+    A6({ name: "Võ Thị Hai", birthYear: 1975, sex: "Nữ", bhyt: "HC4790000000002", deathDate: "2026-09-10" }),
+    A6({ name: "Đỗ Văn Ba", cccd: "079080000030", deathDate: cutoff }),
+    A6({ name: "Đỗ Văn Bốn", cccd: "079080000040", deathDate: "2026-11-30" }),
+    A6({ name: "Lý Văn Năm", cccd: "079080000050", curProvince: "Tây Ninh", curCommune: "Xã Năm", deathDate: "2026-08-08", icd: "B20", deathCause: "AIDS" }),
+    A6({ name: "Hà Văn Bảy", cccd: "079080000070", deathDate: "2026-02-03", icd: "X70", deathCause: "Tai nạn" }),
+  ].map((row, idx) => ({ ...row, idx }));
+  const deathLink = link.linkRecords(deathHiv, deathPatients);
+  const deathCases = [cutoff, "2026-09-09"].map((cut) => ({
+    cutoff: cut, result: plain(link.reconcileDeaths(deathHiv, deathPatients, deathA6, deathLink, cut)),
+  }));
+
+  // Gộp Sổ A6: họ tên viết khác cùng khóa, ô trống được điền (cả giấy báo tử, năm sinh), khác ngày sinh, thiếu ngày sinh.
+  const mergeSources = [
+    [A6({ name: "Lê Văn A", birthDate: "1960-01-01", birthYear: null, deathDate: "2026-01-05", sheet: "Tệp 1" }),
+      A6({ name: "Trần B", deathDate: "2026-02-02", paper: true })],
+    [A6({ name: "LE VAN A", birthDate: "1960-01-01", birthYear: 1960, deathDate: "2026-01-05", paper: true, cccd: "001060000001", icd: "B20", vnGroup: "1" }),
+      A6({ name: "Lê Văn A", birthDate: "1961-01-01", deathDate: "2026-01-05" }),
+      A6({ name: "Trần B", deathDate: "2026-02-02", cmnd: "123456789" }),
+      A6({ name: "Lê  Văn  A", birthDate: "1960-01-01", deathDate: "2026-01-05", curProvince: "Long An", deathPlace: "Tại nhà" })],
+  ].map((rows) => rows.map((row, idx) => ({ ...row, idx })));
+  const mergeCase = { sources: mergeSources, result: plain(link.mergeA6(mergeSources)) };
+
+  return {
+    linkCases, checkCases, combinedHiv: hivRows, combinedCases,
+    deathHiv, deathPatients: plain(deathPatients), deathA6, deathLink: plain(deathLink), deathCases, mergeCase,
+  };
 }
 
 async function main() {
@@ -515,6 +568,8 @@ async function main() {
   }
 
   const edges = edgeCases(link, merged.patients, hivMapped, runs[0].result.comparisons, hmedCutoff);
+  // mapHivRecord trên bản ghi của app (nguồn TT05 của chuỗi 95-95-95): dòng gốc trước, trường bản ghi app sau.
+  const mappedApp = cloneInto(hivData.records.map(({ r, ...rest }) => rest), EngineDate).map((rec) => plain(link.mapHivRecord(rec)));
 
   // mapHivRecord trên các dòng tự dựng: tên cột viết khác (bỏ dấu, chữ hoa, tên trường), cột trùng nghĩa, nhiều cột ngày
   // kết thúc điều trị, ngày tử vong không hợp lệ, giá trị "không rõ".
@@ -536,7 +591,7 @@ async function main() {
   const mapped = mapCases.map((row) => ({ row, result: plain(link.mapHivRecord(row)) }));
 
   // Ánh xạ nguyên nhân tử vong: mọi cặp mã VN (ICD) và nguyên nhân của bộ dữ liệu giả.
-  const icds = [...new Set(A6_CAUSES.map(([, icd]) => icd).concat(["A15 - A19", "b20.1", "J12-J18; X70", "C22", "Y85", "R96", "O80", "N18", "Z99", "40. Đột quỵ", "51 . Suy thận mạn", "79. Già yếu", "12. Tai nạn khác (V01)"]))];
+  const icds = [...new Set(A6_CAUSES.map(([, icd]) => icd).concat(["A15 - A19", "b20.1", "J12-J18; X70", "C22", "Y85", "R96", "O80", "N18", "Z99", "40. Đột quỵ", "51 . Suy thận mạn", "79. Già yếu", "12. Tai nạn khác (V01)", "B01-B03", "b01 - b03; X70", "Z00–Z02"]))];
   const causes = [...new Set(A6_CAUSES.map(([cause]) => cause).concat(["Chết do AIDS", "Bệnh do HIV", "mắc lao phổi", "Tự sát", "Sốc heroin", "khác: ung thư", "Sốt về chiều tối"]))];
   const deathCauses = [];
   for (const icd of icds) for (const cause of causes) deathCauses.push({ icd, cause, result: plain(link.mapDeathCause(icd, cause)) });
@@ -547,7 +602,7 @@ async function main() {
     timezone: process.env.TZ,
     now: new Date(NOW).toISOString(),
     seed: args.seed,
-    hiv: { file: hivName, ...hivData.summary, dataCutoff: hivData.dataCutoff, mapped: hivMapped, mapCases: mapped },
+    hiv: { file: hivName, ...hivData.summary, dataCutoff: hivData.dataCutoff, mapped: hivMapped, mappedApp, mapCases: mapped },
     hmed: { files: hmedNames, patients: merged.patients.length, maxVisitDate: merged.patients.maxVisitDate || "", meta: plain(merged.meta) },
     a6Files,
     edges,

@@ -49,7 +49,7 @@ public static partial class HmedParser
     ];
 
     /// <summary>Một sheet đã nhận cột: các dòng dữ liệu và chỉ số cột theo khóa tên cột.</summary>
-    private sealed class Table(List<object?[]> rows, Dictionary<string, int> columns, string sheet)
+    internal sealed class Table(List<object?[]> rows, Dictionary<string, int> columns, string sheet)
     {
         public List<object?[]> Rows { get; } = rows;
 
@@ -136,7 +136,7 @@ public static partial class HmedParser
     }
 
     // table(workbook, sheet, required, xlsx, twoLevels)
-    private static Table? ReadTable(RawWorkbook workbook, string sheet, string[][] required, bool twoLevels)
+    internal static Table? ReadTable(RawWorkbook workbook, string sheet, string[][] required, bool twoLevels)
     {
         var ws = workbook.Sheet(sheet);
         if (ws?.Range is not { } original)

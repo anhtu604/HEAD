@@ -375,7 +375,10 @@ bỏ dấu, chữ hoa, tên trường, nhiều cột ngày kết thúc điều t
 (thành phần liên thông có chỉ số vào không theo thứ tự, CCCD có cờ, khớp nhiều ở tầng ngày XNKĐ và BHYT, thiếu họ tên, năm
 sinh, giới, tầng địa chỉ của Sổ A6), `crossCheck` của các cặp đại diện cho từng trạng thái HMED khi hồ sơ HIV INFO đổi trạng
 thái sống còn, điều trị, ngày tháng, `buildCombined` và `summarizeCombined` trên bộ nhỏ (địa bàn lấy từ bên kia, trong tỉnh,
-ngoại tỉnh, nhóm tuổi tại ngày tử vong). Ghi `oracle/out/linkage.oracle.json`.
+ngoại tỉnh, nhóm tuổi tại ngày tử vong), `reconcileDeaths` trên bộ nhỏ (Sổ A6 khớp HMED ở tầng 1 khi cặp khớp tầng 1,
+dòng A6 khớp nhiều làm hồ sơ của cặp phải xác minh, tử vong đúng ngày chốt và sau ngày chốt, cầu nối, HMED tử vong không
+rõ ngày), `mergeA6` (họ tên viết khác, điền ô trống); `mapHivRecord` trên bản ghi của app như nguồn TT05 (`hiv.mappedApp`).
+Ghi `oracle/out/linkage.oracle.json`.
 
 ## Sắp xếp của V8 (`sort-probes.cjs`)
 

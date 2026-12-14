@@ -18,17 +18,17 @@ namespace Head.Parity.Tests;
 /// </summary>
 public sealed class LinkageParityTests
 {
-    private const int CurrentYear = 2026;
+    internal const int CurrentYear = 2026;
 
     private static readonly DateOnly ExportDate = new(2026, 12, 1);
 
-    private static JsonElement Root => Oracle.Load("linkage.oracle.json");
+    internal static JsonElement Root => Oracle.Load("linkage.oracle.json");
 
-    private static string DataDirectory => Path.Combine(Oracle.OutDirectory(), "linkage");
+    internal static string DataDirectory => Path.Combine(Oracle.OutDirectory(), "linkage");
 
-    private sealed record HivData(IntakeResult Intake, ImportedTable Table, List<HivLinkRecord> Records);
+    internal sealed record HivData(IntakeResult Intake, ImportedTable Table, List<HivLinkRecord> Records);
 
-    private static readonly Lazy<HivData> Hiv = new(() =>
+    internal static readonly Lazy<HivData> Hiv = new(() =>
     {
         var name = Root.GetProperty("hiv").GetProperty("file").GetString()!;
         var table = SpreadsheetImport.Read(File.ReadAllBytes(Path.Combine(DataDirectory, name)), name);
@@ -36,7 +36,7 @@ public sealed class LinkageParityTests
         return new HivData(intake, table, [.. intake.DedupedRecords.Select(r => HivLinkRecord.Map(table.Columns, r.Raw, CurrentYear))]);
     });
 
-    private static readonly Lazy<HmedMerged> Hmed = new(() =>
+    internal static readonly Lazy<HmedMerged> Hmed = new(() =>
     {
         var sources = Root.GetProperty("hmed").GetProperty("files").EnumerateArray()
             .Select(f => f.GetString()!)
@@ -45,12 +45,12 @@ public sealed class LinkageParityTests
         return HmedMerge.Merge(sources, CurrentYear);
     });
 
-    private static readonly Lazy<LinkResult> Link = new(() =>
+    internal static readonly Lazy<LinkResult> Link = new(() =>
         Linker.Link([.. Hiv.Value.Records.Select(LinkIdentity.Of)], [.. Hmed.Value.Patients.Select(LinkIdentity.Of)], CurrentYear));
 
     internal static JsonNode? Node<T>(T value) => HmedParityTests.Canon(JsonSerializer.SerializeToNode(value, typeof(T), LinkJson.Default));
 
-    private static IEnumerable<(string Name, JsonElement Job, JsonElement Result)> Runs() =>
+    internal static IEnumerable<(string Name, JsonElement Job, JsonElement Result)> Runs() =>
         Root.GetProperty("runs").EnumerateArray()
             .Where(r => !r.TryGetProperty("error", out _))
             .Select(r => (r.GetProperty("name").GetString()!, r.GetProperty("job"), r.GetProperty("result")));
@@ -158,7 +158,7 @@ public sealed class LinkageParityTests
         miss.AssertNone();
     }
 
-    private static object? Value(JsonElement e) => e.ValueKind switch
+    internal static object? Value(JsonElement e) => e.ValueKind switch
     {
         JsonValueKind.String => e.GetString(),
         JsonValueKind.Number => e.GetDouble(),
@@ -168,7 +168,7 @@ public sealed class LinkageParityTests
     };
 
     // Dòng tự dựng bên HIV INFO (giá trị là chữ như dòng gốc), qua mapHivRecord.
-    private static HivLinkRecord MapRow(JsonElement row) => HivLinkRecord.Map(
+    internal static HivLinkRecord MapRow(JsonElement row) => HivLinkRecord.Map(
         [.. row.EnumerateObject().Select(p => p.Name)],
         new ImportedRow([.. row.EnumerateObject().Select(p => p.Value.GetString())], null),
         CurrentYear);
