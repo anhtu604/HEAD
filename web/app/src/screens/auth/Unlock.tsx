@@ -1,12 +1,12 @@
-// Mở khóa (concept 2): mật khẩu; quên mật khẩu → mã khôi phục hoặc đặt lại ứng dụng. Sau khi mở bằng mã khôi phục phải
-// đặt mật khẩu mới (NewPassword).
-import { useEffect, useState, type FormEvent } from "react";
+// Mở khóa (concept 2; giao diện theo concept DangNhap, phong cách loop): mật khẩu; quên mật khẩu → mã khôi phục hoặc đặt lại
+// ứng dụng. Cùng một màn cho lúc mở ứng dụng và khi phiên đã khóa (HEAD không có đăng nhập riêng), chỉ khác dòng phụ.
+// Sau khi mở bằng mã khôi phục phải đặt mật khẩu mới (NewPassword).
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { BridgeRequestError, type Bridge } from "../../bridge";
 import {
   attemptsLeft,
   countdown,
   formatRecoveryInput,
-  initials,
   lockedLine,
   normalizeRecovery,
   passwordChecks,
@@ -15,9 +15,9 @@ import {
   type SessionStatus,
   type UnlockReply,
 } from "../../session/session";
-import { Avatar, Button, Field } from "../../ui/controls";
-import { NavIcon } from "../../ui/icons";
-import { AuthLayout } from "./AuthLayout";
+import { Field } from "../../ui/controls";
+import { NavIcon, type IconName } from "../../ui/icons";
+import { AuthAccount, AuthAlert, AuthButton, AuthHeading, AuthLayout, AuthLink, AuthWait } from "./AuthLayout";
 
 type Mode = "password" | "forgot" | "recovery" | "reset";
 
@@ -25,24 +25,25 @@ export function Unlock({ bridge, status, onUnlocked }: { bridge: Bridge; status:
   const [mode, setMode] = useState<Mode>("password");
   const [waitUntil, setWaitUntil] = useState(0);
   const remaining = useRemaining(waitUntil);
-  const line = lockedLine(status);
 
   return (
-    <AuthLayout width={400}>
-      <div className="flex flex-col items-center gap-2.5 text-center">
-        <Avatar text={initials(status.userName)} size={64} />
-        <h1 className="text-title2 font-semibold">{status.userName}</h1>
-        {line ? <span className="text-footnote text-muted">{line}</span> : null}
+    <AuthLayout>
+      {/* Đổi bước thì nội dung thẻ hiện dần, thẻ đứng yên. */}
+      <div key={mode} className="fade-in flex flex-col gap-5">
+        {mode === "password" ? (
+          <>
+            <AuthHeading title="Mở khóa" sub={lockedLine(status) ?? "Nhập mật khẩu để mở dữ liệu trên máy này."} />
+            <AuthAccount name={status.userName} />
+            <PasswordForm bridge={bridge} remaining={remaining} onWait={setWaitUntil} onUnlocked={onUnlocked} onForgot={() => setMode("forgot")} />
+          </>
+        ) : mode === "forgot" ? (
+          <Forgot hasRecovery={status.hasRecovery} onPick={setMode} />
+        ) : mode === "recovery" ? (
+          <RecoveryForm bridge={bridge} remaining={remaining} onWait={setWaitUntil} onUnlocked={onUnlocked} onBack={() => setMode("forgot")} />
+        ) : (
+          <ResetForm bridge={bridge} phrase={status.resetPhrase} onDone={onUnlocked} onBack={() => setMode("forgot")} />
+        )}
       </div>
-      {mode === "password" ? (
-        <PasswordForm bridge={bridge} remaining={remaining} onWait={setWaitUntil} onUnlocked={onUnlocked} onForgot={() => setMode("forgot")} />
-      ) : mode === "forgot" ? (
-        <Forgot hasRecovery={status.hasRecovery} onPick={setMode} />
-      ) : mode === "recovery" ? (
-        <RecoveryForm bridge={bridge} remaining={remaining} onWait={setWaitUntil} onUnlocked={onUnlocked} onBack={() => setMode("password")} />
-      ) : (
-        <ResetForm bridge={bridge} phrase={status.resetPhrase} onDone={onUnlocked} onBack={() => setMode("password")} />
-      )}
     </AuthLayout>
   );
 }
@@ -94,15 +95,7 @@ function useUnlockAttempt({ bridge, onWait, onUnlocked }: Omit<SecretProps, "rem
 }
 
 function WaitNotice({ seconds }: { seconds: number }) {
-  return (
-    <span role="status" className="flex items-center gap-2 rounded-[12px] bg-warn-wash px-3 py-2.5 text-footnote">
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden className="flex-none text-warn">
-        <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        <path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      </svg>
-      Nhập sai nhiều lần. Thử lại sau {countdown(seconds)}.
-    </span>
-  );
+  return <AuthWait>Nhập sai nhiều lần. Thử lại sau {countdown(seconds)}.</AuthWait>;
 }
 
 function PasswordForm(props: SecretProps & { onForgot: () => void }) {
@@ -114,45 +107,72 @@ function PasswordForm(props: SecretProps & { onForgot: () => void }) {
     if (password && !waiting) void attempt(password).then(() => setPassword(""));
   }
   return (
-    <form className="flex flex-col gap-3.5" onSubmit={submit}>
-      <Field label="Mật khẩu" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus autoComplete="current-password" disabled={waiting} error={waiting ? null : message} />
+    <form className="flex flex-col gap-5" onSubmit={submit}>
+      <Field
+        tone="auth"
+        label="Mật khẩu"
+        type="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        autoFocus
+        autoComplete="current-password"
+        disabled={waiting}
+        invalid={!waiting && !!message}
+      />
       {waiting ? <WaitNotice seconds={props.remaining} /> : null}
-      <Button kind="primary" type="submit" disabled={!password || waiting} busy={busy}>
+      <AuthButton className="mt-1" disabled={!password || waiting} busy={busy} busyLabel="Đang kiểm tra…">
         Mở khóa
-      </Button>
-      <Button kind="link" className="self-center" onClick={props.onForgot}>
-        Quên mật khẩu?
-      </Button>
+      </AuthButton>
+      <AuthLink onClick={props.onForgot}>Quên mật khẩu?</AuthLink>
+      {!waiting && message ? <AuthAlert>{message}</AuthAlert> : null}
     </form>
   );
 }
 
-function Forgot({ hasRecovery, onPick }: { hasRecovery: boolean; onPick: (m: Mode) => void }) {
-  const option = (mode: Mode, icon: "key" | "trash", title: string, sub: string, danger?: boolean) => (
+function Option({ icon, title, sub, danger, onClick }: { icon: IconName; title: string; sub: string; danger?: boolean; onClick: () => void }) {
+  return (
     <button
       type="button"
-      onClick={() => onPick(mode)}
-      className="press flex w-full cursor-pointer items-center gap-3.5 rounded-[14px] px-4 py-3.5 text-left shadow-[inset_0_0_0_1px_var(--color-edge)] hover:bg-surface-2"
+      onClick={onClick}
+      className="press flex w-full cursor-pointer items-center gap-3.5 rounded-[14px] border border-edge bg-surface px-3.5 py-3.5 text-left transition-colors hover:bg-surface-2"
     >
-      <span className={danger ? "text-alarm" : "text-brand"}>
-        <NavIcon name={icon} size={22} />
+      <span className={`grid size-10 flex-none place-items-center rounded-[10px] ${danger ? "bg-alarm-wash text-alarm" : "bg-surface-2 text-brand"}`}>
+        <NavIcon name={icon} size={20} />
       </span>
-      <span className="flex flex-col gap-0.5">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className={`text-callout font-semibold ${danger ? "text-alarm" : ""}`}>{title}</span>
         <span className="text-footnote text-muted">{sub}</span>
       </span>
+      <span aria-hidden className="text-muted">
+        <svg width="16" height="16" viewBox="0 0 18 18">
+          <path d="m7 4 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
     </button>
   );
+}
+
+function Back({ onClick, children = "‹ Quay lại" }: { onClick: () => void; children?: ReactNode }) {
+  return <AuthLink onClick={onClick}>{children}</AuthLink>;
+}
+
+function Forgot({ hasRecovery, onPick }: { hasRecovery: boolean; onPick: (m: Mode) => void }) {
   return (
-    <div className="flex flex-col gap-2.5">
-      {hasRecovery ? option("recovery", "key", "Dùng mã khôi phục", "Mở dữ liệu, rồi đặt mật khẩu mới") : (
-        <span className="rounded-[12px] bg-surface-2 px-4 py-3 text-footnote text-muted">Tài khoản này không có mã khôi phục.</span>
-      )}
-      {option("reset", "trash", "Đặt lại ứng dụng", "Xóa dữ liệu trên máy, nạp lại từ HIV INFO", true)}
-      <Button kind="link" className="mt-1.5 self-center" onClick={() => onPick("password")}>
-        Quay lại
-      </Button>
-    </div>
+    <>
+      <AuthHeading
+        title="Quên mật khẩu"
+        sub={
+          hasRecovery
+            ? "Dữ liệu được mã hóa bằng khóa sinh từ mật khẩu, nên chỉ có hai cách mở lại."
+            : "Tài khoản này không có mã khôi phục, nên chỉ còn cách đặt lại ứng dụng."
+        }
+      />
+      <div className="flex flex-col gap-3">
+        {hasRecovery ? <Option icon="key" title="Dùng mã khôi phục" sub="Mở dữ liệu, rồi đặt mật khẩu mới" onClick={() => onPick("recovery")} /> : null}
+        <Option icon="trash" title="Đặt lại ứng dụng" sub="Xóa dữ liệu trên máy, nạp lại từ HIV INFO" danger onClick={() => onPick("reset")} />
+      </div>
+      <Back onClick={() => onPick("password")} />
+    </>
   );
 }
 
@@ -163,13 +183,15 @@ function RecoveryForm(props: SecretProps & { onBack: () => void }) {
   const complete = normalizeRecovery(code).length === RECOVERY_LENGTH;
   return (
     <form
-      className="flex flex-col gap-3.5"
+      className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
         if (complete && !waiting) void attempt(code);
       }}
     >
+      <AuthHeading title="Mã khôi phục" sub="Mã 24 ký tự đã ghi ra giấy khi tạo tài khoản." />
       <Field
+        tone="auth"
         label="Mã khôi phục"
         value={code}
         onChange={(e) => setCode(formatRecoveryInput(e.target.value))}
@@ -178,17 +200,16 @@ function RecoveryForm(props: SecretProps & { onBack: () => void }) {
         autoComplete="off"
         spellCheck={false}
         disabled={waiting}
-        className="[&_input]:font-mono [&_input]:text-body [&_input]:tracking-[.02em]"
-        error={waiting ? null : message}
+        invalid={!waiting && !!message}
+        className="[&_input]:font-mono [&_input]:text-[14px] md:[&_input]:text-[15px] md:[&_input]:tracking-[.03em]"
         hint="24 ký tự, nhóm 4. O được hiểu là 0; I và L là 1."
       />
       {waiting ? <WaitNotice seconds={props.remaining} /> : null}
-      <Button kind="primary" type="submit" disabled={!complete || waiting} busy={busy}>
+      <AuthButton className="mt-1" disabled={!complete || waiting} busy={busy} busyLabel="Đang kiểm tra…">
         Mở bằng mã khôi phục
-      </Button>
-      <Button kind="link" className="self-center" onClick={props.onBack}>
-        Quay lại
-      </Button>
+      </AuthButton>
+      <Back onClick={props.onBack} />
+      {!waiting && message ? <AuthAlert>{message}</AuthAlert> : null}
     </form>
   );
 }
@@ -211,15 +232,14 @@ function ResetForm({ bridge, phrase, onDone, onBack }: { bridge: Bridge; phrase:
     }
   }
   return (
-    <form className="flex flex-col gap-3.5" onSubmit={submit}>
-      <p className="text-body">Xóa toàn bộ dữ liệu đã nạp, cài đặt và tài khoản trên máy này. Không hoàn tác được.</p>
-      <Field label={`Gõ “${phrase}” để xác nhận`} value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus autoComplete="off" spellCheck={false} error={error} />
-      <Button kind="danger" type="submit" disabled={!ok} busy={busy}>
+    <form className="flex flex-col gap-5" onSubmit={submit}>
+      <AuthHeading title="Đặt lại ứng dụng" sub="Xóa toàn bộ dữ liệu đã nạp, cài đặt và tài khoản trên máy này. Không hoàn tác được." />
+      <Field tone="auth" label={`Gõ “${phrase}” để xác nhận`} value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus autoComplete="off" spellCheck={false} invalid={!!error} />
+      <AuthButton className="mt-1" danger disabled={!ok} busy={busy} busyLabel="Đang đặt lại…">
         Đặt lại ứng dụng
-      </Button>
-      <Button kind="link" className="self-center" onClick={onBack}>
-        Hủy
-      </Button>
+      </AuthButton>
+      <Back onClick={onBack}>Hủy</Back>
+      {error ? <AuthAlert>{error}</AuthAlert> : null}
     </form>
   );
 }
@@ -245,15 +265,33 @@ export function NewPassword({ bridge, status, onDone }: { bridge: Bridge; status
     }
   }
   return (
-    <AuthLayout width={420}>
-      <form className="flex flex-col gap-4" onSubmit={submit}>
-        <h1 className="text-title2 font-semibold">Đặt mật khẩu mới</h1>
-        <p className="text-body">Dữ liệu đã mở bằng mã khôi phục. Đặt mật khẩu mới để tiếp tục; mã khôi phục cũ vẫn dùng được.</p>
-        <Field label="Mật khẩu mới" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus autoComplete="new-password" error={error} hint="Ít nhất 10 ký tự, không chứa tên hiển thị." />
-        <Field label="Nhập lại mật khẩu mới" type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" error={again && again !== password ? "Hai lần nhập không giống nhau." : null} />
-        <Button kind="primary" type="submit" disabled={!ready} busy={busy}>
+    <AuthLayout>
+      <form className="flex flex-col gap-5" onSubmit={submit}>
+        <AuthHeading title="Đặt mật khẩu mới" sub="Dữ liệu đã mở bằng mã khôi phục. Đặt mật khẩu mới để tiếp tục; mã khôi phục cũ vẫn dùng được." />
+        <Field
+          tone="auth"
+          label="Mật khẩu mới"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoFocus
+          autoComplete="new-password"
+          invalid={!!error}
+          hint="Ít nhất 10 ký tự, không chứa tên hiển thị."
+        />
+        <Field
+          tone="auth"
+          label="Nhập lại mật khẩu mới"
+          type="password"
+          value={again}
+          onChange={(e) => setAgain(e.target.value)}
+          autoComplete="new-password"
+          error={again && again !== password ? "Hai lần nhập không giống nhau." : null}
+        />
+        <AuthButton className="mt-1" disabled={!ready} busy={busy} busyLabel="Đang lưu…">
           Lưu mật khẩu
-        </Button>
+        </AuthButton>
+        {error ? <AuthAlert>{error}</AuthAlert> : null}
       </form>
     </AuthLayout>
   );

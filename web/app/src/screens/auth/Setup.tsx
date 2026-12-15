@@ -1,10 +1,11 @@
-// Khởi tạo lần đầu (concept 1): tạo tài khoản trên máy, rồi (nếu chọn) lưu mã khôi phục.
+// Khởi tạo lần đầu (concept 1; giao diện theo concept DangNhap, phong cách loop): tạo tài khoản trên máy, rồi (nếu chọn)
+// lưu mã khôi phục.
 import { useState, type FormEvent } from "react";
 import { BridgeRequestError, type Bridge } from "../../bridge";
 import { CONFIRM_GROUPS, confirmsRecovery, passwordChecks, recoveryGroups, sessionErrorText } from "../../session/session";
-import { Button, Field, Switch } from "../../ui/controls";
+import { Field, Switch } from "../../ui/controls";
 import { NavIcon } from "../../ui/icons";
-import { AuthLayout } from "./AuthLayout";
+import { AuthAlert, AuthButton, AuthHeading, AuthLayout } from "./AuthLayout";
 
 const FACTS = [
   "Mỗi máy một tài khoản, không có tài khoản quản trị dùng chung",
@@ -15,21 +16,11 @@ const FACTS = [
 export function Setup({ bridge, onDone }: { bridge: Bridge; onDone: () => void }) {
   const [code, setCode] = useState<string | null>(null);
   return (
-    <AuthLayout
-      width={440}
-      aside={
-        <ul className="flex flex-col gap-3.5 text-callout text-on-rail-dim">
-          {FACTS.map((f) => (
-            <li key={f} className="flex gap-2.5">
-              <span className="text-on-rail">·</span>
-              {f}
-            </li>
-          ))}
-        </ul>
-      }
-    >
+    <AuthLayout wide notes={FACTS}>
       <Steps current={code ? 2 : 1} />
-      {code ? <SaveRecovery code={code} onDone={onDone} /> : <CreateAccount bridge={bridge} onCreated={(c) => (c ? setCode(c) : onDone())} />}
+      <div key={code ? 2 : 1} className="fade-in">
+        {code ? <SaveRecovery code={code} onDone={onDone} /> : <CreateAccount bridge={bridge} onCreated={(c) => (c ? setCode(c) : onDone())} />}
+      </div>
     </AuthLayout>
   );
 }
@@ -92,10 +83,11 @@ function CreateAccount({ bridge, onCreated }: { bridge: Bridge; onCreated: (reco
   );
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
-      <h1 className="text-title2 font-semibold">Tạo tài khoản trên máy này</h1>
-      <Field label="Tên hiển thị" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" autoFocus error={error?.field === "name" ? error.text : null} />
+    <form className="flex flex-col gap-5" onSubmit={submit} noValidate>
+      <AuthHeading rule={false} title="Tạo tài khoản trên máy này" sub="Mật khẩu này mở khóa dữ liệu trên máy mỗi lần dùng HEAD." />
+      <Field tone="auth" label="Tên hiển thị" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" autoFocus error={error?.field === "name" ? error.text : null} />
       <Field
+        tone="auth"
         label="Mật khẩu"
         type="password"
         value={password}
@@ -110,6 +102,7 @@ function CreateAccount({ bridge, onCreated }: { bridge: Bridge; onCreated: (reco
         }
       />
       <Field
+        tone="auth"
         label="Nhập lại mật khẩu"
         type="password"
         value={again}
@@ -119,14 +112,10 @@ function CreateAccount({ bridge, onCreated }: { bridge: Bridge; onCreated: (reco
         error={mismatch ? "Hai lần nhập không giống nhau." : null}
       />
       <Switch checked={withRecovery} onChange={setWithRecovery} label="Tạo mã khôi phục" description="Mở lại dữ liệu khi quên mật khẩu" />
-      {error?.field === "form" ? (
-        <span role="alert" className="text-footnote text-alarm">
-          {error.text}
-        </span>
-      ) : null}
-      <Button kind="primary" type="submit" disabled={!ready} busy={busy}>
+      <AuthButton className="mt-1" disabled={!ready} busy={busy} busyLabel="Đang tạo tài khoản…">
         Tiếp tục
-      </Button>
+      </AuthButton>
+      {error?.field === "form" ? <AuthAlert>{error.text}</AuthAlert> : null}
     </form>
   );
 }
@@ -137,17 +126,16 @@ function SaveRecovery({ code, onDone }: { code: string; onDone: () => void }) {
   const ok = confirmsRecovery(code, typed);
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
         if (ok) onDone();
       }}
     >
-      <h1 className="text-title2 font-semibold">Lưu mã khôi phục</h1>
-      <p className="text-body">Mã chỉ hiện một lần. Ghi ra giấy và cất ở nơi an toàn, tách khỏi máy này.</p>
+      <AuthHeading rule={false} title="Lưu mã khôi phục" sub="Mã chỉ hiện một lần. Ghi ra giấy và cất ở nơi an toàn, tách khỏi máy này." />
       <div className="grid grid-cols-3 gap-2 select-text" aria-label={`Mã khôi phục: ${groups.join(" ")}`}>
         {groups.map((g, i) => (
-          <span key={i} className="rounded-[10px] bg-surface-2 py-2.5 text-center font-mono text-title3 font-semibold tracking-[.08em] tabular-nums">
+          <span key={i} className="rounded-[10px] bg-canvas py-2.5 text-center font-mono text-title3 font-semibold tracking-[.08em] tabular-nums">
             {g}
           </span>
         ))}
@@ -157,6 +145,7 @@ function SaveRecovery({ code, onDone }: { code: string; onDone: () => void }) {
         {CONFIRM_GROUPS.map((g) => (
           <Field
             key={g}
+            tone="auth"
             label={`Nhóm thứ ${g}`}
             value={typed[g] ?? ""}
             maxLength={4}
@@ -168,9 +157,9 @@ function SaveRecovery({ code, onDone }: { code: string; onDone: () => void }) {
           />
         ))}
       </div>
-      <Button kind="primary" type="submit" disabled={!ok}>
+      <AuthButton className="mt-1" disabled={!ok}>
         Hoàn tất
-      </Button>
+      </AuthButton>
     </form>
   );
 }

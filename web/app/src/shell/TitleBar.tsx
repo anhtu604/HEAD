@@ -78,19 +78,21 @@ function Glyph({ d }: { d: string }) {
 }
 
 /** Nút thu nhỏ, phóng to, đóng theo kiểu Windows 11 (46 × 44 px, nút đóng nền đỏ khi rê chuột). */
-export function WindowControls({ frame }: { frame: WindowFrame }) {
+export function WindowControls({ frame, tone }: { frame: WindowFrame; tone?: "auth" | undefined }) {
   if (!frame.custom) return null;
+  // Màn tài khoản: cửa sổ hẹp (dưới 768 px) thì nút nằm trên dải xanh.
+  const hover = tone === "auth" ? "hover:bg-on-rail-wash md:hover:bg-surface-2" : "hover:bg-surface-2";
   const base = `grid h-full w-[46px] cursor-pointer place-items-center transition-colors duration-150 ${frame.active ? "" : "opacity-50"}`;
   return (
-    <div className="flex h-full flex-none" data-nodrag>
-      <button type="button" aria-label="Thu nhỏ" onClick={() => frame.send("window.minimize")} className={`${base} hover:bg-surface-2`}>
+    <div className={`flex h-full flex-none ${tone === "auth" ? "text-on-rail md:text-ink" : ""}`} data-nodrag>
+      <button type="button" aria-label="Thu nhỏ" onClick={() => frame.send("window.minimize")} className={`${base} ${hover}`}>
         <Glyph d="M0 5.5h10" />
       </button>
       <button
         type="button"
         aria-label={frame.maximized ? "Trả về cỡ cũ" : "Phóng to"}
         onClick={() => frame.send("window.toggleMaximize")}
-        className={`${base} hover:bg-surface-2`}
+        className={`${base} ${hover}`}
       >
         <Glyph d={frame.maximized ? "M2.5 2.5V.5h7v7h-2M.5 2.5h7v7h-7Z" : "M.5.5h9v9h-9Z"} />
       </button>
@@ -105,13 +107,13 @@ export function WindowControls({ frame }: { frame: WindowFrame }) {
  * Thanh trong suốt phủ lên đầu các màn tài khoản, Chọn tuyến và màn lỗi: chỉ có chỗ kéo cửa sổ và nút cửa sổ, màu nền là
  * màu của màn bên dưới. Không hiện gì khi hệ điều hành giữ thanh tiêu đề.
  */
-export function FrameOverlay({ frame }: { frame: WindowFrame }) {
+export function FrameOverlay({ frame, tone }: { frame: WindowFrame; tone?: "auth" | undefined }) {
   const drag = useDrag(frame);
   if (!frame.custom) return null;
   return (
     <div className="fixed top-0 right-0 left-0 z-30 flex justify-end select-none" style={{ height: TITLE_BAR_HEIGHT }} onPointerDown={drag}>
       <TopEdges frame={frame} />
-      <WindowControls frame={frame} />
+      <WindowControls frame={frame} tone={tone} />
     </div>
   );
 }

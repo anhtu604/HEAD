@@ -35,27 +35,39 @@ function Spinner() {
   );
 }
 
-type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string | null; hint?: ReactNode };
+/**
+ * tone "auth": ô của các màn tài khoản (concept DangNhap, phong cách loop): nhãn đậm, ô nền màu trang cao 44 px, chữ 16 px,
+ * viền xanh khi nhập. invalid: viền đỏ mà không hiện lỗi dưới ô (màn Mở khóa hiện lỗi dưới thẻ).
+ */
+type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; error?: string | null; hint?: ReactNode; tone?: "auth"; invalid?: boolean };
 
 /** Ô nhập có nhãn ở trên, lỗi hoặc gợi ý ở dưới. Ô mật khẩu có nút hiện/ẩn. */
-export function Field({ label, error, hint, type = "text", className = "", ...rest }: FieldProps) {
+export function Field({ label, error, hint, type = "text", className = "", tone, invalid, ...rest }: FieldProps) {
   const id = useId();
   const [shown, setShown] = useState(false);
   const isPassword = type === "password";
+  const bad = !!error || !!invalid;
+  const auth = tone === "auth";
   return (
-    <div className={`flex flex-col gap-1.5 ${className}`}>
-      <label htmlFor={id} className="text-footnote text-muted">
+    <div className={`flex flex-col ${auth ? "gap-2" : "gap-1.5"} ${className}`}>
+      <label htmlFor={id} className={auth ? "text-[13px] font-semibold text-ink" : "text-footnote text-muted"}>
         {label}
       </label>
       <div className="relative">
         <input
           id={id}
           type={isPassword && shown ? "text" : type}
-          aria-invalid={error ? true : undefined}
+          aria-invalid={bad ? true : undefined}
           aria-describedby={error || hint ? id + "-note" : undefined}
-          className={`min-h-12 w-full rounded-[12px] bg-surface px-4 text-headline text-ink outline-none transition-shadow placeholder:text-muted/70 focus:shadow-[inset_0_0_0_2px_var(--color-brand)] disabled:opacity-55 ${
-            error ? "shadow-[inset_0_0_0_2px_var(--color-alarm)]" : "shadow-[inset_0_0_0_1px_var(--color-edge)]"
-          } ${isPassword ? "pr-12" : ""}`}
+          className={
+            auth
+              ? `h-11 w-full rounded-[10px] border bg-canvas px-3.5 text-[16px] text-ink outline-none transition-[background-color,border-color,box-shadow] placeholder:text-muted/70 focus:bg-surface focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-brand)_18%,transparent)] disabled:opacity-55 ${
+                  bad ? "border-alarm" : "border-edge focus:border-brand"
+                } ${isPassword ? "pr-12" : ""}`
+              : `min-h-12 w-full rounded-[12px] bg-surface px-4 text-headline text-ink outline-none transition-shadow placeholder:text-muted/70 focus:shadow-[inset_0_0_0_2px_var(--color-brand)] disabled:opacity-55 ${
+                  bad ? "shadow-[inset_0_0_0_2px_var(--color-alarm)]" : "shadow-[inset_0_0_0_1px_var(--color-edge)]"
+                } ${isPassword ? "pr-12" : ""}`
+          }
           {...rest}
         />
         {isPassword ? (
@@ -64,7 +76,11 @@ export function Field({ label, error, hint, type = "text", className = "", ...re
             onClick={() => setShown((v) => !v)}
             aria-label={shown ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
             aria-pressed={shown}
-            className="press absolute top-1/2 right-2 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-pill text-muted hover:bg-surface-2"
+            className={
+              auth
+                ? "absolute inset-y-0 right-0 grid w-11 cursor-pointer place-items-center rounded-[10px] text-muted transition-colors hover:text-brand"
+                : "press absolute top-1/2 right-2 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-pill text-muted hover:bg-surface-2"
+            }
           >
             <EyeIcon off={shown} />
           </button>

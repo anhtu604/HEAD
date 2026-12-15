@@ -47,9 +47,9 @@ function Product({ bridge, host }: { bridge: Bridge; host: HostInfo | null }) {
   const { theme, setTheme } = useTheme(bridge, status?.state === "Unlocked");
   // Trên Windows giao diện tự vẽ thanh tiêu đề: màn nào cũng phải có chỗ kéo cửa sổ và nút cửa sổ.
   const frame = useWindowFrame(bridge, host);
-  const overlay = (body: ReactNode) => (
+  const overlay = (body: ReactNode, tone?: "auth") => (
     <>
-      <FrameOverlay frame={frame} />
+      <FrameOverlay frame={frame} tone={tone} />
       {body}
     </>
   );
@@ -67,12 +67,12 @@ function Product({ bridge, host }: { bridge: Bridge; host: HostInfo | null }) {
   const done = () => void refresh();
   switch (status.state) {
     case "NoAccount":
-      return overlay(<Setup key={epoch} bridge={bridge} onDone={done} />);
+      return overlay(<Setup key={epoch} bridge={bridge} onDone={done} />, "auth");
     case "Locked":
-      return overlay(<Unlock key={epoch} bridge={bridge} status={status} onUnlocked={done} />);
+      return overlay(<Unlock key={epoch} bridge={bridge} status={status} onUnlocked={done} />, "auth");
     default:
       return status.passwordChangeRequired ? (
-        overlay(<NewPassword key={epoch} bridge={bridge} status={status} onDone={done} />)
+        overlay(<NewPassword key={epoch} bridge={bridge} status={status} onDone={done} />, "auth")
       ) : (
         <Workspace key={epoch} bridge={bridge} status={status} host={host} theme={theme} onTheme={setTheme} onStatusChanged={done} frame={frame} />
       );
