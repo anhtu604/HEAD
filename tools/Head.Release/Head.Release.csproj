@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Công cụ của người phát hành (thiết kế 15.1, docs/PHAT_HANH.md): sinh khóa ký, ghi khóa công khai vào ứng dụng, ký và
+       đóng gói bản phát hành, kiểm tra thư mục phát hành. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Head.Update\Head.Update.csproj" />
+  </ItemGroup>
+</Project>

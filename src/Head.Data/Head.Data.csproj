@@ -6,4 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Head.Domain\Head.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Head.Data.Tests" />
+  </ItemGroup>
 </Project>

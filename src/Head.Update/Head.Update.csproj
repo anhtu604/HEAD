@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Bộ cập nhật (QĐ-10, thiết kế mục 15.1): tệp mô tả bản phát hành ký Ed25519, tệp cập nhật ngoại tuyến, tải qua HTTPS,
+       hoán đổi tệp chạy. Thành phần duy nhất của HEAD được dùng mạng. -->
+  <ItemGroup>
+    <PackageReference Include="NSec.Cryptography" />
+  </ItemGroup>
+  <PropertyGroup>
+    <!-- Kiểm thử cập nhật thật với khóa thử: dotnet publish -p:HeadUpdateKeys=<keys.json khác>. Bản phát hành dùng keys.json. -->
+    <HeadUpdateKeys Condition="'$(HeadUpdateKeys)' == ''">keys.json</HeadUpdateKeys>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Khóa công khai được tin và nguồn phát hành: khai báo lúc build, nhúng vào tệp chạy. -->
+    <EmbeddedResource Include="$(HeadUpdateKeys)" LogicalName="update/keys.json" />
+    <EmbeddedResource Include="sources.json" LogicalName="update/sources.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Head.Update.Tests" />
+  </ItemGroup>
+</Project>

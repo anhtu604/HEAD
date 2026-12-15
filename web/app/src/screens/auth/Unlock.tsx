@@ -17,6 +17,7 @@ import {
 } from "../../session/session";
 import { Field } from "../../ui/controls";
 import { NavIcon, type IconName } from "../../ui/icons";
+import { MigrationFailed } from "../../shell/UpdateCard";
 import { AuthAccount, AuthAlert, AuthButton, AuthHeading, AuthLayout, AuthLink, AuthWait } from "./AuthLayout";
 
 type Mode = "password" | "forgot" | "recovery" | "reset";
@@ -65,6 +66,7 @@ type SecretProps = { bridge: Bridge; remaining: number; onWait: (until: number) 
 function useUnlockAttempt({ bridge, onWait, onUnlocked }: Omit<SecretProps, "remaining">, method: string, param: string) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [migration, setMigration] = useState(false);
   async function attempt(secret: string) {
     setBusy(true);
     setMessage(null);
@@ -86,12 +88,15 @@ function useUnlockAttempt({ bridge, onWait, onUnlocked }: Omit<SecretProps, "rem
         onUnlocked();
       }
     } catch (e) {
+      // db.migration: bản vừa cập nhật không nâng được dữ liệu; đề nghị quay về bản cũ (MigrationFailed).
+      if (e instanceof BridgeRequestError && e.code === "db.migration") setMigration(true);
       setMessage(sessionErrorText(e instanceof BridgeRequestError ? e.code : "", e instanceof Error ? e.message : ""));
     } finally {
       setBusy(false);
     }
   }
-  return { busy, message, attempt };
+  const migrationDialog = migration ? <MigrationFailed bridge={bridge} onClose={() => setMigration(false)} /> : null;
+  return { busy, message, attempt, migrationDialog };
 }
 
 function WaitNotice({ seconds }: { seconds: number }) {
@@ -100,7 +105,7 @@ function WaitNotice({ seconds }: { seconds: number }) {
 
 function PasswordForm(props: SecretProps & { onForgot: () => void }) {
   const [password, setPassword] = useState("");
-  const { busy, message, attempt } = useUnlockAttempt(props, "session.unlock", "password");
+  const { busy, message, attempt, migrationDialog } = useUnlockAttempt(props, "session.unlock", "password");
   const waiting = props.remaining > 0;
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -125,6 +130,7 @@ function PasswordForm(props: SecretProps & { onForgot: () => void }) {
       </AuthButton>
       <AuthLink onClick={props.onForgot}>Quên mật khẩu?</AuthLink>
       {!waiting && message ? <AuthAlert>{message}</AuthAlert> : null}
+      {migrationDialog}
     </form>
   );
 }
@@ -178,7 +184,7 @@ function Forgot({ hasRecovery, onPick }: { hasRecovery: boolean; onPick: (m: Mod
 
 function RecoveryForm(props: SecretProps & { onBack: () => void }) {
   const [code, setCode] = useState("");
-  const { busy, message, attempt } = useUnlockAttempt(props, "session.unlockRecovery", "code");
+  const { busy, message, attempt, migrationDialog } = useUnlockAttempt(props, "session.unlockRecovery", "code");
   const waiting = props.remaining > 0;
   const complete = normalizeRecovery(code).length === RECOVERY_LENGTH;
   return (
@@ -210,6 +216,7 @@ function RecoveryForm(props: SecretProps & { onBack: () => void }) {
       </AuthButton>
       <Back onClick={props.onBack} />
       {!waiting && message ? <AuthAlert>{message}</AuthAlert> : null}
+      {migrationDialog}
     </form>
   );
 }

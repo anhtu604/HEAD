@@ -29,6 +29,7 @@ import { useCascade, useLink } from "../work/useLink";
 import { DEFAULT_MAP_CHOICE, type MapChoice } from "../work/mapPicture";
 import { AccountMenu, type AccountAction } from "./AccountMenu";
 import { Settings, type SettingsRequest } from "./Settings";
+import { UpdateNotices } from "./UpdateCard";
 import { BarButton, BarChip, TitleBar, type WindowFrame } from "./TitleBar";
 import { Sources } from "./Sources";
 
@@ -478,6 +479,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
         )}
       </main>
       </div>
+      <UpdateNotices bridge={bridge} />
     </div>
   );
 }

@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Head.Session;
+using Head.Update;
 using Head.Session.Platform;
 using Photino.NET;
 
@@ -93,12 +94,25 @@ public static class Program
         var frame = new WindowFrame(window);
         window.RegisterWindowCreatedHandler((_, _) => frame.Attach());
 
+        // Bộ cập nhật (thiết kế 15.1): chỉ bản phát hành một tệp mới cập nhật tại chỗ được. Dọn tệp tạm của lần cập nhật trước.
+        // Assembly.Location rỗng đúng khi chạy trong gói một tệp: đó là điều cần biết ở đây (IL3000 cảnh báo chính việc này).
+#pragma warning disable IL3000
+        var singleFile = string.IsNullOrEmpty(typeof(Program).Assembly.Location);
+#pragma warning restore IL3000
+        var location = AppLocation.Detect(Environment.ProcessPath, singleFile, OperatingSystem.IsMacOS());
+        var updates = new UpdateManager(
+            dataDirectory, UpdateVersion(BridgeHost.AppVersion), location, TrustedKeyList.Embedded, SourceList.Embedded,
+            new UpdateClient(UpdateClient.CreateHttpClient(BridgeHost.AppVersion)));
+        updates.Installer.Cleanup();
+        var updateBridge = new UpdateBridge(updates, session);
+        var sessionBridge = new SessionBridge(session) { Opened = updateBridge.SessionOpened };
+
         var analysisBridge = new AnalysisBridge(session);
         var hmedBridge = new HmedBridge(session);
         var linkBridge = new LinkBridge(session, analysisBridge, hmedBridge);
         var host = new BridgeHost(
-            window, options, webviewTemp, new SessionBridge(session), new WorkBridge(session, dataDirectory), analysisBridge, hmedBridge,
-            linkBridge, frame);
+            window, options, webviewTemp, sessionBridge, new WorkBridge(session, dataDirectory), analysisBridge, hmedBridge,
+            linkBridge, frame, updateBridge);
         analysisBridge.Progress = hmedBridge.Progress = linkBridge.Progress = host.NotifyProgress;
         session.Locked += host.NotifyLocked;
         var lockMonitor = SystemLockMonitor.Start(reason => session.Lock(reason));
@@ -181,6 +195,10 @@ public static class Program
             return null;
         }
     }
+
+    /// <summary>Phiên bản dạng SemVer cho bộ cập nhật (bỏ phần +commit); không đọc được thì coi như 0.0.0.</summary>
+    private static string UpdateVersion(string informational) =>
+        SemVersion.TryParse(informational, out var version) ? version.ToString() : "0.0.0";
 
     /// <summary>Thư mục tạm còn sót khi lần chạy trước bị dừng đột ngột; thư mục đang dùng (bị khóa) được bỏ qua.</summary>
     private static void RemoveStaleWebviewFolders(string root)
@@ -357,7 +375,7 @@ internal static class WebAssets
 /// <summary>Xử lý tin nhắn từ giao diện: { id, method, params } → { id, result } hoặc { id, error }.</summary>
 internal sealed class BridgeHost(
     PhotinoWindow window, Options options, string webviewTemp, SessionBridge session, WorkBridge work, AnalysisBridge analysis, HmedBridge hmed,
-    LinkBridge link, WindowFrame frame)
+    LinkBridge link, WindowFrame frame, UpdateBridge update)
 {
     public static string AppVersion =>
         typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
@@ -390,6 +408,18 @@ internal sealed class BridgeHost(
         if (method == "data.import")
         {
             Import(id, p);
+            return;
+        }
+
+        if (UpdateBridge.BackgroundMethods.Contains(method))
+        {
+            UpdateBackground(id, method);
+            return;
+        }
+
+        if (UpdateBridge.RestartMethods.Contains(method))
+        {
+            UpdateRestart(id, method);
             return;
         }
 
@@ -447,6 +477,7 @@ internal sealed class BridgeHost(
             session.Handles(method) ? session.Invoke(method, p)
             : work.Handles(method) ? work.Invoke(method, p)
             : WindowFrame.Handles(method) ? frame.Invoke(method, p)
+            : UpdateBridge.Handles(method) ? update.Invoke(method, p)
             : method switch
             {
                 "host.info" => HostInfo(),
@@ -497,6 +528,99 @@ internal sealed class BridgeHost(
 
     private int importing;
     private int exporting;
+
+    /// <summary>
+    /// <c>update.check</c>, <c>update.download</c>, <c>update.openFile</c>: chạy ở luồng nền, trả kết quả trên luồng giao diện.
+    /// Hộp thoại chọn tệp mở từ luồng nền (Photino chuyển về luồng giao diện), như <c>data.import</c>. Xong thì báo thêm sự kiện
+    /// <c>update.changed</c>.
+    /// </summary>
+    private void UpdateBackground(int id, string method)
+    {
+        Task<JsonNode?> task;
+        try
+        {
+            task = update.Start(method, PickUpdateFile, NotifyUpdateProgress);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Respond(id, method, () => throw ex);
+            return;
+        }
+
+        _ = task.ContinueWith(t =>
+        {
+            try
+            {
+                // update.changed: thẻ Cập nhật mở lại giữa chừng (rời Cài đặt trong lúc tải) cũng biết đã xong.
+                var changed = new JsonObject { ["event"] = "update.changed", ["payload"] = null }.ToJsonString();
+                window.Invoke(() =>
+                {
+                    Respond(id, method, () => t.IsFaulted ? throw t.Exception!.InnerException! : t.Result);
+                    window.SendWebMessage(changed);
+                });
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+            {
+                // Cửa sổ đang đóng.
+            }
+        }, TaskScheduler.Default);
+    }
+
+    private string? PickUpdateFile()
+    {
+        var paths = window.ShowOpenFile("Chọn tệp cập nhật HEAD", null, false, [("Tệp cập nhật HEAD (.headupdate)", ["*.headupdate"])]);
+        return paths is { Length: > 0 } && !string.IsNullOrEmpty(paths[0]) ? paths[0] : null;
+    }
+
+    /// <summary>
+    /// <c>update.apply</c>, <c>update.rollback</c>: đặt bản mới (hoặc bản cũ), chạy nó với cùng tham số dòng lệnh, rồi đóng
+    /// cửa sổ. Bản vừa chạy tự xác nhận khi mở được CSDL.
+    /// </summary>
+    private void UpdateRestart(int id, string method)
+    {
+        AppLocation location;
+        try
+        {
+            location = update.PrepareRestart(method);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Respond(id, method, () => ex is IOException or UnauthorizedAccessException
+                ? throw new BridgeException("update.install", "Không đặt được bản mới: " + ex.Message)
+                : throw ex);
+            return;
+        }
+
+        try
+        {
+            UpdateInstaller.Launch(location, Environment.GetCommandLineArgs().Skip(1));
+        }
+        catch (Exception ex) when (ex is UpdateException or System.ComponentModel.Win32Exception or IOException)
+        {
+            // Bản mới đã ở đúng chỗ: người dùng mở lại HEAD bằng tay.
+            Console.Error.WriteLine($"[update] launch: {ex.GetType().Name}: {ex.Message}");
+        }
+
+        Respond(id, method, () => new JsonObject { ["restarting"] = true });
+        window.Close();
+    }
+
+    /// <summary>Sự kiện <c>update.progress { received, total }</c> khi tải bản mới (gọi từ luồng nền).</summary>
+    private void NotifyUpdateProgress(long received, long total)
+    {
+        var message = new JsonObject
+        {
+            ["event"] = "update.progress",
+            ["payload"] = new JsonObject { ["received"] = received, ["total"] = total },
+        }.ToJsonString();
+        try
+        {
+            window.Invoke(() => window.SendWebMessage(message));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+        {
+        }
+    }
 
     /// <summary>
     /// Lệnh xuất tệp (<c>analysis.exportReport</c>, <c>analysis.exportQuality</c>, <c>analysis.exportDedup</c>,

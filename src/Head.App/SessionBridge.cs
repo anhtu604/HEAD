@@ -38,6 +38,9 @@ internal sealed class SessionBridge(SessionManager session)
         "ui.loadSeconds.hivinfo", "ui.loadSeconds.hmed", "ui.loadSeconds.link",
     };
 
+    /// <summary>Gọi khi mở được CSDL (mở khóa, tạo tài khoản): bộ cập nhật xác nhận bản vừa cập nhật chạy đạt.</summary>
+    public Action? Opened { get; set; }
+
     /// <summary>Phiên đang mở khóa (CSDL mở).</summary>
     public bool Unlocked => session.State == SessionState.Unlocked;
 
@@ -51,9 +54,9 @@ internal sealed class SessionBridge(SessionManager session)
             return method switch
             {
                 "session.status" => Status(),
-                "session.create" => Create(p),
-                "session.unlock" => Unlock(session.Unlock(Required(p, "password"))),
-                "session.unlockRecovery" => Unlock(session.UnlockWithRecovery(Required(p, "code"))),
+                "session.create" => AfterOpen(Create(p)),
+                "session.unlock" => AfterOpen(Unlock(session.Unlock(Required(p, "password")))),
+                "session.unlockRecovery" => AfterOpen(Unlock(session.UnlockWithRecovery(Required(p, "code")))),
                 "session.setNewPassword" => Done(() => session.SetNewPassword(Required(p, "password"))),
                 "session.changePassword" => Done(() => session.ChangePassword(Required(p, "current"), Required(p, "password"))),
                 "session.regenerateRecovery" => new JsonObject { ["recoveryCode"] = session.RegenerateRecovery() },
@@ -71,6 +74,22 @@ internal sealed class SessionBridge(SessionManager session)
         {
             throw new BridgeException(ex.Code, ex.Message);
         }
+        catch (Head.Data.MigrationFailedException)
+        {
+            // CSDL đã được trả về bản sao lưu trước khi nâng (HeadDatabase.Open). Giao diện hỏi update.status: vừa cập nhật thì
+            // đề nghị quay về bản cũ (thiết kế 15.1, bước 6).
+            throw new BridgeException("db.migration", "Bản HEAD này không chuyển được dữ liệu trên máy. Dữ liệu đã được khôi phục như trước khi mở.");
+        }
+    }
+
+    private JsonObject AfterOpen(JsonObject result)
+    {
+        if (session.State == SessionState.Unlocked)
+        {
+            Opened?.Invoke();
+        }
+
+        return result;
     }
 
     private JsonObject Status() => new()

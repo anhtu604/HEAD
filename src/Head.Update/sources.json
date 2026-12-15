@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "channel": "stable",
+  "sources": [
+    {
+      "name": "GitHub",
+      "manifest": "https://github.com/anhtu604/HEAD-releases/releases/latest/download/release.json",
+      "signature": "https://github.com/anhtu604/HEAD-releases/releases/latest/download/release.json.sig",
+      "packages": "https://github.com/anhtu604/HEAD-releases/releases/download/v{version}/"
+    }
+  ]
+}

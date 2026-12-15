@@ -73,6 +73,8 @@ public sealed class HeadDatabase : IDisposable
     /// <summary>Phiên bản lược đồ mới nhất.</summary>
     public static int LatestVersion => Migrations.Length;
 
+    internal static string[] CurrentMigrations => Migrations;
+
     private HeadDatabase(SqliteConnection connection) => Connection = connection;
 
     /// <summary>Kết nối đang mở. Mọi kho dữ liệu dùng chung kết nối này.</summary>
@@ -91,15 +93,37 @@ public sealed class HeadDatabase : IDisposable
     /// Ném <see cref="WrongKeyException"/> khi khóa không mở được tệp.
     /// </summary>
     /// <param name="appVersion">Phiên bản ứng dụng, ghi vào <c>meta</c> khi tạo CSDL.</param>
-    public static HeadDatabase Open(string directory, ReadOnlySpan<byte> key, string appVersion, DateTimeOffset now)
+    public static HeadDatabase Open(string directory, ReadOnlySpan<byte> key, string appVersion, DateTimeOffset now) =>
+        Open(directory, key, appVersion, now, Migrations);
+
+    /// <summary>
+    /// Như <see cref="Open(string, ReadOnlySpan{byte}, string, DateTimeOffset)"/> với danh sách migration cho trước (kiểm thử).
+    /// Một bước migration lỗi: đóng CSDL, chép bản sao lưu vừa tạo đè lên <c>head.db</c> (bỏ WAL), ném
+    /// <see cref="MigrationFailedException"/> (thiết kế 15.1, bước 6: bản mới không mở được dữ liệu thì quay về bản cũ).
+    /// </summary>
+    internal static HeadDatabase Open(string directory, ReadOnlySpan<byte> key, string appVersion, DateTimeOffset now, string[] migrations)
     {
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, FileName);
         var connection = EncryptedDatabase.Open(path, key);
+        string? backup = null;
+        var from = 0;
         try
         {
-            Migrate(connection, directory, appVersion, now);
+            from = SchemaVersion(connection);
+            Migrate(connection, directory, appVersion, now, migrations, out backup);
             return new HeadDatabase(connection);
+        }
+        catch (Exception ex) when (backup is not null && ex is SqliteException or IOException)
+        {
+            EncryptedDatabase.Close(connection);
+            foreach (var suffix in new[] { "-wal", "-shm" })
+            {
+                File.Delete(path + suffix);
+            }
+
+            File.Copy(backup, path, overwrite: true);
+            throw new MigrationFailedException(from, migrations.Length, ex);
         }
         catch
         {
@@ -116,31 +140,33 @@ public sealed class HeadDatabase : IDisposable
         return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
-    private static void Migrate(SqliteConnection connection, string directory, string appVersion, DateTimeOffset now)
+    private static void Migrate(
+        SqliteConnection connection, string directory, string appVersion, DateTimeOffset now, string[] migrations, out string? backup)
     {
+        backup = null;
         var version = SchemaVersion(connection);
-        if (version > LatestVersion)
+        if (version > migrations.Length)
         {
-            throw new InvalidOperationException($"CSDL có lược đồ {version}, mới hơn phiên bản ứng dụng này hỗ trợ ({LatestVersion}).");
+            throw new InvalidOperationException($"CSDL có lược đồ {version}, mới hơn phiên bản ứng dụng này hỗ trợ ({migrations.Length}).");
         }
 
-        if (version == LatestVersion)
+        if (version == migrations.Length)
         {
             return;
         }
 
         if (version > 0)
         {
-            Backup(connection, directory, version, now);
+            backup = Backup(connection, directory, version, now);
         }
 
-        for (var v = version; v < LatestVersion; v++)
+        for (var v = version; v < migrations.Length; v++)
         {
             using var transaction = connection.BeginTransaction();
             using (var command = connection.CreateCommand())
             {
                 command.Transaction = transaction;
-                command.CommandText = Migrations[v] + $"\nPRAGMA user_version = {v + 1};";
+                command.CommandText = migrations[v] + $"\nPRAGMA user_version = {v + 1};";
                 command.ExecuteNonQuery();
             }
 
@@ -161,7 +187,7 @@ public sealed class HeadDatabase : IDisposable
     /// <summary>
     /// Sao lưu <c>head.db</c> trước khi nâng lược đồ: dồn WAL vào tệp chính rồi chép tệp (các trang vẫn được mã hóa).
     /// </summary>
-    private static void Backup(SqliteConnection connection, string directory, int version, DateTimeOffset now)
+    private static string Backup(SqliteConnection connection, string directory, int version, DateTimeOffset now)
     {
         using (var command = connection.CreateCommand())
         {
@@ -172,7 +198,9 @@ public sealed class HeadDatabase : IDisposable
         var backupDir = Path.Combine(directory, BackupFolder);
         Directory.CreateDirectory(backupDir);
         var name = $"head-v{version}-{now.UtcDateTime:yyyyMMdd'T'HHmmss'Z'}.db";
-        File.Copy(Path.Combine(directory, FileName), Path.Combine(backupDir, name), overwrite: true);
+        var backup = Path.Combine(backupDir, name);
+        File.Copy(Path.Combine(directory, FileName), backup, overwrite: true);
+        return backup;
     }
 
     /// <summary>Thời điểm dạng ISO 8601 UTC, như mọi cột thời gian của CSDL.</summary>
@@ -187,4 +215,15 @@ public sealed class HeadDatabase : IDisposable
             Connection = null!;
         }
     }
+}
+
+/// <summary>
+/// Nâng lược đồ CSDL lỗi; <c>head.db</c> đã được trả về bản sao lưu trước khi nâng (lược đồ <see cref="FromVersion"/>).
+/// </summary>
+public sealed class MigrationFailedException(int fromVersion, int toVersion, Exception inner)
+    : Exception($"Không nâng được lược đồ CSDL từ {fromVersion} lên {toVersion}; đã khôi phục bản sao lưu.", inner)
+{
+    public int FromVersion { get; } = fromVersion;
+
+    public int ToVersion { get; } = toVersion;
 }

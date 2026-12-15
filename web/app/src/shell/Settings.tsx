@@ -1,5 +1,5 @@
-// Cài đặt (concept 9): phần đã có lõi C# — giao diện, tự khóa, tài khoản, mã khôi phục, phiên bản, đặt lại ứng dụng.
-// Số nhập tay, cấu hình và cập nhật được thêm khi có phần lõi tương ứng.
+// Cài đặt (concept 9): phần đã có lõi C# — giao diện, tự khóa, tài khoản, mã khôi phục, cập nhật (concept CapNhat), đặt lại
+// ứng dụng. Số nhập tay và cấu hình được thêm khi có phần lõi tương ứng.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { BridgeRequestError, type Bridge } from "../bridge";
 import type { HostInfo } from "../host";
@@ -7,6 +7,7 @@ import { IDLE_CHOICES, passwordChecks, recoveryGroups, sessionErrorText, type Se
 import { Button, Card, Dialog, Field, Segmented, Switch } from "../ui/controls";
 import { NavIcon } from "../ui/icons";
 import type { TierSelection } from "../work/work";
+import { UpdateCard } from "./UpdateCard";
 
 /** Yêu cầu từ menu tài khoản trên thanh tiêu đề: mở hộp Đổi mật khẩu, hoặc cuộn tới phần Tài khoản. n tăng mỗi lần bấm. */
 export type SettingsRequest = { open: "password" | "account" | null; n: number };
@@ -158,9 +159,7 @@ export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged
       </Card>
       </div>
 
-      <Card title="Phiên bản" className="gap-0 pb-1.5">
-        <Row title={`HEAD ${host?.appVersion ?? ""}`} sub={host ? `${host.runtime} · ${host.webview}` : undefined} />
-      </Card>
+      <UpdateCard bridge={bridge} host={host} />
 
       <section className="flex flex-col rounded-card bg-surface px-6 pt-4 pb-1.5 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-alarm)_35%,transparent)]">
         <Row title="Đặt lại ứng dụng" sub="Xóa dữ liệu đã nạp, cài đặt và tài khoản trên máy này. Không hoàn tác được.">

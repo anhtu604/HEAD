@@ -58,7 +58,7 @@
 | QĐ-04 | Có đăng nhập và quản lý phiên | 11/12/2026 | Bảo vệ dữ liệu khi máy đang bật |
 | QĐ-05 | Mỗi bản cài một người dùng; không có tài khoản quản trị cố định; tài khoản tạo ở lần chạy đầu | 11/12/2026 | Máy cài HEAD là máy cá nhân |
 | QĐ-06 | Quên mật khẩu thì đặt lại ứng dụng và nạp lại dữ liệu; mã khôi phục là tùy chọn | 11/12/2026 | Dữ liệu ca bệnh chỉ là bản sao của HIV INFO |
-| QĐ-07 | Cập nhật chỉ từ máy chủ, chỉ khi người dùng bấm nút | 11/12/2026 | Giữ nguyên tắc ngoại tuyến |
+| QĐ-07 | Cập nhật chỉ khi người dùng bấm nút, từ nguồn phát hành hoặc từ tệp `.headupdate` (sửa 15/12/2026: thêm cập nhật từ tệp cho máy không có mạng) | 11/12/2026 | Giữ nguyên tắc ngoại tuyến |
 | QĐ-08 | Không dùng khóa khôi phục do đơn vị giữ | 11/12/2026 | Tránh một khóa mở được mọi máy |
 | QĐ-09 | Chưa hỗ trợ tệp `.xls` (Excel 97-2003); HEAD 2.0 báo lỗi và hướng dẫn lưu lại dạng `.xlsx` (KB-01) | 11/12/2026 | HIV INFO xuất `.xlsx`; bộ đọc `.xls` của SheetJS là khối chuyển mã lớn |
 | QĐ-10 | Bộ cập nhật tự viết, không dùng Velopack; bản phát hành ký Ed25519, ứng dụng chỉ cài gói có chữ ký đúng (mục 15.1) | 15/12/2026 | Chưa có chứng thư ký mã; gói phải xác thực được dù đặt ở nguồn nào, kể cả tệp chép tay cho máy không có mạng |
@@ -863,7 +863,7 @@ Nhật ký Serilog chỉ ghi sự kiện, thời gian xử lý, số dòng, mã 
 
 ## 15. Cập nhật, đóng gói và phát hành
 
-### 15.1. Cập nhật (QĐ-10; bản đề xuất 15/12/2026, concept `docs/concept/CapNhat.html` chờ duyệt)
+### 15.1. Cập nhật (QĐ-10; concept `docs/concept/CapNhat.html` duyệt 15/12/2026, đã dựng)
 
 Bộ cập nhật tự viết. Độ tin cậy của bản phát hành nằm ở chữ ký Ed25519 của HEAD, không ở máy chủ: gói đặt ở đâu (máy
 chủ, bản sao, tệp chép qua USB hay thư điện tử) cũng được kiểm tra như nhau, ai thay tệp trên đường đi thì ứng dụng từ chối.
@@ -903,21 +903,41 @@ chủ, bản sao, tệp chép qua USB hay thư điện tử) cũng được ki�
    và bản sao, CH-01), qua HTTPS, proxy của hệ thống. Yêu cầu không mang thông tin về người dùng, tuyến, địa bàn hay máy.
 3. Kiểm tra chữ ký bằng một trong hai khóa nhúng; chỉ nhận `product` HEAD, kênh đang dùng và phiên bản mới hơn bản đang
    chạy (chặn quay về bản cũ có lỗ hổng).
-4. Có bản mới: hiện phiên bản, ngày, cỡ, ghi chú. Người dùng chọn tải; tải vào `updates/<version>/` trong thư mục dữ liệu,
-   có tiến độ, hủy được; kiểm tra cỡ và SHA-256 theo tệp mô tả đã ký.
+4. Có bản mới: hiện phiên bản, ngày, cỡ, ghi chú. Người dùng chọn tải; tải vào `updates/staged/` trong thư mục dữ liệu
+   (kèm tệp mô tả, chữ ký và nguồn), có tiến độ, hủy được; kiểm tra cỡ và SHA-256 theo tệp mô tả đã ký. Bản đã tải được
+   kiểm tra lại khi mở ứng dụng và ngay trước khi cài.
 5. "Khởi động lại để cập nhật": phiên làm việc khóa như khi tự khóa; ứng dụng đổi tên tệp chạy đang dùng thành bản cũ, đặt
    tệp mới vào đúng chỗ (Windows, Ubuntu: tệp chạy; macOS: cả gói `HEAD.app`), chạy bản mới rồi thoát. Tệp do ứng dụng
    tự tải không mang dấu "tải từ Internet" nên Gatekeeper, SmartScreen không hỏi lại.
-6. Lần chạy đầu của bản mới: sao lưu `head.db`, chạy migration (mục 10.4). Đạt: xóa bản cũ, báo "Đã cập nhật lên HEAD …".
-   Migration lỗi: khôi phục bản sao lưu, đặt lại tệp chạy cũ, mở bản cũ và báo lỗi.
+6. Lần chạy đầu của bản mới: sao lưu `head.db`, chạy migration (mục 10.4) khi mở khóa. Đạt: xóa bản cũ, báo "Đã cập nhật
+   lên HEAD …" (thông báo nhỏ, tự ẩn; "Xem thay đổi" mở ghi chú). Migration lỗi: `HeadDatabase` chép bản sao lưu đè lên
+   `head.db` (lỗi `db.migration`), màn Mở khóa hỏi "Quay về bản …": đặt lại tệp chạy cũ, chạy bản cũ; bản cũ báo "Chưa cập
+   nhật được" một lần. Trạng thái nằm ở `updates/state.json` (`applied` → `confirmed` hoặc `rolledBack`, xóa sau khi báo).
 7. Thư mục chứa HEAD không ghi được (ví dụ cài trong Program Files hay Applications không có quyền): báo và chỉ chỗ tải
    gói để thay bằng tay.
 
 **Quy trình phát hành:** tăng `<Version>`, chạy `build/publish.ps1`, chạy `tools/Head.Release pack` (nhập mật khẩu khóa,
-ghi chú phát hành), đưa thư mục phát hành lên nguồn, gửi tệp `.headupdate` cho đơn vị không có mạng. Viết thành
-`docs/PHAT_HANH.md` khi làm.
+ghi chú phát hành), đưa thư mục phát hành lên nguồn, gửi tệp `.headupdate` cho đơn vị không có mạng. Chi tiết, kể cả việc
+sinh khóa lần đầu: `docs/PHAT_HANH.md`.
 
-Nguồn phát hành: repo `anhtu604/HEAD` ở chế độ riêng tư, nên ứng dụng không tải trực tiếp được nếu không nhúng token. Cần chọn một repo công khai chỉ chứa bản phát hành, hoặc máy chủ tĩnh của đơn vị (câu hỏi mở CH-01). Vì gói được ký, có thể dùng cả hai: một nguồn chính và một bản sao.
+**Lựa chọn đã duyệt (15/12/2026, cả bốn theo đề xuất A):** nguồn phát hành là repo GitHub công khai `anhtu604/HEAD-releases`
+chỉ chứa bản phát hành (CH-01; repo chính `anhtu604/HEAD` vẫn riêng tư; khai báo ở `src/Head.Update/sources.json`, thêm máy
+chủ của đơn vị làm bản sao về sau không cần đổi mã); có cập nhật từ tệp (sửa QĐ-07); nhúng hai khóa, chính và dự phòng;
+`minimumVersion` chỉ cảnh báo trong thẻ Cập nhật.
+
+**Đã dựng (15/12/2026):** `Head.Update`, `Head.Release` (`keygen`, `trust`, `pack`, `verify`), `UpdateBridge`
+(`update.status`, `check`, `download` với sự kiện `update.progress`, `cancel`, `openFile`, `discard`, `apply`, `rollback`,
+`ack`; sự kiện `update.changed` khi việc nền xong), thẻ Cập nhật thay thẻ Phiên bản trong Cài đặt, hộp xác nhận cài từ tệp,
+thông báo sau khi cập nhật, hộp "Chưa cập nhật được". Chỉ bản phát hành một tệp mới cập nhật tại chỗ; bản dựng phát triển
+hiện lý do và khóa các nút. `keys.json` còn rỗng cho đến khi người phát hành sinh khóa thật: khi đó ứng dụng báo chưa nhận
+được bản cập nhật. Kiểm thử: `tests/Head.Update.Tests` (SemVer, chữ ký với khóa chính, dự phòng, khóa lạ, sửa byte; tệp
+khóa và mật khẩu sai; tệp mô tả sai sản phẩm, kênh, tên tệp; tệp `.headupdate` cũ hơn, sai hệ điều hành, gói bị thay, chữ
+ký lạ; cài, xác nhận cho tệp chạy và gói `.app`, quay về bản cũ; nguồn mạng giả với nguồn dự phòng, tải lệch mã băm, mất mạng),
+`HeadDatabaseTests` (migration lỗi trả về bản sao lưu), `web/app/src/work/update.test.ts`, máy chủ giả `?update=` (dev).
+Thử thật trên Windows với khóa thử (`-p:HeadUpdateKeys=`): bản 2.0.98 cài tệp `.headupdate` của 2.0.99, tự khởi động bản
+mới, mở khóa đạt, xóa bản cũ. Lần thử đầu tìm ra lỗi: sau khi đổi tên tệp chạy một tệp, bản cũ không nạp thêm được thư
+viện từ gói (đường dẫn đã là bản mới), nên không chạy được bản mới; `UpdateInstaller.PreloadAssemblies` nạp sẵn trước khi
+hoán đổi. Chưa thử thật: quay về bản cũ sau migration lỗi (chưa có migration thứ hai), macOS và Ubuntu (cần máy thật).
 
 ### 15.2. Gói phát hành
 
@@ -1089,7 +1109,7 @@ Trong suốt P0–P6, HEAD 1.0 vẫn là bản người dùng đang dùng.
 
 | Mã | Câu hỏi | Cần trả lời trước |
 |---|---|---|
-| CH-01 | Nguồn phát hành: repo công khai chỉ chứa bản phát hành, hay máy chủ tĩnh của đơn vị? | P5 |
+| CH-01 | Nguồn phát hành: repo công khai chỉ chứa bản phát hành, hay máy chủ tĩnh của đơn vị? Đã chọn 15/12/2026: repo công khai `anhtu604/HEAD-releases` (mục 15.1) | P5 |
 | CH-02 | Windows 10 thiếu WebView2: nhúng bản Fixed Version hay yêu cầu cài trước? | P5 |
 | CH-03 | Đơn vị nào đứng tên chứng thư ký mã Windows và tài khoản Apple Developer? | P5 |
 | CH-04 | Biên bản V29 hiện là tệp HTML ngoài repo chứa biên bản thật. HEAD 2.0 chuyển thành mẫu trong ứng dụng (không chứa dữ liệu thật) hay giữ dạng tệp nạp ngoài? | P4 |

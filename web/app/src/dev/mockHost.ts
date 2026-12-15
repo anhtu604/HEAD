@@ -16,6 +16,7 @@ import { checkMapPictures, mockExport, mockReports } from "./mockReports";
 import { mockRecord, mockRecords } from "./mockRecords";
 import type { PhcrParams } from "../work/issues";
 import type { Transport } from "../bridge";
+import { createMockUpdate } from "./mockUpdate";
 
 type Account = { name: string; password: string; recovery: string | null };
 
@@ -177,6 +178,8 @@ export function mockTransport(): Transport {
   const norm = (s: string) =>
     [...s.toUpperCase()].map((c) => (c === "O" ? "0" : c === "I" || c === "L" ? "1" : c)).filter((c) => ALPHABET.includes(c)).join("");
   const emit = (event: string, payload: unknown) => setTimeout(() => handler(JSON.stringify({ event, payload })), 0);
+  const updateMode = params.get("update");
+  const update = createMockUpdate(updateMode, updateMode === "done" || updateMode === "migration" ? "2.0.1" : "2.0.0", emit, (code, message) => new SessionError(code, message));
   const lock = (reason: string) => {
     if (!unlocked) return;
     unlocked = false;
@@ -247,7 +250,11 @@ export function mockTransport(): Transport {
       unlocked = true;
       return { recoveryCode: recovery ? fmt(recovery) : null };
     },
-    "session.unlock": (p) => unlockWith(String(p.password), false),
+    "session.unlock": (p) => {
+      if (account && p.password === account.password && update.takeMigrationFailure())
+        throw new SessionError("db.migration", "Bản HEAD này không chuyển được dữ liệu trên máy. Dữ liệu đã được khôi phục như trước khi mở.");
+      return unlockWith(String(p.password), false);
+    },
     "session.unlockRecovery": (p) => unlockWith(String(p.code), true),
     "session.setNewPassword": (p) => {
       requireOpen();
@@ -395,6 +402,7 @@ export function mockTransport(): Transport {
       if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
       return mockReports((p as Partial<AnalysisQuery>).cutoff ?? null, (tier?.id as string | undefined) ?? null);
     },
+    ...update.sync,
     "app.copyText": (p) => {
       requireOpen();
       void navigator.clipboard?.writeText(String(p.text ?? "")).catch(() => {});
@@ -621,6 +629,11 @@ export function mockTransport(): Transport {
       };
       if (method === "data.import") {
         importAsync(params ?? {}).then((result) => handler(JSON.stringify({ id, result })), fail);
+        return;
+      }
+      const updateAsync = update.async[method];
+      if (updateAsync) {
+        updateAsync().then((result) => handler(JSON.stringify({ id, result })), fail);
         return;
       }
       const answer = () => {

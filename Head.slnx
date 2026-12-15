@@ -8,6 +8,7 @@
     <Project Path="src/Head.Import/Head.Import.csproj" />
     <Project Path="src/Head.Security/Head.Security.csproj" />
     <Project Path="src/Head.Session/Head.Session.csproj" />
+    <Project Path="src/Head.Update/Head.Update.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Head.App.Tests/Head.App.Tests.csproj" />
@@ -15,9 +16,11 @@
     <Project Path="tests/Head.Parity.Tests/Head.Parity.Tests.csproj" />
     <Project Path="tests/Head.Security.Tests/Head.Security.Tests.csproj" />
     <Project Path="tests/Head.Session.Tests/Head.Session.Tests.csproj" />
+    <Project Path="tests/Head.Update.Tests/Head.Update.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/Head.Bench/Head.Bench.csproj" />
     <Project Path="tools/Head.MacApp/Head.MacApp.csproj" />
+    <Project Path="tools/Head.Release/Head.Release.csproj" />
   </Folder>
 </Solution>

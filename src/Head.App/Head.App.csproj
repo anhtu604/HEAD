@@ -32,6 +32,7 @@
     <ProjectReference Include="..\Head.Data\Head.Data.csproj" />
     <ProjectReference Include="..\Head.Security\Head.Security.csproj" />
     <ProjectReference Include="..\Head.Session\Head.Session.csproj" />
+    <ProjectReference Include="..\Head.Update\Head.Update.csproj" />
   </ItemGroup>
   <!--
     Giao diện web (web/app/dist) được nhúng vào tệp chạy và phục vụ qua app://head/. Khi mã web (src, index.html, cấu hình)
