@@ -34,7 +34,7 @@ cd web/app && npm ci && cd ../..
 dotnet run --project src/Head.App
 ```
 
-Lần chạy đầu tạo tài khoản; mỗi bản cài có một người dùng. Dữ liệu nằm ở `%LOCALAPPDATA%\HEAD` (Windows), `~/Library/Application Support/HEAD` (macOS) hoặc `~/.local/share/head` (Ubuntu). Tham số `--data-dir <thư mục>` dùng thư mục dữ liệu khác, `--devtools` mở công cụ phát triển của webview.
+Lần chạy đầu tạo tài khoản; mỗi bản cài có một người dùng. Dữ liệu nằm ở `%LOCALAPPDATA%\HEAD` (Windows), `~/Library/Application Support/HEAD` (macOS) hoặc `~/.local/share/head` (Ubuntu). Tham số `--data-dir <thư mục>` dùng thư mục dữ liệu khác, `--devtools` mở công cụ phát triển của webview. Mỗi thư mục dữ liệu chỉ chạy một HEAD: mở thêm lần nữa thì cửa sổ đang chạy hiện lên.
 
 ## Dựng bản phát hành
 

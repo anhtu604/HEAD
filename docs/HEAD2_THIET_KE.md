@@ -458,6 +458,11 @@ Phần lõi đã làm ở P1 (`Head.Session.SessionManager`, chưa có giao di�
   - Giao diện không dùng các kho lưu trữ này; dữ liệu ca chỉ đi qua cầu nối.
 - Trên macOS, Photino kết thúc tiến trình khi đóng cửa sổ: mã sau `WaitForClose()` không chạy và mã thoát luôn là 0. Mọi việc khi đóng (khóa phiên, xóa khóa khỏi bộ nhớ, đóng CSDL, xóa thư mục tạm) phải làm trong trình xử lý sự kiện đóng cửa sổ, không đặt sau `WaitForClose()`.
 - Tắt DevTools ở bản phát hành.
+- Mỗi thư mục dữ liệu chỉ một HEAD chạy (`SingleInstance`, dựng 15/12/2026). Hai tiến trình cùng mở `head.db` thì phiên, tự khóa và việc ghi giẫm lên nhau.
+  - Khóa: tệp `head.lock` trong thư mục dữ liệu, mở độc quyền (`FileShare.None`; trên macOS và Ubuntu .NET dùng `flock`). Hệ điều hành nhả khóa khi tiến trình thoát, kể cả khi bị tắt ngang, nên không có khóa sót lại. Khóa theo thư mục dữ liệu chứ không theo tệp chạy: hai bản HEAD đặt ở hai chỗ vẫn dùng chung dữ liệu nên cũng bị chặn; `--data-dir` khác thì chạy song song được (kiểm thử, CI).
+  - Mở lần thứ hai: bản mới gửi "show" qua kênh nội bộ (named pipe trên Windows, Unix socket trên macOS và Ubuntu; tên là mã băm của đường dẫn thư mục dữ liệu; chỉ người dùng hiện tại kết nối được), rồi thoát với mã 0. Bản đang chạy bỏ thu nhỏ và đưa cửa sổ lên trước (Windows: `AllowSetForegroundWindow` ở bản mới, `SetForegroundWindow` ở bản đang chạy; macOS, Ubuntu: tạm đặt cửa sổ trên cùng). Không kết nối được trong 3 giây (bản kia đang khởi động hoặc bị treo) thì bản mới chỉ ghi một dòng vào stderr và thoát.
+  - Khởi động lại để cập nhật hoặc quay về bản cũ (mục 15.1): bản cũ nhả khóa ngay trước khi chạy bản mới (phiên đã khóa, CSDL đã đóng) và chạy bản mới kèm `--restarted`; bản mới chờ khóa tối đa 15 giây thay vì coi mình là bản thứ hai.
+  - Đã thử thật trên Windows: mở hai lần thì bản sau thoát sau khoảng 0,35 giây và cửa sổ đang thu nhỏ của bản đầu hiện lên; cập nhật từ tệp `.headupdate` vẫn khởi động lại đúng. Chưa thử trên macOS và Ubuntu.
 
 **Giao thức cầu nối:** tin nhắn JSON qua `window.external.sendMessage` và `receiveMessage` của Photino.
 
@@ -907,7 +912,8 @@ chủ, bản sao, tệp chép qua USB hay thư điện tử) cũng được ki�
    (kèm tệp mô tả, chữ ký và nguồn), có tiến độ, hủy được; kiểm tra cỡ và SHA-256 theo tệp mô tả đã ký. Bản đã tải được
    kiểm tra lại khi mở ứng dụng và ngay trước khi cài.
 5. "Khởi động lại để cập nhật": phiên làm việc khóa như khi tự khóa; ứng dụng đổi tên tệp chạy đang dùng thành bản cũ, đặt
-   tệp mới vào đúng chỗ (Windows, Ubuntu: tệp chạy; macOS: cả gói `HEAD.app`), chạy bản mới rồi thoát. Tệp do ứng dụng
+   tệp mới vào đúng chỗ (Windows, Ubuntu: tệp chạy; macOS: cả gói `HEAD.app`), nhả khóa thư mục dữ liệu (mục 12.1),
+   chạy bản mới kèm `--restarted` rồi thoát. Tệp do ứng dụng
    tự tải không mang dấu "tải từ Internet" nên Gatekeeper, SmartScreen không hỏi lại.
 6. Lần chạy đầu của bản mới: sao lưu `head.db`, chạy migration (mục 10.4) khi mở khóa. Đạt: xóa bản cũ, báo "Đã cập nhật
    lên HEAD …" (thông báo nhỏ, tự ẩn; "Xem thay đổi" mở ghi chú). Migration lỗi: `HeadDatabase` chép bản sao lưu đè lên

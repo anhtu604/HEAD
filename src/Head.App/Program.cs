@@ -21,6 +21,7 @@ namespace Head.App;
 ///   --data-dir &lt;thư mục&gt;   dùng thư mục dữ liệu khác thư mục mặc định (kiểm thử)
 ///   --session-probe        tạo tài khoản thử với mật khẩu ngẫu nhiên trong thư mục dữ liệu rỗng và để phiên mở, để kiểm
 ///                          tra việc đóng CSDL khi đóng cửa sổ (sau khi thoát không còn tệp head.db-wal)
+///   --restarted            lần chạy do bộ cập nhật khởi động lại: chờ bản cũ nhả khóa thư mục dữ liệu (SingleInstance)
 /// </summary>
 public static class Program
 {
@@ -38,6 +39,19 @@ public static class Program
     {
         var options = Options.Parse(args);
         var dataDirectory = options.DataDirectory ?? AppPaths.DataDirectory;
+
+        // Mỗi thư mục dữ liệu một HEAD: đã có bản đang chạy thì đưa cửa sổ của nó lên trước rồi thoát.
+        using var instance = SingleInstance.TryAcquire(dataDirectory, options.Restarted ? SingleInstance.RestartWait : TimeSpan.Zero);
+        if (instance is null)
+        {
+            if (!SingleInstance.SignalRunning(dataDirectory, TimeSpan.FromSeconds(3)))
+            {
+                Console.Error.WriteLine("HEAD đang chạy với thư mục dữ liệu này nhưng không phản hồi.");
+            }
+
+            return 0;
+        }
+
         var webviewRoot = Path.Combine(dataDirectory, "webview-tmp");
         RemoveStaleWebviewFolders(webviewRoot);
         var webviewTemp = Path.Combine(webviewRoot, Guid.NewGuid().ToString("N"));
@@ -93,6 +107,17 @@ public static class Program
         // Windows: giao diện tự vẽ thanh tiêu đề (WindowFrame); gắn khi cửa sổ đã có HWND.
         var frame = new WindowFrame(window);
         window.RegisterWindowCreatedHandler((_, _) => frame.Attach());
+        window.RegisterWindowCreatedHandler((_, _) => instance.Listen(() =>
+        {
+            try
+            {
+                window.Invoke(() => SingleInstance.BringToFront(window));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+            {
+                // Cửa sổ đang đóng.
+            }
+        }));
 
         // Bộ cập nhật (thiết kế 15.1): chỉ bản phát hành một tệp mới cập nhật tại chỗ được. Dọn tệp tạm của lần cập nhật trước.
         // Assembly.Location rỗng đúng khi chạy trong gói một tệp: đó là điều cần biết ở đây (IL3000 cảnh báo chính việc này).
@@ -114,6 +139,7 @@ public static class Program
             window, options, webviewTemp, sessionBridge, new WorkBridge(session, dataDirectory), analysisBridge, hmedBridge,
             linkBridge, frame, updateBridge);
         analysisBridge.Progress = hmedBridge.Progress = linkBridge.Progress = host.NotifyProgress;
+        host.BeforeRestart = instance.Release;
         session.Locked += host.NotifyLocked;
         var lockMonitor = SystemLockMonitor.Start(reason => session.Lock(reason));
         window.RegisterWebMessageReceivedHandler((_, message) => host.Handle(message));
@@ -245,7 +271,8 @@ public static class Program
 }
 
 internal sealed record Options(
-    string? ReportPath, bool ExitAfterReport, bool DevTools, int? ExitAfterSeconds, string? EscapeProbe, string? DataDirectory, bool SessionProbe)
+    string? ReportPath, bool ExitAfterReport, bool DevTools, int? ExitAfterSeconds, string? EscapeProbe, string? DataDirectory, bool SessionProbe,
+    bool Restarted = false)
 {
     public static Options Parse(string[] args)
     {
@@ -274,7 +301,8 @@ internal sealed record Options(
         }
 
         return new Options(
-            report, args.Contains("--exit-after-report"), args.Contains("--devtools"), exitAfter, probe, dataDir, args.Contains("--session-probe"));
+            report, args.Contains("--exit-after-report"), args.Contains("--devtools"), exitAfter, probe, dataDir, args.Contains("--session-probe"),
+            args.Contains(SingleInstance.RestartFlag));
     }
 }
 
@@ -381,6 +409,9 @@ internal sealed class BridgeHost(
         typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
 
     public int ExitCode { get; private set; } = 2;
+
+    /// <summary>Gọi ngay trước khi chạy bản mới (hoặc bản cũ khi quay về): nhả khóa thư mục dữ liệu.</summary>
+    public Action? BeforeRestart { get; set; }
 
     public void MarkTimedOut()
     {
@@ -593,7 +624,9 @@ internal sealed class BridgeHost(
 
         try
         {
-            UpdateInstaller.Launch(location, Environment.GetCommandLineArgs().Skip(1));
+            // Nhả khóa thư mục dữ liệu trước (phiên đã khóa, CSDL đã đóng); bản mới chờ khóa nhờ --restarted.
+            BeforeRestart?.Invoke();
+            UpdateInstaller.Launch(location, SingleInstance.RestartArguments(Environment.GetCommandLineArgs().Skip(1)));
         }
         catch (Exception ex) when (ex is UpdateException or System.ComponentModel.Win32Exception or IOException)
         {
