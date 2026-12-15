@@ -98,7 +98,7 @@ internal sealed partial class AnalysisBridge
     public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier)
     {
         if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record" or "analysis.issues"
-            or "analysis.phcrSet" or "analysis.reports" or "analysis.embedCode"))
+            or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.reports" or "analysis.embedCode"))
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
         }
@@ -128,6 +128,13 @@ internal sealed partial class AnalysisBridge
             return () => PhcrJson(settings);
         }
 
+        if (method == "analysis.kvpnSet")
+        {
+            // Số khu vực, cả nước là cài đặt của người dùng như tham số PHCR: lưu ngay, theo cách so sánh của tuyến trong phiên.
+            var saved = SaveKvpn(db, tier, p);
+            return () => saved;
+        }
+
         // Danh sách hồ sơ có định danh: chỉ tuyến được phép (tiers.json allowIdentifiedExports); tuyến lấy từ phiên, không
         // lấy từ giao diện.
         RecordsRequest? list = null;
@@ -142,7 +149,7 @@ internal sealed partial class AnalysisBridge
         }
 
         var embed = method == "analysis.embedCode" ? ParseEmbed(p) : default;
-        var request = AnalysisRequest.Parse(p);
+        var request = AnalysisRequest.Parse(p) with { Kvpn = ReadKvpn(db, tier) };
         var phcr = ReadPhcr(db);
         var today = Today();
         var load = Loader(db, tier, today, stage => Progress?.Invoke("hivinfo", stage));
@@ -295,6 +302,10 @@ internal sealed partial class AnalysisBridge
         var (records, cutoff, period, selection, areaKeys) = Filter(data, request, today);
         var summary = AnalysisSummary.Compute(
             records, data.Epi, data.Quality, data.State, intake.SecondaryRecords.Count, today, withBench: tier?.Id == TierIds.Commune);
+        var charts = ChartInputsFor(data, request, records, cutoff, period, selection, summary);
+        var epi = EpiJson(data, records, summary, selection, period, cutoff);
+        epi["charts"] = ScreenChartsJson(EpiCharts.Epidemic(charts), tier, charts.Compare);
+        epi["compare"] = CompareJson(charts.Kvpn, summary.Epi.Alive, summary.Epi.Dead, request.Kvpn);
 
         return new JsonObject
         {
@@ -311,7 +322,7 @@ internal sealed partial class AnalysisBridge
             ["period"] = PeriodJson(period, cutoff),
             ["dataYears"] = Array(data.DataYears.Select(y => (JsonNode?)y)),
             ["filters"] = FiltersJson(data, selection, areaKeys),
-            ["epi"] = EpiJson(data, records, summary, selection, period, cutoff),
+            ["epi"] = epi,
             ["quality"] = QualityJson(intake.Map, records, summary, period, cutoff),
             ["map"] = MapJson(data, records, selection, today),
         };
@@ -573,6 +584,19 @@ internal sealed partial class AnalysisBridge
                 ["dead"] = c.Value[2],
             });
 
+        // Tuyến Viện, trung ương xếp hạng theo tỉnh (topHigh, topLow của HEAD 1.0 ở các tuyến này theo tỉnh).
+        var provinces = tier?.Id is TierIds.Institute or TierIds.Central
+            ? a.Provinces.Where(p => p.Key != RecordNormalizer.UnknownPlace).Select(p => (JsonNode?)new JsonObject
+            {
+                ["key"] = p.Key,
+                ["name"] = p.Key,
+                ["province"] = "",
+                ["total"] = p.Value[0],
+                ["alive"] = p.Value[1],
+                ["dead"] = p.Value.Length > 2 ? p.Value[2] : 0,
+            })
+            : [];
+
         JsonObject? bench = null;
         if (summary.Bench is { } b)
         {
@@ -611,6 +635,7 @@ internal sealed partial class AnalysisBridge
             ["change"] = change,
             ["years"] = Array(yearRows),
             ["communes"] = Array(communes),
+            ["provinces"] = Array(provinces),
             ["bench"] = bench,
             ["newAge"] = Counts(periodNew, r => r.Age, HivClassifier.AgeGroups),
             ["newSex"] = Counts(periodNew, r => r.Sex, []),
@@ -725,6 +750,9 @@ internal sealed partial class AnalysisBridge
 internal sealed record AnalysisRequest(
     IReadOnlyDictionary<string, IReadOnlySet<string>> Filter, ReportPeriod? Period, DateOnly? Cutoff)
 {
+    /// <summary>Số khu vực, cả nước đã lưu của tuyến (C# đọc từ cài đặt, không lấy từ giao diện).</summary>
+    public KvpnInputs Kvpn { get; init; } = new();
+
     public static AnalysisRequest Parse(JsonNode? p)
     {
         var filter = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);

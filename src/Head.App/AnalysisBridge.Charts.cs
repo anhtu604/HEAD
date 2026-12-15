@@ -64,21 +64,27 @@ internal sealed partial class AnalysisBridge
         IReadOnlyDictionary<string, IReadOnlySet<string>> Selection, IReadOnlyList<string> AreaKeys) ChartData(
         LoadedAnalysis data, AnalysisRequest request, DateOnly today)
     {
-        var tier = data.Tier;
-        var intake = data.Intake;
         var (records, cutoff, period, selection, areaKeys) = Filter(data, request, today);
         var summary = AnalysisSummary.Compute(
-            records, data.Epi, data.Quality, data.State, intake.SecondaryRecords.Count, today, withBench: IsCommune(tier));
+            records, data.Epi, data.Quality, data.State, data.Intake.SecondaryRecords.Count, today, withBench: IsCommune(data.Tier));
+        var input = ChartInputsFor(data, request, records, cutoff, period, selection, summary);
+        return (input, records, cutoff, period, selection, areaKeys);
+    }
+
+    /// <summary>Đầu vào biểu đồ từ hồ sơ đã lọc và số tổng hợp; số khu vực, cả nước là số đã lưu của tuyến (<see cref="AnalysisRequest.Kvpn"/>).</summary>
+    private static ChartInputs ChartInputsFor(
+        LoadedAnalysis data, AnalysisRequest request, FilteredRecords records, DateOnly? cutoff, ReportPeriod period,
+        IReadOnlyDictionary<string, IReadOnlySet<string>> selection, AnalysisSummary summary)
+    {
+        var tier = data.Tier;
+        var intake = data.Intake;
         var vien = TierScope.InstituteVariant(tier, instituteBuild: false);
         var population = Population.Estimate(Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped));
         var instituteRows = tier?.Id == TierIds.Central ? InstituteComparison.Rows(summary.Epi.Provinces) : null;
         var context = EpiReportContext.Create(period, cutoff, vien, intake.Map, population.Value, instituteRows);
-
-        // Số tham chiếu KVPN, cả nước chưa có ô nhập ở HEAD 2.0: biểu đồ so sánh như khi các ô còn trống.
         var compare = TierScope.Compare(tier, vien);
-        var (kvpn, _) = Kvpn.Build(compare, records.LifeCutoff, new KvpnInputs(), summary.Bench);
-        var input = new ChartInputs(summary.Epi, summary.Bench, records, tier, vien, compare, kvpn, context, intake.Map);
-        return (input, records, cutoff, period, selection, areaKeys);
+        var (kvpn, _) = Kvpn.Build(compare, records.LifeCutoff, request.Kvpn, summary.Bench);
+        return new ChartInputs(summary.Epi, summary.Bench, records, tier, vien, compare, kvpn, context, intake.Map);
     }
 
     /// <summary>

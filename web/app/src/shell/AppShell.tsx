@@ -443,6 +443,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   tier={tier}
                   query={analysis.query}
                   update={analysis.update}
+                  refresh={analysis.refresh}
                   metric={mapChoice.epi}
                   onMetric={(epi) => setMapChoice((c) => ({ ...c, epi }))}
                 />

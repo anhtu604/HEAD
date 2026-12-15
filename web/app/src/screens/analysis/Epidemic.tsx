@@ -1,11 +1,25 @@
-// Màn Tình hình dịch (concept đã duyệt 12/12/2026): chỉ số chính, bản đồ theo xã, xếp hạng xã, ca mới và tử vong theo năm,
-// ca mới trong kỳ, người nhiễm còn sống. Bảng so với khu vực và cả nước chưa có ở bản này.
-import { useState } from "react";
+// Màn Tình hình dịch (concept đã duyệt 12/12/2026; đủ biểu đồ của HEAD 1.0 theo concept TinhHinhDichDayDu.html duyệt 15/12/2026):
+// chỉ số chính, bản đồ theo xã, xếp hạng, ca mới và tử vong theo năm (hoặc theo tháng), tình hình chung (so với khu vực và cả
+// nước, khu vực tỉnh cũ, hai năm cuối kỳ, xu hướng theo đối tượng), ca mới phát hiện (trong kỳ hoặc theo năm, xu hướng tại các
+// địa bàn trọng điểm), người nhiễm còn sống, tử vong. Số của các biểu đồ theo đặc tả của C# (cùng số với tệp xuất).
+import { useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
 import { BarList, Columns, Legend, Pyramid, Ring, StackBar, YearChart } from "../../ui/charts";
-import { Card, Segmented } from "../../ui/controls";
-import { decimal, percent, signedPercent, type AnalysisQuery, type AnalysisResult, type Count } from "../../work/analysis";
+import { Button, Card, Segmented } from "../../ui/controls";
+import { catColor, ComboChart, GroupedColumns, PairColumns, seqColor, ShareColumns, SplitBars, TrendRows } from "../../ui/trendCharts";
+import {
+  decimal,
+  percent,
+  signedPercent,
+  type AnalysisQuery,
+  type AnalysisResult,
+  type Count,
+  type EpiChart,
+  type EpiChartId,
+  type PlaceRow,
+} from "../../work/analysis";
 import { formatDate, formatNumber, type TierSelection } from "../../work/work";
+import { CompareCard } from "./CompareCard";
 import { EpiMapCard, EpiMapTopCard } from "./MapCards";
 
 type Props = {
@@ -14,13 +28,26 @@ type Props = {
   tier: TierSelection;
   query: AnalysisQuery;
   update: (change: Partial<AnalysisQuery>) => void;
+  /** Chạy lại phân tích với cùng truy vấn (sau khi lưu số khu vực, cả nước). */
+  refresh: () => void;
   /** Chỉ số đang vẽ trên bản đồ (giữ ở AppShell). */
   metric: string;
   onMetric: (id: string) => void;
 };
 
-export function Epidemic({ bridge, result, tier, query, update, metric, onMetric }: Props) {
+const COL7 = "min-[1180px]:col-span-7";
+const COL5 = "min-[1180px]:col-span-5";
+const COL4 = "min-[1180px]:col-span-4";
+const COL6 = "min-[1180px]:col-span-6";
+const COL12 = "min-[1180px]:col-span-12";
+
+export function Epidemic({ bridge, result, tier, query, update, refresh, metric, onMetric }: Props) {
   const e = result.epi;
+  const [yearView, setYearView] = useState<"years" | "months">("years");
+  const [newView, setNewView] = useState<"period" | "years">("period");
+  const chart = (id: EpiChartId): EpiChart | undefined => e.charts[id];
+  const xa = tier.id === "XA";
+  const byProvince = tier.id === "VIEN" || tier.id === "TW";
   const stats = [
     { k: "Lũy tích", v: e.total, sub: e.firstYear ? `từ ${e.firstYear}` : "" },
     {
@@ -35,6 +62,8 @@ export function Epidemic({ bridge, result, tier, query, update, metric, onMetric
       sub: e.change ? `${signedPercent(e.change.percent)} so với ${e.change.previous}` : result.period.label,
     },
   ];
+  const trend = chart("trend");
+  const monthly = chart("monthlyPeriod");
 
   return (
     <>
@@ -68,58 +97,151 @@ export function Epidemic({ bridge, result, tier, query, update, metric, onMetric
           result={result}
           query={query}
           update={update}
-          canFilter={tier.id !== "XA"}
+          canFilter={!xa}
           metricId={metric}
           onMetric={onMetric}
-          className="min-[1180px]:col-span-7"
+          className={COL7}
         />
-        {tier.id === "XA" ? <BenchCard result={result} tier={tier} /> : <RankCard result={result} />}
+        {xa ? (
+          <BenchCard result={result} tier={tier} />
+        ) : byProvince ? (
+          <RankCard rows={e.provinces} title="Tỉnh/TP nhiều ca còn sống" whole={e.alive} empty="Chưa xác định được tỉnh của hồ sơ." />
+        ) : (
+          <RankCard rows={e.communes} title="Xã, phường nhiều ca còn sống" whole={e.alive} empty="Chưa xác định được xã, phường của hồ sơ." />
+        )}
         <Card
-          title="Ca mới phát hiện và tử vong theo năm"
-          className="min-[1180px]:col-span-7"
+          title="Ca mới phát hiện và tử vong"
+          className={COL7}
           aside={
-            <span className="flex gap-4">
-              <Legend color="var(--color-s-a)" label="Ca mới" />
-              <Legend color="var(--color-s-b)" label="Tử vong" line />
-            </span>
+            <Segmented
+              label="Cách xem"
+              value={yearView}
+              options={[
+                { value: "years", label: "Theo năm" },
+                { value: "months", label: "Theo tháng" },
+              ]}
+              onChange={setYearView}
+            />
           }
         >
-          <YearChart
-            rows={e.years.map((y) => ({ label: y.label, bar: y.newCases, line: y.deaths }))}
-            label={`Biểu đồ ca mới phát hiện và tử vong ${result.period.label}`}
-          />
-          <span className="text-footnote text-muted">{result.period.comparisonLabel}</span>
+          <span className="flex flex-wrap gap-x-4 gap-y-1.5">
+            <Legend color="var(--color-s-a)" label="Ca mới" />
+            <Legend color="var(--color-s-b)" label="Tử vong" line />
+            {yearView === "years" && trend ? <Legend color="var(--color-s-d)" label="Tử vong / ca mới (%, trục phải)" line /> : null}
+          </span>
+          {yearView === "years" || !monthly ? (
+            <>
+              <YearChart
+                rows={e.years.map((y) => ({ label: y.label, bar: y.newCases, line: y.deaths }))}
+                rate={trend?.series[2]?.data}
+                label={`Biểu đồ ca mới phát hiện và tử vong ${result.period.label}`}
+              />
+              <span className="text-footnote text-muted">{result.period.comparisonLabel}</span>
+            </>
+          ) : (
+            <>
+              <YearChart
+                rows={monthly.labels.map((l, i) => ({ label: l, bar: monthly.series[0]?.data[i] ?? 0, line: monthly.series[1]?.data[i] ?? 0 }))}
+                short={(l) => l.replace("Tháng ", "T")}
+                label={`Biểu đồ ca mới phát hiện và tử vong theo tháng, ${monthly.note}`}
+              />
+              <span className="text-footnote text-muted">
+                {monthly.note} · ca mới {formatNumber(e.periodNew)}, tử vong {formatNumber(e.periodDeaths)}
+              </span>
+            </>
+          )}
         </Card>
-        <EpiMapTopCard bridge={bridge} result={result} metricId={metric} className="min-[1180px]:col-span-5" />
+        <EpiMapTopCard bridge={bridge} result={result} metricId={metric} className={COL5} />
       </div>
 
-      <h2 className="mt-2.5 text-title2 font-semibold">
-        Ca mới phát hiện trong kỳ <span className="text-callout font-medium text-muted">· {formatNumber(e.periodNew)} ca</span>
-      </h2>
-      {e.periodNew === 0 ? (
-        <Card>
-          <span className="text-body text-muted">Không có ca mới phát hiện trong kỳ {result.period.label}.</span>
-        </Card>
+      <h2 className="mt-2.5 text-title2 font-semibold">Tình hình chung</h2>
+      <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
+        {!xa ? <CompareCard bridge={bridge} compare={e.compare} lifeCutoff={result.lifeCutoff} onSaved={refresh} className={COL5} /> : null}
+        <ChartCard spec={chart("regionChart")} className={COL7}>
+          {(c) => (
+            <SplitBars
+              names={["Còn sống", "Tử vong"]}
+              rows={c.labels.map((label, i) => ({ label, a: c.series[1]?.data[i] ?? 0, b: c.series[2]?.data[i] ?? 0 }))}
+            />
+          )}
+        </ChartCard>
+        <ChartCard spec={chart("periodCompare")} title="Hai năm cuối kỳ" className={COL5}>
+          {(c) => (
+            <PairColumns
+              groups={c.labels.map((l) => (l === "Số HIV mới phát hiện" ? "Ca mới phát hiện" : l))}
+              series={c.series.map((s) => ({ name: s.name, data: s.data.map((v) => v ?? 0), ...(s.labels ? { labels: s.labels } : {}) }))}
+              label={c.title}
+            />
+          )}
+        </ChartCard>
+        <ChartCard spec={chart("riskTrend")} title="Xu hướng ca mới theo nhóm đối tượng" className={xa ? COL12 : COL7}>
+          {(c) => (
+            <ComboChart
+              width={xa ? 980 : 620}
+              labels={c.labels}
+              bars={{ name: "Tổng số ca mới", data: (c.series[0]?.data ?? []).map((v) => v ?? 0) }}
+              lines={c.series.slice(1).map((s, i) => ({ name: s.name, data: s.data, color: LINE_COLORS[i % LINE_COLORS.length]! }))}
+              label={c.title}
+            />
+          )}
+        </ChartCard>
+      </div>
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-3">
+        <h2 className="flex-1 text-title2 font-semibold">
+          Ca mới phát hiện <span className="text-callout font-medium text-muted">· {formatNumber(e.periodNew)} ca trong kỳ</span>
+        </h2>
+        <Segmented
+          label="Cách xem ca mới"
+          value={newView}
+          options={[
+            { value: "period", label: "Trong kỳ" },
+            { value: "years", label: "Theo năm" },
+          ]}
+          onChange={setNewView}
+        />
+      </div>
+      {newView === "period" ? (
+        e.periodNew === 0 ? (
+          <Card>
+            <span className="text-body text-muted">Không có ca mới phát hiện trong kỳ {result.period.label}.</span>
+          </Card>
+        ) : (
+          <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
+            <Card title="Giới tính" className={COL6}>
+              <StackBar rows={e.newSex} label="Ca mới theo giới tính" format={(v) => `${formatNumber(v)} · ${percent(v, e.periodNew)}`} />
+            </Card>
+            <Card title="Nhóm tuổi" className={COL6}>
+              <Columns rows={e.newAge} label="Ca mới theo nhóm tuổi" />
+            </Card>
+            <Card title="Đường lây" className={COL6}>
+              <StackBar rows={top(e.newRoute, 5)} label="Ca mới theo đường lây" format={(v) => percent(v, e.periodNew, 0)} />
+            </Card>
+            <Card title="Nhóm đối tượng" className={COL6}>
+              <BarList rows={top(e.newRisk, 5)} />
+            </Card>
+          </div>
+        )
       ) : (
         <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
-          <Card title="Nhóm tuổi" className="min-[1180px]:col-span-4">
-            <Columns rows={e.newAge} label="Ca mới theo nhóm tuổi" />
-            <div className="flex flex-wrap gap-4 text-footnote text-muted">
-              {e.newSex.map((s) => (
-                <span key={s.label}>
-                  {s.label} <b className="font-semibold text-ink">{formatNumber(s.value)}</b> · {percent(s.value, e.periodNew)}
-                </span>
-              ))}
-            </div>
-          </Card>
-          <Card title="Đường lây" className="min-[1180px]:col-span-4">
-            <StackBar rows={top(e.newRoute, 5)} label="Ca mới theo đường lây" format={(v) => percent(v, e.periodNew, 0)} />
-          </Card>
-          <Card title="Nhóm đối tượng" className="min-[1180px]:col-span-4">
-            <BarList rows={top(e.newRisk, 5)} />
-          </Card>
+          <ShareCard spec={chart("sexNew")} title="Giới tính" colors={["var(--color-s-a)", "var(--color-s-c)"]} />
+          <ShareCard spec={chart("ageChart")} title="Nhóm tuổi" ordered />
+          <ShareCard spec={chart("routeChart")} title="Đường lây" />
+          <ShareCard spec={byGroup(chart("riskTrend2"))} title="Nhóm đối tượng" />
         </div>
       )}
+      <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
+        <ChartCard spec={chart("communeTrend")} className={COL12}>
+          {(c) => {
+            const series = c.series.map((s) => ({ name: s.name, data: s.data.map((v) => v ?? 0) }));
+            return c.labels.length <= 8 ? (
+              <GroupedColumns labels={c.labels} series={series} label={c.title} />
+            ) : (
+              <TrendRows labels={c.labels} series={series} label={c.title} />
+            );
+          }}
+        </ChartCard>
+      </div>
 
       <h2 className="mt-2.5 text-title2 font-semibold">
         Người nhiễm còn sống <span className="text-callout font-medium text-muted">· tính đến ngày chốt</span>
@@ -127,7 +249,7 @@ export function Epidemic({ bridge, result, tier, query, update, metric, onMetric
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <Card
           title="Tháp tuổi"
-          className="min-[1180px]:col-span-7"
+          className={COL4}
           aside={
             <span className="flex gap-4">
               <Legend color="var(--color-s-a)" label="Nam" />
@@ -138,13 +260,31 @@ export function Epidemic({ bridge, result, tier, query, update, metric, onMetric
           <Pyramid rows={e.pyramid} label="Tháp tuổi người nhiễm còn sống" />
           <Unknown pyramid={e.pyramid} />
         </Card>
-        <Card title="Dân tộc" className="min-[1180px]:col-span-5">
-          <BarList rows={top(e.ethnicity, 5)} />
+        <ChartCard spec={chart("aliveRisk")} title="Nhóm đối tượng" className={COL4}>
+          {(c) => <ExpandList rows={rowsOf(c)} whole={e.alive} />}
+        </ChartCard>
+        <Card title="Dân tộc" className={COL4}>
+          <ExpandList rows={e.ethnicity} whole={e.alive} initial={5} most={12} />
         </Card>
+      </div>
+
+      <h2 className="mt-2.5 text-title2 font-semibold">
+        Tử vong <span className="text-callout font-medium text-muted">· {formatNumber(e.dead)} ca</span>
+      </h2>
+      <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
+        <ShareCard spec={chart("deadAge")} title="Nhóm tuổi" ordered className={COL4} foot="Tỷ trọng theo năm tử vong" />
+        <ChartCard spec={chart("deadRisk")} title="Nhóm đối tượng" className={COL4}>
+          {(c) => <ExpandList rows={rowsOf(c)} whole={e.dead} tone="death" />}
+        </ChartCard>
+        <ChartCard spec={chart("deadCause")} title="Nguyên nhân tử vong" className={COL4}>
+          {(c) => <ExpandList rows={rowsOf(c)} whole={e.dead} tone="death" />}
+        </ChartCard>
       </div>
     </>
   );
 }
+
+const LINE_COLORS = ["var(--color-s-b)", "var(--color-s-a)", "var(--color-s-d)"];
 
 /** N nhóm lớn nhất, phần còn lại gộp vào "Còn lại". */
 function top(rows: Count[], n: number): Count[] {
@@ -154,20 +294,98 @@ function top(rows: Count[], n: number): Count[] {
   return [...sorted.slice(0, n - 1), { label: "Còn lại", value: rest }];
 }
 
+const rowsOf = (c: EpiChart): Count[] => c.labels.map((label, i) => ({ label, value: c.series[0]?.data[i] ?? 0 }));
+const hasNumbers = (c: EpiChart) => c.series.some((s) => s.data.some((v) => (v ?? 0) > 0));
+
+/** riskTrend2 (nhóm × năm) thành dạng của các biểu đồ tỷ trọng (năm × nhóm). */
+function byGroup(c: EpiChart | undefined): EpiChart | undefined {
+  if (!c) return undefined;
+  return {
+    ...c,
+    labels: c.series.map((s) => s.name),
+    series: c.labels.map((g, k) => ({ name: g, data: c.series.map((s) => s.data[k] ?? 0) })),
+  };
+}
+
+/**
+ * Thẻ của một biểu đồ theo đặc tả: tiêu đề theo tuyến (hoặc tiêu đề ngắn), ghi chú kỳ; không có số thì báo, kèm lời của
+ * đặc tả (ví dụ tệp không có cột nguyên nhân tử vong).
+ */
+function ChartCard({ spec, title, className = COL6, children, foot }: {
+  spec: EpiChart | undefined;
+  title?: string;
+  className?: string;
+  children: (c: EpiChart) => ReactNode;
+  foot?: string;
+}) {
+  if (!spec) return null;
+  const ok = spec.labels.length > 0 && hasNumbers(spec);
+  const note = [ok ? foot : undefined, spec.note].filter(Boolean).join(" · ");
+  return (
+    <Card title={title ?? spec.title} className={className}>
+      {ok ? children(spec) : <span className="text-body text-muted">{spec.empty || "Không có số liệu."}</span>}
+      {note ? <span className="text-footnote text-muted">{note}</span> : null}
+    </Card>
+  );
+}
+
+/** Tỷ trọng (%) từng nhóm theo năm: đặc tả có mỗi dãy là một nhóm, mỗi nhãn là một năm. */
+function ShareCard({ spec, title, colors, ordered, className = COL6, foot }: {
+  spec: EpiChart | undefined;
+  title: string;
+  colors?: string[];
+  ordered?: boolean;
+  className?: string;
+  foot?: string;
+}) {
+  return (
+    <ChartCard spec={spec} title={title} className={className} {...(foot ? { foot } : {})}>
+      {(c) => {
+        const groups = c.series.map((s) => ({ name: s.name, values: s.data.map((v) => v ?? 0) }));
+        const palette = colors ?? groups.map((_, i) => (ordered ? seqColor(i, groups.length) : catColor(i)));
+        // Rộng của khung vẽ gần với rộng thật của thẻ để chữ trên cột không quá nhỏ.
+        const width = className === COL4 ? 340 : 520;
+        return <ShareColumns width={width} labels={c.labels} groups={groups} colors={palette} label={`${c.title} (tỷ trọng theo năm)`} />;
+      }}
+    </ChartCard>
+  );
+}
+
+/** Danh sách thanh với tỷ lệ, hiện vài dòng đầu và nút xem thêm (most: số dòng tối đa khi mở, như HEAD 1.0). */
+function ExpandList({ rows, whole, initial = 6, most, tone }: { rows: Count[]; whole: number; initial?: number; most?: number; tone?: "death" }) {
+  const [all, setAll] = useState(false);
+  const limit = Math.min(most ?? rows.length, rows.length);
+  const shown = rows.slice(0, all ? limit : initial);
+  return (
+    <>
+      <BarList
+        rows={shown}
+        {...(tone ? { tone } : {})}
+        aside={(v) => <span className="w-[52px] text-right text-footnote text-muted">{percent(v, whole)}</span>}
+      />
+      {limit > initial ? (
+        <Button kind="link" className="self-start" onClick={() => setAll((v) => !v)}>
+          {all ? "Thu gọn" : `Xem ${formatNumber(limit)} nhóm`}
+        </Button>
+      ) : null}
+    </>
+  );
+}
+
 function Unknown({ pyramid }: { pyramid: { label: string; unknown: number }[] }) {
   const n = pyramid.reduce((s, r) => s + r.unknown, 0);
   return n > 0 ? <span className="text-footnote text-muted">{formatNumber(n)} người không rõ giới tính, không vẽ trên tháp.</span> : null;
 }
 
-function RankCard({ result }: { result: AnalysisResult }) {
+function RankCard({ rows: all, title, whole, empty }: { rows: PlaceRow[]; title: string; whole: number; empty: string }) {
   const [order, setOrder] = useState<"high" | "low">("high");
-  const many = new Set(result.epi.communes.map((c) => c.province)).size > 1;
-  const rows = [...result.epi.communes].sort((a, b) => (order === "high" ? b.alive - a.alive : a.alive - b.alive)).slice(0, 8);
-  const max = Math.max(1, ...result.epi.communes.map((c) => c.alive));
+  const many = new Set(all.map((c) => c.province).filter(Boolean)).size > 1;
+  const rows = [...all].sort((a, b) => (order === "high" ? b.alive - a.alive : a.alive - b.alive)).slice(0, 8);
+  const max = Math.max(1, ...all.map((c) => c.alive));
   return (
     <Card
-      title="Xã, phường nhiều ca còn sống"
-      className="min-[1180px]:col-span-5"
+      title={title}
+      className={COL5}
       aside={
         <Segmented
           label="Thứ tự"
@@ -180,7 +398,7 @@ function RankCard({ result }: { result: AnalysisResult }) {
         />
       }
     >
-      {rows.length === 0 ? <span className="text-body text-muted">Chưa xác định được xã, phường của hồ sơ.</span> : null}
+      {rows.length === 0 ? <span className="text-body text-muted">{empty}</span> : null}
       <div className="flex flex-col">
         {rows.map((c, i) => (
           <div key={c.key} className="flex flex-col gap-[7px] border-b border-divider py-2.5 last:border-b-0">
@@ -191,7 +409,7 @@ function RankCard({ result }: { result: AnalysisResult }) {
                 {many ? <span className="text-footnote text-muted"> · {c.province}</span> : null}
               </span>
               <span className="text-callout font-semibold">{formatNumber(c.alive)}</span>
-              <span className="w-[58px] text-right text-footnote text-muted">{percent(c.alive, result.epi.alive)}</span>
+              <span className="w-[58px] text-right text-footnote text-muted">{percent(c.alive, whole)}</span>
             </span>
             <span aria-hidden className="ml-7 block h-1 overflow-hidden rounded-[2px] bg-divider">
               <span className="block h-full rounded-[2px] bg-brand" style={{ width: `${(c.alive / max) * 100}%` }} />

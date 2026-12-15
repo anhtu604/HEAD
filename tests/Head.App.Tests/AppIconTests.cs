@@ -39,7 +39,7 @@ public sealed class AppIconTests
     [Fact]
     public void Window_finds_the_icon()
     {
-        var icon = Program.AppIcon();
+        var icon = Program.AppIcon(AppContext.BaseDirectory);
         if (OperatingSystem.IsWindows())
         {
             Assert.Equal(Asset("head.ico"), icon);
@@ -51,6 +51,32 @@ public sealed class AppIconTests
         else
         {
             Assert.Null(icon);
+        }
+    }
+
+    /// <summary>Bản một tệp không có thư mục Assets: icon nhúng được ghi ra thư mục tạm, cùng nội dung với tệp gốc.</summary>
+    [Fact]
+    public void Single_file_build_writes_the_embedded_icon()
+    {
+        var empty = Directory.CreateTempSubdirectory("head-icon-");
+        try
+        {
+            var extract = Path.Combine(empty.FullName, "tmp");
+            var icon = Program.AppIcon(empty.FullName, extract);
+            if (OperatingSystem.IsMacOS())
+            {
+                Assert.Null(icon);
+                return;
+            }
+
+            var name = OperatingSystem.IsWindows() ? "head.ico" : "head.png";
+            Assert.Equal(Path.Combine(extract, name), icon);
+            Assert.Equal(File.ReadAllBytes(Asset(name)), File.ReadAllBytes(icon!));
+            Assert.Null(Program.AppIcon(empty.FullName));
+        }
+        finally
+        {
+            empty.Delete(recursive: true);
         }
     }
 }

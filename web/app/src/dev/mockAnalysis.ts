@@ -1,6 +1,6 @@
 // Kết quả analysis.run bịa cho máy chủ giả khi phát triển (không có trong bản dựng). Số liệu theo concept, co giãn theo
 // bộ lọc để thấy giao diện đổi; tên xã, tỉnh đều bịa.
-import type { AnalysisQuery, AnalysisResult, Count, FilterKey, FilterOption } from "../work/analysis";
+import type { AnalysisQuery, AnalysisResult, CompareBlock, Count, EpiChart, EpiChartId, FilterKey, FilterOption, KvpnInputs } from "../work/analysis";
 import type { MapData, MapScale, MapShapes } from "../work/communeMap";
 
 const COMMUNES = ["Phường An Lạc", "Phường Tân Phú", "Xã Bình Minh", "Phường Hòa Bình", "Xã Long Thạnh", "Xã Phước Hòa", "Phường Phú Lợi", "Xã Thạnh Mỹ", "Xã Đông Hưng", "Phường Bến Gỗ", "Xã Mỹ Lộc"];
@@ -14,6 +14,7 @@ export function mockAnalysis(
   q: Partial<AnalysisQuery>,
   tier: { id: string; area: Record<string, string | null> } | null,
   dataset: { fileName: string; exportDate: string; rowCount: number },
+  kvpn?: KvpnInputs,
 ): AnalysisResult {
   const filter = q.filter ?? {};
   const province = tier?.area.provinceName ?? "Tỉnh An Hòa";
@@ -84,7 +85,13 @@ export function mockAnalysis(
       newRoute: counts([["Tình dục khác giới", 190], ["Tình dục đồng giới nam", 128], ["Tiêm chích ma túy", 49], ["Mẹ truyền sang con", 4], ["Không rõ", 41]], (k * periodNew) / 412),
       newRisk: counts([["MSM", 128], ["Vợ/chồng/bạn tình của người nhiễm", 96], ["Nghiện chích ma túy", 49], ["Phụ nữ bán dâm", 17], ["Khác", 80], ["Không rõ", 42]], (k * periodNew) / 412),
       pyramid: [["<18", 21, 14], ["18–29", 402, 141], ["30–44", 1810, 688], ["45–59", 1688, 771], ["60–74", 284, 164], ["75+", 31, 21]].map(([label, m, f]) => ({ label: String(label), male: scale(Number(m), k), female: scale(Number(f), k), unknown: 0 })),
-      ethnicity: counts([["Kinh", 5402], ["Khmer", 318], ["Hoa", 164], ["Chăm", 41], ["Không rõ", 72], ["Tày", 38]], k),
+      ethnicity: counts([["Kinh", 5402], ["Khmer", 318], ["Hoa", 164], ["Chăm", 41], ["Không rõ", 72], ["Tày", 38], ["Nùng", 21], ["Mường", 17], ["Thái", 12], ["Ê Đê", 9], ["Gia Rai", 6], ["Ba Na", 4], ["Xơ Đăng", 2]], k),
+      provinces:
+        tier?.id === "VIEN" || tier?.id === "TW"
+          ? PROVINCES.map((name, i) => ({ key: name, name, province: "", total: scale(PROV_ALIVE[i]! * 1.4, k), alive: scale(PROV_ALIVE[i]!, k), dead: scale(PROV_ALIVE[i]! * 0.4, k) }))
+          : [],
+      charts: mockCharts(yearRows, k, tier?.id ?? "TINH", period),
+      compare: mockCompare(tier?.id ?? "TINH", province, alive, dead, cutoff, kvpn),
     },
     quality: {
       records: scale(8526, k),
@@ -131,6 +138,141 @@ export function mockAnalysis(
       xnnm: { years: `${period.y1}–${period.y2}`, steps: counts([["Ca mới có ngày XNKĐ", 1874], ["Đồng ý làm XN nhiễm mới", 1520], ["Có kết quả XN nhanh", 1466], ["XN nhanh: nhiễm mới", 212], ["Kết luận nhiễm mới", 188]], k) },
     },
     map: mockMap(province, k, filter.communeKey, cutoff),
+  };
+}
+
+const PROVINCES = ["Tỉnh An Hòa", "Thành phố Hải Đông", "Tỉnh Bình Sơn", "Tỉnh Long Phú", "Tỉnh Tân Lập", "Tỉnh Đông Giang", "Tỉnh Phước Long", "Tỉnh Hòa Mỹ", "Tỉnh Bắc Sơn", "Tỉnh Nam Lộc", "Tỉnh Kim Thành", "Tỉnh Vĩnh Hưng"];
+const PROV_ALIVE = [6035, 5410, 3180, 2860, 2410, 1990, 1620, 1405, 1170, 880, 610, 420];
+
+function chartOf(title: string, note: string, labels: string[], series: EpiChart["series"], empty = ""): EpiChart {
+  return { title, note, empty, labels, series };
+}
+
+/** Phần trăm từng nhóm theo năm (tổng 100), lệch dần theo năm. */
+function shares(years: string[], groups: string[], base: number[], drift: number[]): EpiChart["series"] {
+  return groups.map((name, g) => ({
+    name,
+    data: years.map((_, y) => {
+      const raw = base.map((b, j) => Math.max(0.5, b + drift[j]! * y));
+      const total = raw.reduce((s, v) => s + v, 0);
+      return (raw[g]! * 100) / total;
+    }),
+  }));
+}
+
+/** Đặc tả các biểu đồ như EpiCharts.Epidemic (C#), số bịa theo năm của kỳ. */
+function mockCharts(
+  years: { label: string; newCases: number; deaths: number }[],
+  k: number,
+  tierId: string,
+  period: { y1: number; y2: number; m1: number; m2: number; full: boolean },
+): Partial<Record<EpiChartId, EpiChart>> {
+  const labels = years.map((y) => y.label);
+  const nw = years.map((y) => y.newCases);
+  const dd = years.map((y) => y.deaths);
+  const cmp = period.full ? "Cả năm" : `So sánh cùng kỳ tháng ${period.m1}–${period.m2} các năm`;
+  const life = "Tính tại 30/11/2026";
+  const byProvince = tierId === "VIEN" || tierId === "TW";
+  const months = Array.from({ length: period.m2 - period.m1 + 1 }, (_, i) => period.m1 + i);
+  const last2 = years.slice(-2);
+  const het = nw.map((v, i) => Math.round(v * (0.42 - i * 0.03)));
+  const msm = nw.map((v, i) => Math.round(v * (0.26 + i * 0.05)));
+  const places = byProvince ? PROVINCES : COMMUNES.slice(0, 5);
+  const dead = Math.round(2179 * k);
+  return {
+    trend: chartOf("Xu hướng số ca HIV mới phát hiện và tử vong", cmp, labels, [
+      { name: "Mới phát hiện", data: nw },
+      { name: "Tử vong", data: dd },
+      { name: "Tỷ lệ tử vong/mới phát hiện (%)", data: nw.map((v, i) => (v ? (100 * dd[i]!) / v : null)) },
+    ]),
+    monthlyPeriod: chartOf("Ca mới và tử vong theo tháng", `Kỳ báo cáo ${period.y2}, tháng ${period.m1}–${period.m2}`, months.map((m) => `Tháng ${m}`), [
+      { name: "Mới phát hiện", data: months.map((m) => Math.round(((nw.at(-1) ?? 0) / months.length) * (0.75 + ((m * 37) % 11) / 20))) },
+      { name: "Tử vong", data: months.map((m) => Math.round(((dd.at(-1) ?? 0) / months.length) * (0.7 + ((m * 53) % 9) / 15))) },
+    ]),
+    regionChart: chartOf(
+      byProvince ? "Phân bố người nhiễm theo Tỉnh/thành phố" : tierId === "XA" ? "Phân bố người nhiễm theo khu vực tỉnh cũ (toàn tỉnh)" : "Phân bố người nhiễm theo khu vực tỉnh cũ",
+      life,
+      byProvince ? PROVINCES : ["Khu vực tỉnh An Hòa cũ", "Khu vực tỉnh Bình Lộc cũ", "Khu vực tỉnh Tân Phước cũ", "Chưa xác định"],
+      (() => {
+        const al = byProvince ? PROV_ALIVE.map((v) => Math.round(v * k)) : [3120, 1688, 1015, 212].map((v) => Math.round(v * (tierId === "XA" ? 1 : k)));
+        const de = al.map((v, i) => Math.round(v * (0.33 + (i % 3) * 0.04)));
+        return [
+          { name: "Lũy tích", data: al.map((v, i) => v + de[i]!) },
+          { name: "Còn sống", data: al },
+          { name: "Tử vong", data: de },
+        ];
+      })(),
+    ),
+    periodCompare: chartOf(
+      "Số HIV mới phát hiện và tử vong giữa hai năm cuối kỳ",
+      cmp,
+      ["Số HIV mới phát hiện", "Tử vong"],
+      last2.map((y, i) => ({
+        name: y.label,
+        data: [y.newCases, y.deaths],
+        ...(i === 1 && last2.length === 2
+          ? { labels: [y.newCases, y.deaths].map((v, j) => { const p = j === 0 ? last2[0]!.newCases : last2[0]!.deaths; return `${v} (${v >= p ? "+" : ""}${p ? ((100 * (v - p)) / p).toFixed(1).replace(".", ",") : "0"}%)`; }) }
+          : {}),
+      })),
+    ),
+    riskTrend: chartOf("Xu hướng số ca HIV mới phát hiện theo nhóm đối tượng", cmp, labels, [
+      { name: "Tổng số MPH", data: nw },
+      { name: "Tình dục khác giới", data: het },
+      { name: "MSM", data: msm },
+      { name: "Các nhóm còn lại", data: nw.map((v, i) => Math.max(0, v - het[i]! - msm[i]!)) },
+    ]),
+    communeTrend: chartOf(
+      byProvince ? "Xu hướng số ca HIV mới phát hiện tại tỉnh/thành phố" : "Xu hướng số ca HIV mới phát hiện tại các xã, phường trọng điểm",
+      cmp,
+      places,
+      years.map((y, i) => ({ name: y.label, data: places.map((_, p) => Math.round((y.newCases / (byProvince ? 4 : 9)) * (1 - p * (byProvince ? 0.07 : 0.15)) * (0.85 + ((i + p) % 3) * 0.08))) })),
+    ),
+    sexNew: chartOf("Số HIV mới phát hiện theo giới tính", cmp, labels, shares(labels, ["Nam", "Nữ"], [71, 29], [0.4, -0.4])),
+    ageChart: chartOf("Số HIV mới phát hiện theo nhóm tuổi", cmp, labels, shares(labels, ["<15", "15–19", "20–24", "25–49", "50+"], [2, 6, 16, 62, 14], [-0.2, 0.3, 0.8, -1.2, 0.3])),
+    routeChart: chartOf("Số HIV mới phát hiện theo đường lây", cmp, labels, shares(labels, ["Tình dục", "Đường máu", "Mẹ truyền sang con", "Không rõ"], [78, 12, 1, 9], [1.2, -0.8, -0.1, -0.3])),
+    riskTrend2: chartOf(
+      "Xu hướng số ca mới phát hiện theo nhóm đối tượng",
+      cmp,
+      ["MSM", "Vợ/chồng/bạn tình của người nhiễm", "Nghiện chích ma túy", "Phụ nữ bán dâm", "Khác", "Các đối tượng khác"],
+      years.map((y, i) => ({ name: y.label, data: [0.26 + i * 0.05, 0.24 - i * 0.01, 0.13 - i * 0.01, 0.05, 0.2, 0.12].map((s) => Math.round(y.newCases * s)) })),
+    ),
+    aliveRisk: chartOf("Số HIV còn sống theo nhóm đối tượng", life, ["Vợ/chồng/bạn tình của người nhiễm", "Nghiện chích ma túy", "MSM", "Phụ nữ bán dâm", "Khác", "Không rõ", "Người hiến máu", "Phạm nhân"], [
+      { name: "Còn sống", data: [1712, 1405, 1188, 402, 760, 448, 72, 48].map((v) => Math.round(v * k)) },
+    ]),
+    deadAge: chartOf("Phân bố ca tử vong theo nhóm tuổi", cmp, labels, shares(labels, ["<18", "18–29", "30–44", "45–59", "60–74", "75+"], [1, 7, 42, 35, 12, 3], [0, -0.4, -1.5, 1, 0.7, 0.2])),
+    deadRisk: chartOf("Phân bố ca tử vong theo nhóm đối tượng", life, ["Nghiện chích ma túy", "Vợ/chồng/bạn tình của người nhiễm", "MSM", "Phụ nữ bán dâm", "Khác", "Không rõ"], [
+      { name: "Tử vong", data: [0.478, 0.224, 0.081, 0.056, 0.1, 0.061].map((s) => Math.round(dead * s)) },
+    ]),
+    deadCause: chartOf("Phân bố ca tử vong theo nguyên nhân tử vong", life, [], [{ name: "Tử vong", data: [] }], "Không có trường Nguyên nhân tử vong trong file HIV INFO"),
+  };
+}
+
+/** Khối so sánh như CompareJson (C#): tuyến xã so với toàn tỉnh; các tuyến khác theo số đã nhập. */
+function mockCompare(tierId: string, province: string, alive: number, dead: number, cutoff: string, kvpn: KvpnInputs | undefined): CompareBlock {
+  const mode = (["XA", "TINH", "VIEN", "TW"].includes(tierId) ? tierId : "TINH") as CompareBlock["mode"];
+  const inputs = kvpn ?? { natAlive: "", natDead: "", natDate: "", regAlive: "", regDead: "", regDate: "" };
+  const label = (iso: string) => (iso || cutoff).split("-").reverse().join("/");
+  const level = (name: string, a: string, d: string, date: string) => {
+    const has = a !== "" && d !== "";
+    const stale = has && (Date.parse(cutoff) - Date.parse(date || cutoff)) / 86_400_000 > 90;
+    return { label: name, hasData: has, alive: has ? Number(a) : null, dead: has ? Number(d) : null, date: label(date), stale };
+  };
+  const region = mode === "XA" ? { label: `Toàn tỉnh ${province}`, hasData: true, alive: 6035, dead: 2179, date: label(""), stale: false } : mode === "TINH" ? level("Khu vực phía Nam", inputs.regAlive, inputs.regDead, inputs.regDate) : null;
+  const national = mode === "XA" ? null : level("Cả nước", inputs.natAlive, inputs.natDead, inputs.natDate);
+  const levels = [region, national].filter((l) => l?.hasData);
+  const stale = levels.filter((l) => l?.stale).map((l) => l!.label.toLowerCase());
+  return {
+    mode,
+    title: mode === "TINH" ? "Số HIV còn sống, tử vong: Tỉnh so với khu vực và cả nước" : "Số HIV còn sống, tử vong so với cả nước",
+    localName: mode === "XA" ? "Địa phương (theo bộ lọc)" : mode === "TINH" ? `${province.replace("Tỉnh ", "")} (theo bộ lọc)` : "Địa phương (theo bộ lọc)",
+    alive,
+    dead,
+    region,
+    national,
+    missing: levels.length === 0,
+    periodNote: levels.some((l) => l!.date !== label("")) ? `Số ${levels.filter((l) => l!.date !== label("")).map((l) => l!.label.toLowerCase()).join(", ")} tính tại ngày khác ngày chốt của tỉnh.` : "",
+    warnNote: stale.length > 0 ? "Số tham chiếu cách mốc báo cáo hơn 90 ngày, so sánh chỉ mang tính tham khảo" : "",
+    inputs,
   };
 }
 

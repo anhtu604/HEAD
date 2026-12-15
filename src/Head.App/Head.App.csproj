@@ -10,9 +10,12 @@
     <!-- Icon của HEAD (tools/icon/make_icons.py): gắn vào tệp chạy trên Windows; cửa sổ dùng tệp chép kèm (Program.AppIcon). -->
     <ApplicationIcon>Assets\head.ico</ApplicationIcon>
   </PropertyGroup>
+  <!-- Icon chép cạnh tệp chạy khi dựng; bản phát hành một tệp (build/publish.ps1) không chép mà lấy từ tài nguyên nhúng. -->
   <ItemGroup>
-    <None Include="Assets\head.ico" CopyToOutputDirectory="PreserveNewest" Link="Assets\head.ico" />
-    <None Include="Assets\head.png" CopyToOutputDirectory="PreserveNewest" Link="Assets\head.png" />
+    <None Include="Assets\head.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Link="Assets\head.ico" />
+    <None Include="Assets\head.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Link="Assets\head.png" />
+    <EmbeddedResource Include="Assets\head.ico" LogicalName="assets/head.ico" />
+    <EmbeddedResource Include="Assets\head.png" LogicalName="assets/head.png" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Photino.NET" />

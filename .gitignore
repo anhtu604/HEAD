@@ -15,6 +15,8 @@ oracle/out/
 
 # Phát hành
 releases/
+# Bản chạy một tệp do build/publish.ps1 dựng
+/dist/
 
 # Dữ liệu thật không bao giờ đưa lên repo
 testdata/

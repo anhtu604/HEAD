@@ -10,6 +10,52 @@ export type AnalysisQuery = { filter: FilterSelection; period: PeriodQuery | nul
 
 export type Count = { label: string; value: number };
 
+/** Mã các biểu đồ của tab Tình hình dịch HEAD 1.0 mà màn vẽ từ đặc tả của C# (EpiCharts, cùng số với tệp xuất). */
+export type EpiChartId =
+  | "trend"
+  | "monthlyPeriod"
+  | "regionChart"
+  | "periodCompare"
+  | "riskTrend"
+  | "communeTrend"
+  | "sexNew"
+  | "ageChart"
+  | "routeChart"
+  | "riskTrend2"
+  | "aliveRisk"
+  | "deadAge"
+  | "deadRisk"
+  | "deadCause";
+
+/** Đặc tả một biểu đồ: tiêu đề theo tuyến, ghi chú kỳ, lời báo khi không có số (empty), nhãn và các dãy số. */
+export type EpiChart = {
+  title: string;
+  note: string;
+  empty: string;
+  labels: string[];
+  series: { name: string; data: (number | null)[]; labels?: string[] }[];
+};
+
+export type KvpnLevel = { label: string; hasData: boolean; alive: number | null; dead: number | null; date: string; stale: boolean };
+export type KvpnInputs = { natAlive: string; natDead: string; natDate: string; regAlive: string; regDead: string; regDate: string };
+
+/** So sánh với khu vực (tuyến xã: toàn tỉnh) và cả nước; số khu vực, cả nước do người dùng nhập (analysis.kvpnSet). */
+export type CompareBlock = {
+  mode: "XA" | "TINH" | "VIEN" | "TW";
+  title: string;
+  localName: string;
+  alive: number;
+  dead: number;
+  region: KvpnLevel | null;
+  national: KvpnLevel | null;
+  missing: boolean;
+  periodNote: string;
+  warnNote: string;
+  inputs: KvpnInputs;
+};
+
+export type PlaceRow = { key: string; name: string; province: string; total: number; alive: number; dead: number };
+
 export type EpiResult = {
   total: number;
   alive: number;
@@ -24,7 +70,9 @@ export type EpiResult = {
   periodDeaths: number;
   change: { year: string; previous: string; percent: number } | null;
   years: { year: string; label: string; newCases: number; deaths: number }[];
-  communes: { key: string; name: string; province: string; total: number; alive: number; dead: number }[];
+  communes: PlaceRow[];
+  /** Tuyến Viện, trung ương: xếp hạng theo tỉnh; các tuyến khác rỗng. */
+  provinces: PlaceRow[];
   bench: { label: string; total: number; alive: number; dead: number } | null;
   newAge: Count[];
   newSex: Count[];
@@ -32,6 +80,8 @@ export type EpiResult = {
   newRisk: Count[];
   pyramid: { label: string; male: number; female: number; unknown: number }[];
   ethnicity: Count[];
+  charts: Partial<Record<EpiChartId, EpiChart>>;
+  compare: CompareBlock;
 };
 
 export type QualityResult = {

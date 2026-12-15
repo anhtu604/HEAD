@@ -46,8 +46,8 @@ internal sealed partial class AnalysisBridge
         var quality = ReportTables.Quality(
             summary, intake.Map, ReportTables.RegionsByCommune(intake.RawRecords), new ReportTables.QualityReportState(false, 0));
 
-        // Số tham chiếu KVPN, cả nước chưa có ô nhập ở HEAD 2.0: khối so sánh như khi các ô còn trống.
-        var (kvpn, _) = Kvpn.Build(TierScope.Compare(tier, vien), records.LifeCutoff, new KvpnInputs(), summary.Bench);
+        // Số khu vực, cả nước đã lưu của tuyến (analysis.kvpnSet).
+        var (kvpn, _) = Kvpn.Build(TierScope.Compare(tier, vien), records.LifeCutoff, request.Kvpn, summary.Bench);
         var info = new ReportExportInfo(
             TierScope.Meta(tier, vien),
             kvpn,
@@ -218,7 +218,7 @@ internal sealed partial class AnalysisBridge
         }
 
         var phcr = ReadPhcr(db);
-        var request = AnalysisRequest.Parse(p);
+        var request = AnalysisRequest.Parse(p) with { Kvpn = ReadKvpn(db, tier) };
         var today = Today();
         var folder = ReadFolder(db.Settings.Get(ExportFolderKey));
         var load = Loader(db, tier, today);

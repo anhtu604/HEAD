@@ -1,0 +1,51 @@
+name: Bản chạy một tệp
+
+# Chạy tay (Actions → "Bản chạy một tệp" → Run workflow): dựng ba bản chạy một tệp bằng build/publish.ps1, mỗi bản trên hệ điều
+# hành của nó (bản macOS phải ký trên máy Mac). Kết quả tải ở mục Artifacts của lần chạy; chép vào dist/ trên máy nếu cần.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  publish:
+    name: Dựng ${{ matrix.rid }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: macos-latest
+            rid: osx-arm64
+          - os: ubuntu-latest
+            rid: linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/app/package-lock.json
+
+      - name: Dựng bản chạy
+        shell: pwsh
+        run: ./build/publish.ps1 -Target ${{ matrix.rid }}
+
+      # Gói zip của Actions không giữ quyền chạy của tệp: trên macOS, Ubuntu cần chmod +x sau khi giải nén.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HEAD-${{ matrix.rid }}
+          path: dist/HEAD_*
+          if-no-files-found: error

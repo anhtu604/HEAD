@@ -155,8 +155,8 @@ internal sealed partial class AnalysisBridge
         var instituteRows = tier?.Id == TierIds.Central ? InstituteComparison.Rows(summary.Epi.Provinces) : null;
         var context = EpiReportContext.Create(period, cutoff, vien, intake.Map, population.Value, instituteRows);
 
-        // Số tham chiếu KVPN, cả nước chưa có ô nhập ở HEAD 2.0: khối so sánh như khi các ô còn trống.
-        var (kvpn, _) = Kvpn.Build(TierScope.Compare(tier, vien), records.LifeCutoff, new KvpnInputs(), summary.Bench);
+        // Số khu vực, cả nước đã lưu của tuyến (analysis.kvpnSet).
+        var (kvpn, _) = Kvpn.Build(TierScope.Compare(tier, vien), records.LifeCutoff, request.Kvpn, summary.Bench);
         return new Nd30Inputs(
             records, summary, data.Quality, data.State, tier, intake.Map, context, population, kvpn,
             ReportTables.RegionsByCommune(intake.RawRecords), new ReportTables.QualityReportState(false, 0), phcr, data.Info.FileName,

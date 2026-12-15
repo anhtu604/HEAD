@@ -8,6 +8,8 @@ export function useAnalysis(bridge: Bridge, datasetId: number | null) {
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Tăng để chạy lại với cùng truy vấn (sau khi lưu cài đặt ảnh hưởng số liệu, ví dụ số khu vực, cả nước).
+  const [nonce, setNonce] = useState(0);
   const seq = useRef(0);
 
   // Đổi tệp thì bắt đầu lại từ kỳ và ngày chốt mặc định của tệp mới.
@@ -25,7 +27,7 @@ export function useAnalysis(bridge: Bridge, datasetId: number | null) {
       if (mine === seq.current) run(mine);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [bridge, datasetId, query]);
+  }, [bridge, datasetId, query, nonce]);
 
   function run(mine: number) {
     bridge
@@ -45,5 +47,6 @@ export function useAnalysis(bridge: Bridge, datasetId: number | null) {
   }
 
   const update = useCallback((change: Partial<AnalysisQuery>) => setQuery((q) => ({ ...q, ...change })), []);
-  return { query, update, result, busy, error };
+  const refresh = useCallback(() => setNonce((n) => n + 1), []);
+  return { query, update, refresh, result, busy, error };
 }

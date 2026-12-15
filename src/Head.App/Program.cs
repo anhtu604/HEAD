@@ -67,7 +67,7 @@ public static class Program
             .SetTemporaryFilesPath(webviewTemp)
             .RegisterCustomSchemeHandler(Scheme, WebAssets.Serve);
 
-        if (AppIcon() is { } icon)
+        if (AppIcon(AppContext.BaseDirectory, webviewTemp) is { } icon)
         {
             window.SetIconFile(icon);
         }
@@ -137,14 +137,49 @@ public static class Program
 
     /// <summary>
     /// Icon của cửa sổ: <c>Assets/head.ico</c> trên Windows (thanh tiêu đề, Alt+Tab), <c>Assets/head.png</c> trên Ubuntu (GTK).
-    /// macOS lấy icon từ gói ứng dụng (đóng gói ở giai đoạn P5), Photino không đổi icon cửa sổ ở đó. Thiếu tệp thì dùng icon
-    /// mặc định, không dừng ứng dụng.
+    /// macOS lấy icon từ gói ứng dụng (đóng gói ở giai đoạn P5), Photino không đổi icon cửa sổ ở đó. Bản phát hành một tệp không
+    /// có thư mục Assets cạnh tệp chạy: ghi icon nhúng trong tệp chạy vào <paramref name="extractTo"/> (thư mục tạm của lần chạy).
+    /// Không có icon thì dùng icon mặc định, không dừng ứng dụng.
     /// </summary>
-    internal static string? AppIcon()
+    internal static string? AppIcon(string baseDirectory, string? extractTo = null)
     {
         var name = OperatingSystem.IsWindows() ? "head.ico" : OperatingSystem.IsLinux() ? "head.png" : null;
-        var path = name is null ? null : Path.Combine(AppContext.BaseDirectory, "Assets", name);
-        return path is not null && File.Exists(path) ? path : null;
+        if (name is null)
+        {
+            return null;
+        }
+
+        var path = Path.Combine(baseDirectory, "Assets", name);
+        if (File.Exists(path))
+        {
+            return path;
+        }
+
+        using var embedded = typeof(Program).Assembly.GetManifestResourceStream("assets/" + name);
+        if (embedded is null || extractTo is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(extractTo);
+            var target = Path.Combine(extractTo, name);
+            using (var file = File.Create(target))
+            {
+                embedded.CopyTo(file);
+            }
+
+            return target;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Thư mục tạm còn sót khi lần chạy trước bị dừng đột ngột; thư mục đang dùng (bị khóa) được bỏ qua.</summary>

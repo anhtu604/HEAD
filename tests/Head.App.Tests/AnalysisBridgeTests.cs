@@ -154,6 +154,84 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.False(r["filters"]!["applied"]!.AsObject().ContainsKey("communeKey"));
     }
 
+    /// <summary>Màn Tình hình dịch nhận số liệu các biểu đồ của tab Tình hình dịch HEAD 1.0 và khối so sánh khu vực, cả nước.</summary>
+    [Fact]
+    public void Run_sends_the_epidemic_charts_and_the_comparison_block()
+    {
+        ImportSample();
+        SetProvinceTier();
+        var epi = Run()["epi"]!;
+        var charts = epi["charts"]!.AsObject();
+        Assert.Equal(
+            ["trend", "monthlyPeriod", "regionChart", "periodCompare", "riskTrend", "communeTrend", "sexNew", "ageChart", "routeChart",
+                "riskTrend2", "aliveRisk", "deadAge", "deadRisk", "deadCause"],
+            charts.Select(c => c.Key));
+        var trend = charts["trend"]!;
+        Assert.Equal("Xu hướng số ca HIV mới phát hiện và tử vong", trend["title"]!.GetValue<string>());
+        Assert.Equal(["2023", "2024", "2025"], trend["labels"]!.AsArray().Select(l => l!.GetValue<string>()));
+        Assert.Equal(3, trend["series"]!.AsArray().Count);
+        Assert.Null(trend["series"]![0]!["color"]);
+        Assert.Equal(1, charts["deadRisk"]!["series"]![0]!["data"]!.AsArray().Sum(v => v!.GetValue<double>()));
+
+        var compare = epi["compare"]!;
+        Assert.Equal("TINH", compare["mode"]!.GetValue<string>());
+        Assert.True(compare["missing"]!.GetValue<bool>());
+        Assert.Equal(4, compare["alive"]!.GetValue<int>());
+        Assert.False(compare["region"]!["hasData"]!.GetValue<bool>());
+        Assert.Empty(epi["provinces"]!.AsArray());
+    }
+
+    private JsonNode KvpnSet(JsonObject p) => analysis.Begin("analysis.kvpnSet", p, work.CurrentTier())()!;
+
+    /// <summary>Số khu vực, cả nước được kiểm tra, lưu theo cách so sánh của tuyến và dùng cho màn hình, tệp xuất.</summary>
+    [Fact]
+    public void Kvpn_numbers_are_checked_saved_and_used()
+    {
+        ImportSample();
+        SetProvinceTier();
+        var saved = KvpnSet(new JsonObject
+        {
+            ["natAlive"] = "250000", ["natDead"] = "110000", ["natDate"] = "2025-06-30", ["regAlive"] = " 98000 ", ["regDead"] = "41000",
+        });
+        Assert.Equal("98000", saved["regAlive"]!.GetValue<string>());
+        Assert.Equal("", saved["regDate"]!.GetValue<string>());
+
+        var compare = Run()["epi"]!["compare"]!;
+        Assert.False(compare["missing"]!.GetValue<bool>());
+        Assert.Equal(98000, compare["region"]!["alive"]!.GetValue<double>());
+        Assert.Equal("30/06/2025", compare["national"]!["date"]!.GetValue<string>());
+        // Ngày khu vực để trống: lấy ngày tính như HEAD 1.0.
+        Assert.Equal("20/09/2025", compare["region"]!["date"]!.GetValue<string>());
+        Assert.Equal("250000", compare["inputs"]!["natAlive"]!.GetValue<string>());
+
+        foreach (var bad in new JsonObject[]
+        {
+            new() { ["natAlive"] = "12a" },
+            new() { ["natAlive"] = "007" },
+            new() { ["natAlive"] = "-5" },
+            new() { ["natAlive"] = "123456789" },
+            new() { ["natDate"] = "2025-13-01" },
+            new() { ["natAlive"] = 5 },
+        })
+        {
+            Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => KvpnSet(bad)).Code);
+        }
+
+        // Số cũ vẫn giữ sau các lần gửi sai.
+        Assert.Equal(250000, Run()["epi"]!["compare"]!["national"]!["alive"]!.GetValue<double>());
+
+        // Tuyến xã so với toàn tỉnh tính từ tệp: không nhập số.
+        work.Invoke("tier.set", new JsonObject
+        {
+            ["id"] = "XA",
+            ["area"] = new JsonObject { ["provinceCode"] = province.Code, ["communeCode"] = province.Communes[1].Code },
+        });
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => KvpnSet(new JsonObject())).Code);
+        var xa = Run()["epi"]!["compare"]!;
+        Assert.Equal("XA", xa["mode"]!.GetValue<string>());
+        Assert.Equal(5, xa["region"]!["alive"]!.GetValue<double>() + xa["region"]!["dead"]!.GetValue<double>());
+    }
+
     /// <summary>
     /// Bản đồ theo xã: hồ sơ của tỉnh ghép vào hai xã có ranh giới, số liệu theo thứ tự xã của analysis.mapShapes; lọc
     /// theo một xã thì các xã khác ngoài bộ lọc địa bàn.

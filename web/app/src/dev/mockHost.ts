@@ -4,7 +4,7 @@
 // Thêm &data=1 để có sẵn tuyến tỉnh và một tệp HIV INFO giả (vào thẳng khung chính); &import=invalid để thử lỗi nạp tệp.
 // ?data=1&tier=XA: tuyến xã có sẵn hai tệp Sổ A6. Nạp HMED giả: mỗi lần chọn hai tệp; từ lần thứ hai có thêm một tệp trùng và một tệp lỗi, để thấy thông báo bỏ qua, từ chối.
 // Tỉnh, xã, tên tệp đều bịa; không có tệp thật nào được đọc.
-import type { AnalysisQuery } from "../work/analysis";
+import type { AnalysisQuery, KvpnInputs } from "../work/analysis";
 import { mockAnalysis, mockMapShapes } from "./mockAnalysis";
 import { checkHmedPictures, mockHmed } from "./mockHmed";
 import type { HmedQuery } from "../work/hmed";
@@ -91,6 +91,8 @@ export function mockTransport(): Transport {
   const prefs = new Map<string, unknown>();
   const params = new URLSearchParams(location.search);
   let tier: Record<string, unknown> | null = null;
+  // Số khu vực, cả nước theo tuyến (C# lưu theo cách so sánh của tuyến).
+  const kvpnStore: Record<string, KvpnInputs> = {};
   let phcr: PhcrParams = { minExcess: 2, sdMode: "sample", evalMonth: "", minMonthlyByProvince: {} };
   const datasets: MockDataset[] = [];
   let nextDataset = 1;
@@ -342,7 +344,8 @@ export function mockTransport(): Transport {
       requireOpen();
       const d = datasets.find((x) => x.kind === "hivinfo" && x.active);
       if (!d) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
-      return mockAnalysis(p as Partial<AnalysisQuery>, tier as { id: string; area: Record<string, string | null> } | null, d);
+      const t = tier as { id: string; area: Record<string, string | null> } | null;
+      return mockAnalysis(p as Partial<AnalysisQuery>, t, d, kvpnStore[t?.id ?? ""]);
     },
     "analysis.records": (p) => {
       requireOpen();
@@ -416,6 +419,18 @@ export function mockTransport(): Transport {
       requireOpen();
       if (tier?.id !== "XA" && tier?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
       return mockExport("HEAD_DS_gop_trung_");
+    },
+    "analysis.kvpnSet": (p) => {
+      requireOpen();
+      const t = tier as { id: string } | null;
+      if (!t || t.id === "XA") throw new SessionError("invalid_params", "Tuyến xã so với toàn tỉnh tính từ tệp, không nhập số.");
+      const s = (k: string) => (typeof p[k] === "string" ? (p[k] as string).trim() : "");
+      const values = { natAlive: s("natAlive"), natDead: s("natDead"), natDate: s("natDate"), regAlive: s("regAlive"), regDead: s("regDead"), regDate: s("regDate") };
+      if (Object.entries(values).some(([k, v]) => v !== "" && (k.endsWith("Date") ? !/^\d{4}-\d{2}-\d{2}$/.test(v) : !/^(0|[1-9]\d{0,7})$/.test(v)))) {
+        throw new SessionError("invalid_params", "Số khu vực, cả nước phải là số nguyên không âm.");
+      }
+      kvpnStore[t.id] = values;
+      return values;
     },
     "analysis.phcrSet": (p) => {
       requireOpen();

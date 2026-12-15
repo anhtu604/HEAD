@@ -42,12 +42,12 @@ export function Ring({ part, whole, size = 68, stroke = 7, label, center, tone =
   );
 }
 
-/** Thanh mảnh tỷ lệ (`.pb` của concept). */
-export function Meter({ share, className = "", tone = "brand" }: { share: number; className?: string; tone?: "brand" | "warn" }) {
+/** Thanh mảnh tỷ lệ (`.pb` của concept). tone "death": màu tử vong của biểu đồ (--color-s-b). */
+export function Meter({ share, className = "", tone = "brand" }: { share: number; className?: string; tone?: "brand" | "warn" | "death" | undefined }) {
   const w = `${Math.max(0, Math.min(1, share)) * 100}%`;
   return (
     <span aria-hidden className={`block h-1 overflow-hidden rounded-[2px] bg-divider ${className}`}>
-      <span className={`block h-full rounded-[2px] ${tone === "warn" ? "bg-warn" : "bg-brand"}`} style={{ width: w }} />
+      <span className={`block h-full rounded-[2px] ${tone === "warn" ? "bg-warn" : tone === "death" ? "bg-s-b" : "bg-brand"}`} style={{ width: w }} />
     </span>
   );
 }
@@ -64,12 +64,21 @@ export function Legend({ color, label, line }: { color: string; label: string; l
 
 type YearRow = { label: string; bar: number; line: number };
 
-/** Cột ca mới theo năm và đường tử vong, chung một trục (<paramref name="tip"/>: chú thích khi trỏ vào cột). */
-export function YearChart({ rows, label, tip }: { rows: YearRow[]; label: string; tip?: (r: YearRow) => string }) {
+/**
+ * Cột ca mới theo năm và đường tử vong, chung một trục (<paramref name="tip"/>: chú thích khi trỏ vào cột). rate: đường đứt tỷ lệ
+ * tử vong/ca mới (%) theo trục phải, có số tại từng điểm; short: nhãn rút gọn dưới cột.
+ */
+export function YearChart({ rows, label, tip, rate, short }: {
+  rows: YearRow[];
+  label: string;
+  tip?: (r: YearRow) => string;
+  rate?: (number | null)[] | undefined;
+  short?: (s: string) => string;
+}) {
   const W = 620;
   const H = 250;
   const left = 44;
-  const right = 8;
+  const right = rate ? 46 : 8;
   const base = 216;
   const top = 16;
   const max = Math.max(1, ...rows.map((r) => Math.max(r.bar, r.line)));
@@ -82,6 +91,10 @@ export function YearChart({ rows, label, tip }: { rows: YearRow[]; label: string
   const x = (i: number) => left + slot * i + slot / 2;
   const y = (v: number) => base - v * scale;
   const line = rows.map((r, i) => `${x(i).toFixed(1)},${y(r.line).toFixed(1)}`).join(" ");
+  const rateTicks = rate ? niceTicks(Math.max(1, ...rate.map((v) => v ?? 0))) : [];
+  const ry = (v: number) => base - ((base - top) * v) / (rateTicks[rateTicks.length - 1] ?? 1);
+  const ratePts = rate ? rate.map((v, i) => (v === null ? null : `${x(i).toFixed(1)},${ry(v).toFixed(1)}`)).filter((p): p is string => p !== null) : [];
+  const showRateText = rows.length <= 12;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={label}>
       {ticks.map((t) => (
@@ -99,7 +112,7 @@ export function YearChart({ rows, label, tip }: { rows: YearRow[]; label: string
           </rect>
           {(rows.length - 1 - i) % every === 0 ? (
             <text x={x(i)} y={H - 8} textAnchor="middle" className="fill-muted" style={{ fontSize: 11 }}>
-              {r.label}
+              {short ? short(r.label) : r.label}
             </text>
           ) : null}
         </g>
@@ -108,6 +121,41 @@ export function YearChart({ rows, label, tip }: { rows: YearRow[]; label: string
       {rows.map((r, i) => (
         <circle key={r.label} cx={x(i)} cy={y(r.line)} r={3.5} fill="var(--color-surface)" stroke="var(--color-s-b)" strokeWidth={2} />
       ))}
+      {rate ? (
+        <g>
+          {rateTicks.map((t) => (
+            <text key={t} x={W - right + 8} y={ry(t) + 4} className="fill-muted" style={{ fontSize: 11 }}>
+              {t.toLocaleString("vi-VN")}%
+            </text>
+          ))}
+          {ratePts.length > 1 ? (
+            <polyline points={ratePts.join(" ")} fill="none" stroke="var(--color-s-d)" strokeWidth={2} strokeDasharray="5 4" strokeLinejoin="round" />
+          ) : null}
+          {rate.map((v, i) =>
+            v === null ? null : (
+              <g key={i}>
+                <circle cx={x(i)} cy={ry(v)} r={2.5} fill="var(--color-s-d)">
+                  <title>{`${rows[i]?.label ?? ""}: tử vong / ca mới ${v.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`}</title>
+                </circle>
+                {showRateText ? (
+                  <text
+                    x={x(i)}
+                    y={ry(v) - 8}
+                    textAnchor="middle"
+                    className="pointer-events-none fill-ink"
+                    style={{ fontSize: 10.5 }}
+                    stroke="var(--color-surface)"
+                    strokeWidth={3}
+                    paintOrder="stroke"
+                  >
+                    {v.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
+                  </text>
+                ) : null}
+              </g>
+            ),
+          )}
+        </g>
+      ) : null}
     </svg>
   );
 }
@@ -154,7 +202,7 @@ export function StackBar({ rows, label, format }: { rows: { label: string; value
 }
 
 /** Danh sách thanh ngang: nhãn, số, thanh tỷ lệ so với dòng lớn nhất. */
-export function BarList({ rows, aside }: { rows: { label: string; value: number }[]; aside?: (v: number) => ReactNode }) {
+export function BarList({ rows, aside, tone }: { rows: { label: string; value: number }[]; aside?: (v: number) => ReactNode; tone?: "brand" | "death" }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
     <div className="flex flex-col gap-3">
@@ -165,7 +213,7 @@ export function BarList({ rows, aside }: { rows: { label: string; value: number 
             <b className="font-semibold">{formatNumber(r.value)}</b>
             {aside ? aside(r.value) : null}
           </span>
-          <Meter share={r.value / max} />
+          <Meter share={r.value / max} tone={tone} />
         </div>
       ))}
     </div>
