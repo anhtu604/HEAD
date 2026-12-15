@@ -328,7 +328,9 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
           ))}
         </nav>
       </aside>
-      <main key={waiting ? `${screen}:wait` : screen} className="fade-in flex min-w-0 flex-1 flex-col gap-[22px] overflow-y-auto px-9 pt-[18px] pb-12">
+      {/* relative: phần tử absolute bên trong (nhãn sr-only, lớp phủ) bám vào vùng cuộn này; không có thì chúng bám vào trang,
+          kéo dài trang và sinh thanh cuộn thứ hai. */}
+      <main key={waiting ? `${screen}:wait` : screen} className="fade-in relative flex min-w-0 flex-1 flex-col gap-[22px] overflow-y-auto px-9 pt-[18px] pb-12">
         <header className="flex flex-wrap items-center gap-3.5">
           <h1 className="flex-1 text-title1 font-semibold">{current.name}</h1>
           {screen === "sources" ? (
