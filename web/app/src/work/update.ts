@@ -92,6 +92,8 @@ export function updateErrorText(code: string, message: string): string {
   switch (code) {
     case "update.network":
       return "Không kết nối được nguồn cập nhật. Kiểm tra mạng, hoặc cập nhật từ tệp do đơn vị phát hành gửi.";
+    case "update.unpublished":
+      return "Nguồn cập nhật chưa có bản phát hành nào. Thử lại sau, hoặc cập nhật từ tệp do đơn vị phát hành gửi.";
     case "update.cancelled":
       return "Đã hủy tải.";
     case "timeout":

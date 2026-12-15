@@ -29,6 +29,9 @@ public sealed class UpdateClient(HttpClient http)
     /// <summary>Tệp mô tả và chữ ký từ nguồn đầu tiên trả lời được.</summary>
     public async Task<(byte[] Manifest, byte[] Signature, UpdateSource Source)> FetchAsync(SourceList sources, CancellationToken cancel)
     {
+        // Nguồn trả lời 404 cho tệp mô tả: máy chủ vẫn kết nối được nhưng chưa có bản phát hành nào (GitHub trả 404 cho
+        // releases/latest khi kho chưa có Release). Mọi nguồn đều 404 thì báo riêng, không báo "không kết nối được".
+        var notPublished = 0;
         foreach (var source in sources.Sources)
         {
             try
@@ -42,10 +45,19 @@ public sealed class UpdateClient(HttpClient http)
             catch (Exception ex) when (!cancel.IsCancellationRequested && ex is HttpRequestException or IOException or OperationCanceledException)
             {
                 // Thử nguồn kế tiếp.
+                if (ex is HttpRequestException { StatusCode: HttpStatusCode.NotFound })
+                {
+                    notPublished++;
+                }
             }
         }
 
         cancel.ThrowIfCancellationRequested();
+        if (notPublished > 0 && notPublished == sources.Sources.Length)
+        {
+            throw new UpdateException("update.unpublished", "Nguồn cập nhật chưa có bản phát hành nào. Thử lại sau, hoặc cập nhật từ tệp do đơn vị phát hành gửi.");
+        }
+
         throw new UpdateException("update.network", "Không kết nối được nguồn cập nhật. Kiểm tra mạng, hoặc cập nhật từ tệp do đơn vị phát hành gửi.");
     }
 

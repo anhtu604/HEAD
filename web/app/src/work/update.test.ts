@@ -73,6 +73,7 @@ describe("update", () => {
 
   it("keeps the C# wording for package errors", () => {
     expect(updateErrorText("update.network", "x")).toContain("Không kết nối được nguồn cập nhật");
+    expect(updateErrorText("update.unpublished", "x")).toContain("chưa có bản phát hành");
     expect(updateErrorText("update.signature", "Chữ ký không hợp lệ.")).toBe("Chữ ký không hợp lệ.");
     expect(updateErrorText("other", "")).toBe("Không cập nhật được. Thử lại.");
   });

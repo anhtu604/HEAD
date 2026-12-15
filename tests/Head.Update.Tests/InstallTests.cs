@@ -220,6 +220,14 @@ public sealed class InstallTests
         handler.Offline = true;
         ex = await Assert.ThrowsAsync<UpdateException>(() => manager.CheckAsync(CancellationToken.None));
         Assert.Equal("update.network", ex.Code);
+
+        // Kết nối được nhưng chưa có bản phát hành (mọi nguồn trả 404): báo riêng, không báo mất mạng.
+        var empty = new UpdateManager(
+            temp.Sub("data3"), "2.0.0", app, new TrustedKeyList(1, [key.Trusted]),
+            new SourceList(1, "stable", [new UpdateSource("trống", "https://ok.example/none/x.json", "https://ok.example/none/x.json.sig", "https://ok.example/v{version}/")]),
+            new UpdateClient(new HttpClient(new FakeHandler(temp.Sub("trong")))), "win-x64");
+        ex = await Assert.ThrowsAsync<UpdateException>(() => empty.CheckAsync(CancellationToken.None));
+        Assert.Equal("update.unpublished", ex.Code);
         Assert.DoesNotContain(handler.Headers, h => h.Contains("Cookie", StringComparison.OrdinalIgnoreCase));
     }
 
