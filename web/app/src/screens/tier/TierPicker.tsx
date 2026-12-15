@@ -2,7 +2,7 @@
 // Mở lần đầu sau khi tạo tài khoản, khi chưa có tệp HIV INFO, hoặc khi người dùng đổi tuyến.
 import { FULL_NAME } from "../../ui/brand";
 import { VietnamMap } from "../../ui/VietnamMap";
-import { VN_PROVINCES } from "../../ui/vietnamMap";
+import { VN_PROVINCES } from "../../ui/vietnamMapData";
 import { useCallback, useEffect, useState } from "react";
 import { BridgeRequestError, type Bridge } from "../../bridge";
 import { initials, type SessionStatus } from "../../session/session";

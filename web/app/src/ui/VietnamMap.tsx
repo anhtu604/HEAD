@@ -1,7 +1,7 @@
 // Bản đồ Việt Nam làm hình minh họa (màn tài khoản, màn chọn tuyến): 34 tỉnh nét mảnh, hai quần đảo Hoàng Sa, Trường Sa có
 // tên. Màu theo token nên tự theo nền; tỉnh trong `highlight` tô đậm hơn. Chỉ là hình minh họa (aria-hidden), số liệu theo xã
 // vẫn ở bản đồ của màn Tình hình dịch.
-import { VN_HOANG_SA, VN_PROVINCES, VN_TRUONG_SA, VN_VIEWBOX } from "./vietnamMap";
+import { VN_HOANG_SA, VN_PROVINCES, VN_TRUONG_SA, VN_VIEWBOX } from "./vietnamMapData";
 
 type Tone = { fill: string; stroke: string; hi: string; island: string; label: string };
 

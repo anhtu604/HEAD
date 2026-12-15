@@ -1,4 +1,4 @@
-"""Sinh web/app/src/ui/vietnamMap.ts: bản đồ Việt Nam nét đơn giản (34 tỉnh, quần đảo Hoàng Sa, Trường Sa) cho hình nền màn
+"""Sinh web/app/src/ui/vietnamMapData.ts: bản đồ Việt Nam nét đơn giản (34 tỉnh, quần đảo Hoàng Sa, Trường Sa) cho hình nền màn
 đăng nhập và màn chọn tuyến.
 
 Nguồn: địa giới xã của HEAD (src/Head.Engine/Data/geo.json, định dạng như Head.Engine.Geo.CommuneShapes). Các xã gộp theo tỉnh,
@@ -16,7 +16,7 @@ from shapely.ops import unary_union
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src" / "Head.Engine" / "Data" / "geo.json"
-OUT = ROOT / "web" / "app" / "src" / "ui" / "vietnamMap.ts"
+OUT = ROOT / "web" / "app" / "src" / "ui" / "vietnamMapData.ts"
 TOL = 0.02
 K = math.cos(math.radians(16))
 
