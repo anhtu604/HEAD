@@ -1,11 +1,14 @@
 // Khung chính sau khi mở khóa và chọn tuyến (concept 4–14): thanh tiêu đề (concept Thanh tiêu đề, phương án A), thanh điều
 // hướng trái chia nhóm (thu gọn được), vùng nội dung bên phải cuộn riêng.
 // Tình hình dịch, Chất lượng và Vấn đề dùng chung một truy vấn phân tích (bộ lọc, kỳ, ngày chốt); các màn chưa dựng hiện trạng thái trống.
+import { FULL_NAME } from "../ui/brand";
+import { FeedbackButton } from "./Feedback";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Bridge } from "../bridge";
 import type { HostInfo } from "../host";
 import type { SessionStatus, Theme } from "../session/session";
-import { Mark, NavIcon, type IconName } from "../ui/icons";
+import { NavIcon, type IconName } from "../ui/icons";
+import { Logo } from "../ui/Logo";
 import { Tooltip } from "../ui/Tooltip";
 import { dataChipText, formatBytes, formatNumber, tierBadge, type DataList, type TierId, type TierSelection } from "../work/work";
 import { unmergedLabel } from "../work/dedup";
@@ -233,7 +236,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
             </Tooltip>
             {rail.wide ? (
               <span className="flex items-center gap-2 pl-1 text-headline font-semibold whitespace-nowrap">
-                <Mark size={24} />
+                <Logo size={24} />
                 HEAD
               </span>
             ) : null}
@@ -241,9 +244,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
         }
       >
         {rail.wide ? null : (
-          <span className="flex-none text-brand">
-            <Mark size={22} />
-          </span>
+          <Logo size={22} />
         )}
         <span className="flex min-w-0 flex-[0_1_auto] items-center gap-1.5 truncate text-body text-muted">
           {group && group !== current.name ? (
@@ -327,6 +328,16 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
             </div>
           ))}
         </nav>
+        {/* Chân thanh điều hướng: nút Góp ý, và tên đầy đủ khi mở rộng (chữ HEAD và biểu tượng đã ở thanh tiêu đề). */}
+        <div className={`mt-auto flex flex-col pt-6 ${rail.wide ? "" : "items-center"}`}>
+          <FeedbackButton bridge={bridge} wide={rail.wide} />
+        </div>
+        {rail.wide ? (
+          <div className="px-3 pt-3 text-caption leading-snug whitespace-nowrap text-on-rail-dim">
+            <span className="mb-3 block h-px w-8 bg-on-rail/30" aria-hidden />
+            {FULL_NAME}
+          </div>
+        ) : null}
       </aside>
       {/* relative: phần tử absolute bên trong (nhãn sr-only, lớp phủ) bám vào vùng cuộn này; không có thì chúng bám vào trang,
           kéo dài trang và sinh thanh cuộn thứ hai. */}

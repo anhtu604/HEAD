@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.0.0-blue" alt="Phiên bản 2.0.0">
+  <img src="https://img.shields.io/badge/version-2.0.1-blue" alt="Phiên bản 2.0.1">
   <img src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" alt=".NET 10">
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19">
   <img src="https://img.shields.io/badge/SQLite-SQLCipher%204-003B57?logo=sqlite&logoColor=white" alt="SQLite mã hóa">

@@ -7,10 +7,13 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Tooltip } from "../../ui/Tooltip";
 import { initials } from "../../session/session";
-import { Mark, NavIcon, type IconName } from "../../ui/icons";
+import { NavIcon, type IconName } from "../../ui/icons";
+import { Logo } from "../../ui/Logo";
 import { AuthArtwork, AuthEcho } from "./AuthArtwork";
+import { VietnamMap } from "../../ui/VietnamMap";
+import { FULL_NAME, STRAPLINE } from "../../ui/brand";
 
-const STRAPLINE = "Giám sát dịch HIV";
+
 
 const PAGE = {
   background:
@@ -25,15 +28,17 @@ export function AuthLayout({ children, wide }: { children: ReactNode; wide?: boo
       <section className="relative isolate flex flex-none flex-col justify-between overflow-hidden bg-rail px-7 pt-16 pb-16 text-on-rail md:sticky md:top-0 md:h-dvh md:w-[52%] md:max-w-[620px] md:pr-28 md:pl-12 md:pt-[60px] md:pb-14 md:short:pt-12 md:short:pb-10">
         <AuthArtwork />
         <div className="flex items-center gap-[13px]">
-          <span className="grid size-[42px] flex-none place-items-center rounded-[11px] bg-on-rail-wash">
-            <Mark size={30} />
-          </span>
+          <Logo size={42} />
           <span className="min-w-0">
             <span className="block text-[21px] leading-none font-semibold tracking-[-0.01em]">HEAD</span>
-            <span className="mt-1.5 block text-caption leading-none text-on-rail-dim md:hidden">{STRAPLINE}</span>
+            <span className="mt-1.5 block text-caption leading-tight text-on-rail-dim">{FULL_NAME}</span>
           </span>
         </div>
-        <div className="mt-12 hidden md:block md:short:mt-6">
+        {/* Bản đồ Việt Nam: lấp khoảng giữa tên sản phẩm và dòng giới thiệu; lề phải của nửa này (pr-28) đã chừa chỗ thẻ lấn sang. */}
+        <div className="relative my-8 hidden min-h-[180px] flex-1 md:block md:short:my-4">
+          <VietnamMap tone="rail" className="absolute inset-0 size-full" />
+        </div>
+        <div className="hidden md:block">
           <span aria-hidden className="block h-px w-12 bg-on-rail/35" />
           <p className="mt-5 max-w-[15ch] text-[31px] leading-[1.22] font-semibold tracking-[-0.02em] short:mt-4 short:text-[27px]">{STRAPLINE}</p>
         </div>

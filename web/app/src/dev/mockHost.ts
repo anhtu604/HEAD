@@ -403,6 +403,7 @@ export function mockTransport(): Transport {
       return mockReports((p as Partial<AnalysisQuery>).cutoff ?? null, (tier?.id as string | undefined) ?? null);
     },
     ...update.sync,
+    "app.openFeedback": () => ({ opened: true }),
     "app.copyText": (p) => {
       requireOpen();
       void navigator.clipboard?.writeText(String(p.text ?? "")).catch(() => {});

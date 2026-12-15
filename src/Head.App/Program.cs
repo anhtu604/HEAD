@@ -515,6 +515,7 @@ internal sealed class BridgeHost(
                 "host.report" => Report(p),
                 "host.log" => Log(p),
                 "app.copyText" => CopyText(p),
+                "app.openFeedback" => Feedback.Open(),
                 _ => throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}"),
             });
     }

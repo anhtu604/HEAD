@@ -851,6 +851,7 @@ Kiểm thử: `LinkExportParityTests` so bảy sổ của oracle (`oracle/linkag
 - Engine, Import, Export, Data không có mã truy cập mạng. Kiểm thử kiến trúc trong CI chặn tham chiếu tới `System.Net.Http` ngoài thành phần cập nhật.
 - Webview: CSP `connect-src 'none'`, chặn yêu cầu và điều hướng (mục 12.1).
 - Bộ cập nhật chỉ gọi tới các địa chỉ cố định khai báo lúc build (mục 15.1), chỉ khi người dùng bấm nút, không gửi thông tin nào về người dùng, tuyến hay địa bàn.
+- Nút "Góp ý" ở thanh điều hướng (thêm 15/12/2026): lệnh cầu nối `app.openFeedback` (`src/Head.App/Feedback.cs`) mở biểu mẫu góp ý (Google Form, địa chỉ cố định trong C#) bằng trình duyệt mặc định của máy, sau khi người dùng xác nhận ở hộp thoại nhắc không ghi thông tin định danh. HEAD không tự kết nối mạng và không gửi gì kèm; giao diện không nhận địa chỉ nên không mở được trang khác; webview vẫn chặn điều hướng ra ngoài.
 
 ### 14.2. Kiểm tra ngoại tuyến tự động
 

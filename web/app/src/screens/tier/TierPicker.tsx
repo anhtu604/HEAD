@@ -1,10 +1,14 @@
 // Chọn tuyến và địa bàn (concept 3, đã duyệt): thẻ 4 tuyến, địa bàn theo tuyến, tệp HIV INFO đang dùng, nút Vào phân tích.
 // Mở lần đầu sau khi tạo tài khoản, khi chưa có tệp HIV INFO, hoặc khi người dùng đổi tuyến.
+import { FULL_NAME } from "../../ui/brand";
+import { VietnamMap } from "../../ui/VietnamMap";
+import { VN_PROVINCES } from "../../ui/vietnamMap";
 import { useCallback, useEffect, useState } from "react";
 import { BridgeRequestError, type Bridge } from "../../bridge";
 import { initials, type SessionStatus } from "../../session/session";
 import { Avatar, Button } from "../../ui/controls";
-import { Mark, NavIcon } from "../../ui/icons";
+import { NavIcon } from "../../ui/icons";
+import { Logo } from "../../ui/Logo";
 import { Picker } from "../../ui/Picker";
 import { ImportFeedback } from "../../work/ImportFeedback";
 import { useImport } from "../../work/useWork";
@@ -91,20 +95,28 @@ export function TierPicker({ bridge, status, tier, active, onDataChanged, onEnte
   }, [bridge, draft, onEnter]);
 
   const complete = draftComplete(draft);
+  const mapHighlight =
+    draft.id === "TW"
+      ? VN_PROVINCES.map(([code]) => code)
+      : (draft.id === "XA" || draft.id === "TINH") && draft.provinceCode
+        ? [draft.provinceCode]
+        : [];
   const blocker = !complete ? "Chọn đủ địa bàn để vào phân tích" : !active ? "Chọn tệp HIV INFO để vào phân tích" : null;
 
   return (
     <div className="flex min-h-screen flex-wrap bg-canvas">
       <aside className="flex max-w-[460px] flex-[1_1_380px] flex-col gap-7 bg-rail px-11 py-12 text-on-rail">
         <div className="flex items-center gap-3.5">
-          <Mark size={44} />
+          <Logo size={44} />
           <span className="flex flex-col">
             <span className="text-title1 font-semibold">HEAD</span>
-            <span className="text-footnote text-on-rail-dim">Giám sát dịch HIV</span>
+            <span className="text-footnote text-on-rail-dim">{FULL_NAME}</span>
           </span>
         </div>
-        <div className="flex-1" />
-        <PlaceArt />
+        {/* Bản đồ Việt Nam: tỉnh đang chọn (tuyến xã, tỉnh) hoặc cả nước (tuyến Trung ương) tô đậm hơn. */}
+        <div className="relative min-h-[220px] flex-[3_1_0]">
+          <VietnamMap tone="rail" highlight={mapHighlight} labelSize={24} className="absolute inset-0 size-full" />
+        </div>
         <div key={placeTitle(draft, names)} className="fade-in text-title2 font-semibold">
           {placeTitle(draft, names)}
         </div>
@@ -268,16 +280,3 @@ export function TierPicker({ bridge, status, tier, active, onDataChanged, onEnte
   );
 }
 
-/** Hình minh họa địa bàn (không phải bản đồ thật): vùng giữa được tô đậm. */
-function PlaceArt() {
-  return (
-    <svg viewBox="0 0 300 260" className="w-full max-w-[300px] opacity-90" aria-hidden>
-      <path d="M60 40 L130 22 L178 48 L176 96 L120 104 L74 88 Z" fill="var(--color-on-rail-wash)" stroke="currentColor" strokeOpacity=".35" />
-      <path d="M178 48 L246 40 L270 92 L232 132 L176 96 Z" fill="var(--color-on-rail-wash)" stroke="currentColor" strokeOpacity=".35" />
-      <path d="M74 88 L120 104 L176 96 L232 132 L210 190 L140 214 L84 176 L52 130 Z" fill="currentColor" fillOpacity=".34" stroke="currentColor" strokeWidth="2" />
-      <path d="M84 176 L140 214 L128 246 L64 236 L40 196 Z" fill="var(--color-on-rail-wash)" stroke="currentColor" strokeOpacity=".35" />
-      <path d="M210 190 L268 178 L282 226 L230 246 L140 214 Z" fill="var(--color-on-rail-wash)" stroke="currentColor" strokeOpacity=".35" />
-      <circle cx="146" cy="150" r="5" fill="currentColor" />
-    </svg>
-  );
-}
