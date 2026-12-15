@@ -5,6 +5,7 @@
 // HIV INFO, số hồ sơ có cờ, thời gian chuyển GSCB (D), B1–B4 của xét nghiệm nhiễm mới, 10 xã nhiều vấn đề nhất (C1).
 import { useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
+import { DEDUP_STEPS, stepCriteria, stepLabel, unmergedLabel } from "../../work/dedup";
 import { Meter, Ring } from "../../ui/charts";
 import { Card, Segmented } from "../../ui/controls";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
@@ -14,6 +15,7 @@ import { qualityTint, sitePivot, xnnmSteps } from "../../work/quality";
 import { canListRecords } from "../../work/records";
 import { datedFileName } from "../../work/reports";
 import { formatNumber, type TierSelection } from "../../work/work";
+import { ConfirmDialog, DedupPanel } from "./DedupPanel";
 import { ExportCard, ExportStatus, useExport } from "./ExportCard";
 import { QualityMapCards } from "./MapCards";
 import { RecordsPanel } from "./RecordsPanel";
@@ -43,14 +45,28 @@ type Props = {
   tier: TierSelection;
   query: AnalysisQuery;
   update: (change: Partial<AnalysisQuery>) => void;
+  /** Chạy lại phân tích (sau khi đổi quyết định gỡ trùng). */
+  refresh: () => void;
   /** Chỉ số đang vẽ trên bản đồ chất lượng (giữ ở AppShell). */
   mapField: string;
   onMapField: (id: string) => void;
 };
 
-export function Quality({ bridge, result, tier, query, update, mapField, onMapField }: Props) {
+export function Quality({ bridge, result, tier, query, update, refresh, mapField, onMapField }: Props) {
   const q = result.quality;
   const [listed, setListed] = useState<string | null>(null);
+  const [review, setReview] = useState(false);
+  const [undo, setUndo] = useState<"ask" | "busy" | null>(null);
+  const [undoError, setUndoError] = useState<string | null>(null);
+  const undoAll = () => {
+    setUndo("busy");
+    setUndoError(null);
+    bridge
+      .call("analysis.dedupUndo", {}, { wait: "unbounded" })
+      .then(() => refresh())
+      .catch((e: unknown) => setUndoError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setUndo(null));
+  };
   const open: Open = canListRecords(tier.id) ? setListed : null;
   const clean = q.alive - q.aliveIssue;
   const stats = [
@@ -81,6 +97,26 @@ export function Quality({ bridge, result, tier, query, update, mapField, onMapFi
           </span>
         </div>
       ) : null}
+      {q.unmerged > 0 || undoError ? (
+        <div role="status" className="fade-in flex flex-wrap items-center gap-x-4 gap-y-1 rounded-card bg-ok-wash px-5 py-3 text-body">
+          <span className={`flex-1 ${undoError ? "text-alarm" : ""}`}>
+            {undoError ? `Không hoàn tác được: ${undoError}` : `${unmergedLabel(q.unmerged)}.`}
+          </span>
+          <button type="button" onClick={() => setReview(true)} className="press cursor-pointer font-semibold text-brand hover:text-accent">
+            Rà soát
+          </button>
+          {q.exclusions > 0 ? (
+            <button
+              type="button"
+              disabled={undo !== null}
+              onClick={() => setUndo("ask")}
+              className="press cursor-pointer font-semibold text-brand hover:text-accent disabled:cursor-wait disabled:opacity-60"
+            >
+              {undo === "busy" ? "Đang hoàn tác…" : "Hoàn tác tất cả"}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <section className="flex flex-wrap items-center rounded-card bg-surface px-2 py-[22px] shadow-[inset_0_0_0_1px_var(--color-divider)]">
         <div className="flex flex-[1_1_300px] items-center gap-5 px-6">
           <Ring
@@ -94,7 +130,7 @@ export function Quality({ bridge, result, tier, query, update, mapField, onMapFi
           <span className="flex flex-col gap-1">
             <span className="text-title3 font-semibold">Hồ sơ còn sống không có vấn đề</span>
             <span className="text-footnote text-muted">
-              {formatNumber(clean)} / {formatNumber(q.alive)} hồ sơ · dữ liệu thô sau khi loại ca phụ
+              {formatNumber(clean)} / {formatNumber(q.alive)} hồ sơ · {q.keepSecondary ? "dữ liệu thô, giữ ca phụ" : "dữ liệu thô sau khi loại ca phụ"}
             </span>
             {open && q.aliveIssue > 0 ? (
               <button
@@ -127,7 +163,8 @@ export function Quality({ bridge, result, tier, query, update, mapField, onMapFi
 
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <MissingCard result={result} open={open} />
-        <DedupCard result={result} open={open} />
+        <DedupCard result={result} open={open} onReview={() => setReview(true)} />
+        {tier.id === "TW" || tier.id === "VIEN" ? <DedupStepsCard result={result} /> : null}
       </div>
       <div className="grid items-start gap-[18px] min-[1180px]:grid-cols-12">
         <LogicCard result={result} open={open} />
@@ -166,6 +203,10 @@ export function Quality({ bridge, result, tier, query, update, mapField, onMapFi
         />
       </div>
       {open ? <ListExports bridge={bridge} query={query} /> : null}
+      {review ? <DedupPanel bridge={bridge} query={query} onChanged={refresh} onClose={() => setReview(false)} /> : null}
+      {undo === "ask" ? (
+        <ConfirmDialog kind="undo" exclusions={q.exclusions} onCancel={() => setUndo(null)} onConfirm={undoAll} />
+      ) : null}
       {listed && open ? (
         <RecordsPanel bridge={bridge} query={query} cutoff={result.cutoff} item={listed} onItem={setListed} onClose={() => setListed(null)} />
       ) : null}
@@ -246,20 +287,47 @@ function MissingCard({ result, open }: { result: AnalysisResult; open: Open }) {
   );
 }
 
-function DedupCard({ result, open }: { result: AnalysisResult; open: Open }) {
+function DedupCard({ result, open, onReview }: { result: AnalysisResult; open: Open; onReview: () => void }) {
   const q = result.quality;
+  const groups = q.dedup.groups.cccd + q.dedup.groups.cmnd + q.dedup.groups.xnkd;
   const rows: { id?: string; l: string; sub: string; v: number }[] = [
-    { id: "dup", l: "Hồ sơ đã gộp", sub: "Bản ghi trùng theo CCCD, CMND, rồi Ngày XNKĐ, đã gộp vào hồ sơ chính", v: q.dedup.total },
+    {
+      id: "dup",
+      l: "Hồ sơ đã gộp",
+      sub: `Bản ghi trùng theo CCCD, CMND, rồi Ngày XNKĐ · ${formatNumber(groups)} nhóm`,
+      v: q.dedup.total,
+    },
+    ...(q.unmerged > 0 ? [{ l: "Đã gỡ khỏi gộp trùng", sub: "Theo quyết định người dùng", v: q.unmerged }] : []),
     ...(q.suspectAvailable
       ? [{ id: "suspect", l: "Nhóm nghi trùng", sub: `Cùng họ tên, năm sinh, giới tính; ${formatNumber(q.suspect)} bản ghi, không gộp`, v: q.suspectGroups }]
       : []),
     ...(q.suspectFlag !== null
       ? [{ id: "suspectFlag", l: "Nghi trùng theo cờ HIV INFO", sub: "Hồ sơ HIV INFO đã đánh dấu nghi trùng; chỉ báo, không gộp", v: q.suspectFlag }]
       : []),
-    ...(q.secondary > 0 ? [{ l: "Ca phụ đã loại", sub: "Loại trước khi gộp trùng, như HEAD 1.0", v: q.secondary }] : []),
+    ...(q.secondary > 0
+      ? [
+          q.keepSecondary
+            ? { l: "Ca phụ được giữ", sub: "Theo Cài đặt › Dữ liệu; không loại trước khi gộp trùng", v: q.secondary }
+            : { l: "Ca phụ đã loại", sub: "Loại trước khi gộp trùng, như HEAD 1.0", v: q.secondary },
+        ]
+      : []),
   ];
   return (
-    <Card title="Gộp trùng" className="min-[1180px]:col-span-5">
+    <Card
+      title="Gộp trùng"
+      className="min-[1180px]:col-span-5"
+      aside={
+        groups > 0 || q.exclusions > 0 ? (
+          <button
+            type="button"
+            onClick={onReview}
+            className="press min-h-8 cursor-pointer rounded-pill px-3 text-footnote font-semibold text-brand shadow-[inset_0_0_0_1px_var(--color-edge)] hover:bg-surface-2"
+          >
+            Rà soát gộp trùng
+          </button>
+        ) : undefined
+      }
+    >
       <div className="flex flex-col">
         {rows.map((r) => (
           <div key={r.l} className="flex items-center gap-3 border-b border-divider py-[11px] last:border-b-0">
@@ -273,6 +341,45 @@ function DedupCard({ result, open }: { result: AnalysisResult; open: Open }) {
           </div>
         ))}
       </div>
+    </Card>
+  );
+}
+
+/** Gộp trùng theo bước (tuyến Viện, Trung ương: bảng số luôn hiện, như chế độ che định danh của HEAD 1.0). */
+function DedupStepsCard({ result }: { result: AnalysisResult }) {
+  const d = result.quality.dedup;
+  const rows = DEDUP_STEPS.map((s) => {
+    const k = s === "CCCD" ? "cccd" : s === "CMND" ? "cmnd" : "xnkd";
+    return { s, groups: d.groups[k], records: d[k] };
+  });
+  return (
+    <Card title="Gộp trùng theo bước" className="min-[1180px]:col-span-12">
+      <table className="w-full table-fixed border-separate border-spacing-0 text-body tabular-nums">
+        <thead>
+          <tr className="text-footnote text-muted">
+            <th scope="col" className={`${cell} w-[18%] text-left font-medium`}>Bước</th>
+            <th scope="col" className={`${cell} w-[46%] text-left font-medium`}>Khóa gộp</th>
+            <th scope="col" className={`${cell} w-[18%] text-right font-medium`}>Số nhóm</th>
+            <th scope="col" className={`${cell} w-[18%] text-right font-medium`}>Bản ghi đã gộp</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.s}>
+              <th scope="row" className={`${cell} text-left font-normal`}>{stepLabel(r.s)}</th>
+              <td className={`${cell} text-muted`}>{stepCriteria(r.s)}</td>
+              <td className={`${cell} text-right`}>{formatNumber(r.groups)}</td>
+              <td className={`${cell} text-right`}>{formatNumber(r.records)}</td>
+            </tr>
+          ))}
+          <tr className="font-semibold">
+            <th scope="row" className={`${cell} border-b-0 text-left`}>Tổng</th>
+            <td className={`${cell} border-b-0 font-normal text-muted`}>3 bước theo thứ tự</td>
+            <td className={`${cell} border-b-0 text-right`}>{formatNumber(rows.reduce((a, r) => a + r.groups, 0))}</td>
+            <td className={`${cell} border-b-0 text-right`}>{formatNumber(d.total)}</td>
+          </tr>
+        </tbody>
+      </table>
     </Card>
   );
 }

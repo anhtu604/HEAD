@@ -8,6 +8,7 @@ import type { SessionStatus, Theme } from "../session/session";
 import { Mark, NavIcon, type IconName } from "../ui/icons";
 import { Tooltip } from "../ui/Tooltip";
 import { dataChipText, formatBytes, formatNumber, tierBadge, type DataList, type TierId, type TierSelection } from "../work/work";
+import { unmergedLabel } from "../work/dedup";
 import { LoadFailed, LoadingView } from "../ui/LoadingView";
 import { loadStages } from "../work/loadProgress";
 import { useLoadProgress, type LoadProgress } from "../work/useLoadProgress";
@@ -170,6 +171,8 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   };
   const analytic = screen === "epi" || screen === "quality" || screen === "issues" || screen === "reports";
   const result = analysis.result;
+  // Ghi chú "Đã gỡ … bản ghi khỏi gộp trùng" trên chip dữ liệu, như HEAD 1.0.
+  const unmerged = result?.quality.unmerged ?? 0;
   // Chỉ báo khi mở dữ liệu (concept DangTai, duyệt 15/12/2026): lần mở đầu của từng việc, theo các bước C# báo. Đang thử
   // lại sau lỗi cũng là đang mở.
   const activeSet = data.datasets.find((d) => d.kind === "hivinfo" && d.active) ?? null;
@@ -264,9 +267,13 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
         ) : busy ? (
           <BarChip busy>{busy}</BarChip>
         ) : (
-          <Tooltip label="Mở Nguồn dữ liệu">
-            <BarChip onClick={() => setChosen("sources")} label={`Dữ liệu đang dùng: ${dataChipText(data, tier.id)}. Mở Nguồn dữ liệu`}>
+          <Tooltip label={unmerged > 0 ? `${unmergedLabel(unmerged)}. Mở Nguồn dữ liệu` : "Mở Nguồn dữ liệu"}>
+            <BarChip
+              onClick={() => setChosen("sources")}
+              label={`Dữ liệu đang dùng: ${dataChipText(data, tier.id)}${unmerged > 0 ? `. ${unmergedLabel(unmerged)}` : ""}. Mở Nguồn dữ liệu`}
+            >
               {dataChipText(data, tier.id)}
+              {unmerged > 0 ? ` · đã gỡ ${formatNumber(unmerged)}` : ""}
             </BarChip>
           </Tooltip>
         )}
@@ -371,6 +378,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
             tier={tier}
             onChangeTier={onChangeTier}
             request={settingsRequest}
+            onDataSettings={analysis.refresh}
           />
         ) : screen === "sources" ? (
           <Sources bridge={bridge} tier={tier.id} data={data} onDataChanged={onDataChanged} />
@@ -458,6 +466,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   tier={tier}
                   query={analysis.query}
                   update={analysis.update}
+                  refresh={analysis.refresh}
                   mapField={mapChoice.quality}
                   onMapField={(quality) => setMapChoice((c) => ({ ...c, quality }))}
                 />

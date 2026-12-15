@@ -89,7 +89,8 @@ export type QualityResult = {
   alive: number;
   aliveIssue: number;
   anyIssue: number;
-  dedup: { total: number; cccd: number; cmnd: number; xnkd: number };
+  /** Bản ghi đã gộp theo bước; groups: số nhóm theo bước có hồ sơ trong phạm vi. */
+  dedup: { total: number; cccd: number; cmnd: number; xnkd: number; groups: { cccd: number; cmnd: number; xnkd: number } };
   cccdChecked: boolean;
   cccdInvalid: number;
   cccdPresent: number;
@@ -98,6 +99,12 @@ export type QualityResult = {
   suspect: number;
   suspectGroups: number;
   secondary: number;
+  /** Giữ ca phụ khi phân tích (Cài đặt › Dữ liệu). */
+  keepSecondary: boolean;
+  /** Bản ghi đã gỡ khỏi gộp trùng theo quyết định người dùng (cả tệp). */
+  unmerged: number;
+  /** Cặp loại trừ gộp trùng đang áp dụng. */
+  exclusions: number;
   /** id: mục danh sách hồ sơ (analysis.records); null khi mục không có danh sách. */
   missing: { id: string | null; label: string; count: number | null; base: number }[];
   logic: { id: string; label: string; count: number; allRecords: boolean }[];

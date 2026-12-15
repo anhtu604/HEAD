@@ -21,11 +21,12 @@ namespace Head.App;
 /// Bộ HIV INFO đang dùng đã chạy các bước nạp, giữ trong bộ nhớ của phiên cho tới khi khóa hoặc đổi tệp. Phần theo tuyến
 /// (phạm vi, so sánh) tính lại khi đổi tuyến; <paramref name="Year"/> là năm hiện tại dùng khi nạp (mốc năm sinh hợp lệ).
 /// </summary>
+/// <param name="Stamp">Dấu của quyết định gỡ trùng và thiết lập giữ ca phụ lúc nạp (<see cref="DedupSettings.Stamp"/>).</param>
 internal sealed record LoadedAnalysis(
     long DatasetId, int Year, DatasetInfo Info, Tier? Tier, IntakeResult Intake, DuplicateState State, DuplicateDetails Details,
     QualityAggregator Quality,
     EpiAggregator Epi, IReadOnlyList<CaseRecord> Scoped, IReadOnlyList<int> DataYears,
-    Func<CaseRecord, bool> InScope, Func<CaseRecord, bool> InBench);
+    Func<CaseRecord, bool> InScope, Func<CaseRecord, bool> InBench, string Stamp);
 
 /// <summary>
 /// <c>analysis.run</c>: phân tích bộ HIV INFO đang dùng theo tuyến, bộ lọc chung, kỳ báo cáo và ngày chốt, cho màn Tình
@@ -98,7 +99,8 @@ internal sealed partial class AnalysisBridge
     public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier)
     {
         if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record" or "analysis.issues"
-            or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.reports" or "analysis.embedCode"))
+            or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.reports" or "analysis.embedCode" or "analysis.dedupGroups"
+            or "analysis.dedupUndo"))
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
         }
@@ -128,6 +130,13 @@ internal sealed partial class AnalysisBridge
             return () => PhcrJson(settings);
         }
 
+        if (method == "analysis.dedupUndo")
+        {
+            // Hoàn tác tất cả: xóa mọi quyết định gỡ trùng ngay; lần chạy sau nạp lại.
+            var undone = DedupUndo(db);
+            return () => undone;
+        }
+
         if (method == "analysis.kvpnSet")
         {
             // Số khu vực, cả nước là cài đặt của người dùng như tham số PHCR: lưu ngay, theo cách so sánh của tuyến trong phiên.
@@ -149,6 +158,7 @@ internal sealed partial class AnalysisBridge
         }
 
         var embed = method == "analysis.embedCode" ? ParseEmbed(p) : default;
+        var dedupAsk = method == "analysis.dedupGroups" ? DedupGroupsRequest.Parse(p) : null;
         var request = AnalysisRequest.Parse(p) with { Kvpn = ReadKvpn(db, tier) };
         var phcr = ReadPhcr(db);
         var today = Today();
@@ -163,6 +173,7 @@ internal sealed partial class AnalysisBridge
                 "analysis.issues" => Issues(data, request, phcr, today),
                 "analysis.reports" => Reports(data, request, today),
                 "analysis.embedCode" => EmbedCode(data, request, embed.Title, embed.Options, today),
+                "analysis.dedupGroups" => DedupGroups(data, request, dedupAsk!, today),
                 _ => Run(data, request, today),
             };
         };
@@ -187,24 +198,30 @@ internal sealed partial class AnalysisBridge
 
     /// <summary>
     /// Trên luồng giao diện: tìm bộ HIV INFO đang dùng và (khi chưa có trong bộ nhớ) đọc dòng gốc từ CSDL. Hàm trả về chạy ở
-    /// luồng nền: dùng lại bộ đã nạp cùng tuyến, hoặc kết quả nạp cùng tệp khác tuyến, hoặc chạy các bước nạp.
+    /// luồng nền: dùng lại bộ đã nạp cùng tuyến, hoặc kết quả nạp cùng tệp khác tuyến, hoặc chạy các bước nạp. Quyết định gỡ
+    /// trùng hoặc thiết lập giữ ca phụ đổi thì nạp lại (so dấu <see cref="DedupSettings.Stamp"/>).
     /// </summary>
     private Func<LoadedAnalysis> Loader(HeadDatabase db, Tier? tier, DateOnly today, Action<string>? stage = null)
     {
         var info = db.Datasets.Active(DatasetKinds.HivInfo) ?? throw new BridgeException("analysis.noData", "Chưa có tệp HIV INFO.");
+        var dedup = DedupSettings.Read(db);
         LoadedAnalysis? cached;
         IntakeResult? reuse = null;
         lock (gate)
         {
-            cached = loaded is { } l && l.DatasetId == info.Id && l.Year == today.Year && TierScope.Key(l.Tier) == TierScope.Key(tier) ? l : null;
+            cached = loaded is { } l && l.DatasetId == info.Id && l.Year == today.Year && TierScope.Key(l.Tier) == TierScope.Key(tier)
+                && l.Stamp == dedup.Stamp ? l : null;
             if (cached is null)
             {
-                // Cùng bộ dữ liệu, khác tuyến: giữ kết quả nạp, chỉ tính lại phần theo tuyến.
-                reuse = loaded is { } same && same.DatasetId == info.Id && same.Year == today.Year ? same.Intake
-                    : adopted is { } a && a.DatasetId == info.Id && a.Year == today.Year ? a.Intake
+                // Cùng bộ dữ liệu, khác tuyến: giữ kết quả nạp, chỉ tính lại phần theo tuyến. Kết quả nạp lúc nhập tệp không có
+                // quyết định gỡ trùng và không giữ ca phụ.
+                reuse = loaded is { } same && same.DatasetId == info.Id && same.Year == today.Year && same.Stamp == dedup.Stamp ? same.Intake
+                    : adopted is { } a && a.DatasetId == info.Id && a.Year == today.Year && dedup.Stamp.Length == 0 ? a.Intake
                     : null;
             }
         }
+
+        var decisions = dedup.Decisions(info.Id, session.DedupGroupKey);
 
         var table = cached is null && reuse is null ? db.Datasets.Load(info) : null;
         return () =>
@@ -216,11 +233,11 @@ internal sealed partial class AnalysisBridge
                 if (intake is null)
                 {
                     stage?.Invoke("dedup");
-                    intake = Intake(info, table!, today, stage);
+                    intake = Intake(info, table!, today, stage, dedup.KeepSecondary, decisions);
                 }
 
                 stage?.Invoke("compute");
-                data = Prepare(info, tier, intake, today);
+                data = Prepare(info, tier, intake, today, dedup.Stamp);
             }
 
             lock (gate)
@@ -236,11 +253,13 @@ internal sealed partial class AnalysisBridge
     private static DateOnly ExportDate(DatasetInfo info, DateOnly today) =>
         DateOnly.TryParseExact(info.ExportDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : today;
 
-    private static IntakeResult Intake(DatasetInfo info, ImportedTable table, DateOnly today, Action<string>? stage)
+    private static IntakeResult Intake(
+        DatasetInfo info, ImportedTable table, DateOnly today, Action<string>? stage, bool keepSecondary, DedupDecisions? decisions)
     {
         try
         {
-            return CaseIntake.Prepare(table, new IntakeOptions(ExportDate(info, today), today.Year, Progress: stage));
+            return CaseIntake.Prepare(
+                table, new IntakeOptions(ExportDate(info, today), today.Year, keepSecondary, Progress: stage, Decisions: decisions));
         }
         catch (IntakeException ex)
         {
@@ -248,7 +267,7 @@ internal sealed partial class AnalysisBridge
         }
     }
 
-    private static LoadedAnalysis Prepare(DatasetInfo info, Tier? tier, IntakeResult intake, DateOnly today)
+    private static LoadedAnalysis Prepare(DatasetInfo info, Tier? tier, IntakeResult intake, DateOnly today, string stamp)
     {
         var exportDate = ExportDate(info, today);
         var flags = new LogicFlags(intake.Columns, intake.Map, exportDate, today.Year);
@@ -275,7 +294,7 @@ internal sealed partial class AnalysisBridge
             info.Id, today.Year, info, tier, intake, DuplicateState.From(intake), DuplicateDetails.From(intake),
             new QualityAggregator(intake.Columns, intake.Map, flags),
             new EpiAggregator(intake.Columns, intake.Map, TierScope.InstituteVariant(tier, instituteBuild: false)),
-            scoped, ReportPeriods.DataYears(scoped), inScope.Contains, inBench.Contains);
+            scoped, ReportPeriods.DataYears(scoped), inScope.Contains, inBench.Contains, stamp);
     }
 
     /// <summary>Bộ lọc chung, kỳ báo cáo và ngày chốt của yêu cầu áp vào bộ dữ liệu (bộ lọc địa bàn theo tuyến).</summary>
@@ -696,7 +715,14 @@ internal sealed partial class AnalysisBridge
             ["alive"] = q.Alive,
             ["aliveIssue"] = q.AliveAnyIssue,
             ["anyIssue"] = q.AnyIssue,
-            ["dedup"] = new JsonObject { ["total"] = q.Dedup.Sum(), ["cccd"] = q.Dedup[0], ["cmnd"] = q.Dedup[1], ["xnkd"] = q.Dedup[2] },
+            ["dedup"] = new JsonObject
+            {
+                ["total"] = q.Dedup.Sum(),
+                ["cccd"] = q.Dedup[0],
+                ["cmnd"] = q.Dedup[1],
+                ["xnkd"] = q.Dedup[2],
+                ["groups"] = DedupGroupCounts(intake, records.Raw),
+            },
             ["cccdChecked"] = Has(map.Cccd),
             ["cccdInvalid"] = q.CccdInvalid,
             ["cccdPresent"] = q.CccdPresent,
@@ -705,6 +731,9 @@ internal sealed partial class AnalysisBridge
             ["suspect"] = q.SuspectHtnsg,
             ["suspectGroups"] = q.SuspectHtnsgGroups,
             ["secondary"] = records.Secondary.Count,
+            ["keepSecondary"] = intake.KeepSecondary,
+            ["unmerged"] = intake.Unmerged.Count,
+            ["exclusions"] = intake.Exclusions.Count,
             ["missing"] = new JsonArray([.. missing]),
             ["logic"] = Array(logic),
             ["logicAny"] = q.LogicAny,

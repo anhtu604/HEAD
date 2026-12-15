@@ -57,6 +57,10 @@ jobs:
       - name: Oracle nạp dữ liệu HEAD 1.0
         run: node oracle/pipeline-probes.cjs
 
+      # Rà soát và gỡ gộp trùng: che định danh, cặp loại trừ khi chọn gỡ, gộp lại, tệp quyết định gỡ trùng.
+      - name: Oracle gỡ gộp trùng HEAD 1.0
+        run: node oracle/dedup-decision-probes.cjs
+
       # Kết quả chuẩn của bộ lọc và kỳ báo cáo: thứ tự so sánh tiếng Việt, lựa chọn, kỳ mặc định, nhãn kỳ, tập sau lọc.
       - name: Oracle bộ lọc HEAD 1.0
         run: node oracle/filter-probes.cjs

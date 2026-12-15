@@ -26,8 +26,9 @@ public sealed record DedupListRow(
 
 /// <summary>
 /// Danh sách gộp trùng của HEAD 1.0 (hàm <c>exportDedupExcel</c> trong legacy/src/app.js): mỗi nhóm đã gộp có ít nhất một
-/// dòng trong phạm vi đang xem (<c>dedupInScopeGroups</c>), mỗi thành viên một dòng. Chưa có gỡ trùng nên mọi dòng đều
-/// "Đang gộp". Có thông tin định danh: chỉ dùng ở tuyến được phép.
+/// dòng trong phạm vi đang xem (<c>dedupInScopeGroups</c>), mỗi thành viên một dòng, trạng thái "Đang gộp" hoặc "Chọn gỡ
+/// (chưa áp dụng)"; sau đó các nhóm của bản không loại trừ có dòng đã gỡ theo quyết định người dùng. Có thông tin định
+/// danh: chỉ dùng ở tuyến được phép.
 /// </summary>
 public static class DedupList
 {
@@ -48,7 +49,10 @@ public static class DedupList
     }
 
     /// <summary>Các dòng của danh sách cho phạm vi <paramref name="scope"/> (số dòng nguồn của hồ sơ đang xem).</summary>
-    public static IReadOnlyList<DedupListRow> Rows(IntakeResult intake, IReadOnlySet<int> scope)
+    /// <param name="intake">Kết quả nạp.</param>
+    /// <param name="scope">Số dòng nguồn của hồ sơ đang xem.</param>
+    /// <param name="pending">Dòng đang chọn gỡ trong khung rà soát, chưa áp dụng (<c>dedupPending</c>).</param>
+    public static IReadOnlyList<DedupListRow> Rows(IntakeResult intake, IReadOnlySet<int> scope, IReadOnlySet<int>? pending = null)
     {
         ArgumentNullException.ThrowIfNull(intake);
         ArgumentNullException.ThrowIfNull(scope);
@@ -70,13 +74,8 @@ public static class DedupList
 
         var rows = new List<DedupListRow>();
         var group = 0;
-        foreach (var g in intake.Dedup.Audit)
+        void Add(DedupGroup g, Func<int, string> status)
         {
-            if (!g.Members.Any(scope.Contains))
-            {
-                continue;
-            }
-
             group++;
             var key = FullKey(g);
             foreach (var src in g.Members)
@@ -108,7 +107,33 @@ public static class DedupList
                     Cell(rec, map.Cmnd),
                     dx,
                     dxText,
-                    "Đang gộp"));
+                    status(src)));
+            }
+        }
+
+        foreach (var g in intake.Dedup.Audit)
+        {
+            if (g.Members.Any(scope.Contains))
+            {
+                Add(g, src => src != g.Master && pending is not null && pending.Contains(src) ? "Chọn gỡ (chưa áp dụng)" : "Đang gộp");
+            }
+        }
+
+        if (intake.Unmerged.Count > 0)
+        {
+            var unmerged = intake.Unmerged.ToHashSet();
+            var merged = intake.Dedup.Audit.SelectMany(g => g.Removed).ToHashSet();
+            foreach (var bg in intake.DedupBaseline.Audit)
+            {
+                if (!bg.Members.Any(scope.Contains) || !bg.Removed.Any(unmerged.Contains))
+                {
+                    continue;
+                }
+
+                Add(bg, src => unmerged.Contains(src) ? "Đã gỡ"
+                    : src == bg.Master ? "Ca chính (nhóm đã gỡ)"
+                    : merged.Contains(src) ? "Đang gộp"
+                    : "Đã gỡ");
             }
         }
 

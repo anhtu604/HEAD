@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { BridgeRequestError, type Bridge } from "../bridge";
 import type { HostInfo } from "../host";
 import { IDLE_CHOICES, passwordChecks, recoveryGroups, sessionErrorText, type SessionStatus, type Theme } from "../session/session";
-import { Button, Card, Dialog, Field, Segmented } from "../ui/controls";
+import { Button, Card, Dialog, Field, Segmented, Switch } from "../ui/controls";
 import { NavIcon } from "../ui/icons";
 import type { TierSelection } from "../work/work";
 
@@ -21,7 +21,11 @@ type Props = {
   tier: TierSelection;
   onChangeTier: () => void;
   request?: SettingsRequest | null;
+  /** Chạy lại phân tích sau khi đổi thiết lập dữ liệu (giữ ca phụ). */
+  onDataSettings?: () => void;
 };
+
+const KEEP_SECONDARY = "analysis.keepSecondary";
 
 function Row({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
   return (
@@ -37,8 +41,30 @@ function Row({ title, sub, children }: { title: string; sub?: ReactNode; childre
 
 const errorText = (e: unknown) => sessionErrorText(e instanceof BridgeRequestError ? e.code : "", e instanceof Error ? e.message : "");
 
-export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged, tier, onChangeTier, request }: Props) {
+export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged, tier, onChangeTier, request, onDataSettings }: Props) {
   const [idle, setIdle] = useState(status.idleMinutes);
+  const [keepSecondary, setKeepSecondary] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    bridge
+      .call<string | null>("prefs.get", { key: KEEP_SECONDARY })
+      .then((v) => live && setKeepSecondary(v === "on"))
+      .catch(() => live && setKeepSecondary(false));
+    return () => {
+      live = false;
+    };
+  }, [bridge]);
+
+  async function changeKeepSecondary(on: boolean) {
+    setKeepSecondary(on);
+    try {
+      await bridge.call("prefs.set", { key: KEEP_SECONDARY, value: on ? "on" : "off" });
+      onDataSettings?.();
+    } catch {
+      setKeepSecondary(!on);
+    }
+  }
   const [dialog, setDialog] = useState<null | "password" | "recovery" | "removeRecovery" | "reset">(null);
   const [notice, setNotice] = useState<string | null>(null);
   const account = useRef<HTMLDivElement>(null);
@@ -83,6 +109,16 @@ export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged
         <Row title={tier.label} sub={tier.areaLabel || undefined}>
           <Button onClick={onChangeTier}>Đổi tuyến</Button>
         </Row>
+      </Card>
+
+      <Card title="Dữ liệu">
+        <Switch
+          checked={keepSecondary ?? false}
+          disabled={keepSecondary === null}
+          onChange={(v) => void changeKeepSecondary(v)}
+          label="Giữ ca phụ khi phân tích"
+          description="Mặc định tắt: loại dòng “Ca phụ” (cột Phân loại ca) trước khi gộp trùng, như HEAD 1.0. Đổi thì dữ liệu đang mở chạy lại."
+        />
       </Card>
 
       <Card title="Giao diện" className="gap-0 pb-1.5">

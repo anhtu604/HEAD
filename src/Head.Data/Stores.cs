@@ -510,13 +510,16 @@ public sealed class DedupDecisionStore(SqliteConnection connection)
     public static string GroupKey(ReadOnlySpan<byte> hmacKey, string mergeKey) =>
         Convert.ToHexStringLower(HMACSHA256.HashData(hmacKey, Encoding.UTF8.GetBytes(mergeKey)));
 
-    public void Set(string groupKey, string choiceJson, DateTimeOffset now)
+    public void Set(string groupKey, string choiceJson, DateTimeOffset now) => Set(groupKey, choiceJson, now, null);
+
+    private void Set(string groupKey, string choiceJson, DateTimeOffset now, SqliteTransaction? transaction)
     {
         using (JsonDocument.Parse(choiceJson))
         {
         }
 
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO dedup_decisions (group_key, choice, decided_at) VALUES ($key, $choice, $at)
             ON CONFLICT (group_key) DO UPDATE SET choice = excluded.choice, decided_at = excluded.decided_at;
@@ -541,6 +544,27 @@ public sealed class DedupDecisionStore(SqliteConnection connection)
         command.CommandText = "DELETE FROM dedup_decisions WHERE group_key = $key;";
         command.Parameters.AddWithValue("$key", groupKey);
         command.ExecuteNonQuery();
+    }
+
+    /// <summary>Ghi nhiều quyết định trong một transaction.</summary>
+    public void SetMany(IEnumerable<KeyValuePair<string, string>> decisions, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(decisions);
+        using var tx = connection.BeginTransaction();
+        foreach (var (key, choice) in decisions)
+        {
+            Set(key, choice, now, tx);
+        }
+
+        tx.Commit();
+    }
+
+    /// <summary>Xóa mọi quyết định ("Hoàn tác tất cả").</summary>
+    public int Clear()
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM dedup_decisions;";
+        return command.ExecuteNonQuery();
     }
 
     /// <summary>Mọi quyết định: khóa nhóm → lựa chọn JSON.</summary>

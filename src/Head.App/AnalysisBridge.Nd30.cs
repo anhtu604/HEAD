@@ -159,7 +159,7 @@ internal sealed partial class AnalysisBridge
         var (kvpn, _) = Kvpn.Build(TierScope.Compare(tier, vien), records.LifeCutoff, request.Kvpn, summary.Bench);
         return new Nd30Inputs(
             records, summary, data.Quality, data.State, tier, intake.Map, context, population, kvpn,
-            ReportTables.RegionsByCommune(intake.RawRecords), new ReportTables.QualityReportState(false, 0), phcr, data.Info.FileName,
+            ReportTables.RegionsByCommune(intake.RawRecords), ReportState(intake), phcr, data.Info.FileName,
             FilterRows(data, selection, areaKeys), today);
     }
 

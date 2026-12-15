@@ -78,6 +78,25 @@ trong `oracle/out/pipeline/`. `IntakeParityTests` so khớp:
 
 Ngày trong bản ghi được so theo ngày lịch: HEAD 1.0 giữ đối tượng `Date` lúc 0 giờ địa phương, HEAD 2.0 giữ `DateOnly`.
 
+## Gỡ gộp trùng (`dedup-decision-probes.cjs`)
+
+```
+node oracle/dedup-decision-probes.cjs
+```
+
+Ghi `oracle/out/dedup-decisions.oracle.json`. Bảng lấy từ bộ sinh bảng gộp trùng của `pipeline-probes.cjs` (cùng seed); trên
+mỗi bảng có nhóm gộp, chọn gỡ ngẫu nhiên một số dòng hoặc cả nhóm. `DedupDecisionParityTests` so khớp:
+
+| Mục JSON | Hàm HEAD 1.0 | Hàm HEAD 2.0 |
+|---|---|---|
+| `masks` | `maskName`, `maskIdNumber`, `maskPatientCode`, `formatPatientCode` | `DedupMask` |
+| `cases[].pairs`, `exclusions` | `buildPairsForRemoval`, `mergeExclusions` | `DedupDecisions.PairsForRemoval`, `Merge` |
+| `cases[].audit`, `unmerged`, `maskedKeys` | `wi` với cặp loại trừ, số đã gỡ của `recomputeFromDedup`, `formatGroupKey` | `DedupResolution.Resolve`, `DedupMask.GroupKey` |
+| `cases[].serialized`, `text`, `imported`, `bad` | `serializeDecisions`, `JSON.stringify(…, null, 2)`, `resolveImportedDecisions` | `DedupDecisionFile` |
+
+`imported.audit` (gộp lại sau khi nạp tệp) còn dùng để kiểm tra cách HEAD 2.0 áp lại quyết định đã lưu theo cặp Mã bệnh
+nhân.
+
 ## Bộ lọc và kỳ báo cáo (`filter-probes.cjs`)
 
 ```

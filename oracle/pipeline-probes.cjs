@@ -503,7 +503,7 @@ async function main() {
   );
 }
 
-module.exports = { recordTables, rng };
+module.exports = { recordTables, rng, dedupCases };
 
 if (require.main === module) {
   main().catch((err) => {

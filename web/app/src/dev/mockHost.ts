@@ -6,6 +6,7 @@
 // Tỉnh, xã, tên tệp đều bịa; không có tệp thật nào được đọc.
 import type { AnalysisQuery, KvpnInputs } from "../work/analysis";
 import { mockAnalysis, mockMapShapes } from "./mockAnalysis";
+import { createMockDedup } from "./mockDedup";
 import { checkHmedPictures, mockHmed } from "./mockHmed";
 import type { HmedQuery } from "../work/hmed";
 import { mockIssues } from "./mockIssues";
@@ -89,6 +90,7 @@ export function mockTransport(): Transport {
   let idle = 15;
   let lastLock: { reason: string; at: string } | null = start === "locked" ? { reason: "SystemSleep", at: new Date().toISOString() } : null;
   const prefs = new Map<string, unknown>();
+  const dedup = createMockDedup();
   const params = new URLSearchParams(location.search);
   let tier: Record<string, unknown> | null = null;
   // Số khu vực, cả nước theo tuyến (C# lưu theo cách so sánh của tuyến).
@@ -345,7 +347,30 @@ export function mockTransport(): Transport {
       const d = datasets.find((x) => x.kind === "hivinfo" && x.active);
       if (!d) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
       const t = tier as { id: string; area: Record<string, string | null> } | null;
-      return mockAnalysis(p as Partial<AnalysisQuery>, t, d, kvpnStore[t?.id ?? ""]);
+      const r = mockAnalysis(p as Partial<AnalysisQuery>, t, d, kvpnStore[t?.id ?? ""]);
+      return { ...r, quality: dedup.quality(r.quality, prefs.get("analysis.keepSecondary") === "on") };
+    },
+    "analysis.dedupGroups": (p) => {
+      requireOpen();
+      return dedup.groups(p, tier as { id: string } | null);
+    },
+    "analysis.dedupApply": (p) => {
+      requireOpen();
+      return dedup.apply(p);
+    },
+    "analysis.dedupUndo": () => {
+      requireOpen();
+      return dedup.undo();
+    },
+    "analysis.dedupImport": () => {
+      requireOpen();
+      if (tier?.id !== "XA" && tier?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép nạp tệp có định danh.");
+      return dedup.importFile();
+    },
+    "analysis.exportDedupDecisions": () => {
+      requireOpen();
+      if (tier?.id !== "XA" && tier?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      return mockExport("HEAD_quyet_dinh_go_trung_", "json");
     },
     "analysis.records": (p) => {
       requireOpen();

@@ -24,6 +24,10 @@ public sealed class IntakeException(string message) : Exception(message);
 /// <param name="DedupedRecords">Bản ghi chuẩn hóa của dữ liệu đã gộp trùng (<c>j</c> của HEAD 1.0).</param>
 /// <param name="SecondaryRecords">Bản ghi chuẩn hóa của các ca phụ đã loại (<c>secRemovedRecs</c>).</param>
 /// <param name="DefaultCutoff">Ngày chốt mặc định: Ngày XNKĐ mới nhất trên dữ liệu đã gộp trùng.</param>
+/// <param name="DedupBaseline">Gộp trùng không có quyết định gỡ (bằng <paramref name="Dedup"/> khi không gỡ gì).</param>
+/// <param name="Exclusions">Cặp loại trừ đã áp theo quyết định gỡ trùng của người dùng.</param>
+/// <param name="Unmerged">Dòng đã gỡ khỏi gộp trùng theo quyết định người dùng.</param>
+/// <param name="KeepSecondary">Đã giữ ca phụ (không loại trước khi gộp trùng).</param>
 public sealed record IntakeResult(
     IReadOnlyList<string> Columns,
     ColumnMap Map,
@@ -37,19 +41,25 @@ public sealed record IntakeResult(
     IReadOnlyList<CaseRecord> RawRecords,
     IReadOnlyList<CaseRecord> DedupedRecords,
     IReadOnlyList<CaseRecord> SecondaryRecords,
-    DateOnly? DefaultCutoff);
+    DateOnly? DefaultCutoff,
+    DedupResult DedupBaseline,
+    IReadOnlyList<DedupPair> Exclusions,
+    IReadOnlyList<int> Unmerged,
+    bool KeepSecondary);
 
 /// <summary>Tham số của các bước nạp dữ liệu.</summary>
 /// <param name="ExportDate">Ngày xuất dữ liệu: ngày sửa tệp theo giờ Việt Nam, không có thì ngày hiện tại (như HEAD 1.0).</param>
 /// <param name="CurrentYear">Năm hiện tại, mốc trên của năm sinh hợp lệ.</param>
 /// <param name="KeepSecondary">Giữ ca phụ (cờ <c>__HEAD_KEEP_SECONDARY__</c> của HEAD 1.0).</param>
 /// <param name="Communes">Danh mục xã; mặc định là danh mục nhúng.</param>
+/// <param name="Decisions">Quyết định gỡ trùng đã lưu; null khi không có.</param>
 /// <param name="Progress">
 /// Báo bước đang chạy cho chỉ báo khi mở dữ liệu: <c>check</c> khi gộp trùng, nghi trùng, trùng CCCD đã xong (chuẩn hóa, 15 cờ
 /// chạy đồng thời và còn đang chạy). Không đổi kết quả.
 /// </param>
 public sealed record IntakeOptions(
-    DateOnly ExportDate, int CurrentYear, bool KeepSecondary = false, CommuneLookup? Communes = null, Action<string>? Progress = null);
+    DateOnly ExportDate, int CurrentYear, bool KeepSecondary = false, CommuneLookup? Communes = null, Action<string>? Progress = null,
+    DedupDecisions? Decisions = null);
 
 /// <summary>
 /// Các bước đầu của hàm <c>Bi</c> trong HEAD 1.0: nhận diện cột, kiểm tra cột bắt buộc, loại ca phụ, cảnh báo định dạng
@@ -103,7 +113,11 @@ public static class CaseIntake
         // Các bước dưới chỉ đọc dòng đầu vào (gộp trùng chép giá trị trước khi sửa) nên chạy đồng thời; Await lấy kết quả
         // theo đúng thứ tự của HEAD 1.0, nên nếu có bước lỗi thì lỗi được ném lại như khi chạy tuần tự.
         var tWarnings = Task.Run(() => DateColumnCheck.Inspect(table.Columns, keptRows, map));
-        var tDedup = Task.Run(() => Deduplicator.Run(table.Columns, cols, keptRows, map, keptSrcs));
+        var tResolution = Task.Run(() => options.Decisions is { } decisions
+            ? DedupResolution.Resolve(
+                ex => Deduplicator.Run(table.Columns, cols, keptRows, map, keptSrcs, ex), table.Columns, keptRows, keptSrcs, map, decisions)
+            : DedupResolution.Plain(Deduplicator.Run(table.Columns, cols, keptRows, map, keptSrcs)));
+        var tDedup = tResolution.ContinueWith(t => t.Result.Final, TaskScheduler.Default);
         var tSuspect = tDedup.ContinueWith(t => SuspectHtnsg.Find(table.Columns, t.Result.Rows, t.Result.Srcs, map), TaskScheduler.Default);
         var tCccd = Task.Run(() => CccdConflicts.Find(table.Columns, keptRows, keptSrcs, map));
         var tNormalizer = Task.Run(() => new RecordNormalizer(table.Columns, map, options.Communes ?? CommuneLookup.Default));
@@ -138,6 +152,7 @@ public static class CaseIntake
         var rawRecords = Concurrent.Get(tEvaluated);
         var deduped = Concurrent.Get(tDeduped);
         var secondaryRecords = Concurrent.Get(tSecondary);
+        var resolution = Concurrent.Get(tResolution);
         return new IntakeResult(
             cols,
             map,
@@ -151,6 +166,10 @@ public static class CaseIntake
             rawRecords,
             deduped,
             secondaryRecords,
-            QualityContext.DefaultCutoff(deduped));
+            QualityContext.DefaultCutoff(deduped),
+            resolution.Baseline,
+            resolution.Exclusions,
+            resolution.Unmerged,
+            options.KeepSecondary);
     }
 }

@@ -42,9 +42,7 @@ internal sealed partial class AnalysisBridge
         var context = EpiReportContext.Create(period, cutoff, vien, intake.Map, population.Value, instituteRows);
         var epi = ReportTables.Epidemic(summary.Epi, context);
 
-        // Chưa có lựa chọn giữ ca phụ và quyết định gỡ gộp trùng ở HEAD 2.0: dùng mặc định của HEAD 1.0.
-        var quality = ReportTables.Quality(
-            summary, intake.Map, ReportTables.RegionsByCommune(intake.RawRecords), new ReportTables.QualityReportState(false, 0));
+        var quality = ReportTables.Quality(summary, intake.Map, ReportTables.RegionsByCommune(intake.RawRecords), ReportState(intake));
 
         // Số khu vực, cả nước đã lưu của tuyến (analysis.kvpnSet).
         var (kvpn, _) = Kvpn.Build(TierScope.Compare(tier, vien), records.LifeCutoff, request.Kvpn, summary.Bench);
@@ -58,9 +56,12 @@ internal sealed partial class AnalysisBridge
             FilterRows(data, selection, areaKeys),
             ReportPeriods.PeriodLabel(period, cutoff),
             ReportPeriods.ComparisonLabel(period, cutoff),
-            0);
+            intake.Unmerged.Count);
         return ([.. epi, .. quality], epi.Count, info);
     }
+
+    /// <summary>Giữ ca phụ và số bản ghi đã gỡ khỏi gộp trùng theo quyết định người dùng, cho các bảng và tệp xuất.</summary>
+    private static ReportTables.QualityReportState ReportState(IntakeResult intake) => new(intake.KeepSecondary, intake.Unmerged.Count);
 
     /// <summary>Dòng "Bộ lọc đang áp dụng" của các sổ xuất (<c>un()</c>, trừ kỳ báo cáo và so sánh theo năm).</summary>
     private static IReadOnlyList<(string Label, string Value)> FilterRows(
@@ -108,10 +109,11 @@ internal sealed partial class AnalysisBridge
     }
 
     /// <summary>Sổ "Danh sách gộp trùng" (<c>exportDedupExcel</c>): các nhóm đã gộp có hồ sơ trong phạm vi lọc. Có định danh.</summary>
-    private static ExportFile DedupExport(LoadedAnalysis data, AnalysisRequest request, DateOnly today, double createdUtcMs, string? folder)
+    private static ExportFile DedupExport(
+        LoadedAnalysis data, AnalysisRequest request, IReadOnlySet<int>? pending, DateOnly today, double createdUtcMs, string? folder)
     {
         var records = Filter(data, request, today).Records;
-        var rows = DedupList.Rows(data.Intake, records.Raw.Select(r => r.Src).ToHashSet());
+        var rows = DedupList.Rows(data.Intake, records.Raw.Select(r => r.Src).ToHashSet(), pending);
         var sheets = DedupWorkbook.Sheets(rows);
         return new ExportFile(
             "dedupList", DedupWorkbook.FileName(createdUtcMs), Export.Xlsx.XlsxWriter.Write(sheets), sheets.Count, rows.Count, folder);
@@ -145,7 +147,7 @@ internal sealed partial class AnalysisBridge
         new HashSet<string>(StringComparer.Ordinal)
         {
             "analysis.exportReport", "analysis.exportQuality", "analysis.exportDedup", "analysis.exportNd30", "analysis.exportCharts",
-            "analysis.exportSlides", "analysis.exportEmbed",
+            "analysis.exportSlides", "analysis.exportEmbed", "analysis.exportDedupDecisions",
         };
 
     /// <summary>
@@ -161,7 +163,8 @@ internal sealed partial class AnalysisBridge
         }
 
         // Danh sách chất lượng và gộp trùng có định danh: chỉ tuyến được phép (tiers.json allowIdentifiedExports).
-        if (method is "analysis.exportQuality" or "analysis.exportDedup" && tier?.Config?.AllowIdentified != true)
+        if (method is "analysis.exportQuality" or "analysis.exportDedup" or "analysis.exportDedupDecisions"
+            && tier?.Config?.AllowIdentified != true)
         {
             throw new BridgeException("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
         }
@@ -193,6 +196,9 @@ internal sealed partial class AnalysisBridge
             epiPicture = MapPicture.Parse(p?["maps"]?["epi"]);
             qualityPicture = MapPicture.Parse(p?["maps"]?["quality"]);
         }
+
+        // Danh sách gộp trùng: các dòng đang chọn gỡ trong khung rà soát, chưa áp dụng.
+        var pending = method == "analysis.exportDedup" ? ParsePending(p) : null;
 
         // Trang HTML nhúng: tiêu đề và bốn phần người dùng chọn.
         var embed = method == "analysis.exportEmbed" ? ParseEmbed(p) : default;
@@ -231,7 +237,9 @@ internal sealed partial class AnalysisBridge
                 case "analysis.exportQuality":
                     return QualityExport(data, request, onlyItem, today, created, folder);
                 case "analysis.exportDedup":
-                    return DedupExport(data, request, today, created, folder);
+                    return DedupExport(data, request, pending, today, created, folder);
+                case "analysis.exportDedupDecisions":
+                    return DedupDecisionsExport(data, today, folder);
                 case "analysis.exportNd30":
                     return Nd30Export(data, request, phcr, word, header, today, created, folder);
                 case "analysis.exportCharts":

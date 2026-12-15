@@ -411,6 +411,12 @@ internal sealed class BridgeHost(
             return;
         }
 
+        if (AnalysisBridge.DedupChangeMethods.Contains(method))
+        {
+            DedupChange(id, method, p);
+            return;
+        }
+
         if (AnalysisBridge.Handles(method))
         {
             Analyze(id, method, () => analysis.Begin(method, p, work.CurrentTier()));
@@ -615,6 +621,89 @@ internal sealed class BridgeHost(
             catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
             {
                 // Cửa sổ đang đóng.
+            }
+        });
+    }
+
+    /// <summary>
+    /// <c>analysis.dedupApply</c>, <c>analysis.dedupImport</c>: kiểm tra trên luồng giao diện, nạp dữ liệu và tính cặp loại trừ
+    /// ở luồng nền (lệnh nạp mở hộp thoại chọn tệp .json ở đây), rồi ghi quyết định vào CSDL trên luồng giao diện. Dùng chung
+    /// cờ <c>importing</c> với lệnh nạp tệp.
+    /// </summary>
+    private void DedupChange(int id, string method, JsonNode? p)
+    {
+        Func<string?>? readFile = method == "analysis.dedupImport"
+            ? () =>
+            {
+                var paths = window.ShowOpenFile("Chọn tệp quyết định gỡ trùng", null, false, [("Quyết định gỡ trùng (.json)", ["*.json"])]);
+                if (paths is not { Length: > 0 } || string.IsNullOrEmpty(paths[0]))
+                {
+                    return null;
+                }
+
+                var info = new FileInfo(paths[0]);
+                if (!info.Exists || info.Length > AnalysisBridge.DedupImportMaxBytes)
+                {
+                    throw new BridgeException("analysis.invalid", "Tệp quá lớn hoặc không đọc được.");
+                }
+
+                try
+                {
+                    return File.ReadAllText(info.FullName);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    throw new BridgeException("analysis.invalid", "Không đọc được tệp.");
+                }
+            }
+            : null;
+
+        Func<Func<JsonNode?>> compute;
+        try
+        {
+            compute = analysis.BeginDedupChange(method, p, work.CurrentTier(), readFile);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Respond(id, method, () => throw ex);
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref importing, 1, 0) != 0)
+        {
+            Respond(id, method, () => throw new BridgeException("data.busy", "Đang nạp một tệp khác."));
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            Func<JsonNode?> finish;
+            try
+            {
+                finish = compute();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                finish = () => throw ex;
+            }
+
+            try
+            {
+                window.Invoke(() =>
+                {
+                    try
+                    {
+                        Respond(id, method, finish);
+                    }
+                    finally
+                    {
+                        Volatile.Write(ref importing, 0);
+                    }
+                });
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+            {
+                Volatile.Write(ref importing, 0);
             }
         });
     }
