@@ -120,6 +120,9 @@
   /* Ranh tỉnh, đường bờ và tên quần đảo, vùng biển của bản đồ theo xã (concept BanDoToanQuoc, 15/12/2026). */
   --color-map-border: #8da3b8;
   --color-map-label: #2f6694;
+  /* Khung xương khi mở dữ liệu (concept DangTai, 15/12/2026): nền và vệt sáng lướt qua. */
+  --color-bone: #e1edf7;
+  --color-bone-hi: #f3f8fc;
 
   /*
    * Phông chữ (19/11/2026): Quicksand thay cho Be Vietnam Pro, người dùng chọn sau khi so trên ứng dụng. Nét Quicksand mảnh
@@ -267,6 +270,8 @@
   --color-map-hatch-line: #33414f;
   --color-map-border: #6f8499;
   --color-map-label: #8cc4ef;
+  --color-bone: #223140;
+  --color-bone-hi: #2d3f50;
 }
 
 html {
@@ -392,14 +397,88 @@ body {
   animation: head-pulse-dot 1.2s ease-in-out infinite;
 }
 
+/* Chỉ báo khi mở dữ liệu (concept DangTai, 15/12/2026): khung xương có vệt sáng lướt, thẻ tiến độ hiện lên nhẹ, nét nhịp tim
+   của biểu tượng chạy, vòng quay của bước đang chạy, vệt sáng trên thanh tiến độ. */
+@keyframes head-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.load-bone {
+  background: linear-gradient(90deg, var(--color-bone) 0%, var(--color-bone) 40%, var(--color-bone-hi) 50%, var(--color-bone) 60%, var(--color-bone) 100%);
+  background-size: 300% 100%;
+  animation: head-shimmer 1.8s ease-in-out infinite;
+}
+.load-still .load-bone {
+  animation: none;
+}
+@keyframes head-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.load-rise {
+  animation: head-rise 320ms ease-out both;
+}
+@keyframes head-trace {
+  0% {
+    stroke-dashoffset: 60;
+  }
+  55% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -60;
+  }
+}
+.load-trace {
+  stroke-dasharray: 60;
+  animation: head-trace 1.6s ease-in-out infinite;
+}
+@keyframes head-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.load-spin {
+  animation: head-spin 0.9s linear infinite;
+}
+@keyframes head-sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+.load-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: head-sheen 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .press,
   .fade-in,
   .pulse-dot,
   .travel,
-  .sheet-in {
+  .sheet-in,
+  .load-bone,
+  .load-rise,
+  .load-trace,
+  .load-spin,
+  .load-bar::after {
     transition: none;
     animation: none;
+  }
+  .load-trace {
+    stroke-dasharray: none;
   }
   .press:active:not(:disabled) {
     transform: none;

@@ -95,9 +95,11 @@ public static class Program
 
         var analysisBridge = new AnalysisBridge(session);
         var hmedBridge = new HmedBridge(session);
+        var linkBridge = new LinkBridge(session, analysisBridge, hmedBridge);
         var host = new BridgeHost(
             window, options, webviewTemp, new SessionBridge(session), new WorkBridge(session, dataDirectory), analysisBridge, hmedBridge,
-            new LinkBridge(session, analysisBridge, hmedBridge), frame);
+            linkBridge, frame);
+        analysisBridge.Progress = hmedBridge.Progress = linkBridge.Progress = host.NotifyProgress;
         session.Locked += host.NotifyLocked;
         var lockMonitor = SystemLockMonitor.Start(reason => session.Lock(reason));
         window.RegisterWebMessageReceivedHandler((_, message) => host.Handle(message));
@@ -759,6 +761,27 @@ internal sealed class BridgeHost(
         {
             ["event"] = "session.locked",
             ["payload"] = new JsonObject { ["reason"] = reason.ToString() },
+        }.ToJsonString();
+        try
+        {
+            window.Invoke(() => window.SendWebMessage(message));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+        {
+            // Cửa sổ đang đóng.
+        }
+    }
+
+    /// <summary>
+    /// Sự kiện <c>load.progress { job, stage }</c>: bước đang chạy khi mở dữ liệu (chỉ báo đang tải, duyệt 15/12/2026). Gọi từ
+    /// luồng nền; chỉ có tên việc và tên bước, không có số liệu.
+    /// </summary>
+    public void NotifyProgress(string job, string stage)
+    {
+        var message = new JsonObject
+        {
+            ["event"] = "load.progress",
+            ["payload"] = new JsonObject { ["job"] = job, ["stage"] = stage },
         }.ToJsonString();
         try
         {

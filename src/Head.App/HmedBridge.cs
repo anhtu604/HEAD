@@ -118,7 +118,7 @@ internal sealed class HmedBridge
         var db = Database();
         var request = HmedRequest.Parse(p);
         var today = Today();
-        var source = Source(db, today);
+        var source = Source(db, today, stage => Progress?.Invoke("hmed", stage));
         return () =>
         {
             var (key, data, files) = source();
@@ -204,11 +204,18 @@ internal sealed class HmedBridge
     /// Trên luồng giao diện: danh sách tệp HMED đang dùng và (khi chưa có kết quả gộp trong bộ nhớ) nội dung đã lưu của chúng.
     /// Hàm trả về chạy ở luồng nền và cho kết quả gộp.
     /// </summary>
-    private Func<(string Key, HmedMerged Merged, int Files)> Source(HeadDatabase db, DateOnly today) =>
-        SourceOrNull(db, today) ?? throw new BridgeException("hmed.noData", "Chưa có tệp HMED.");
+    /// <summary>
+    /// Báo bước đang chạy khi gộp các tệp HMED (việc <c>hmed</c>, bước <c>merge</c> rồi <c>compute</c>) cho chỉ báo của giao diện
+    /// (như <see cref="AnalysisBridge.Progress"/>). Dùng lại kết quả gộp đang giữ thì không báo.
+    /// </summary>
+    internal Action<string, string>? Progress { get; set; }
+
+    private Func<(string Key, HmedMerged Merged, int Files)> Source(HeadDatabase db, DateOnly today, Action<string>? stage = null) =>
+        SourceOrNull(db, today, stage) ?? throw new BridgeException("hmed.noData", "Chưa có tệp HMED.");
 
     /// <summary>Như <see cref="Source"/>, nhưng chưa có tệp HMED thì null (màn Ghép nối vẫn chạy được với Sổ A6).</summary>
-    internal Func<(string Key, HmedMerged Merged, int Files)>? SourceOrNull(HeadDatabase db, DateOnly today)
+    /// <param name="stage">Báo <c>merge</c> trước khi gộp, <c>compute</c> sau khi gộp; không gộp (dùng lại) thì không báo.</param>
+    internal Func<(string Key, HmedMerged Merged, int Files)>? SourceOrNull(HeadDatabase db, DateOnly today, Action<string>? stage = null)
     {
         var infos = db.Datasets.List(DatasetKinds.Hmed).Where(d => d.Active).OrderBy(d => d.Id).ToList();
         if (infos.Count == 0)
@@ -225,7 +232,18 @@ internal sealed class HmedBridge
         }
 
         var documents = cached is null ? infos.Select(i => (i.FileName, Docs: db.Datasets.LoadDocuments(i.Id))).ToList() : null;
-        return () => cached ?? Merge(key, documents!, today.Year);
+        return () =>
+        {
+            if (cached is { } c)
+            {
+                return c;
+            }
+
+            stage?.Invoke("merge");
+            var result = Merge(key, documents!, today.Year);
+            stage?.Invoke("compute");
+            return result;
+        };
     }
 
     private (string Key, HmedMerged Merged, int Files) Merge(string key, List<(string FileName, IReadOnlyList<StoredDocument> Docs)> documents, int year)

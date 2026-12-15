@@ -44,7 +44,12 @@ public sealed record IntakeResult(
 /// <param name="CurrentYear">Năm hiện tại, mốc trên của năm sinh hợp lệ.</param>
 /// <param name="KeepSecondary">Giữ ca phụ (cờ <c>__HEAD_KEEP_SECONDARY__</c> của HEAD 1.0).</param>
 /// <param name="Communes">Danh mục xã; mặc định là danh mục nhúng.</param>
-public sealed record IntakeOptions(DateOnly ExportDate, int CurrentYear, bool KeepSecondary = false, CommuneLookup? Communes = null);
+/// <param name="Progress">
+/// Báo bước đang chạy cho chỉ báo khi mở dữ liệu: <c>check</c> khi gộp trùng, nghi trùng, trùng CCCD đã xong (chuẩn hóa, 15 cờ
+/// chạy đồng thời và còn đang chạy). Không đổi kết quả.
+/// </param>
+public sealed record IntakeOptions(
+    DateOnly ExportDate, int CurrentYear, bool KeepSecondary = false, CommuneLookup? Communes = null, Action<string>? Progress = null);
 
 /// <summary>
 /// Các bước đầu của hàm <c>Bi</c> trong HEAD 1.0: nhận diện cột, kiểm tra cột bắt buộc, loại ca phụ, cảnh báo định dạng
@@ -126,6 +131,7 @@ public static class CaseIntake
         var dedup = Concurrent.Get(tDedup);
         var suspect = Concurrent.Get(tSuspect);
         var cccd = Concurrent.Get(tCccd);
+        options.Progress?.Invoke("check");
         Concurrent.Get(tNormalizer);
         Concurrent.Get(tRaw);
         Concurrent.Get(tFlags);

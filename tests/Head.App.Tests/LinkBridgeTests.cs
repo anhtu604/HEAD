@@ -546,4 +546,25 @@ public sealed class LinkBridgeTests : IDisposable
         session.Lock(LockReason.Manual);
         Assert.Equal("locked", Assert.Throws<BridgeException>(() => Call("link.run")).Code);
     }
+
+    // Chỉ báo khi mở dữ liệu (15/12/2026): link.run báo các bước thật sự chạy, mỗi bước một lần; link.rows không báo.
+    [Fact]
+    public void Progress_reports_link_stages()
+    {
+        SetTier("XA");
+        ImportHiv();
+        ImportHmed();
+        var stages = new List<string>();
+        link.Progress = (job, stage) =>
+        {
+            Assert.Equal("link", job);
+            stages.Add(stage);
+        };
+        Call("link.run");
+        Assert.Equal(["hiv", "hmed", "link"], stages);
+
+        stages.Clear();
+        Call("link.run");
+        Assert.Empty(stages);
+    }
 }

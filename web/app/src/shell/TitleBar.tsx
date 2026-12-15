@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { Bridge } from "../bridge";
 import type { HostInfo } from "../host";
+import { ProgressRing } from "../ui/LoadingView";
 
 export const TITLE_BAR_HEIGHT = 44;
 
@@ -156,10 +157,15 @@ export function BarButton({ label, onClick, onRail, pressed, children }: { label
 }
 
 /** Thẻ nhỏ trên thanh (tuyến, dữ liệu đang dùng, việc đang chạy). Có onClick thì bấm được. */
-export function BarChip({ children, onClick, label, busy }: { children: ReactNode; onClick?: () => void; label?: string; busy?: boolean }) {
+/** progress (0–1): vòng tiến độ thay cho chấm, khi đang mở dữ liệu (concept DangTai). */
+export function BarChip({ children, onClick, label, busy, progress }: { children: ReactNode; onClick?: () => void; label?: string; busy?: boolean; progress?: number }) {
   const body = (
     <>
-      <span aria-hidden className={`size-[7px] flex-none rounded-pill ${busy ? "pulse-dot bg-brand" : "bg-ok"}`} />
+      {progress !== undefined ? (
+        <ProgressRing fraction={progress} />
+      ) : (
+        <span aria-hidden className={`size-[7px] flex-none rounded-pill ${busy ? "pulse-dot bg-brand" : "bg-ok"}`} />
+      )}
       <span className="truncate">{children}</span>
     </>
   );

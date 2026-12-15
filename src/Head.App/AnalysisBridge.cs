@@ -145,7 +145,7 @@ internal sealed partial class AnalysisBridge
         var request = AnalysisRequest.Parse(p);
         var phcr = ReadPhcr(db);
         var today = Today();
-        var load = Loader(db, tier, today);
+        var load = Loader(db, tier, today, stage => Progress?.Invoke("hivinfo", stage));
         return () =>
         {
             var data = load();
@@ -164,16 +164,25 @@ internal sealed partial class AnalysisBridge
     private DateOnly Today() => DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
 
     /// <summary>
+    /// Báo bước đang chạy khi mở dữ liệu (việc, bước) cho chỉ báo của giao diện (sự kiện <c>load.progress</c>, duyệt 15/12/2026,
+    /// docs/concept/DangTai.html). Chỉ báo khi thật sự nạp: dùng lại dữ liệu đang giữ thì không báo. Gọi từ luồng nền.
+    /// Bước của <c>hivinfo</c>: <c>dedup</c> (gộp trùng), <c>check</c> (chuẩn hóa, 15 lỗi logic), <c>compute</c> (số liệu theo tuyến);
+    /// bước giải mã chạy trên luồng giao diện trước đó, giao diện tự tính từ lúc gửi yêu cầu.
+    /// </summary>
+    internal Action<string, string>? Progress { get; set; }
+
+    /// <summary>
     /// Bộ HIV INFO đang dùng cho màn Ghép nối (<c>getHivRecords</c> của HEAD 1.0: hồ sơ đã gộp trùng): như
     /// <see cref="Loader"/>, phải gọi trên luồng giao diện, hàm trả về chạy ở luồng nền.
     /// </summary>
-    internal Func<LoadedAnalysis> HivLoader(HeadDatabase db, Tier? tier, DateOnly today) => Loader(db, tier, today);
+    internal Func<LoadedAnalysis> HivLoader(HeadDatabase db, Tier? tier, DateOnly today, Action<string>? stage = null) =>
+        Loader(db, tier, today, stage);
 
     /// <summary>
     /// Trên luồng giao diện: tìm bộ HIV INFO đang dùng và (khi chưa có trong bộ nhớ) đọc dòng gốc từ CSDL. Hàm trả về chạy ở
     /// luồng nền: dùng lại bộ đã nạp cùng tuyến, hoặc kết quả nạp cùng tệp khác tuyến, hoặc chạy các bước nạp.
     /// </summary>
-    private Func<LoadedAnalysis> Loader(HeadDatabase db, Tier? tier, DateOnly today)
+    private Func<LoadedAnalysis> Loader(HeadDatabase db, Tier? tier, DateOnly today, Action<string>? stage = null)
     {
         var info = db.Datasets.Active(DatasetKinds.HivInfo) ?? throw new BridgeException("analysis.noData", "Chưa có tệp HIV INFO.");
         LoadedAnalysis? cached;
@@ -193,7 +202,20 @@ internal sealed partial class AnalysisBridge
         var table = cached is null && reuse is null ? db.Datasets.Load(info) : null;
         return () =>
         {
-            var data = cached ?? Prepare(info, tier, reuse ?? Intake(info, table!, today), today);
+            var data = cached;
+            if (data is null)
+            {
+                var intake = reuse;
+                if (intake is null)
+                {
+                    stage?.Invoke("dedup");
+                    intake = Intake(info, table!, today, stage);
+                }
+
+                stage?.Invoke("compute");
+                data = Prepare(info, tier, intake, today);
+            }
+
             lock (gate)
             {
                 loaded = data;
@@ -207,11 +229,11 @@ internal sealed partial class AnalysisBridge
     private static DateOnly ExportDate(DatasetInfo info, DateOnly today) =>
         DateOnly.TryParseExact(info.ExportDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : today;
 
-    private static IntakeResult Intake(DatasetInfo info, ImportedTable table, DateOnly today)
+    private static IntakeResult Intake(DatasetInfo info, ImportedTable table, DateOnly today, Action<string>? stage)
     {
         try
         {
-            return CaseIntake.Prepare(table, new IntakeOptions(ExportDate(info, today), today.Year));
+            return CaseIntake.Prepare(table, new IntakeOptions(ExportDate(info, today), today.Year, Progress: stage));
         }
         catch (IntakeException ex)
         {

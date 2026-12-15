@@ -741,4 +741,31 @@ public sealed class AnalysisBridgeTests : IDisposable
 
     private object? CachedField(string name) =>
         typeof(AnalysisBridge).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(analysis);
+
+    // Chỉ báo khi mở dữ liệu (15/12/2026): báo bước khi thật sự nạp, không báo khi dùng lại dữ liệu đang giữ.
+    [Fact]
+    public void Progress_reports_stages_only_when_loading()
+    {
+        ImportSample();
+        var stages = new List<string>();
+        analysis.Progress = (job, stage) =>
+        {
+            Assert.Equal("hivinfo", job);
+            lock (stages)
+            {
+                stages.Add(stage);
+            }
+        };
+        Run();
+        Assert.Equal(["dedup", "check", "compute"], stages);
+
+        stages.Clear();
+        Run(new JsonObject { ["filters"] = new JsonObject() });
+        Assert.Empty(stages);
+
+        // Đổi tuyến: dùng lại kết quả nạp, chỉ tính lại phần theo tuyến.
+        SetProvinceTier();
+        Run();
+        Assert.Equal(["compute"], stages);
+    }
 }

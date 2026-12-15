@@ -271,4 +271,22 @@ public sealed class HmedBridgeTests : IDisposable
 
         Assert.Equal("unknown_method", Assert.Throws<BridgeException>(() => hmed.BeginExport("hmed.run", null, tier: null)).Code);
     }
+
+    // Chỉ báo khi mở dữ liệu (15/12/2026): gộp lại thì báo merge rồi compute, dùng lại kết quả gộp thì không báo.
+    [Fact]
+    public void Progress_reports_merge_only_when_merging()
+    {
+        Import(replace: true, "HMED_LongAn_T09.xlsx");
+        var stages = new List<string>();
+        hmed.Progress = (job, stage) =>
+        {
+            Assert.Equal("hmed", job);
+            stages.Add(stage);
+        };
+        Run();
+        Assert.Equal(["merge", "compute"], stages);
+        stages.Clear();
+        Run();
+        Assert.Empty(stages);
+    }
 }

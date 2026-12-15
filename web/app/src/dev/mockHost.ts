@@ -176,6 +176,7 @@ export function mockTransport(): Transport {
   const lock = (reason: string) => {
     if (!unlocked) return;
     unlocked = false;
+    opened.clear();
     mustChange = false;
     lastLock = { reason, at: new Date().toISOString() };
     emit("session.locked", { reason });
@@ -532,6 +533,40 @@ export function mockTransport(): Transport {
       }, 900);
     });
 
+  // Lần mở đầu của analysis.run, hmed.run, link.run như C#: chờ từng bước và báo load.progress (chỉ báo đang tải, concept
+  // DangTai). ?loadms=<hệ số> kéo dài hoặc rút ngắn; ?load=fail: lần mở HIV INFO đầu tiên lỗi ở bước kiểm tra, thử lại thì được.
+  const LOAD_PLAN: Record<string, { job: string; steps: [string, number][] }> = {
+    "analysis.run": { job: "hivinfo", steps: [["", 900], ["dedup", 1000], ["check", 1400], ["compute", 700]] },
+    "hmed.run": { job: "hmed", steps: [["", 700], ["merge", 1300], ["compute", 500]] },
+    "link.run": { job: "link", steps: [["", 600], ["hiv", 900], ["hmed", 700], ["link", 1200]] },
+  };
+  const loadScale = Number(params.get("loadms") ?? "1") || 1;
+  let failFirstLoad = params.get("load") === "fail";
+  const opened = new Set<string>();
+  const openKey = (method: string) =>
+    `${method}|${datasets.filter((d) => d.active).map((d) => d.id).join(",")}|${(tier as { id?: string } | null)?.id ?? ""}`;
+  const slowOpen = (method: string, run: () => void, fail: (e: unknown) => void) => {
+    const plan = LOAD_PLAN[method]!;
+    const key = openKey(method);
+    let at = 0;
+    for (const [stage, ms] of plan.steps) {
+      if (stage) {
+        const s = stage;
+        setTimeout(() => emit("load.progress", { job: plan.job, stage: s }), at);
+      }
+      if (failFirstLoad && method === "analysis.run" && stage === "check") {
+        failFirstLoad = false;
+        setTimeout(() => fail(new SessionError("analysis.invalid", "Không đọc được dữ liệu đã lưu.")), at + ms * loadScale);
+        return;
+      }
+      at += ms * loadScale;
+    }
+    setTimeout(() => {
+      opened.add(key);
+      run();
+    }, at);
+  };
+
   // Phím tắt khi phát triển: Ctrl+Shift+L giả lập máy ngủ (khóa phiên như C# làm).
   window.addEventListener("keydown", (e) => {
     if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "l") lock("SystemSleep");
@@ -548,7 +583,7 @@ export function mockTransport(): Transport {
         importAsync(params ?? {}).then((result) => handler(JSON.stringify({ id, result })), fail);
         return;
       }
-      setTimeout(() => {
+      const answer = () => {
         const fn = methods[method];
         try {
           if (!fn) throw new SessionError("unknown_method", `Phương thức không tồn tại: ${method}`);
@@ -556,7 +591,12 @@ export function mockTransport(): Transport {
         } catch (e) {
           fail(e);
         }
-      }, 120);
+      };
+      if (LOAD_PLAN[method] && unlocked && !opened.has(openKey(method))) {
+        slowOpen(method, answer, fail);
+        return;
+      }
+      setTimeout(answer, 120);
     },
     onMessage(h) {
       handler = h;

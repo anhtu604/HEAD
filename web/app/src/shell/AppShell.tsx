@@ -1,13 +1,16 @@
 // Khung chính sau khi mở khóa và chọn tuyến (concept 4–14): thanh tiêu đề (concept Thanh tiêu đề, phương án A), thanh điều
 // hướng trái chia nhóm (thu gọn được), vùng nội dung bên phải cuộn riêng.
 // Tình hình dịch, Chất lượng và Vấn đề dùng chung một truy vấn phân tích (bộ lọc, kỳ, ngày chốt); các màn chưa dựng hiện trạng thái trống.
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Bridge } from "../bridge";
 import type { HostInfo } from "../host";
 import type { SessionStatus, Theme } from "../session/session";
 import { Mark, NavIcon, type IconName } from "../ui/icons";
 import { Tooltip } from "../ui/Tooltip";
-import { dataChipText, formatBytes, tierBadge, type DataList, type TierId, type TierSelection } from "../work/work";
+import { dataChipText, formatBytes, formatNumber, tierBadge, type DataList, type TierId, type TierSelection } from "../work/work";
+import { LoadFailed, LoadingView } from "../ui/LoadingView";
+import { loadStages } from "../work/loadProgress";
+import { useLoadProgress, type LoadProgress } from "../work/useLoadProgress";
 import { Epidemic } from "../screens/analysis/Epidemic";
 import { Hmed, HmedCutoffPill, HmedFilterBar } from "../screens/analysis/Hmed";
 import { A6, a6SourceLine } from "../screens/analysis/A6";
@@ -167,6 +170,26 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   };
   const analytic = screen === "epi" || screen === "quality" || screen === "issues" || screen === "reports";
   const result = analysis.result;
+  // Chỉ báo khi mở dữ liệu (concept DangTai, duyệt 15/12/2026): lần mở đầu của từng việc, theo các bước C# báo. Đang thử
+  // lại sau lỗi cũng là đang mở.
+  const activeSet = data.datasets.find((d) => d.kind === "hivinfo" && d.active) ?? null;
+  const hivStages = useMemo(() => loadStages("hivinfo", { areaLabel: tier.areaLabel }), [tier.areaLabel]);
+  const hivLoading = activeId !== null && !result && (analysis.busy || analysis.error === null);
+  const hivLoad = useLoadProgress(bridge, "hivinfo", hivStages, hivLoading, result !== null, analysis.error !== null);
+  const hmedStages = useMemo(() => loadStages("hmed"), []);
+  const hmedLoading = screen === "hmed" && hmedFiles !== "" && !hmed.result && (hmed.busy || hmed.error === null);
+  const hmedLoad = useLoadProgress(bridge, "hmed", hmedStages, hmedLoading, hmed.result !== null, hmed.error !== null);
+  const linkStages = useMemo(() => loadStages("link", { xa: tier.id === "XA" }), [tier.id]);
+  const linkLoading = linkScreen && activeId !== null && !(link.result && link.rows) && (link.busy || link.error === null);
+  const linkLoad = useLoadProgress(bridge, "link", linkStages, linkLoading, link.result !== null, link.error !== null);
+  const opening: LoadProgress | null = linkLoading ? linkLoad : hmedLoading ? hmedLoad : hivLoading ? hivLoad : null;
+  const hmedSets = data.datasets.filter((d) => d.kind === "hmed" && d.active);
+  const hmedSub = `${hmedSets.length} tệp · ${formatNumber(hmedSets.reduce((n, d) => n + d.rowCount, 0))} dòng`;
+  // Màn đang chờ lần mở đầu (hoặc báo lỗi của nó): khi có kết quả, cả màn hiện dần (main được dựng lại).
+  const waiting =
+    (analytic && !result) ||
+    (screen === "hmed" && hmedFiles !== "" && !hmed.result) ||
+    (linkScreen && !(link.result && link.rows) && link.error?.code !== "link.noSource");
   const group = nav.find((g) => g.items.some((i) => i.id === screen))?.label;
   const busy =
     linkScreen && link.busy
@@ -234,7 +257,11 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
             {badge.sub ? ` · ${badge.sub}` : ""}
           </BarChip>
         </Tooltip>
-        {busy ? (
+        {opening?.visible ? (
+          <BarChip busy progress={opening.fraction}>
+            Đang mở dữ liệu
+          </BarChip>
+        ) : busy ? (
           <BarChip busy>{busy}</BarChip>
         ) : (
           <Tooltip label="Mở Nguồn dữ liệu">
@@ -293,7 +320,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
           ))}
         </nav>
       </aside>
-      <main key={screen} className="fade-in flex min-w-0 flex-1 flex-col gap-[22px] overflow-y-auto px-9 pt-[18px] pb-12">
+      <main key={waiting ? `${screen}:wait` : screen} className="fade-in flex min-w-0 flex-1 flex-col gap-[22px] overflow-y-auto px-9 pt-[18px] pb-12">
         <header className="flex flex-wrap items-center gap-3.5">
           <h1 className="flex-1 text-title1 font-semibold">{current.name}</h1>
           {screen === "sources" ? (
@@ -350,7 +377,16 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
         ) : screen === "hmed" ? (
           hmedFiles === "" ? (
             <NoHmed onSources={() => setChosen("sources")} />
-          ) : hmed.error ? (
+          ) : hmed.error && !hmed.result && !hmedLoading ? (
+            <LoadFailed
+              title="Không mở được dữ liệu HMED"
+              message={hmed.error}
+              stoppedAt={hmedLoad.stoppedAt}
+              skeleton="dashboard"
+              onRetry={() => hmed.update({})}
+              onSources={() => setChosen("sources")}
+            />
+          ) : hmed.error && hmed.result ? (
             <div role="alert" className="flex items-center gap-3 rounded-card bg-alarm-wash px-6 py-5 text-body text-alarm">
               <span className="flex-1">Không phân tích được tệp HMED: {hmed.error}</span>
               <button type="button" onClick={() => hmed.update({})} className="press cursor-pointer font-semibold text-brand">
@@ -360,23 +396,20 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
           ) : hmed.result ? (
             <Hmed bridge={bridge} result={hmed.result} query={hmed.query} update={hmed.update} />
           ) : (
-            <div className="flex flex-col gap-2 rounded-card bg-surface px-6 py-8 shadow-[inset_0_0_0_1px_var(--color-divider)]">
-              <span className="text-headline font-semibold">Đang gộp các tệp HMED</span>
-              <span className="text-body text-muted">Lần đầu mở sau khi mở khóa hoặc đổi tệp, HEAD gộp lại các tệp và nối ca chuyển cơ sở.</span>
-            </div>
+            <LoadingView title="Đang mở dữ liệu HMED" sub={hmedSub} progress={hmedLoad} skeleton="dashboard" />
           )
         ) : linkScreen ? (
-          link.error ? (
-            link.error.code === "link.noSource" ? (
-              <NoLinkSource xa={tier.id === "XA"} onSources={() => setChosen("sources")} />
-            ) : (
-              <div role="alert" className="flex items-center gap-3 rounded-card bg-alarm-wash px-6 py-5 text-body text-alarm">
-                <span className="flex-1">Không ghép được: {link.error.message}</span>
-                <button type="button" onClick={link.retry} className="press cursor-pointer font-semibold text-brand">
-                  Thử lại
-                </button>
-              </div>
-            )
+          link.error?.code === "link.noSource" ? (
+            <NoLinkSource xa={tier.id === "XA"} onSources={() => setChosen("sources")} />
+          ) : link.error && !linkLoading ? (
+            <LoadFailed
+              title="Không ghép được"
+              message={link.error.message}
+              stoppedAt={linkLoad.stoppedAt}
+              skeleton="table"
+              onRetry={link.retry}
+              onSources={() => setChosen("sources")}
+            />
           ) : link.result && link.rows ? (
             screen === "a6" ? (
               <A6 bridge={bridge} exportParams={linkExport} rows={link.rows} result={link.result} a6Files={a6List.length} scope={deathScope} onScope={setDeathScope} onSources={() => setChosen("sources")} />
@@ -384,17 +417,23 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
               <Link bridge={bridge} exportParams={linkExport} rows={link.rows} result={link.result} cascade={cascade} onOpen={openTarget} onSources={() => setChosen("sources")} />
             )
           ) : (
-            <div className="flex flex-col gap-2 rounded-card bg-surface px-6 py-8 shadow-[inset_0_0_0_1px_var(--color-divider)]">
-              <span className="text-headline font-semibold">Đang ghép HIV INFO với HMED{tier.id === "XA" ? " và Sổ A6" : ""}</span>
-              <span className="text-body text-muted">Lần đầu mở sau khi mở khóa hoặc đổi tệp, HEAD đọc lại các tệp rồi ghép; tệp lớn có thể mất vài chục giây.</span>
-            </div>
+            <LoadingView
+              title={`Đang ghép HIV INFO với HMED${tier.id === "XA" ? " và Sổ A6" : ""}`}
+              sub={linkSub(hmedSets.length, tier.id === "XA" ? a6List.length : null)}
+              progress={linkLoad}
+              skeleton="table"
+            />
           )
         ) : analytic ? (
           <AnalysisBody
             error={analysis.error}
             result={result}
             areaLabel={tier.areaLabel}
+            loading={hivLoading}
+            progress={hivLoad}
+            sub={activeSet ? `${activeSet.fileName} · ${formatNumber(activeSet.rowCount)} dòng` : ""}
             onRetry={() => analysis.update({})}
+            onSources={() => setChosen("sources")}
           >
             {result ? (
               screen === "epi" ? (
@@ -433,13 +472,24 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   );
 }
 
-function AnalysisBody({ error, result, areaLabel, onRetry, children }: {
+function AnalysisBody({ error, result, areaLabel, loading, progress, sub, onRetry, onSources, children }: {
   error: string | null;
   result: AnalysisResult | null;
   areaLabel: string;
+  loading: boolean;
+  progress: LoadProgress;
+  sub: string;
   onRetry: () => void;
+  onSources: () => void;
   children: ReactNode;
 }) {
+  if (!result) {
+    return error && !loading ? (
+      <LoadFailed title="Không mở được dữ liệu HIV INFO" message={error} stoppedAt={progress.stoppedAt} skeleton="dashboard" onRetry={onRetry} onSources={onSources} />
+    ) : (
+      <LoadingView title="Đang mở dữ liệu HIV INFO" sub={sub} progress={progress} skeleton="dashboard" />
+    );
+  }
   if (error) {
     return (
       <div role="alert" className="flex items-center gap-3 rounded-card bg-alarm-wash px-6 py-5 text-body text-alarm">
@@ -447,14 +497,6 @@ function AnalysisBody({ error, result, areaLabel, onRetry, children }: {
         <button type="button" onClick={onRetry} className="press cursor-pointer font-semibold text-brand">
           Thử lại
         </button>
-      </div>
-    );
-  }
-  if (!result) {
-    return (
-      <div className="flex flex-col gap-2 rounded-card bg-surface px-6 py-8 shadow-[inset_0_0_0_1px_var(--color-divider)]">
-        <span className="text-headline font-semibold">Đang đọc tệp HIV INFO</span>
-        <span className="text-body text-muted">Lần đầu mở sau khi mở khóa, HEAD đọc lại và gộp trùng toàn bộ tệp; tệp lớn có thể mất vài chục giây.</span>
       </div>
     );
   }
@@ -467,6 +509,14 @@ function AnalysisBody({ error, result, areaLabel, onRetry, children }: {
     );
   }
   return <>{children}</>;
+}
+
+/** Dòng phụ của thẻ ghép: các nguồn đang ghép. */
+function linkSub(hmedFiles: number, a6Files: number | null): string {
+  const parts = ["HIV INFO"];
+  if (hmedFiles > 0) parts.push(`${hmedFiles} tệp HMED`);
+  if (a6Files !== null && a6Files > 0) parts.push(`${a6Files} tệp Sổ A6`);
+  return parts.join(" · ");
 }
 
 function NoHmed({ onSources }: { onSources: () => void }) {

@@ -136,7 +136,7 @@ internal sealed partial class LinkBridge
 
         var cascade = method == "link.cascade" ? CascadeRequest.Parse(p) : null;
         var rows = method == "link.rows" ? LinkRowsRequest.Parse(p) : null;
-        var load = Prepare(Database(), p, tier);
+        var load = Prepare(Database(), p, tier, report: method == "link.run");
         return () =>
         {
             var data = load();
@@ -218,24 +218,48 @@ internal sealed partial class LinkBridge
     }
 
     /// <summary>Đọc tham số ghép và dữ liệu đã lưu (luồng giao diện); hàm trả về dựng hoặc dùng lại kết quả ghép (luồng nền).</summary>
-    private Func<LinkSnapshot> Prepare(HeadDatabase db, JsonNode? p, Tier? tier)
+    /// <summary>
+    /// Báo bước đang chạy khi ghép (việc <c>link</c>) cho chỉ báo của giao diện (như <see cref="AnalysisBridge.Progress"/>):
+    /// <c>hiv</c> (chuẩn bị hồ sơ HIV INFO), <c>hmed</c> (gộp các tệp HMED, Sổ A6), <c>link</c> (ghép, đối soát). Chỉ
+    /// <c>link.run</c> báo, và chỉ bước thật sự chạy (dùng lại dữ liệu, kết quả ghép đang giữ thì không báo).
+    /// </summary>
+    internal Action<string, string>? Progress { get; set; }
+
+    private Func<LinkSnapshot> Prepare(HeadDatabase db, JsonNode? p, Tier? tier, bool report = false)
     {
         var request = LinkRequest.Parse(p);
         var today = DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
-        var hiv = analysis.HivLoader(db, tier, today);
-        var hmedSource = hmed.SourceOrNull(db, today);
-        var a6 = UsesA6(tier) ? A6Source(db) : null;
+        string? last = null;
+        Action<string>? emit = report
+            ? s =>
+            {
+                if (s != last)
+                {
+                    last = s;
+                    Progress?.Invoke("link", s);
+                }
+            }
+            : null;
+        var hiv = analysis.HivLoader(db, tier, today, emit is null ? null : _ => emit("hiv"));
+        var hmedSource = hmed.SourceOrNull(db, today, emit is null ? null : s =>
+        {
+            if (s == "merge")
+            {
+                emit("hmed");
+            }
+        });
+        var a6 = UsesA6(tier) ? A6Source(db, emit is null ? null : () => emit("hmed")) : null;
         if (hmedSource is null && a6 is null)
         {
             throw new BridgeException("link.noSource", UsesA6(tier) ? "Chưa có tệp HMED hoặc Sổ A6." : "Chưa có tệp HMED.");
         }
 
         var tierKey = TierScope.Key(tier);
-        return () => Snapshot(hiv, hmedSource, a6, request, tier, tierKey, today);
+        return () => Snapshot(hiv, hmedSource, a6, request, tier, tierKey, today, emit);
     }
 
     /// <summary>Các tệp Sổ A6 đang dùng (đọc trên luồng giao diện khi chưa có trong bộ nhớ); không có tệp thì null.</summary>
-    private Func<(string Key, List<A6Row> Rows, int Files)>? A6Source(HeadDatabase db)
+    private Func<(string Key, List<A6Row> Rows, int Files)>? A6Source(HeadDatabase db, Action? merging = null)
     {
         var infos = db.Datasets.List(DatasetKinds.A6).Where(d => d.Active).OrderBy(d => d.Id).ToList();
         if (infos.Count == 0)
@@ -255,6 +279,7 @@ internal sealed partial class LinkBridge
         {
             if (cached is null)
             {
+                merging?.Invoke();
                 cached = A6Register.Merge(docs!.Select(WorkBridge.A6RowsOf));
                 lock (gate)
                 {
@@ -273,7 +298,8 @@ internal sealed partial class LinkBridge
         LinkRequest request,
         Tier? tier,
         string tierKey,
-        DateOnly today)
+        DateOnly today,
+        Action<string>? emit = null)
     {
         var hivData = hivLoad();
         var merged = hmedLoad?.Invoke();
@@ -294,6 +320,8 @@ internal sealed partial class LinkBridge
                 return s;
             }
         }
+
+        emit?.Invoke("link");
 
         var watch = Stopwatch.StartNew();
         var year = today.Year;

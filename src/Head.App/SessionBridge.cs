@@ -24,6 +24,16 @@ internal sealed class SessionBridge(SessionManager session)
     private static readonly Dictionary<string, string[]> Preferences = new(StringComparer.Ordinal)
     {
         ["ui.theme"] = ["light", "dark", "auto"],
+        ["ui.rail"] = ["wide", "narrow"],
+    };
+
+    /// <summary>
+    /// Số giây của lần mở dữ liệu trước theo việc (chỉ báo đang tải: "lần trước khoảng … giây"): số nguyên 1–900, chỉ là
+    /// thời gian, không có gì của dữ liệu.
+    /// </summary>
+    private static readonly HashSet<string> SecondPreferences = new(StringComparer.Ordinal)
+    {
+        "ui.loadSeconds.hivinfo", "ui.loadSeconds.hmed", "ui.loadSeconds.link",
     };
 
     /// <summary>Phiên đang mở khóa (CSDL mở).</summary>
@@ -75,13 +85,29 @@ internal sealed class SessionBridge(SessionManager session)
 
     private JsonNode? GetPreference(string key)
     {
-        AllowedValues(key);
+        if (!SecondPreferences.Contains(key))
+        {
+            AllowedValues(key);
+        }
+
         var stored = session.Database.Settings.Get(key);
         return stored is null ? null : JsonNode.Parse(stored);
     }
 
     private void SetPreference(string key, string value)
     {
+        if (SecondPreferences.Contains(key))
+        {
+            if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
+                || seconds is < 1 or > 900 || value.Length > 3 || value[0] == '0')
+            {
+                throw new BridgeException("invalid_params", $"Giá trị không hợp lệ cho {key}.");
+            }
+
+            session.Database.Settings.Set(key, JsonValue.Create(value).ToJsonString(), DateTimeOffset.UtcNow);
+            return;
+        }
+
         if (!AllowedValues(key).Contains(value, StringComparer.Ordinal))
         {
             throw new BridgeException("invalid_params", $"Giá trị không hợp lệ cho {key}.");
