@@ -315,10 +315,7 @@ public static class ReportTables
             i.Add(new ReportTable(
                 "18. Top 10 xã/phường có vấn đề chất lượng dữ liệu",
                 ["Xã/Phường", "Khu vực", "Còn sống", "% thiếu CMND/CCCD", "% thiếu/không rõ/không hợp lý đường lây", "% HTCT cần rà soát", "Hồ sơ có cờ", "% có cờ"],
-                [.. t.Communes
-                    .Where(q => q.AnyIssue > 0)
-                    .Order(Comparer<CommuneQuality>.Create((n, q) => q.AnyIssue - n.AnyIssue is var d and not 0 ? d : q.Alive - n.Alive))
-                    .Take(10)
+                [.. TopCommunes(t)
                     .Select(q => Row(
                         AfterBar(q.CommuneKey),
                         regions.TryGetValue(q.CommuneKey, out var region) && region.Length > 0 ? region : "Chưa mapping",
@@ -340,6 +337,13 @@ public static class ReportTables
     }
 
     /// <summary><c>de</c>: 10 nơi lấy máu, năm mới nhất trước, rồi số ca giảm dần, rồi tên.</summary>
+    /// <summary>Bảng 18 (C1 của tab Chất lượng): 10 xã có hồ sơ có cờ nhiều nhất, rồi nhiều hồ sơ còn sống nhất (<c>ge</c>).</summary>
+    public static IReadOnlyList<CommuneQuality> TopCommunes(QualitySummary t) =>
+        [.. t.Communes
+            .Where(q => q.AnyIssue > 0)
+            .Order(Comparer<CommuneQuality>.Create((n, q) => q.AnyIssue - n.AnyIssue is var d and not 0 ? d : q.Alive - n.Alive))
+            .Take(10)];
+
     public static IReadOnlyList<SiteYearCount> TopSites(QualitySummary t) =>
         [.. t.Sites
             .Order(Comparer<SiteYearCount>.Create((e, n) => n.Year != e.Year ? n.Year - e.Year : n.Count - e.Count is var d and not 0 ? d : Rt(e.Site, n.Site)))

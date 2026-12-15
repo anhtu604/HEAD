@@ -1,11 +1,16 @@
 // Màn Chất lượng dữ liệu (concept đã duyệt 12/12/2026): hồ sơ không có vấn đề, gộp trùng, CCCD, thiếu thông tin, cờ lỗi
 // logic, xét nghiệm nhiễm mới, bản đồ chất lượng theo xã. Ở tuyến xã và tỉnh, bấm một mục có hồ sơ để mở danh sách hồ sơ;
-// cuối màn có thẻ xuất danh sách chất lượng dữ liệu và danh sách gộp trùng (có định danh).
+// cuối màn có thẻ xuất danh sách chất lượng dữ liệu và danh sách gộp trùng (có định danh). Từ 15/12/2026 (concept
+// docs/concept/ChatLuongDot1.html) có thêm các mục còn lại của tab Chất lượng HEAD 1.0: cảnh báo cột ngày, nghi trùng theo cờ
+// HIV INFO, số hồ sơ có cờ, thời gian chuyển GSCB (D), B1–B4 của xét nghiệm nhiễm mới, 10 xã nhiều vấn đề nhất (C1).
 import { useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
 import { Meter, Ring } from "../../ui/charts";
-import { Card } from "../../ui/controls";
-import { percent, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
+import { Card, Segmented } from "../../ui/controls";
+import { ChoiceList, PillMenu } from "../../ui/PillMenu";
+import { percent, setFilter, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
+import { toggleCommune } from "../../work/communeMap";
+import { qualityTint, sitePivot, xnnmSteps } from "../../work/quality";
 import { canListRecords } from "../../work/records";
 import { datedFileName } from "../../work/reports";
 import { formatNumber, type TierSelection } from "../../work/work";
@@ -65,6 +70,17 @@ export function Quality({ bridge, result, tier, query, update, mapField, onMapFi
 
   return (
     <>
+      {q.dateWarnings.length > 0 ? (
+        <div role="status" className="flex flex-col gap-1 rounded-card bg-warn-wash px-5 py-3.5 text-body">
+          <b className="font-semibold text-warn">Cột ngày sai định dạng</b>
+          {q.dateWarnings.map((w) => (
+            <span key={w}>{w}</span>
+          ))}
+          <span className="text-footnote text-muted">
+            Các ô này không được tự đổi ngày, tháng và được tính là thiếu ngày; cần sửa về dd/mm/yyyy trong tệp nguồn.
+          </span>
+        </div>
+      ) : null}
       <section className="flex flex-wrap items-center rounded-card bg-surface px-2 py-[22px] shadow-[inset_0_0_0_1px_var(--color-divider)]">
         <div className="flex flex-[1_1_300px] items-center gap-5 px-6">
           <Ring
@@ -89,6 +105,13 @@ export function Quality({ bridge, result, tier, query, update, mapField, onMapFi
                 Xem {formatNumber(q.aliveIssue)} hồ sơ có vấn đề
               </button>
             ) : null}
+            <span className="self-start rounded-[8px] bg-surface-2 px-2 py-0.5 text-footnote text-muted">
+              Toàn bộ hồ sơ thô:{" "}
+              <ListLink open={open} id="anyIssue" count={q.anyIssue} className="font-semibold text-ink">
+                {formatNumber(q.anyIssue)}
+              </ListLink>{" "}
+              hồ sơ có ít nhất 1 cờ (lỗi logic hoặc trùng)
+            </span>
           </span>
         </div>
         {stats.map((s) => (
@@ -106,10 +129,22 @@ export function Quality({ bridge, result, tier, query, update, mapField, onMapFi
         <MissingCard result={result} open={open} />
         <DedupCard result={result} open={open} />
       </div>
-      <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
+      <div className="grid items-start gap-[18px] min-[1180px]:grid-cols-12">
         <LogicCard result={result} open={open} />
-        <XnnmCard result={result} />
+        <TransferCard result={result} open={open} />
       </div>
+
+      <h2 className="mt-2.5 flex flex-wrap items-baseline gap-x-2.5 text-title2 font-semibold">
+        Xét nghiệm nhiễm mới
+        <span className="text-callout font-normal text-muted">ca mới sau gộp trùng, theo Bộ lọc chung</span>
+      </h2>
+      <div className="grid items-start gap-[18px] min-[1180px]:grid-cols-12">
+        <XnnmCard result={result} />
+        <RecentCard result={result} open={open} />
+        <SitesCard result={result} />
+      </div>
+
+      <h2 className="mt-2.5 text-title2 font-semibold">Theo xã, phường</h2>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <QualityMapCards
           bridge={bridge}
@@ -119,6 +154,15 @@ export function Quality({ bridge, result, tier, query, update, mapField, onMapFi
           canFilter={tier.id !== "XA"}
           fieldId={mapField}
           onField={onMapField}
+        />
+        <CommunesCard
+          result={result}
+          showProvince={tier.id === "TW" || tier.id === "VIEN"}
+          onPick={
+            tier.id !== "XA"
+              ? (key) => update({ filter: setFilter(query.filter, "communeKey", toggleCommune(query.filter.communeKey, [key])) })
+              : null
+          }
         />
       </div>
       {open ? <ListExports bridge={bridge} query={query} /> : null}
@@ -209,6 +253,9 @@ function DedupCard({ result, open }: { result: AnalysisResult; open: Open }) {
     ...(q.suspectAvailable
       ? [{ id: "suspect", l: "Nhóm nghi trùng", sub: `Cùng họ tên, năm sinh, giới tính; ${formatNumber(q.suspect)} bản ghi, không gộp`, v: q.suspectGroups }]
       : []),
+    ...(q.suspectFlag !== null
+      ? [{ id: "suspectFlag", l: "Nghi trùng theo cờ HIV INFO", sub: "Hồ sơ HIV INFO đã đánh dấu nghi trùng; chỉ báo, không gộp", v: q.suspectFlag }]
+      : []),
     ...(q.secondary > 0 ? [{ l: "Ca phụ đã loại", sub: "Loại trước khi gộp trùng, như HEAD 1.0", v: q.secondary }] : []),
   ];
   return (
@@ -242,6 +289,13 @@ function LogicCard({ result, open }: { result: AnalysisResult; open: Open }) {
       className="min-[1180px]:col-span-7"
       aside={<span className="text-footnote text-muted">{flagged.length} / {q.logic.length} cờ có hồ sơ</span>}
     >
+      <div className="flex items-baseline gap-2.5 rounded-[12px] bg-surface-2 px-3.5 py-2.5 text-body">
+        <span className="flex-1">Hồ sơ còn sống có ít nhất 1 lỗi logic</span>
+        <ListLink open={open} id="logicAny" count={q.logicAny} className="text-headline font-semibold">
+          {formatNumber(q.logicAny)}
+        </ListLink>
+        <span className="w-14 text-right text-footnote text-muted">{percent(q.logicAny, q.alive)}</span>
+      </div>
       {flagged.length === 0 && !showEmpty ? <span className="text-body text-muted">Không có hồ sơ nào bị gắn cờ lỗi logic.</span> : null}
       {rows.length > 0 ? (
         <table className="w-full table-fixed border-separate border-spacing-0 text-body">
@@ -279,19 +333,53 @@ function LogicCard({ result, open }: { result: AnalysisResult; open: Open }) {
   );
 }
 
+/** Chọn cả kỳ hoặc một năm phát hiện: nút chuyển khi ít năm, bảng chọn khi nhiều năm. */
+function YearPick({ years, value, onChange }: { years: number[]; value: number | null; onChange: (y: number | null) => void }) {
+  if (years.length < 2) return null;
+  if (years.length <= 6) {
+    return (
+      <Segmented<string>
+        label="Năm phát hiện"
+        value={value === null ? "all" : String(value)}
+        onChange={(v) => onChange(v === "all" ? null : Number(v))}
+        options={[{ value: "all", label: "Cả kỳ" }, ...years.map((y) => ({ value: String(y), label: String(y) }))]}
+      />
+    );
+  }
+  return (
+    <PillMenu caption="Năm" value={value === null ? "Cả kỳ" : String(value)} set={value !== null} width={200} align="right">
+      {(close) => (
+        <ChoiceList
+          label="Năm phát hiện"
+          value={value === null ? "" : String(value)}
+          options={[{ id: "", label: "Cả kỳ" }, ...years.map((y) => ({ id: String(y), label: String(y) }))]}
+          onPick={(id) => {
+            onChange(id === "" ? null : Number(id));
+            close();
+          }}
+        />
+      )}
+    </PillMenu>
+  );
+}
+
 function XnnmCard({ result }: { result: AnalysisResult }) {
   const x = result.quality.xnnm;
+  const [year, setYear] = useState<number | null>(null);
+  const years = x?.byYear.map((y) => y.year) ?? [];
+  const shown = year !== null && years.includes(year) ? year : null;
+  const steps = x ? xnnmSteps(x, shown) : [];
   return (
-    <Card title="Xét nghiệm nhiễm mới" className="min-[1180px]:col-span-5">
+    <Card title="Tình hình thực hiện XNNM" className="min-[1180px]:col-span-7" aside={<YearPick years={years} value={shown} onChange={setYear} />}>
       {x === null ? (
         <span className="text-body text-muted">Tệp không có các cột xét nghiệm nhiễm mới.</span>
       ) : (
         <>
-          <span className="-mt-2 text-footnote text-muted">Theo năm phát hiện {x.years}</span>
+          <span className="-mt-2 text-footnote text-muted">Năm phát hiện {shown ?? x.years}</span>
           <div className="flex flex-col gap-3">
-            {x.steps.map((s, i) => {
-              const first = x.steps[0]!.value;
-              const prev = i > 0 ? x.steps[i - 1]!.value : 0;
+            {steps.map((s, i) => {
+              const first = steps[0]!.value;
+              const prev = i > 0 ? steps[i - 1]!.value : 0;
               return (
                 <div key={s.label} className="flex flex-col gap-1.5">
                   <span className="flex items-baseline gap-2 text-body">
@@ -307,6 +395,229 @@ function XnnmCard({ result }: { result: AnalysisResult }) {
             })}
           </div>
           <span className="text-footnote text-muted">Cột phải: tỷ lệ so với bước trước.</span>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** Thời gian từ ngày XNKĐ đến ngày chuyển GSCB của ca mới 12 tháng gần nhất (mục D của HEAD 1.0). */
+function TransferCard({ result, open }: { result: AnalysisResult; open: Open }) {
+  const t = result.quality.transfer;
+  const colors = ["var(--color-s-a)", "var(--color-s-c)", "var(--color-r3)", "var(--color-r5)"];
+  const known = t ? t.counts.reduce((a, b) => a + b, 0) : 0;
+  return (
+    <Card title="Thời gian chuyển GSCB" className="min-[1180px]:col-span-5">
+      {t === null ? (
+        <span className="text-body text-muted">Tệp không có cột Ngày chuyển GSCB hoặc Ngày XNKĐ.</span>
+      ) : (
+        <>
+          <span className="-mt-2 text-footnote text-muted">Từ ngày XNKĐ đến ngày chuyển GSCB · {formatNumber(t.base)} ca mới 12 tháng gần nhất</span>
+          {known > 0 ? (
+            <span aria-hidden className="flex h-3.5 gap-0.5 overflow-hidden rounded-[7px]">
+              {t.counts.map((c, i) => (c > 0 ? <span key={i} className="block h-full" style={{ flexGrow: c, background: colors[i] }} /> : null))}
+            </span>
+          ) : null}
+          <div className="grid grid-cols-4 gap-2.5">
+            {t.labels.map((label, i) => (
+              <span key={label} className="flex flex-col gap-0.5 text-footnote text-muted">
+                <span className="flex items-center gap-1.5">
+                  <span aria-hidden className="block size-2.5 flex-none rounded-[3px]" style={{ background: colors[i] }} />
+                  {label}
+                </span>
+                <ListLink open={open} id={`transfer.${i}`} count={t.counts[i] ?? 0} className="self-start">
+                  <b className="text-title3 font-semibold text-ink">{formatNumber(t.counts[i] ?? 0)}</b>
+                </ListLink>
+                <span>{percent(t.counts[i] ?? 0, t.base)}</span>
+              </span>
+            ))}
+          </div>
+          <span className="text-footnote text-muted">
+            {t.base > known ? `${formatNumber(t.base - known)} ca chưa có ngày chuyển GSCB. ` : ""}Chuyển chậm làm số ca mới các tháng gần nhất thấp hơn thực tế.
+          </span>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** B1 và B4 của HEAD 1.0: BN lao, nghi ngờ AIDS trong số được làm XNNM; RTRI (+) thiếu kết luận nhiễm mới. */
+function RecentCard({ result, open }: { result: AnalysisResult; open: Open }) {
+  const r = result.quality.recent;
+  return (
+    <Card title="Điểm cần rà soát" className="min-[1180px]:col-span-5">
+      {r === null ? (
+        <span className="text-body text-muted">Tệp không có cột Kết quả XN bằng sinh phẩm nhanh.</span>
+      ) : (
+        <div className="flex flex-col">
+          <Tile title="BN lao hoặc nghi ngờ AIDS đồng ý làm XNNM">
+            {r.tbAids === null ? (
+              <span className="text-body text-muted">Tệp không có cột Đối tượng.</span>
+            ) : (
+              <>
+                <b className="text-[30px] leading-[1.15] font-light">{percent(r.tbAids, r.tested)}</b>
+                <span className="text-footnote text-muted">
+                  <ListLink open={open} id="xnnm.tb" count={r.tbAids} className="font-semibold text-ink">
+                    {formatNumber(r.tbAids)}
+                  </ListLink>{" "}
+                  / {formatNumber(r.tested)} hồ sơ được làm XNNM (kết quả XN nhanh nhiễm mới hoặc nhiễm lâu) là BN lao, người có triệu
+                  chứng nghi ngờ AIDS
+                </span>
+              </>
+            )}
+          </Tile>
+          <Tile title="RTRI (+) thiếu kết luận nhiễm mới">
+            {r.rtriNoConclusion === null ? (
+              <span className="text-body text-muted">Tệp không có cột Kết luận chẩn đoán nhiễm mới.</span>
+            ) : (
+              <>
+                <ListLink open={open} id="xnnm.rtri" count={r.rtriNoConclusion} className="self-start">
+                  <b className="text-[30px] leading-[1.15] font-light">{formatNumber(r.rtriNoConclusion)}</b>
+                </ListLink>
+                <span className="text-footnote text-muted">
+                  trong {formatNumber(r.rtri)} hồ sơ XN nhanh nhiễm mới ({percent(r.rtriNoConclusion, r.rtri)}), cột Kết luận chẩn đoán nhiễm
+                  mới để trống
+                </span>
+              </>
+            )}
+          </Tile>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Tile({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1 border-b border-divider py-3 first:pt-0 last:border-b-0 last:pb-0">
+      <span className="text-callout font-semibold">{title}</span>
+      {children}
+    </div>
+  );
+}
+
+/** B3 của HEAD 1.0: nơi lấy máu XNNM của BN lao, nghi ngờ AIDS, theo năm XNKĐ; 8 nơi đầu và "Xem tất cả". */
+function SitesCard({ result }: { result: AnalysisResult }) {
+  const sites = result.quality.sites;
+  const [all, setAll] = useState(false);
+  const { years, rows } = sitePivot(sites ?? []);
+  const shown = all ? rows : rows.slice(0, 8);
+  return (
+    <Card title="Nơi lấy máu làm XNNM cho BN lao, nghi ngờ AIDS" className="min-[1180px]:col-span-12">
+      {sites === null ? (
+        <span className="text-body text-muted">Tệp không có cột Nơi lấy máu hoặc Đồng ý làm XNNM.</span>
+      ) : rows.length === 0 ? (
+        <span className="text-body text-muted">Không có hồ sơ BN lao, nghi ngờ AIDS đồng ý làm XNNM có ghi nơi lấy máu.</span>
+      ) : (
+        <>
+          <table className="w-full border-separate border-spacing-0 text-body">
+            <thead>
+              <tr className="text-footnote text-muted">
+                <th scope="col" className={`${cell} text-left font-medium`}>Nơi lấy máu</th>
+                {years.map((y) => (
+                  <th key={y} scope="col" className={`${cell} text-right font-medium`}>{y}</th>
+                ))}
+                <th scope="col" className={`${cell} text-right font-medium`}>Tổng</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((r) => (
+                <tr key={r.site}>
+                  <th scope="row" className={`${cell} text-left font-normal`}>{r.site}</th>
+                  {r.counts.map((c, i) => (
+                    <td key={years[i]} className={`${cell} text-right tabular-nums ${c === 0 ? "text-muted" : ""}`}>{c === 0 ? "—" : formatNumber(c)}</td>
+                  ))}
+                  <td className={`${cell} text-right font-semibold tabular-nums`}>{formatNumber(r.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {rows.length > 8 ? (
+            <button type="button" onClick={() => setAll((v) => !v)} className="press cursor-pointer self-start text-body font-semibold text-brand hover:text-accent">
+              {all ? "Thu gọn" : `Xem tất cả ${formatNumber(rows.length)} nơi`}
+            </button>
+          ) : null}
+          <span className="text-footnote text-muted">Hồ sơ còn sống, XNKĐ từ năm 2017, đối tượng lao hoặc nghi ngờ AIDS, đồng ý làm XNNM. Năm là năm XNKĐ.</span>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** C1 của HEAD 1.0: 10 xã có hồ sơ có cờ nhiều nhất, bốn tỷ lệ trên hồ sơ còn sống, ô tô màu theo mức của bản đồ. */
+function CommunesCard({ result, onPick, showProvince }: { result: AnalysisResult; onPick: ((key: string) => void) | null; showProvince: boolean }) {
+  const communes = result.quality.communes;
+  const tinted = (part: number, whole: number) => {
+    const bg = qualityTint(part, whole);
+    return (
+      <td className={`${cell} text-right tabular-nums`} style={bg ? { background: bg } : undefined}>
+        {percent(part, whole)}
+      </td>
+    );
+  };
+  return (
+    <Card title="10 xã, phường nhiều vấn đề chất lượng nhất" className="min-[1180px]:col-span-12">
+      {communes === null ? (
+        <span className="text-body text-muted">Tệp không có cột Xã/Phường hiện tại.</span>
+      ) : communes.length === 0 ? (
+        <span className="text-body text-muted">Không có xã, phường có hồ sơ có cờ trong dữ liệu đang đánh giá.</span>
+      ) : (
+        <>
+          <table className="w-full table-fixed border-separate border-spacing-0 text-body">
+            <colgroup>
+              {[18, 15, 9, 12, 13, 12, 9, 12].map((w, i) => (
+                <col key={i} style={{ width: `${w}%` }} />
+              ))}
+            </colgroup>
+            <thead>
+              <tr className="align-bottom text-footnote text-muted">
+                <th scope="col" className={`${cell} text-left font-medium`}>Xã, phường</th>
+                <th scope="col" className={`${cell} text-left font-medium`}>Khu vực</th>
+                <th scope="col" className={`${cell} text-right font-medium`}>Còn sống</th>
+                <th scope="col" className={`${cell} text-right font-medium`}>Thiếu CMND/CCCD</th>
+                <th scope="col" className={`${cell} text-right font-medium`}>Thiếu, không rõ, không hợp lý đường lây</th>
+                <th scope="col" className={`${cell} text-right font-medium`}>HTCT cần rà soát</th>
+                <th scope="col" className={`${cell} text-right font-medium`}>Hồ sơ có cờ</th>
+                <th scope="col" className={`${cell} text-right font-medium`}>Có cờ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {communes.map((c) => (
+                <tr key={c.key}>
+                  <th scope="row" className={`${cell} text-left font-normal`}>
+                    {onPick ? (
+                      <button
+                        type="button"
+                        onClick={() => onPick(c.key)}
+                        className="press cursor-pointer text-left decoration-brand/40 underline-offset-[3px] hover:text-brand hover:underline"
+                      >
+                        {c.name}
+                      </button>
+                    ) : (
+                      c.name
+                    )}
+                    {showProvince ? <span className="block text-footnote text-muted">{c.key.split("|")[0]}</span> : null}
+                  </th>
+                  <td className={`${cell} text-muted`}>{c.region}</td>
+                  <td className={`${cell} text-right tabular-nums`}>{formatNumber(c.alive)}</td>
+                  {tinted(c.noId, c.alive)}
+                  {tinted(c.route, c.alive)}
+                  {tinted(c.residence, c.alive)}
+                  <td className={`${cell} text-right tabular-nums`}>{formatNumber(c.flagged)}</td>
+                  <td
+                    className={`${cell} text-right font-semibold tabular-nums`}
+                    style={qualityTint(c.flagged, c.alive) ? { background: qualityTint(c.flagged, c.alive) } : undefined}
+                  >
+                    {percent(c.flagged, c.alive)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <span className="text-footnote text-muted">
+            Xếp theo số hồ sơ có cờ, rồi số còn sống. Ô tô màu theo các mức của bản đồ chất lượng (0%, dưới 5%, 5–10%, 10–20%, từ 20%).
+            {onPick ? " Bấm tên xã để lọc theo xã, như bấm trên bản đồ." : ""}
+          </span>
         </>
       )}
     </Card>

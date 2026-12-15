@@ -9,6 +9,19 @@ const ALIVE = [612, 548, 497, 431, 388, 352, 309, 287, 244, 198, 121];
 const opts = (values: string[]): FilterOption[] => values.map((v) => ({ value: v, label: v }));
 const scale = (n: number, k: number) => Math.round(n * k);
 const counts = (rows: [string, number][], k: number): Count[] => rows.map(([label, v]) => ({ label, value: scale(v, k) }));
+const REGIONS = ["Thành phố An Hòa cũ", "Long Thạnh cũ", "Bình Minh cũ", "Mỹ Lộc cũ"];
+const XNNM_STEPS: [string, number][] = [["Ca mới có ngày XNKĐ", 1874], ["Đồng ý làm XN nhiễm mới", 1520], ["Có kết quả XN nhanh", 1466], ["XN nhanh: nhiễm mới", 212], ["Kết luận nhiễm mới", 188]];
+
+/** Chuỗi XNNM: chia số của cả kỳ cho từng năm (năm sau nhiều hơn chút) để cộng lại đúng tổng như C#. */
+function mockXnnm(period: { y1: number; y2: number }, k: number) {
+  const years = Array.from({ length: period.y2 - period.y1 + 1 }, (_, i) => period.y1 + i);
+  const weights = years.map((_, i) => 1 + i * 0.15);
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const byYear = years.map((year, i) => ({ year, values: XNNM_STEPS.map(([, v]) => Math.floor((scale(v, k) * weights[i]!) / sum)) }));
+  const last = byYear.at(-1);
+  if (last) XNNM_STEPS.forEach(([, v], j) => (last.values[j]! += scale(v, k) - byYear.reduce((a, y) => a + y.values[j]!, 0)));
+  return { years: `${period.y1}–${period.y2}`, steps: counts(XNNM_STEPS, k), byYear };
+}
 
 export function mockAnalysis(
   q: Partial<AnalysisQuery>,
@@ -135,7 +148,30 @@ export function mockAnalysis(
         ["Tử vong không rõ ngày (thiếu hoặc sai ngày tử vong)", 0],
       ].map(([label, n], i) => ({ id: `logic.${i}`, label: String(label), count: scale(Number(n), k), allRecords: [5, 12, 13, 14].includes(i) })),
       logicAny: scale(241, k),
-      xnnm: { years: `${period.y1}–${period.y2}`, steps: counts([["Ca mới có ngày XNKĐ", 1874], ["Đồng ý làm XN nhiễm mới", 1520], ["Có kết quả XN nhanh", 1466], ["XN nhanh: nhiễm mới", 212], ["Kết luận nhiễm mới", 188]], k) },
+      xnnm: mockXnnm(period, k),
+      dateWarnings: k === 1 ? ["Ngày XN khẳng định (cột “Ngày XNKĐ”): 12 ô có thể ghi tháng trước ngày.", "Ngày XN khẳng định (cột “Ngày XNKĐ”): 3 ô không đọc được ngày."] : [],
+      suspectFlag: scale(19, k),
+      recent: { tested: scale(1466, k), tbAids: scale(108, k), rtri: scale(212, k), rtriNoConclusion: scale(24, k) },
+      sites: [
+        ["Bệnh viện Phổi tỉnh", [9, 11, 8, 12, 7]],
+        ["Trung tâm Kiểm soát bệnh tật tỉnh", [4, 6, 5, 3, 6]],
+        ["Bệnh viện Đa khoa tỉnh", [2, 3, 4, 5, 3]],
+        ["Trung tâm Y tế khu vực Long Thạnh", [1, 2, 0, 3, 2]],
+        ["Trạm Y tế xã Phước Hòa", [0, 1, 2, 1, 0]],
+        ["Bệnh viện Quân y 7", [1, 0, 1, 0, 1]],
+        ["Phòng khám ngoại trú An Lạc", [0, 1, 0, 1, 1]],
+        ["Trạm Y tế phường Hòa Bình", [1, 0, 0, 1, 0]],
+        ["Bệnh viện Nhi tỉnh", [0, 0, 1, 0, 0]],
+      ].flatMap(([site, n]) => (n as number[]).map((c, i) => ({ site: String(site), year: 2022 + i, count: scale(c, k) })).filter((s) => s.count > 0)),
+      transfer: { base: scale(431, k), labels: ["≤7 ngày", "8–30 ngày", "31–90 ngày", ">90 ngày"], counts: [scale(181, k), scale(139, k), scale(58, k), scale(24, k)] },
+      communes: COMMUNES.map((name, i) => {
+        const alive = scale(ALIVE[i]!, k);
+        const f = 0.04 + ((i * 37) % 19) / 100;
+        return { key: `${province}|${name}`, name, region: REGIONS[i % REGIONS.length]!, alive, noId: Math.round(alive * f * 0.2), route: Math.round(alive * f * 0.45), residence: Math.round(alive * f * 0.15), flagged: Math.round(alive * f) };
+      })
+        .filter((c) => c.flagged > 0)
+        .sort((a, b) => b.flagged - a.flagged || b.alive - a.alive)
+        .slice(0, 10),
     },
     map: mockMap(province, k, filter.communeKey, cutoff),
   };

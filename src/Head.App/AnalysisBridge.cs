@@ -323,7 +323,7 @@ internal sealed partial class AnalysisBridge
             ["dataYears"] = Array(data.DataYears.Select(y => (JsonNode?)y)),
             ["filters"] = FiltersJson(data, selection, areaKeys),
             ["epi"] = epi,
-            ["quality"] = QualityJson(intake.Map, records, summary, period, cutoff),
+            ["quality"] = QualityJson(intake, records, summary, period, cutoff),
             ["map"] = MapJson(data, records, selection, today),
         };
     }
@@ -646,8 +646,9 @@ internal sealed partial class AnalysisBridge
         };
     }
 
-    private static JsonObject QualityJson(ColumnMap map, FilteredRecords records, AnalysisSummary summary, ReportPeriod period, DateOnly? cutoff)
+    private static JsonObject QualityJson(IntakeResult intake, FilteredRecords records, AnalysisSummary summary, ReportPeriod period, DateOnly? cutoff)
     {
+        var map = intake.Map;
         var q = summary.Quality;
         bool Has(string col) => col.Length > 0;
         bool[] available = [Has(map.Cmnd) || Has(map.Cccd), Has(map.CommuneCurrent), Has(map.ResCurrent), Has(map.ResPermanent),
@@ -683,7 +684,13 @@ internal sealed partial class AnalysisBridge
         }
 
         var hasXnnm = Has(map.RapidRecent) || Has(map.ConsentRecent) || Has(map.Recent);
-        return new JsonObject
+        var byYear = years.Select(y => (JsonNode?)new JsonObject
+        {
+            ["year"] = y,
+            ["values"] = Array(Enumerable.Range(0, 5).Select(i =>
+                (JsonNode?)(summary.Epi.CascadeByYear.TryGetValue(y, out var c) ? c[i] : 0))),
+        });
+        var json = new JsonObject
         {
             ["records"] = q.Records,
             ["alive"] = q.Alive,
@@ -706,9 +713,12 @@ internal sealed partial class AnalysisBridge
                 {
                     ["years"] = ReportPeriods.YearRange(years),
                     ["steps"] = Array(CascadeLabels.Select((l, i) => (JsonNode?)Pair(l, cascade[i]))),
+                    ["byYear"] = Array(byYear),
                 }
                 : null,
         };
+        AddQualityExtras(json, intake, records, summary);
+        return json;
     }
 
     private static JsonObject PeriodJson(ReportPeriod period, DateOnly? cutoff) => new()

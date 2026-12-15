@@ -102,7 +102,32 @@ export type QualityResult = {
   missing: { id: string | null; label: string; count: number | null; base: number }[];
   logic: { id: string; label: string; count: number; allRecords: boolean }[];
   logicAny: number;
-  xnnm: { years: string; steps: Count[] } | null;
+  /** Chuỗi XNNM của các năm trong kỳ (cộng dồn) và của từng năm phát hiện (values theo thứ tự của steps). */
+  xnnm: { years: string; steps: Count[]; byYear: { year: number; values: number[] }[] } | null;
+  /** Cảnh báo cột ngày sai định dạng của tệp đang dùng (câu hiển thị). */
+  dateWarnings: string[];
+  /** Nghi trùng theo cờ HIV INFO; null khi tệp không có cột. */
+  suspectFlag: number | null;
+  /** Bảng 15 của sổ báo cáo, trên dữ liệu đã gộp trùng; null khi tệp không có cột kết quả XN sinh phẩm nhanh. */
+  recent: { tested: number; tbAids: number | null; rtri: number; rtriNoConclusion: number | null } | null;
+  /** Nơi lấy máu XNNM của BN lao, nghi ngờ AIDS theo năm XNKĐ; null khi tệp không có cột. */
+  sites: { site: string; year: number; count: number }[] | null;
+  /** Thời gian chuyển GSCB của ca mới 12 tháng gần nhất; null khi tệp không có cột. */
+  transfer: { base: number; labels: string[]; counts: number[] } | null;
+  /** 10 xã có hồ sơ có cờ nhiều nhất (bảng C1); null khi tệp không có cột Xã/Phường hiện tại. */
+  communes: QualityCommune[] | null;
+};
+
+export type QualityCommune = {
+  /** Khóa xã dùng cho bộ lọc communeKey. */
+  key: string;
+  name: string;
+  region: string;
+  alive: number;
+  noId: number;
+  route: number;
+  residence: number;
+  flagged: number;
 };
 
 export type AnalysisResult = {

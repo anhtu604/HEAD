@@ -1,6 +1,7 @@
 // Màn Vấn đề (concept đã duyệt): cảnh báo Đỏ/Vàng của tab Vấn đề HEAD 1.0 theo Bộ lọc chung, kỳ và ngày chốt; PHCR theo
 // xã/phường với biểu đồ A/B/C/X; tham số PHCR chỉnh được; ngưỡng của tuyến. Ở tuyến xã và tỉnh, "Xem hồ sơ" mở danh sách
-// hồ sơ của cảnh báo.
+// hồ sơ của cảnh báo. Bố cục (docs/concept/VanDeBoCuc.html, phương án A, 15/12/2026): cảnh báo trải đủ chiều rộng, rồi PHCR
+// theo tỉnh, phần tham khảo (tham số PHCR, ngưỡng) xếp chung một hàng ở cuối để chiều cao màn chỉ tùy số cảnh báo.
 import { useEffect, useRef, useState } from "react";
 import type { Bridge } from "../../bridge";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
@@ -86,6 +87,7 @@ export function Issues({ bridge, tier, query }: Props) {
   }
 
   const groups = issueGroups(result.issues);
+  const thresholdOf = new Map(result.thresholds.map((t) => [t.code, t]));
   const shown = visibleIssues(result.issues, level, groups.includes(group) ? group : "");
   const periodText = result.period.label ? ` · kỳ ${result.period.label}` : "";
 
@@ -131,9 +133,9 @@ export function Issues({ bridge, tier, query }: Props) {
         tiên rà soát, không phải kết luận nguyên nhân.
       </span>
       <div className="grid grid-cols-12 items-start gap-[18px]">
-        <section aria-label="Cảnh báo" className="col-span-12 flex min-w-0 flex-col rounded-card bg-surface px-6 py-2 shadow-[inset_0_0_0_1px_var(--color-divider)] xl:col-span-8">
+        <section aria-label="Cảnh báo" className="col-span-12 flex min-w-0 flex-col rounded-card bg-surface px-6 py-2 shadow-[inset_0_0_0_1px_var(--color-divider)]">
           {shown.map((i) => (
-            <IssueRow key={i.id} issue={i} result={result} onList={canList ? setListed : null} />
+            <IssueRow key={i.id} issue={i} result={result} threshold={thresholdOf.get(i.code)} onList={canList ? setListed : null} />
           ))}
           {shown.length === 0 && result.issues.length > 0 ? <p className="py-4 text-footnote text-muted">Không có cảnh báo theo mức hoặc nhóm đang chọn.</p> : null}
           {result.quiet.length > 0 ? (
@@ -152,28 +154,10 @@ export function Issues({ bridge, tier, query }: Props) {
             </div>
           ) : null}
         </section>
-        <div className="col-span-12 flex min-w-0 flex-col gap-[18px] xl:col-span-4">
-          <PhcrCard result={result} onEdit={() => setEditing(true)} />
-          <Card title={`Ngưỡng của ${tierName(result.tierLabel)}`}>
-            <div className="flex flex-col">
-              {result.thresholds.map((t) => (
-                <div key={t.code} className="flex flex-col gap-[3px] border-b border-divider py-2.5 last:border-b-0">
-                  <span className="text-body font-semibold">{t.label}</span>
-                  <span className="flex items-center gap-1.5 text-footnote text-muted">
-                    <Dot level="yellow" small />
-                    {t.yellow}
-                  </span>
-                  <span className="flex items-center gap-1.5 text-footnote text-muted">
-                    <Dot level="red" small />
-                    {t.red}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </Card>
-        </div>
+        {result.phcr.byProvince && result.phcr.provinces.length > 0 ? <ProvinceSummary result={result} /> : null}
+        <PhcrCard result={result} onEdit={() => setEditing(true)} />
+        <ThresholdCard result={result} />
       </div>
-      {result.phcr.byProvince && result.phcr.provinces.length > 0 ? <ProvinceSummary result={result} /> : null}
       {editing ? (
         <PhcrDialog
           bridge={bridge}
@@ -190,7 +174,9 @@ export function Issues({ bridge, tier, query }: Props) {
   );
 }
 
-function IssueRow({ issue, result, onList }: { issue: Issue; result: IssuesResult; onList: ((id: string) => void) | null }) {
+type Threshold = IssuesResult["thresholds"][number];
+
+function IssueRow({ issue, result, threshold, onList }: { issue: Issue; result: IssuesResult; threshold: Threshold | undefined; onList: ((id: string) => void) | null }) {
   const [open, setOpen] = useState(false);
   const { title, caption } = issueHeading(issue);
   const check = checkText(issue);
@@ -207,6 +193,18 @@ function IssueRow({ issue, result, onList }: { issue: Issue; result: IssuesResul
         </span>
         <span className="text-body leading-relaxed">{issue.problem}</span>
         {issue.phcr && result.phcr.hasBaseline ? <PhcrChart issue={issue} result={result} /> : null}
+        {threshold ? (
+          <span className="flex flex-wrap gap-x-4 gap-y-0.5 text-footnote text-muted">
+            <span className="flex items-center gap-1.5">
+              <Dot level="yellow" small />
+              Vàng: {threshold.yellow}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Dot level="red" small />
+              Đỏ: {threshold.red}
+            </span>
+          </span>
+        ) : null}
         <button
           type="button"
           aria-expanded={open}
@@ -301,6 +299,7 @@ function PhcrCard({ result, onEdit }: { result: IssuesResult; onEdit: () => void
   const rows = phcrRows(result);
   return (
     <Card
+      className="col-span-12 xl:col-span-5"
       title="Tham số PHCR"
       aside={
         <Button kind="secondary" onClick={onEdit} className="min-h-8">
@@ -325,11 +324,48 @@ function PhcrCard({ result, onEdit }: { result: IssuesResult; onEdit: () => void
   );
 }
 
+/** Ngưỡng của tuyến: một dòng mỗi cảnh báo (tên, vàng, đỏ). */
+function ThresholdCard({ result }: { result: IssuesResult }) {
+  const cell = "border-b border-divider px-2 py-2.5 align-top";
+  return (
+    <Card className="col-span-12 xl:col-span-7" title={`Ngưỡng của ${tierName(result.tierLabel)}`}>
+      <table className="w-full text-body">
+        <thead>
+          <tr className="text-left text-footnote text-muted">
+            <th className={`${cell} font-semibold`}>Cảnh báo</th>
+            <th className={`${cell} font-semibold`}>
+              <span className="flex items-center gap-1.5">
+                <Dot level="yellow" small />
+                Vàng
+              </span>
+            </th>
+            <th className={`${cell} font-semibold`}>
+              <span className="flex items-center gap-1.5">
+                <Dot level="red" small />
+                Đỏ
+              </span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {result.thresholds.map((t) => (
+            <tr key={t.code} className="[&:last-child>td]:border-b-0">
+              <td className={`${cell} font-semibold`}>{t.label}</td>
+              <td className={`${cell} text-footnote text-muted`}>{t.yellow}</td>
+              <td className={`${cell} text-footnote text-muted`}>{t.red}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
+  );
+}
+
 /** Tóm tắt PHCR theo tỉnh ở tuyến Viện và Trung ương (như bảng tóm tắt của HEAD 1.0). */
 function ProvinceSummary({ result }: { result: IssuesResult }) {
   const cell = "border-b border-divider px-2 py-2.5";
   return (
-    <Card title="PHCR theo tỉnh">
+    <Card className="col-span-12" title="PHCR theo tỉnh">
       <div className="overflow-x-auto">
         <table className="w-full text-body">
           <thead>

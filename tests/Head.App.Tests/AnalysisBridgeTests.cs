@@ -181,6 +181,85 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Empty(epi["provinces"]!.AsArray());
     }
 
+    /// <summary>Tệp mẫu không có các cột: mục tương ứng gửi null; 10 xã nhiều vấn đề nhất dùng được để lọc theo xã.</summary>
+    [Fact]
+    public void Quality_extras_are_null_without_their_columns()
+    {
+        ImportSample();
+        SetProvinceTier();
+        var q = Run()["quality"]!;
+        foreach (var key in new[] { "suspectFlag", "recent", "sites", "transfer" })
+        {
+            Assert.Null(q[key]);
+        }
+
+        Assert.Empty(q["dateWarnings"]!.AsArray());
+        var communes = q["communes"]!.AsArray();
+        Assert.NotEmpty(communes);
+        var flagged = communes.Select(c => c!["flagged"]!.GetValue<int>()).ToList();
+        Assert.Equal(flagged.OrderDescending(), flagged);
+        var first = communes[0]!;
+        Assert.Equal(first["key"]!.GetValue<string>().Split('|')[^1], first["name"]!.GetValue<string>());
+        var filtered = Run(new JsonObject { ["filter"] = new JsonObject { ["communeKey"] = new JsonArray(first["key"]!.GetValue<string>()) } });
+        Assert.Equal(first["alive"]!.GetValue<int>(), filtered["quality"]!["alive"]!.GetValue<int>());
+    }
+
+    /// <summary>Tệp có đủ cột: số của từng mục mới bằng số hồ sơ của danh sách cùng mục (cùng điều kiện như HEAD 1.0).</summary>
+    [Fact]
+    public void Quality_extras_match_their_record_lists()
+    {
+        var a = province.Communes[0].Name;
+        string[] lines =
+        [
+            "Mã bệnh nhân,Họ và tên,Năm sinh,Giới tính,Tỉnh/TP hiện tại,Xã/Phường hiện tại,Ngày XNKĐ,Đối tượng,Đường lây,"
+                + "Kết quả XN bằng sinh phẩm nhanh,Kết luận chẩn đoán nhiễm mới,Đồng ý làm XNNM,Nơi lấy máu,Ngày chuyển GSCB,Nghi trùng",
+            $"BN101,Nguyễn Văn Một,1990,Nam,{province.Name},{a},05/03/2025,Bệnh nhân lao,Tình dục khác giới,Nhiễm mới,Nhiễm mới,Có,Bệnh viện Phổi,08/03/2025,",
+            $"BN102,Trần Thị Hai,1985,Nữ,{province.Name},{a},10/06/2025,,Tình dục khác giới,Nhiễm mới,,Có,Bệnh viện A,20/08/2025,Có",
+            $"BN103,Lê Văn Ba,1970,Nam,{province.Name},{a},01/07/2025,,Tình dục khác giới,Nhiễm lâu,Nhiễm lâu,Có,Bệnh viện A,15/12/2025,",
+            $"BN104,Phạm Văn Bốn,2001,Nam,{province.Name},{a},12/13/2025,,Tình dục khác giới,,,,,,",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_du_cot.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var q = Run()["quality"]!;
+        int Total(string item) => Records(new JsonObject { ["item"] = item })["total"]!.GetValue<int>();
+        Assert.Single(q["dateWarnings"]!.AsArray());
+        Assert.Equal(Total("suspectFlag"), q["suspectFlag"]!.GetValue<int>());
+        Assert.Equal(1, q["suspectFlag"]!.GetValue<int>());
+
+        var recent = q["recent"]!;
+        Assert.Equal(3, recent["tested"]!.GetValue<int>());
+        Assert.Equal(Total("xnnm.tb"), recent["tbAids"]!.GetValue<int>());
+        Assert.Equal(1, recent["tbAids"]!.GetValue<int>());
+        Assert.Equal(2, recent["rtri"]!.GetValue<int>());
+        Assert.Equal(Total("xnnm.rtri"), recent["rtriNoConclusion"]!.GetValue<int>());
+        Assert.Equal(1, recent["rtriNoConclusion"]!.GetValue<int>());
+
+        var transfer = q["transfer"]!;
+        var counts = transfer["counts"]!.AsArray().Select(c => c!.GetValue<int>()).ToList();
+        for (var g = 0; g < 4; g++)
+        {
+            Assert.Equal(Total($"transfer.{g}"), counts[g]);
+        }
+
+        Assert.True(counts.Sum() <= transfer["base"]!.GetValue<int>());
+        Assert.Equal(["≤7 ngày", "8–30 ngày", "31–90 ngày", ">90 ngày"], transfer["labels"]!.AsArray().Select(l => l!.GetValue<string>()));
+
+        var site = Assert.Single(q["sites"]!.AsArray())!;
+        Assert.Equal("Bệnh viện Phổi", site["site"]!.GetValue<string>());
+        Assert.Equal(2025, site["year"]!.GetValue<int>());
+        Assert.Equal(1, site["count"]!.GetValue<int>());
+
+        var byYear = q["xnnm"]!["byYear"]!.AsArray();
+        var steps = q["xnnm"]!["steps"]!.AsArray().Select(s => s!["value"]!.GetValue<int>()).ToList();
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(steps[i], byYear.Sum(y => y!["values"]![i]!.GetValue<int>()));
+        }
+    }
+
     private JsonNode KvpnSet(JsonObject p) => analysis.Begin("analysis.kvpnSet", p, work.CurrentTier())()!;
 
     /// <summary>Số khu vực, cả nước được kiểm tra, lưu theo cách so sánh của tuyến và dùng cho màn hình, tệp xuất.</summary>
