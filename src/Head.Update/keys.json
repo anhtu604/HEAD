@@ -1,4 +1,13 @@
 {
   "format": 1,
-  "keys": []
+  "keys": [
+    {
+      "role": "primary",
+      "publicKey": "TPghJMDo/5wFh82lYezu7BHbLI/BZW7XTYSkbYLriGw="
+    },
+    {
+      "role": "backup",
+      "publicKey": "yxbNydZSU5EToFUR99XJvK180ZXUDji4kr8nwE6M/3E="
+    }
+  ]
 }
