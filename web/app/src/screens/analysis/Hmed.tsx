@@ -9,7 +9,7 @@ import { BarList, Legend, Pyramid, Ring, YearChart } from "../../ui/charts";
 import { Button, Card, Segmented } from "../../ui/controls";
 import { CheckList, ChoiceList, PillMenu } from "../../ui/PillMenu";
 import { filterValue } from "../../work/analysis";
-import { EMPTY } from "../../work/communeMap";
+import { EMPTY, insetNote } from "../../work/communeMap";
 import {
   HMED_FILTERS,
   HMED_STATUSES,
@@ -688,6 +688,7 @@ function HmedMapCard({ bridge, map, managed, cutoff, query, update, className }:
         <div aria-busy className="aspect-[730/610] w-full animate-pulse rounded-[12px] bg-surface-2" />
       ) : (
         <div className="grid gap-5 min-[900px]:grid-cols-[minmax(0,1fr)_200px]">
+          <div className="flex min-w-0 flex-col gap-2">
           <MapView
             shapes={shapes}
             fills={shapes.units.map((u) => {
@@ -706,6 +707,8 @@ function HmedMapCard({ bridge, map, managed, cutoff, query, update, className }:
               );
             }}
           />
+          {insetNote(shapes) ? <span className="text-footnote text-muted">{insetNote(shapes)}</span> : null}
+          </div>
           <div className="flex flex-col gap-2">
             <span className="text-footnote font-semibold text-muted">10 xã nhiều nhất</span>
             {map.top.length === 0 ? <span className="text-footnote text-muted">Chưa xã nào có bệnh nhân.</span> : null}

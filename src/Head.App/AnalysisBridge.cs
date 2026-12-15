@@ -389,7 +389,8 @@ internal sealed partial class AnalysisBridge
 
     /// <summary>
     /// <c>analysis.mapShapes</c>: hình các xã của tập tỉnh (khóa là mã tỉnh nối bằng dấu phẩy, như trong kết quả
-    /// <c>analysis.run</c>): đường SVG rút gọn trong khung 1040 × 720, khung bao, tên, tỉnh, khu vực.
+    /// <c>analysis.run</c>): đường SVG rút gọn trong khung 1040 × 720, khung bao, tên, tỉnh, khu vực; khung riêng của đảo xa
+    /// và tên quần đảo, vùng biển. Dùng bố cục của giao diện (<see cref="MapLayout.CreateView"/>), cùng thứ tự xã với kết quả.
     /// </summary>
     private static JsonObject MapShapesJson(string key)
     {
@@ -402,11 +403,28 @@ internal sealed partial class AnalysisBridge
             provinces.Add(province);
         }
 
-        var layout = CommuneMap.Layout(provinces);
+        var layout = MapLayout.CreateView(provinces);
         return new JsonObject
         {
             ["key"] = layout.Key,
             ["island"] = layout.HasIsland,
+            ["insets"] = Array(layout.Insets.Select(i => (JsonNode?)new JsonObject
+            {
+                ["code"] = i.Code,
+                ["title"] = i.Title,
+                ["x"] = i.X,
+                ["y"] = i.Y,
+                ["w"] = i.W,
+                ["h"] = i.H,
+            })),
+            ["labels"] = Array(layout.Labels.Select(l => (JsonNode?)new JsonObject
+            {
+                ["kind"] = l.Kind,
+                ["text"] = l.Text,
+                ["sub"] = l.Sub,
+                ["x"] = l.X,
+                ["y"] = l.Y,
+            })),
             ["units"] = Array(layout.Units.Select(u => (JsonNode?)new JsonObject
             {
                 ["code"] = u.Commune.Code,

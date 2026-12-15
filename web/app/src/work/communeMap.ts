@@ -45,7 +45,57 @@ export type MapShapeUnit = {
   box: number[];
 };
 
-export type MapShapes = { key: string; island: boolean; units: MapShapeUnit[] };
+/** Khung riêng của một đảo xa (không theo tỷ lệ) trong hình 1040 × 720. */
+export type MapInset = { code: string; title: string; x: number; y: number; w: number; h: number };
+
+/** Tên trên bản đồ: quần đảo vẽ đúng chỗ (dòng phụ là tỉnh, thành phố quản lý) hoặc vùng biển. */
+export type MapLabel = { kind: "islands" | "sea"; text: string; sub: string | null; x: number; y: number };
+
+export type MapShapes = { key: string; island: boolean; insets: MapInset[]; labels: MapLabel[]; units: MapShapeUnit[] };
+
+/** Một nét vẽ của bản đồ: ranh (dưới), tô màu xã (bấm, trỏ được), lưới xã (trên). */
+export type MapStroke = { kind: "border" | "fill" | "grid"; i: number; d: string; fill: string; stroke: string; width: number; opacity: number };
+
+/** Đặc khu là huyện đảo; xã trong khung riêng cũng là đảo. */
+export const isIsle = (u: MapShapeUnit) => u.island || u.name.startsWith("Đặc khu");
+
+/** Ghi chú của bản đồ có khung riêng: các đảo vẽ riêng, không theo tỷ lệ. */
+export function insetNote(shapes: MapShapes | null): string | null {
+  if (!shapes || shapes.insets.length === 0) return null;
+  return `* ${shapes.insets.map((i) => i.title).join(", ")} vẽ riêng, không theo tỷ lệ.`;
+}
+
+/**
+ * Cách vẽ bản đồ theo xã (concept docs/concept/BanDoToanQuoc.html, duyệt 15/12/2026), dùng cho bản đồ trên màn và ảnh xuất.
+ * Độ dày tính bằng điểm ảnh trên màn (nét không co giãn theo bản đồ), nhân k khi vẽ ảnh lớn. Mỗi tỉnh: nét ranh của các xã
+ * (màu ranh, dày) vẽ trước, rồi tô màu xã với nét cùng màu tô để lấp khe giữa các xã; nửa trong của nét ranh bị màu tô phủ,
+ * nửa ngoài nằm trên tỉnh vẽ sau thành ranh tỉnh, ở rìa thành đường bờ. Đảo có nét cùng màu dày hơn để không biến mất. Sau
+ * cùng là lưới xã: bản đồ dày (trên 600 xã: nhiều tỉnh, toàn quốc) thì mảnh và nhạt để màu tô không bị viền trắng phủ mất;
+ * ít xã thì rõ như trước. Trước đây mỗi xã có viền trắng 0,6 nên bản đồ toàn quốc mờ.
+ */
+export function mapStrokes(shapes: MapShapes, fillOf: (i: number) => string, k = 1): MapStroke[] {
+  const dense = shapes.units.length > 600;
+  const out: MapStroke[] = [];
+  const units = shapes.units;
+  let start = 0;
+  while (start < units.length) {
+    let end = start;
+    while (end < units.length && units[end]!.province === units[start]!.province) end++;
+    for (let i = start; i < end; i++) {
+      out.push({ kind: "border", i, d: units[i]!.d, fill: "none", stroke: "var(--color-map-border)", width: 2.2 * k, opacity: 1 });
+    }
+    for (let i = start; i < end; i++) {
+      const fill = fillOf(i);
+      out.push({ kind: "fill", i, d: units[i]!.d, fill, stroke: fill, width: (isIsle(units[i]!) ? 1.4 : 0.5) * k, opacity: 1 });
+    }
+    start = end;
+  }
+  units.forEach((u, i) => {
+    if (dense && isIsle(u)) return;
+    out.push({ kind: "grid", i, d: u.d, fill: "none", stroke: "var(--color-surface)", width: (dense ? 0.3 : 0.8) * k, opacity: dense ? 0.5 : 1 });
+  });
+  return out;
+}
 
 /** Một ô chú giải: màu (biến CSS) và nhãn. */
 export type LegendItem = { fill: string; label: string; pattern?: boolean };

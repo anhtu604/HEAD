@@ -29,10 +29,12 @@ describe("ảnh bản đồ để xuất", () => {
     expect(legendRows([])).toEqual([]);
   });
 
-  it("SVG rời có đủ xã, chú giải, Côn Đảo và không còn biến CSS", () => {
+  it("SVG rời có đủ xã, ranh, chú giải, khung riêng, tên quần đảo và không còn biến CSS", () => {
     const shapes: MapShapes = {
       key: "k",
       island: true,
+      insets: [{ code: "26732", title: "Côn Đảo", x: 590, y: 535, w: 160, h: 140 }],
+      labels: [{ kind: "islands", text: "Quần đảo Hoàng Sa", sub: "(Đà Nẵng)", x: 400, y: 300 }],
       units: [
         { code: "1", name: "Xã <A>", province: "Tỉnh B", region: "", island: false, d: "M0 0L10 0L10 10Z", box: [0, 0, 10, 10] },
         { code: "2", name: "Xã C", province: "Tỉnh B", region: "", island: false, d: "M20 0L30 0L30 10Z", box: [20, 0, 30, 10] },
@@ -50,6 +52,10 @@ describe("ảnh bản đồ để xuất", () => {
     expect(svg).toContain("Côn Đảo*");
     expect(svg).toContain("1–25 ca &amp; hơn");
     expect(svg).not.toContain("var(");
-    expect(svg.match(/<path /g)).toHaveLength(2);
+    expect(svg).toContain("Quần đảo Hoàng Sa");
+    expect(svg).toContain("(Đà Nẵng)");
+    // Mỗi xã: nét ranh, tô màu, lưới.
+    expect(svg.match(/<path /g)).toHaveLength(6);
+    expect(svg).toContain('stroke="#8da3b8"');
   });
 });

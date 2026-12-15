@@ -8,6 +8,7 @@ import { ChoiceList, PillMenu } from "../../ui/PillMenu";
 import { setFilter, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
 import {
   formatMapValue,
+  insetNote,
   metricFill,
   metricLegend,
   monthLabel,
@@ -114,7 +115,7 @@ export function EpiMapCard({ bridge, result, query, update, canFilter, className
         notes={[
           `Dữ liệu đã lọc trùng, theo Bộ lọc chung · tháng đánh giá ${monthLabel(map.latest)}${metric.id === "period" ? ` · kỳ ${result.period.label}` : ""}`,
           map.unmatched > 0 ? `${formatNumber(map.unmatched)} hồ sơ chưa ghép được vào ranh giới xã (chưa xác định hoặc khác tên).` : null,
-          shapes?.island ? "* Côn Đảo vẽ riêng, không theo tỷ lệ." : null,
+          insetNote(shapes),
         ]}
         hint={canFilter ? "Bấm vào xã để lọc theo xã" : null}
       />
@@ -208,7 +209,7 @@ export function QualityMapCards({
           notes={[
             `Dữ liệu thô còn sống tại ngày chốt, theo Bộ lọc chung · tháng đánh giá ${monthLabel(map.latest)}`,
             map.unmatched > 0 ? `${formatNumber(map.unmatched)} hồ sơ chưa ghép được vào ranh giới xã (chưa xác định hoặc khác tên).` : null,
-            shapes?.island ? "* Côn Đảo vẽ riêng, không theo tỷ lệ." : null,
+            insetNote(shapes),
           ]}
           hint={canFilter ? "Bấm vào xã để lọc theo xã" : null}
         />

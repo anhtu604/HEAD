@@ -148,7 +148,7 @@ export function mockMapShapes(province = "Tỉnh An Hòa"): MapShapes {
     const ys = pts.map((p) => p[1]!);
     return { code: String(10000 + n), name, province, region: "Khu vực bịa", island: false, d, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
   });
-  return { key: "00", island: false, units };
+  return { key: "00", island: false, insets: [], labels: [], units };
 }
 
 function mockScale(max: number): MapScale {

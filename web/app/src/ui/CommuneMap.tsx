@@ -1,8 +1,9 @@
 // Bản đồ theo xã: vẽ hình xã đã chiếu sẵn (Engine, khung 1040 × 720 của HEAD 1.0, phần bản đồ 730 × 610 tại 28, 70),
 // tô màu theo chỉ số, chú thích khi trỏ, bấm xã để lọc. Hình xã lấy một lần cho mỗi tập tỉnh và giữ lại trong trang.
+// Cách vẽ (ranh tỉnh, lưới xã, đảo, khung riêng, tên quần đảo): mapStrokes của work/communeMap.ts, concept BanDoToanQuoc.
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Bridge } from "../bridge";
-import { HATCH, type LegendItem, type MapShapes } from "../work/communeMap";
+import { HATCH, mapStrokes, NO_DATA, type LegendItem, type MapShapes } from "../work/communeMap";
 
 const shapeCache = new Map<string, MapShapes>();
 
@@ -68,10 +69,23 @@ export function MapView({ shapes, fills, label, tip, pickable, onPick, picked }:
 
   const units = useMemo(
     () =>
-      shapes.units.map((u, i) => {
-        const fill = fills[i] === HATCH ? `url(#${pattern})` : (fills[i] ?? "var(--color-map-nodata)");
-        const can = pickable?.(i) ?? false;
-        return <path key={u.code + ":" + i} data-i={i} d={u.d} fill={fill} fillRule="evenodd" className={can ? "cursor-pointer" : undefined} />;
+      mapStrokes(shapes, (i) => (fills[i] === HATCH ? `url(#${pattern})` : (fills[i] ?? NO_DATA))).map((p, n) => {
+        const fill = p.kind === "fill";
+        return (
+          <path
+            key={n}
+            data-i={fill ? p.i : undefined}
+            d={p.d}
+            fill={p.fill}
+            fillRule="evenodd"
+            stroke={p.stroke}
+            strokeWidth={p.width}
+            strokeOpacity={p.opacity === 1 ? undefined : p.opacity}
+            vectorEffect="non-scaling-stroke"
+            pointerEvents={fill ? undefined : "none"}
+            className={fill && (pickable?.(p.i) ?? false) ? "cursor-pointer" : undefined}
+          />
+        );
       }),
     [shapes, fills, pattern, pickable],
   );
@@ -105,16 +119,32 @@ export function MapView({ shapes, fills, label, tip, pickable, onPick, picked }:
             <line x1="0" y1="0" x2="0" y2="6" stroke="var(--color-map-hatch-line)" strokeWidth="2" />
           </pattern>
         </defs>
-        {shapes.island ? (
-          <g aria-hidden>
-            <rect x="590" y="535" width="160" height="140" rx="4" fill="var(--color-surface)" stroke="var(--color-edge)" />
-            <text x="600" y="552" className="fill-muted text-[11px] font-semibold">
-              Côn Đảo*
+        {shapes.insets.map((b) => (
+          <g key={b.code} aria-hidden>
+            <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="8" fill="var(--color-canvas)" stroke="var(--color-edge)" />
+            <text x={b.x + 10} y={b.y + 18} fontSize="12" fontStyle="italic" fontWeight="700" fill="var(--color-map-label)">
+              {b.title}*
             </text>
           </g>
-        ) : null}
-        <g stroke="var(--color-surface)" strokeWidth="0.6" strokeLinejoin="round" vectorEffect="non-scaling-stroke">
-          {units}
+        ))}
+        <g strokeLinejoin="round">{units}</g>
+        <g aria-hidden pointerEvents="none" fontStyle="italic" fontWeight="700" fill="var(--color-map-label)" textAnchor="middle">
+          {shapes.labels.map((l) =>
+            l.kind === "sea" ? (
+              <text key={l.text} x={l.x} y={l.y} fontSize="14" letterSpacing="3" opacity="0.5">
+                {l.text}
+              </text>
+            ) : (
+              <text key={l.text} x={l.x} y={l.y} fontSize="13">
+                {l.text}
+                {l.sub ? (
+                  <tspan x={l.x} dy="13" fontSize="10.5" opacity="0.8">
+                    {l.sub}
+                  </tspan>
+                ) : null}
+              </text>
+            ),
+          )}
         </g>
         {chosen.map((i) => (
           <path key={"p" + i} d={shapes.units[i]!.d} fill="none" stroke="var(--color-ink)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" pointerEvents="none" />

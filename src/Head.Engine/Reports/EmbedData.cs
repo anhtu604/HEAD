@@ -81,7 +81,11 @@ public static partial class EmbedData
     }
 
     /// <summary>Số liệu của trang; <paramref name="title"/> là ô tiêu đề (để trống thì dùng tiêu đề mặc định).</summary>
-    public static JsonObject Build(EmbedInputs x, string title, EmbedOptions opt, CommuneShapes shapes, CommuneLookup lookup)
+    /// <param name="head10Map">
+    /// Bản đồ đúng như HEAD 1.0 (bố cục <see cref="MapLayout.Create"/>, không khung riêng cho đảo xa, không tên quần đảo): chỉ
+    /// phép thử so khớp HEAD 1.0 dùng. Mặc định là bố cục của giao diện (<see cref="MapLayout.CreateView"/>, duyệt 15/12/2026).
+    /// </param>
+    public static JsonObject Build(EmbedInputs x, string title, EmbedOptions opt, CommuneShapes shapes, CommuneLookup lookup, bool head10Map = false)
     {
         var records = x.Records;
         var rows = records.Analysis;
@@ -198,7 +202,7 @@ public static partial class EmbedData
         JsonObject? map = null;
         if (opt.Map && CommuneMap.Epidemic(records, x.Selection, records.Deduped, shapes, lookup, x.Today) is { } epiMap)
         {
-            map = MapJson(epiMap, lookup);
+            map = MapJson(epiMap, lookup, head10Map ? null : MapLayout.CreateView(MapProvinces(epiMap.Layout, shapes)));
         }
 
         // Bản VIỆN: ô so sánh theo tỉnh × bốn chiều (tổng, còn sống, tử vong) trên dữ liệu so sánh.
@@ -334,28 +338,58 @@ public static partial class EmbedData
         };
     }
 
-    /// <summary>Bản đồ rút gọn (<c>ea</c>): đường làm tròn, tên xã, tên ngắn, tỉnh, khu vực, khung bao, khóa xã có hồ sơ.</summary>
-    private static JsonObject MapJson(MapResult m, CommuneLookup lookup)
+    /// <summary>Các tỉnh của bản đồ theo khóa (mã tỉnh nối bằng dấu phẩy).</summary>
+    private static List<ShapeProvince> MapProvinces(MapLayout layout, CommuneShapes shapes) =>
+        layout.Key.Split(',').Select(code => shapes.Provinces.First(p => p.Code == code)).ToList();
+
+    /// <summary>
+    /// Bản đồ rút gọn (<c>ea</c>): đường làm tròn, tên xã, tên ngắn, tỉnh, khu vực, khung bao, khóa xã có hồ sơ. Có bố cục của
+    /// giao diện (view) thì đường, khung bao lấy từ đó (cùng thứ tự xã) và thêm khung riêng của đảo xa, tên quần đảo, vùng biển;
+    /// mã chạy của trang vẽ chúng nhờ phần vá trong EmbedPage.
+    /// </summary>
+    private static JsonObject MapJson(MapResult m, CommuneLookup lookup, MapLayout? view)
     {
         var units = new JsonArray();
         var provinces = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < m.Layout.Units.Count; i++)
         {
             var u = m.Layout.Units[i];
+            var drawn = view?.Units[i] ?? u;
             provinces.Add(u.Province.Name);
             units.Add(new JsonObject
             {
-                ["d"] = MapLayout.Compact(u.Path),
+                ["d"] = MapLayout.Compact(drawn.Path),
                 ["n"] = u.Commune.Name,
                 ["s"] = u.Commune.Short,
                 ["p"] = u.Province.Name,
                 ["rg"] = CommuneMap.Region(u, lookup),
-                ["b"] = u.IsIsland ? null : Ints(MapLayout.PathBox(u.Path)),
+                ["b"] = drawn.IsIsland ? null : Ints(MapLayout.PathBox(drawn.Path)),
                 ["k"] = new JsonArray([.. m.Assignment.CommuneKeys[i].Select(k => (JsonNode)k)]),
             });
         }
 
-        return new JsonObject { ["island"] = m.Layout.HasIsland, ["units"] = units, ["multi"] = provinces.Count > 1 };
+        var map = new JsonObject { ["island"] = (view ?? m.Layout).HasIsland, ["units"] = units, ["multi"] = provinces.Count > 1 };
+        if (view is not null)
+        {
+            map["insets"] = new JsonArray([.. view.Insets.Select(b => (JsonNode)new JsonObject
+            {
+                ["title"] = b.Title,
+                ["x"] = b.X,
+                ["y"] = b.Y,
+                ["w"] = b.W,
+                ["h"] = b.H,
+            })]);
+            map["labels"] = new JsonArray([.. view.Labels.Select(l => (JsonNode)new JsonObject
+            {
+                ["kind"] = l.Kind,
+                ["text"] = l.Text,
+                ["sub"] = l.Sub,
+                ["x"] = l.X,
+                ["y"] = l.Y,
+            })]);
+        }
+
+        return map;
     }
 
     /// <summary>Khối so sánh với số tham chiếu (<c>En().kvpn</c>).</summary>

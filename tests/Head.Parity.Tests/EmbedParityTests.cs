@@ -55,7 +55,7 @@ public sealed partial class IntakeParityTests
             inputs, title,
             new EmbedOptions(opt.GetProperty("kpi").GetBoolean(), opt.GetProperty("map").GetBoolean(), opt.GetProperty("charts").GetBoolean(),
                 opt.GetProperty("quality").GetBoolean()),
-            CommuneShapes.Default, CommuneLookup.Default);
+            CommuneShapes.Default, CommuneLookup.Default, head10Map: true);
 
         var keys = expected.Select(p => p.Key).Union(got.Select(p => p.Key)).ToList();
         foreach (var key in keys)
@@ -94,8 +94,34 @@ public sealed partial class IntakeParityTests
     public void EmbedRuntimeIsHead10Verbatim()
     {
         var runtime = EpiRoot.GetProperty("embedRuntime");
-        Assert.Equal(runtime.GetProperty("pa").GetString(), Head.Export.Embed.EmbedPage.RuntimeScript);
-        Assert.Equal(runtime.GetProperty("ma").GetString(), Head.Export.Embed.EmbedPage.StyleSheet);
+        Assert.Equal(runtime.GetProperty("pa").GetString(), Head.Export.Embed.EmbedPage.Head10RuntimeScript);
+        Assert.Equal(runtime.GetProperty("ma").GetString(), Head.Export.Embed.EmbedPage.Head10StyleSheet);
+    }
+
+    // Phần vá bản đồ (15/12/2026): mã chạy, kiểu đã vá chỉ khác bản HEAD 1.0 ở chỗ vẽ bản đồ.
+    [Fact]
+    public void EmbedRuntimeDiffersFromHead10OnlyInMapDrawing()
+    {
+        var runtime = Head.Export.Embed.EmbedPage.RuntimeScript;
+        var head10 = Head.Export.Embed.EmbedPage.Head10RuntimeScript;
+        Assert.NotEqual(head10, runtime);
+        Assert.Contains("hx-border", runtime, StringComparison.Ordinal);
+        Assert.Contains("m.labels", runtime, StringComparison.Ordinal);
+        Assert.DoesNotContain("Côn Đảo*", runtime, StringComparison.Ordinal);
+        Assert.Contains(".hivx .hx-border{", Head.Export.Embed.EmbedPage.StyleSheet, StringComparison.Ordinal);
+        Assert.DoesNotContain(".hivx .hx-unit{stroke:#fff", Head.Export.Embed.EmbedPage.StyleSheet, StringComparison.Ordinal);
+
+        // Bỏ phần vẽ bản đồ ở hai bên thì còn lại giống nhau.
+        static string Strip(string s, string a, string b)
+        {
+            var i = s.IndexOf(a, StringComparison.Ordinal);
+            var j = s.IndexOf(b, i, StringComparison.Ordinal);
+            return s[..i] + s[j..];
+        }
+
+        Assert.Equal(
+            Strip(Strip(head10, "n.map.units.map((T,F)=>", ");const N="), "T.setAttribute(\"fill\",D.inF", ",T.querySelector(\"title\")"),
+            Strip(Strip(runtime, "(m=>{const u=m.units", ");const N="), "(c=>{T.setAttribute(\"fill\"", ",T.querySelector(\"title\")"));
     }
 
     [Fact]

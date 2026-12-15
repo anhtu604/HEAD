@@ -117,6 +117,9 @@
   --color-map-nodata: #e3e8ee;
   --color-map-hatch: #eef1f4;
   --color-map-hatch-line: #d5dbe2;
+  /* Ranh tỉnh, đường bờ và tên quần đảo, vùng biển của bản đồ theo xã (concept BanDoToanQuoc, 15/12/2026). */
+  --color-map-border: #8da3b8;
+  --color-map-label: #2f6694;
 
   /*
    * Phông chữ (19/11/2026): Quicksand thay cho Be Vietnam Pro, người dùng chọn sau khi so trên ứng dụng. Nét Quicksand mảnh
@@ -262,6 +265,8 @@
   --color-map-nodata: #26323f;
   --color-map-hatch: #1c2732;
   --color-map-hatch-line: #33414f;
+  --color-map-border: #6f8499;
+  --color-map-label: #8cc4ef;
 }
 
 html {
@@ -275,6 +280,59 @@ body {
   -webkit-font-smoothing: antialiased;
   background: var(--color-canvas);
   color: var(--color-ink);
+}
+
+/*
+ * Thanh cuộn (15/12/2026): mảnh, bo tròn, không mũi tên, rãnh trong suốt, cho mọi vùng cuộn của HEAD. Ngón cuộn màu chữ pha
+ * trong suốt (sáng và tối tự theo màu chữ), đậm và to hơn khi trỏ chuột vào, đậm nhất khi đang kéo. Trên nền xanh của thanh
+ * điều hướng (`bg-rail`) ngón cuộn màu chữ trên nền xanh. Ba nhân webview của HEAD (WebView2, WKWebView, WebKitGTK) đều
+ * hiểu `::-webkit-scrollbar`. Không đặt `scrollbar-color`/`scrollbar-width` cho Chromium: có hai thuộc tính đó thì Chromium bỏ
+ * qua `::-webkit-scrollbar`, nên chỉ dùng chúng cho trình duyệt không có `::-webkit-scrollbar`.
+ */
+:root {
+  --scroll-thumb: color-mix(in srgb, var(--color-ink) 24%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--color-ink) 42%, transparent);
+  --scroll-thumb-active: color-mix(in srgb, var(--color-ink) 56%, transparent);
+}
+.bg-rail {
+  --scroll-thumb: color-mix(in srgb, var(--color-on-rail) 30%, transparent);
+  --scroll-thumb-hover: color-mix(in srgb, var(--color-on-rail) 50%, transparent);
+  --scroll-thumb-active: color-mix(in srgb, var(--color-on-rail) 64%, transparent);
+}
+::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+::-webkit-scrollbar-thumb {
+  min-width: 40px;
+  min-height: 40px;
+  border: 4px solid transparent;
+  border-radius: 999px;
+  background-color: var(--scroll-thumb);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  border-width: 3px;
+  background-color: var(--scroll-thumb-hover);
+}
+::-webkit-scrollbar-thumb:active {
+  border-width: 3px;
+  background-color: var(--scroll-thumb-active);
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
 }
 
 :focus-visible {

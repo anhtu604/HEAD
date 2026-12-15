@@ -54,6 +54,8 @@ describe("ảnh biểu đồ HMED để xuất", () => {
     const shapes: MapShapes = {
       key: "90",
       island: false,
+      insets: [],
+      labels: [],
       units: [
         { code: "A", name: "Xã A", province: "Tỉnh B", region: "", island: false, d: "M0 0L10 0L10 10Z", box: [0, 0, 10, 10] },
         { code: "B", name: "Xã B", province: "Tỉnh B", region: "", island: false, d: "M10 0L20 0L20 10Z", box: [10, 0, 20, 10] },

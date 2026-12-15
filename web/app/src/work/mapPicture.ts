@@ -1,7 +1,8 @@
 // Ảnh bản đồ gửi kèm lệnh xuất Excel biểu đồ và trình chiếu (analysis.exportCharts, analysis.exportSlides): giao diện vẽ bản đồ
-// theo xã thành SVG rời (bản đồ, ô Côn Đảo, chú giải) rồi chuyển sang PNG trên canvas, như hàm ga() của HEAD 1.0. Ảnh luôn
-// dùng màu của giao diện sáng để in và trình chiếu rõ, kể cả khi người dùng đang ở giao diện tối.
-import { HATCH, metricFill, metricLegend, qualityFill, qualityLegend, type EpiMap, type LegendItem, type MapShapes, type QualityMap } from "./communeMap";
+// theo xã thành SVG rời (bản đồ, khung riêng của đảo xa, tên quần đảo, chú giải) rồi chuyển sang PNG trên canvas, như hàm ga()
+// của HEAD 1.0; cách vẽ như bản đồ trên màn (mapStrokes, concept BanDoToanQuoc). Ảnh luôn dùng màu của giao diện sáng để in
+// và trình chiếu rõ, kể cả khi người dùng đang ở giao diện tối.
+import { HATCH, mapStrokes, metricFill, metricLegend, qualityFill, qualityLegend, type EpiMap, type LegendItem, type MapShapes, type QualityMap } from "./communeMap";
 
 /** Chỉ số đang chọn của hai bản đồ (màn Tình hình dịch, Chất lượng dữ liệu); ảnh xuất vẽ đúng chỉ số này. */
 export type MapChoice = { epi: string; quality: string };
@@ -27,6 +28,10 @@ export const LIGHT_COLORS: Readonly<Record<string, string>> = {
   "--color-map-nodata": "#e3e8ee",
   "--color-map-hatch": "#eef1f4",
   "--color-map-hatch-line": "#d5dbe2",
+  "--color-map-border": "#8da3b8",
+  "--color-map-label": "#2f6694",
+  "--color-surface": "#ffffff",
+  "--color-canvas": "#edf9ff",
   "--color-ink": "#3a4a5c",
   "--color-muted": "#5c6c7f",
   // Màu của ảnh biểu đồ HMED (hmedPictures.ts).
@@ -82,7 +87,13 @@ export function legendRows(items: LegendItem[], width = W - 24): LegendItem[][] 
   return rows;
 }
 
-/** SVG rời của bản đồ: nền trắng, các xã theo màu, ô Côn Đảo, chú giải. */
+/**
+ * Nét trên ảnh dày gấp K lần nét trên màn: ảnh rộng 1800 điểm, bản đồ trên màn thường rộng 650–750 điểm. Nét không co giãn
+ * (vector-effect) nên độ dày tính theo điểm của ảnh.
+ */
+const K = 2.5;
+
+/** SVG rời của bản đồ: nền trắng, các xã theo màu, ranh tỉnh, khung riêng của đảo xa, tên quần đảo, chú giải. */
 export function mapSvg(shapes: MapShapes, fills: string[], legend: LegendItem[]): { svg: string; width: number; height: number } {
   const rows = legendRows(legend);
   const height = MAP_H + 12 + rows.length * ROW + 8;
@@ -93,17 +104,30 @@ export function mapSvg(shapes: MapShapes, fills: string[], legend: LegendItem[])
     `<pattern id="hl" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="${LIGHT_COLORS["--color-map-hatch"]}"/><line x1="0" y1="0" x2="0" y2="4" stroke="${LIGHT_COLORS["--color-map-hatch-line"]}" stroke-width="1.5"/></pattern></defs>`,
     `<rect x="${X0}" y="${Y0}" width="${W}" height="${height}" fill="#ffffff"/>`,
   );
-  if (shapes.island) {
+  const label = `font-family="${FONT}" font-style="italic" font-weight="700" fill="${LIGHT_COLORS["--color-map-label"]}"`;
+  for (const b of shapes.insets) {
     parts.push(
-      `<rect x="590" y="535" width="160" height="140" rx="4" fill="#ffffff" stroke="#d5dde6"/>`,
-      `<text x="600" y="552" font-family="${FONT}" font-size="11" font-weight="600" fill="${LIGHT_COLORS["--color-muted"]}">Côn Đảo*</text>`,
+      `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8" fill="${LIGHT_COLORS["--color-canvas"]}" stroke="#d5dde6"/>`,
+      `<text x="${b.x + 10}" y="${b.y + 18}" font-size="12" ${label}>${escapeXml(b.title)}*</text>`,
     );
   }
-  parts.push(`<g stroke="#ffffff" stroke-width="0.6" stroke-linejoin="round">`);
-  shapes.units.forEach((u, i) => {
-    parts.push(`<path d="${u.d}" fill="${lightFill(fills[i] ?? "var(--color-map-nodata)")}" fill-rule="evenodd"/>`);
-  });
+  parts.push(`<g stroke-linejoin="round">`);
+  for (const p of mapStrokes(shapes, (i) => fills[i] ?? "var(--color-map-nodata)", K)) {
+    const opacity = p.opacity === 1 ? "" : ` stroke-opacity="${p.opacity}"`;
+    parts.push(
+      `<path d="${p.d}" fill="${p.fill === "none" ? "none" : lightFill(p.fill)}" fill-rule="evenodd" stroke="${lightFill(p.stroke)}" stroke-width="${+p.width.toFixed(2)}"${opacity} vector-effect="non-scaling-stroke"/>`,
+    );
+  }
   parts.push(`</g>`);
+  for (const l of shapes.labels) {
+    parts.push(
+      l.kind === "sea"
+        ? `<text x="${l.x}" y="${l.y}" text-anchor="middle" font-size="14" letter-spacing="3" opacity="0.5" ${label}>${escapeXml(l.text)}</text>`
+        : `<text x="${l.x}" y="${l.y}" text-anchor="middle" font-size="13" ${label}>${escapeXml(l.text)}` +
+            (l.sub ? `<tspan x="${l.x}" dy="13" font-size="10.5" opacity="0.8">${escapeXml(l.sub)}</tspan>` : "") +
+            `</text>`,
+    );
+  }
   rows.forEach((row, r) => {
     let x = X0 + 12;
     const y = Y0 + MAP_H + 12 + r * ROW;
