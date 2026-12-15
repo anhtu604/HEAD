@@ -61,6 +61,7 @@
 | QĐ-07 | Cập nhật chỉ từ máy chủ, chỉ khi người dùng bấm nút | 11/12/2026 | Giữ nguyên tắc ngoại tuyến |
 | QĐ-08 | Không dùng khóa khôi phục do đơn vị giữ | 11/12/2026 | Tránh một khóa mở được mọi máy |
 | QĐ-09 | Chưa hỗ trợ tệp `.xls` (Excel 97-2003); HEAD 2.0 báo lỗi và hướng dẫn lưu lại dạng `.xlsx` (KB-01) | 11/12/2026 | HIV INFO xuất `.xlsx`; bộ đọc `.xls` của SheetJS là khối chuyển mã lớn |
+| QĐ-10 | Bộ cập nhật tự viết, không dùng Velopack; bản phát hành ký Ed25519, ứng dụng chỉ cài gói có chữ ký đúng (mục 15.1) | 15/12/2026 | Chưa có chứng thư ký mã; gói phải xác thực được dù đặt ở nguồn nào, kể cả tệp chép tay cho máy không có mạng |
 
 ---
 
@@ -126,7 +127,7 @@ Các lựa chọn dưới đây là đề xuất. Mục ghi **[Xác minh P0]** c
 | Đọc Excel, CSV | Tự viết trong Head.Import: chép phần đọc xlsx và CSV của SheetJS 0.18.5 (zip bằng `System.IO.Compression`) | | Không dùng Sylvan: cách đọc ô ngày, ô trống, số 0 đầu, định dạng số của SheetJS không tái hiện được bằng thư viện khác. Khớp oracle 100% (P1, mục 9) |
 | Ghi xlsx, docx, pptx | Tự viết trong `Head.Export` (không thêm gói); xlsx dùng `XlsxWriter` | — | xlsx chép cách ghi của SheetJS 0.18.5 để tệp giống HEAD 1.0 từng byte (13/12/2026). docx, pptx: chuyển thẳng cách sinh XML đang có trong `nd30-core.js`; dùng Open XML SDK hay tự viết sẽ chốt khi làm |
 | Raster SVG sang PNG | Svg.Skia, SkiaSharp | MIT | Dùng cho bản đồ trong PowerPoint |
-| Cập nhật | Velopack | MIT | Windows, macOS, Linux (AppImage); cập nhật delta |
+| Cập nhật | Tự viết trong `Head.Update` (QĐ-10); chữ ký Ed25519 qua NSec | — | Không thêm gói; cập nhật gói đầy đủ, không delta |
 | Nhật ký | Serilog, ghi tệp cục bộ | Apache-2.0 | Không ghi định danh (mục 14.4) |
 | Kiểm thử C# | xUnit v3 | Apache-2.0 | |
 | Giao diện | React 19, TypeScript 5, Vite 7, Tailwind CSS 4, TanStack Table và Virtual | MIT | Cùng phiên bản với PulseCheck |
@@ -165,7 +166,7 @@ tests/
   Head.Security.Tests/
   Head.Data.Tests/
   Head.Session.Tests/
-build/                  Script đóng gói, ký số, Velopack
+build/                  Script đóng gói, ký số
 docs/                   Tài liệu (gồm tài liệu này)
 .github/workflows/      CI
 ```
@@ -844,7 +845,7 @@ Kiểm thử: `LinkExportParityTests` so bảy sổ của oracle (`oracle/linkag
 
 - Engine, Import, Export, Data không có mã truy cập mạng. Kiểm thử kiến trúc trong CI chặn tham chiếu tới `System.Net.Http` ngoài thành phần cập nhật.
 - Webview: CSP `connect-src 'none'`, chặn yêu cầu và điều hướng (mục 12.1).
-- Bộ cập nhật chỉ gọi tới một địa chỉ cố định khai báo lúc build.
+- Bộ cập nhật chỉ gọi tới các địa chỉ cố định khai báo lúc build (mục 15.1), chỉ khi người dùng bấm nút, không gửi thông tin nào về người dùng, tuyến hay địa bàn.
 
 ### 14.2. Kiểm tra ngoại tuyến tự động
 
@@ -862,28 +863,73 @@ Nhật ký Serilog chỉ ghi sự kiện, thời gian xử lý, số dòng, mã 
 
 ## 15. Cập nhật, đóng gói và phát hành
 
-### 15.1. Cập nhật
+### 15.1. Cập nhật (QĐ-10; bản đề xuất 15/12/2026, concept `docs/concept/CapNhat.html` chờ duyệt)
 
-1. Người dùng mở Cài đặt, chọn "Kiểm tra cập nhật".
-2. Velopack tải tệp mô tả bản phát hành từ địa chỉ cố định qua HTTPS.
-3. Có bản mới: hiện phiên bản và ghi chú phát hành; người dùng chọn tải.
-4. Tải gói delta (hoặc gói đầy đủ), kiểm tra băm, áp dụng khi khởi động lại.
-5. Lần chạy đầu của bản mới: sao lưu `head.db` rồi chạy migration.
-6. Migration lỗi: khôi phục bản sao lưu, báo lỗi, giữ phiên bản cũ của CSDL.
+Bộ cập nhật tự viết. Độ tin cậy của bản phát hành nằm ở chữ ký Ed25519 của HEAD, không ở máy chủ: gói đặt ở đâu (máy
+chủ, bản sao, tệp chép qua USB hay thư điện tử) cũng được kiểm tra như nhau, ai thay tệp trên đường đi thì ứng dụng từ chối.
 
-Nguồn phát hành: repo `anhtu604/HEAD` ở chế độ riêng tư, nên ứng dụng không tải trực tiếp được nếu không nhúng token. Cần chọn một repo công khai chỉ chứa bản phát hành, hoặc máy chủ tĩnh của đơn vị (câu hỏi mở CH-01).
+**Thành phần**
+
+| Phần | Vai trò |
+|---|---|
+| `src/Head.Update` | Đọc tệp mô tả, kiểm tra chữ ký và băm, so phiên bản, tệp cập nhật ngoại tuyến, chuẩn bị và hoán đổi tệp chạy. Không có giao diện, kiểm thử được |
+| `tools/Head.Release` | Công cụ của người phát hành: `keygen` (sinh cặp khóa, khóa riêng mã hóa bằng mật khẩu như phong bì khóa ở mục 11), `pack` (từ `dist/` ra thư mục phát hành và tệp cập nhật ngoại tuyến), `verify` |
+| `Head.App` (`UpdateBridge`) | Các lệnh `update.*` cho giao diện; tải qua `HttpClient` của C# (webview vẫn chặn mạng) |
+| `web/app` | Thẻ Cập nhật trong Cài đặt, hộp xác nhận, thông báo sau khi cập nhật |
+
+**Định dạng phát hành**
+
+- `release.json`: tệp mô tả, ký nguyên văn từng byte (không chuẩn hóa JSON). Gồm `format` (1), `product` ("HEAD"),
+  `channel` ("stable"), `version` (SemVer), `published`, `notes` (các dòng ghi chú tiếng Việt), `minimumVersion` (bản cũ
+  hơn mức này thì hiện cảnh báo nên cập nhật, không chặn dùng), `packages` theo RID (`win-x64`, `osx-arm64`, `osx-x64`,
+  `linux-x64`: tên tệp, cỡ, SHA-256). Chừa chỗ cho gói dữ liệu (danh mục xã, tuyến) tách khỏi ứng dụng về sau.
+- `release.json.sig`: chữ ký Ed25519 (64 byte, base64) kèm mã khóa (`keyId`, 8 byte đầu SHA-256 của khóa công khai).
+- Gói: đúng các tệp của `build/publish.ps1` (mục 15.2).
+- Tệp cập nhật ngoại tuyến `HEAD_<version>_<os>_<arch>.headupdate`: zip gồm `release.json`, `release.json.sig` và gói của
+  một hệ điều hành, để gửi qua USB, thư điện tử cho máy không có mạng.
+
+**Khóa ký**
+
+- Ứng dụng nhúng hai khóa công khai: khóa chính và khóa dự phòng. Khóa riêng của mỗi khóa là một tệp mã hóa bằng mật khẩu
+  (Argon2id, XChaCha20-Poly1305), người phát hành giữ ngoại tuyến, cất hai nơi khác nhau. Không đưa khóa riêng lên CI hay repo.
+- Mất hoặc lộ khóa chính: ký bằng khóa dự phòng một bản mới nhúng cặp khóa mới. Mất cả hai: các bản đã cài không nhận cập
+  nhật nữa, phải cài lại bằng tay.
+- Khóa thật do người phát hành tự sinh trên máy của mình; kiểm thử dùng khóa riêng của bộ kiểm thử.
+
+**Luồng**
+
+1. Người dùng mở Cài đặt › Cập nhật, chọn "Kiểm tra cập nhật" (mạng) hoặc "Cập nhật từ tệp" (tệp `.headupdate`).
+2. Ứng dụng lấy `release.json` và chữ ký từ địa chỉ đầu tiên trả lời được trong danh sách khai báo lúc build (nguồn chính
+   và bản sao, CH-01), qua HTTPS, proxy của hệ thống. Yêu cầu không mang thông tin về người dùng, tuyến, địa bàn hay máy.
+3. Kiểm tra chữ ký bằng một trong hai khóa nhúng; chỉ nhận `product` HEAD, kênh đang dùng và phiên bản mới hơn bản đang
+   chạy (chặn quay về bản cũ có lỗ hổng).
+4. Có bản mới: hiện phiên bản, ngày, cỡ, ghi chú. Người dùng chọn tải; tải vào `updates/<version>/` trong thư mục dữ liệu,
+   có tiến độ, hủy được; kiểm tra cỡ và SHA-256 theo tệp mô tả đã ký.
+5. "Khởi động lại để cập nhật": phiên làm việc khóa như khi tự khóa; ứng dụng đổi tên tệp chạy đang dùng thành bản cũ, đặt
+   tệp mới vào đúng chỗ (Windows, Ubuntu: tệp chạy; macOS: cả gói `HEAD.app`), chạy bản mới rồi thoát. Tệp do ứng dụng
+   tự tải không mang dấu "tải từ Internet" nên Gatekeeper, SmartScreen không hỏi lại.
+6. Lần chạy đầu của bản mới: sao lưu `head.db`, chạy migration (mục 10.4). Đạt: xóa bản cũ, báo "Đã cập nhật lên HEAD …".
+   Migration lỗi: khôi phục bản sao lưu, đặt lại tệp chạy cũ, mở bản cũ và báo lỗi.
+7. Thư mục chứa HEAD không ghi được (ví dụ cài trong Program Files hay Applications không có quyền): báo và chỉ chỗ tải
+   gói để thay bằng tay.
+
+**Quy trình phát hành:** tăng `<Version>`, chạy `build/publish.ps1`, chạy `tools/Head.Release pack` (nhập mật khẩu khóa,
+ghi chú phát hành), đưa thư mục phát hành lên nguồn, gửi tệp `.headupdate` cho đơn vị không có mạng. Viết thành
+`docs/PHAT_HANH.md` khi làm.
+
+Nguồn phát hành: repo `anhtu604/HEAD` ở chế độ riêng tư, nên ứng dụng không tải trực tiếp được nếu không nhúng token. Cần chọn một repo công khai chỉ chứa bản phát hành, hoặc máy chủ tĩnh của đơn vị (câu hỏi mở CH-01). Vì gói được ký, có thể dùng cả hai: một nguồn chính và một bản sao.
 
 ### 15.2. Gói phát hành
 
 | Hệ điều hành | RID | Định dạng | Ký số |
 |---|---|---|---|
-| Windows 10 22H2, Windows 11 | `win-x64` | Trình cài Velopack (`Setup.exe`), bản portable | Chứng thư ký mã Authenticode (OV hoặc EV, khóa trên HSM hoặc dịch vụ ký đám mây) |
-| macOS 13 trở lên | `osx-arm64`, `osx-x64` | `.pkg` hoặc ứng dụng nén, cập nhật qua Velopack | Developer ID và notarization (cần tài khoản Apple Developer) |
-| Ubuntu 22.04, 24.04 LTS | `linux-x64` | AppImage (cập nhật được); `.deb` khai báo phụ thuộc `libwebkit2gtk-4.1-0` | Ký gói bằng GPG |
+| Windows 10 22H2, Windows 11 | `win-x64` | Bản chạy một tệp; trình cài (lối tắt, gỡ cài đặt) chốt ở P5 | Chứng thư ký mã Authenticode (OV hoặc EV, khóa trên HSM hoặc dịch vụ ký đám mây) |
+| macOS 13 trở lên | `osx-arm64`, `osx-x64` | `HEAD.app` nén zip, cập nhật bằng bộ cập nhật (mục 15.1) | Developer ID và notarization (cần tài khoản Apple Developer) |
+| Ubuntu 22.04, 24.04 LTS | `linux-x64` | Bản chạy một tệp hoặc AppImage; `.deb` khai báo phụ thuộc `libwebkit2gtk-4.1-0` | Ký gói bằng GPG |
 
 - Windows cần WebView2 Runtime. Windows 11 có sẵn; với máy Windows 10 không có, cần quyết định nhúng bản Fixed Version (tăng kích thước gói) hay yêu cầu cài trước (câu hỏi mở CH-02).
 - Phiên bản theo SemVer, bắt đầu `2.0.0`. Tên tệp phát hành `HEAD_<version>_<os>_<arch>`.
-- Bản chạy một tệp (15/12/2026, trước trình cài Velopack): `build/publish.ps1` (Windows PowerShell 5.1 hoặc PowerShell 7) dựng `win-x64`, `osx-arm64`, `osx-x64`, `linux-x64` vào `dist/` (không đưa lên repo), mỗi bản một tệp duy nhất `HEAD_<version>_<windows|macos|linux>_<arch>`, tự mang theo .NET (`PublishSingleFile`, `SelfContained`, `IncludeNativeLibrariesForSelfExtract`, nén assembly), kèm `SHA256SUMS.txt`; phiên bản lấy từ `Directory.Build.props`. Giao diện web và icon nhúng trong tệp: `Program.AppIcon` ghi icon nhúng vào thư mục tạm của lần chạy khi không có thư mục `Assets` cạnh tệp chạy. Thư viện gốc (Photino, SQLite3MC, libsodium) được .NET giải nén vào thư mục tạm của người dùng ở lần chạy đầu. Bản macOS (15/12/2026) là gói `HEAD.app` nén zip, `HEAD_<version>_macos_<arm64|x64>.zip`, dựng được trên cả Windows: `tools/Head.MacApp` đặt tệp chạy vào gói (Info.plist, `head.icns`, định danh tạm `vn.head.desktop`, chốt ở P5), ký tạm cả gói như `codesign --sign -` (chữ ký gắn Info.plist và `_CodeSignature/CodeResources`; thiếu phần này Gatekeeper báo gói hỏng), ghi zip có quyền Unix rồi tự đọc lại để kiểm tra. Workflow chạy tay `.github/workflows/publish.yml` ("Bản chạy một tệp") dựng các bản trên runner của từng hệ điều hành; bản macOS còn được `codesign --verify --strict` của Apple kiểm tra. Cỡ tệp khoảng 40 MB (zip macOS khoảng 33–35 MB); tệp Ubuntu tải từ Actions hoặc chép từ Windows sang cần `chmod +x`. Bản macOS chưa có chữ ký Developer ID nên Gatekeeper hỏi khi mở lần đầu (Cài đặt hệ thống › Quyền riêng tư và bảo mật › Vẫn mở) cho đến giai đoạn P5.
+- Bản chạy một tệp (15/12/2026): `build/publish.ps1` (Windows PowerShell 5.1 hoặc PowerShell 7) dựng `win-x64`, `osx-arm64`, `osx-x64`, `linux-x64` vào `dist/` (không đưa lên repo), mỗi bản một tệp duy nhất `HEAD_<version>_<windows|macos|linux>_<arch>`, tự mang theo .NET (`PublishSingleFile`, `SelfContained`, `IncludeNativeLibrariesForSelfExtract`, nén assembly), kèm `SHA256SUMS.txt`; phiên bản lấy từ `Directory.Build.props`. Giao diện web và icon nhúng trong tệp: `Program.AppIcon` ghi icon nhúng vào thư mục tạm của lần chạy khi không có thư mục `Assets` cạnh tệp chạy. Thư viện gốc (Photino, SQLite3MC, libsodium) được .NET giải nén vào thư mục tạm của người dùng ở lần chạy đầu. Bản macOS (15/12/2026) là gói `HEAD.app` nén zip, `HEAD_<version>_macos_<arm64|x64>.zip`, dựng được trên cả Windows: `tools/Head.MacApp` đặt tệp chạy vào gói (Info.plist, `head.icns`, định danh tạm `vn.head.desktop`, chốt ở P5), ký tạm cả gói như `codesign --sign -` (chữ ký gắn Info.plist và `_CodeSignature/CodeResources`; thiếu phần này Gatekeeper báo gói hỏng), ghi zip có quyền Unix rồi tự đọc lại để kiểm tra. Workflow chạy tay `.github/workflows/publish.yml` ("Bản chạy một tệp") dựng các bản trên runner của từng hệ điều hành; bản macOS còn được `codesign --verify --strict` của Apple kiểm tra. Cỡ tệp khoảng 40 MB (zip macOS khoảng 33–35 MB); tệp Ubuntu tải từ Actions hoặc chép từ Windows sang cần `chmod +x`. Bản macOS chưa có chữ ký Developer ID nên Gatekeeper hỏi khi mở lần đầu (Cài đặt hệ thống › Quyền riêng tư và bảo mật › Vẫn mở) cho đến giai đoạn P5.
 
 ### 15.3. CI trên GitHub Actions
 
@@ -1002,7 +1048,7 @@ và dùng lại cho hai lần ghép Sổ A6; đo bộ nhớ (760 MB, phần lớ
 | Dữ liệu trong bộ nhớ, tệp hoán đổi | Xóa khi khóa phiên; khuyến nghị mã hóa toàn ổ đĩa | Chuỗi .NET không ghi đè ngay được |
 | Phần mềm độc hại có quyền quản trị trên máy | Ngoài phạm vi | |
 | Tệp xuất có định danh | Chỉ tuyến XA, TINH được xuất; kiểm tra ở C#; ghi nhật ký | Tệp nằm ngoài sự quản lý của ứng dụng |
-| Gói cập nhật giả mạo | HTTPS, ký mã theo hệ điều hành, kiểm tra băm | |
+| Gói cập nhật giả mạo | Chữ ký Ed25519 trên tệp mô tả bản phát hành, băm SHA-256 từng gói, chỉ nhận phiên bản mới hơn (mục 15.1); ký mã theo hệ điều hành khi có chứng thư | Mất khóa riêng: dùng khóa dự phòng đã nhúng sẵn |
 | Sửa `head.db` để thay số liệu | HMAC từng trang làm hỏng trang bị sửa | |
 | Quên mật khẩu | Mã khôi phục tùy chọn; đặt lại ứng dụng | Mất quyết định gỡ trùng và lịch sử nếu không có mã khôi phục và không xuất cấu hình |
 
@@ -1017,7 +1063,7 @@ và dùng lại cho hai lần ghép Sổ A6; đo bộ nhớ (760 MB, phần lớ
 | **P2. Concept giao diện** | Mockup Chọn tuyến, Tình hình dịch, Chất lượng dữ liệu; tài khoản và phiên | Người dùng duyệt concept |
 | **P3. Ba tab chính và xuất** | Tình hình dịch, Chất lượng, Vấn đề, Báo cáo; PHCR; bản đồ; xuất xlsx, docx, pptx, HTML | Khớp oracle; tệp mở được trong Office |
 | **P4. Module mở rộng** | Ghép nối, HMED, A6, TT05, biên bản V29, trợ giúp. Đã xong HMED (H1–H6) và Ghép nối, Sổ A6 (G1–G6, 14/12/2026) | Khớp oracle |
-| **P5. Phát hành** | Velopack, ký số, nguồn phát hành, trình cài | Cài, cập nhật, migration chạy đúng trên ba hệ điều hành |
+| **P5. Phát hành** | Bộ cập nhật ký Ed25519 (QĐ-10), ký mã theo hệ điều hành, nguồn phát hành, trình cài | Cài, cập nhật, migration chạy đúng trên ba hệ điều hành |
 | **P6. Chạy song song** | Dùng thử với dữ liệu thật tại một số đơn vị, đối chiếu với HEAD 1.0 | Không còn khác biệt chưa giải thích; quyết định ngừng HEAD 1.0 |
 
 Trong suốt P0–P6, HEAD 1.0 vẫn là bản người dùng đang dùng.
@@ -1071,7 +1117,7 @@ Trong suốt P0–P6, HEAD 1.0 vẫn là bản người dùng đang dùng.
 | `src/vendor/xlsx.js` | Phần đọc xlsx, CSV chép sang `Head.Import`; phần ghi thay bằng Open XML SDK |
 | `src/vendor/chart.js`, `pptxgen.js` | Không dùng; thay bằng component SVG, Open XML SDK |
 | Chuỗi runtime HTML nhúng `pa` (bản sao thủ công) | `web/embed`, dựng tự động từ mã dùng chung |
-| `scripts/build.mjs`, `dist.cjs`, `verify.cjs` | `build/` (Velopack), CI |
+| `scripts/build.mjs`, `dist.cjs`, `verify.cjs` | `build/publish.ps1`, `tools/Head.MacApp`, `tools/Head.Release`, CI |
 | `scripts/test-*.cjs`, `scripts/e2e/*` | Chuyển thành nguồn cho `oracle/`; kiểm thử mới ở `tests/` |
 
 ## Phụ lục B. Sai lệch đã biết của HEAD 1.0
