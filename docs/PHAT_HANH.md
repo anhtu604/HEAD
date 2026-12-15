@@ -46,7 +46,15 @@ Thêm máy chủ của đơn vị làm bản sao về sau: thêm một mục và
 
 1. Đặt phiên bản mới ở `<Version>` trong `Directory.Build.props` (SemVer, ví dụ `2.0.1`). Ứng dụng chỉ nhận bản mới hơn bản
    đang chạy.
-2. Dựng các gói vào `dist/`:
+2. Commit thay đổi phiên bản trên `master`, gắn tag cho mã nguồn rồi đẩy lên (tag này ở repo `anhtu604/HEAD`, khác tag bản
+   phát hành ở `anhtu604/HEAD-releases`). Dựng từ đúng commit có tag, cây làm việc không có thay đổi chưa commit.
+
+   ```powershell
+   git tag v2.0.1
+   git push origin master v2.0.1
+   ```
+
+3. Dựng các gói vào `dist/`:
 
    ```powershell
    .\build\publish.ps1

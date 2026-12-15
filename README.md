@@ -89,7 +89,7 @@ Chưa có: TT05, biên bản V29, trợ giúp, trình cài, chữ ký số của
 
 Chạy oracle trước kiểm thử .NET; `oracle/out/` không đưa vào git và repo không chứa dữ liệu thật. Thiết kế, quyết định, lộ trình và mục tiêu hiệu năng: [docs/HEAD2_THIET_KE.md](docs/HEAD2_THIET_KE.md). Mockup giao diện đã duyệt: [docs/concept/](docs/concept/).
 
-Nhánh `develop` chứa HEAD 2.0; sửa lỗi khẩn cho HEAD 1.0 làm trên `master` rồi merge sang `develop`.
+Repo chỉ có nhánh `master` (HEAD 2.0); mỗi bản phát hành có tag `v<phiên bản>`. HEAD 1.0 nằm ở tag `v1.0.0-electron`; sửa lỗi khẩn cho HEAD 1.0 làm trên một nhánh tạo từ tag này.
 
 ## Bản quyền
 

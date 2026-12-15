@@ -28,7 +28,7 @@
 
 ### 1.3. Ngoài phạm vi
 
-- Bộ công cụ Excel `excel-v2.4` (Power Query và VBA). Đã gỡ khỏi nhánh `develop` ngày 11/12/2026; mã nguồn còn ở tag `v1.0.0-electron` và nhánh `master`.
+- Bộ công cụ Excel `excel-v2.4` (Power Query và VBA). Đã gỡ khỏi mã nguồn ngày 11/12/2026; mã nguồn còn ở tag `v1.0.0-electron`.
 - Bảy loại cảnh báo cần dữ liệu HTS/OPC đang ở trạng thái `NOT_IMPLEMENTED`. HEAD 2.0 giữ nguyên trạng thái này.
 - Đồng bộ dữ liệu giữa các máy, máy chủ trung tâm, nhiều người dùng trên một máy.
 
@@ -139,7 +139,7 @@ Không dùng thư viện biểu đồ bên ngoài. Biểu đồ là component SV
 
 ## 6. Cấu trúc mã nguồn
 
-### 6.1. Bố cục repo trên nhánh `develop` (đề xuất)
+### 6.1. Bố cục repo (đề xuất)
 
 ```
 legacy/                 HEAD 1.0 (Electron), chuyển bằng git mv, chỉ dùng làm oracle
@@ -171,7 +171,7 @@ docs/                   Tài liệu (gồm tài liệu này)
 .github/workflows/      CI
 ```
 
-`master` giữ HEAD 1.0 và được gắn tag `v1.0.0-electron`. Sửa lỗi khẩn cho HEAD 1.0 làm trên `master` rồi merge sang `develop`.
+Từ 15/12/2026 repo chỉ còn nhánh `master`, chứa HEAD 2.0; nhánh `develop` đã bỏ. Mỗi bản HEAD 2.0 phát hành được gắn tag `v<phiên bản>` trên đúng commit đã dựng (`docs/PHAT_HANH.md`, mục 2.1). HEAD 1.0 nằm ở tag `v1.0.0-electron`; cần sửa lỗi khẩn cho HEAD 1.0 thì tạo nhánh `head-1.x` từ tag này và phát hành từ nhánh đó, không merge vào `master`.
 
 ### 6.2. Quy ước phụ thuộc
 
