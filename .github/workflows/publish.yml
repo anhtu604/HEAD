@@ -1,7 +1,8 @@
 name: Bản chạy một tệp
 
-# Chạy tay (Actions → "Bản chạy một tệp" → Run workflow): dựng ba bản chạy một tệp bằng build/publish.ps1, mỗi bản trên hệ điều
-# hành của nó (bản macOS phải ký trên máy Mac). Kết quả tải ở mục Artifacts của lần chạy; chép vào dist/ trên máy nếu cần.
+# Chạy tay (Actions → "Bản chạy một tệp" → Run workflow): dựng các bản bằng build/publish.ps1. Bản macOS (HEAD.app nén zip) dựng
+# được trên mọi hệ điều hành; ở đây dựng trên máy macOS để codesign của Apple kiểm tra chữ ký gói do tools/Head.MacApp tạo.
+# Kết quả tải ở mục Artifacts của lần chạy; chép vào dist/ trên máy nếu cần.
 on:
   workflow_dispatch:
 
@@ -23,6 +24,8 @@ jobs:
             rid: win-x64
           - os: macos-latest
             rid: osx-arm64
+          - os: macos-latest
+            rid: osx-x64
           - os: ubuntu-latest
             rid: linux-x64
     runs-on: ${{ matrix.os }}
@@ -43,7 +46,21 @@ jobs:
         shell: pwsh
         run: ./build/publish.ps1 -Target ${{ matrix.rid }}
 
-      # Gói zip của Actions không giữ quyền chạy của tệp: trên macOS, Ubuntu cần chmod +x sau khi giải nén.
+      # Kiểm tra gói bằng công cụ của Apple: giải nén như Archive Utility (giữ quyền Unix), rồi codesign --verify --strict
+      # (chữ ký tệp chạy, Info.plist, tài nguyên được niêm phong). Gatekeeper (spctl) vẫn từ chối vì chữ ký tạm, nên không chạy.
+      - name: Kiểm tra chữ ký HEAD.app
+        if: startsWith(matrix.rid, 'osx-')
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/app"
+          ditto -x -k dist/HEAD_*_macos_*.zip "$RUNNER_TEMP/app"
+          codesign --verify --strict --deep --verbose=4 "$RUNNER_TEMP/app/HEAD.app"
+          codesign --display --verbose=4 "$RUNNER_TEMP/app/HEAD.app"
+          test -x "$RUNNER_TEMP/app/HEAD.app/Contents/MacOS/HEAD"
+          plutil -lint "$RUNNER_TEMP/app/HEAD.app/Contents/Info.plist"
+
+      # Gói zip của Actions không giữ quyền chạy của tệp: bản Ubuntu cần chmod +x sau khi giải nén. Bản macOS là zip riêng
+      # (HEAD.app) nằm trong đó, giải nén zip này thì giữ quyền.
       - uses: actions/upload-artifact@v4
         with:
           name: HEAD-${{ matrix.rid }}

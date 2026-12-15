@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Đóng gói bản macOS thành HEAD.app (nén zip) trên bất kỳ hệ điều hành nào: build/publish.ps1 gọi công cụ này sau khi
+       dotnet publish ra tệp chạy một tệp cho osx-arm64, osx-x64. Không dùng gói ngoài. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>
