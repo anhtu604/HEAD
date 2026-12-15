@@ -7,7 +7,13 @@
     <!-- Server GC (.NET 10 bật DATAS: số heap tự co giãn theo tải): nạp và phân tích tệp lớn chạy song song, cấp phát nhiều;
          GC một luồng dừng mọi luồng lâu. Đo ở mục 17 của docs/HEAD2_THIET_KE.md. -->
     <ServerGarbageCollection>true</ServerGarbageCollection>
+    <!-- Icon của HEAD (tools/icon/make_icons.py): gắn vào tệp chạy trên Windows; cửa sổ dùng tệp chép kèm (Program.AppIcon). -->
+    <ApplicationIcon>Assets\head.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="Assets\head.ico" CopyToOutputDirectory="PreserveNewest" Link="Assets\head.ico" />
+    <None Include="Assets\head.png" CopyToOutputDirectory="PreserveNewest" Link="Assets\head.png" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Photino.NET" />
   </ItemGroup>

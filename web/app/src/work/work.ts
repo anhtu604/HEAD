@@ -142,6 +142,23 @@ export function formatDate(iso: string | null): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
 }
 
+/**
+ * Thẻ "dữ liệu đang dùng" trên thanh tiêu đề: ngày của từng nguồn đang dùng. Một nguồn thì ghi đủ ngày; nhiều nguồn thì
+ * ghi ngày/tháng cho gọn. HIV INFO và Sổ A6 theo ngày xuất tệp; HMED theo ngày xuất, không có thì ngày khám mới nhất.
+ * Sổ A6 chỉ ở tuyến xã.
+ */
+export function dataChipText(data: DataList, tier: TierId): string {
+  const latest = (values: (string | null | undefined)[]) => values.filter((v): v is string => !!v).sort().at(-1) ?? null;
+  const active = (kind: DatasetKind) => data.datasets.filter((d) => d.kind === kind && d.active);
+  const parts: [string, string | null][] = [["HIV INFO", latest(active("hivinfo").map((d) => d.exportDate))]];
+  const hmed = active("hmed");
+  if (hmed.length > 0) parts.push(["HMED", latest(hmed.map((d) => d.exportDate ?? d.hmed?.maxVisitDate))]);
+  const a6 = active("a6");
+  if (tier === "XA" && a6.length > 0) parts.push(["Sổ A6", latest(a6.map((d) => d.exportDate ?? d.a6?.maxDeathDate))]);
+  const short = parts.length > 1;
+  return parts.map(([name, date]) => `${name} ${date ? (short ? formatDate(date).slice(0, 5) : formatDate(date)) : "chưa rõ ngày"}`).join(" · ");
+}
+
 /** Thời điểm (UTC ISO) theo giờ máy: "08:14 hôm nay" hoặc "01/12/2026 08:14". */
 export function formatStamp(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);

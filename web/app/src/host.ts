@@ -10,6 +10,8 @@ export type HostInfo = {
   tempPath: string;
   escapeProbe: string | null;
   selfCheck?: boolean;
+  /** custom: giao diện vẽ thanh tiêu đề và nút cửa sổ (Windows); native: thanh tiêu đề của hệ điều hành. */
+  frame?: "custom" | "native";
 };
 
 export async function connectHost(): Promise<Bridge | null> {

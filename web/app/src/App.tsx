@@ -2,7 +2,7 @@
 //   chưa có tài khoản → Khởi tạo; đã khóa → Mở khóa; mở bằng mã khôi phục → Đặt mật khẩu mới;
 //   đã mở mà chưa chọn tuyến hoặc chưa có tệp HIV INFO → Chọn tuyến; đủ cả hai → Khung chính.
 // Khi C# được mở với --report (CI), chạy màn tự kiểm tra P0 thay cho giao diện sản phẩm.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { TierPicker } from "./screens/tier/TierPicker";
 import type { SessionStatus, Theme } from "./session/session";
 import { useWorkspace } from "./work/useWork";
@@ -13,6 +13,7 @@ import { Setup } from "./screens/auth/Setup";
 import { SelfCheck } from "./selfcheck/SelfCheck";
 import { useSession, useTheme } from "./session/useSession";
 import { AppShell } from "./shell/AppShell";
+import { FrameOverlay, useWindowFrame, type WindowFrame } from "./shell/TitleBar";
 
 type Boot = { phase: "connecting" } | { phase: "nohost" } | { phase: "ready"; bridge: Bridge; host: HostInfo | null };
 
@@ -44,31 +45,49 @@ export function App() {
 function Product({ bridge, host }: { bridge: Bridge; host: HostInfo | null }) {
   const { status, error, epoch, refresh } = useSession(bridge);
   const { theme, setTheme } = useTheme(bridge, status?.state === "Unlocked");
+  // Trên Windows giao diện tự vẽ thanh tiêu đề: màn nào cũng phải có chỗ kéo cửa sổ và nút cửa sổ.
+  const frame = useWindowFrame(bridge, host);
+  const overlay = (body: ReactNode) => (
+    <>
+      <FrameOverlay frame={frame} />
+      {body}
+    </>
+  );
 
   if (!status) {
-    return error ? (
-      <div className="grid min-h-screen place-items-center p-8 text-body text-alarm" role="alert">
-        Không đọc được trạng thái phiên: {error}
-      </div>
-    ) : null;
+    return overlay(
+      error ? (
+        <div className="grid min-h-screen place-items-center p-8 text-body text-alarm" role="alert">
+          Không đọc được trạng thái phiên: {error}
+        </div>
+      ) : null,
+    );
   }
 
   const done = () => void refresh();
   switch (status.state) {
     case "NoAccount":
-      return <Setup key={epoch} bridge={bridge} onDone={done} />;
+      return overlay(<Setup key={epoch} bridge={bridge} onDone={done} />);
     case "Locked":
-      return <Unlock key={epoch} bridge={bridge} status={status} onUnlocked={done} />;
+      return overlay(<Unlock key={epoch} bridge={bridge} status={status} onUnlocked={done} />);
     default:
       return status.passwordChangeRequired ? (
-        <NewPassword key={epoch} bridge={bridge} status={status} onDone={done} />
+        overlay(<NewPassword key={epoch} bridge={bridge} status={status} onDone={done} />)
       ) : (
-        <Workspace key={epoch} bridge={bridge} status={status} host={host} theme={theme} onTheme={setTheme} onStatusChanged={done} />
+        <Workspace key={epoch} bridge={bridge} status={status} host={host} theme={theme} onTheme={setTheme} onStatusChanged={done} frame={frame} />
       );
   }
 }
 
-type WorkspaceProps = { bridge: Bridge; status: SessionStatus; host: HostInfo | null; theme: Theme; onTheme: (t: Theme) => void; onStatusChanged: () => void };
+type WorkspaceProps = {
+  bridge: Bridge;
+  status: SessionStatus;
+  host: HostInfo | null;
+  theme: Theme;
+  onTheme: (t: Theme) => void;
+  onStatusChanged: () => void;
+  frame: WindowFrame;
+};
 
 /** Phiên đã mở: vào thẳng phân tích khi đã có tuyến và tệp HIV INFO (concept đã duyệt), không thì màn Chọn tuyến. */
 function Workspace(props: WorkspaceProps) {
@@ -85,15 +104,20 @@ function Workspace(props: WorkspaceProps) {
 
   if (ws.error && !ws.loaded) {
     return (
-      <div className="grid min-h-screen place-items-center p-8 text-body text-alarm" role="alert">
-        Không đọc được tuyến và nguồn dữ liệu: {ws.error}
-      </div>
+      <>
+        <FrameOverlay frame={props.frame} />
+        <div className="grid min-h-screen place-items-center p-8 text-body text-alarm" role="alert">
+          Không đọc được tuyến và nguồn dữ liệu: {ws.error}
+        </div>
+      </>
     );
   }
-  if (view === null || !ws.data) return null;
+  if (view === null || !ws.data) return <FrameOverlay frame={props.frame} />;
 
   if (view === "picker" || !ws.tier) {
     return (
+      <>
+      <FrameOverlay frame={props.frame} />
       <TierPicker
         bridge={bridge}
         status={status}
@@ -106,6 +130,7 @@ function Workspace(props: WorkspaceProps) {
         }}
         onCancel={ready ? () => setView("shell") : undefined}
       />
+      </>
     );
   }
 

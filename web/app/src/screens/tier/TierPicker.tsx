@@ -118,7 +118,7 @@ export function TierPicker({ bridge, status, tier, active, onDataChanged, onEnte
         </div>
       </aside>
 
-      <main className="fade-in flex min-w-0 flex-[999_1_560px] flex-col gap-8 px-14 pt-10 pb-12">
+      <main className="fade-in flex min-w-0 flex-[999_1_560px] flex-col gap-8 px-14 pt-[52px] pb-12">
         <div className="flex items-center justify-end gap-2.5">
           <button
             type="button"

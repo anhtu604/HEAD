@@ -131,7 +131,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
             aria-checked={on}
             disabled={disabled}
             onClick={() => onChange(o.value)}
-            className={`press inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-pill px-3.5 text-footnote disabled:cursor-default ${
+            className={`press inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-pill px-3.5 text-footnote whitespace-nowrap disabled:cursor-default ${
               on ? "bg-raised text-ink shadow-menu" : "text-muted hover:text-ink"
             }`}
           >

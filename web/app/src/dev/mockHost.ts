@@ -204,12 +204,24 @@ export function mockTransport(): Transport {
     mustChange = recovery;
     return { outcome: "Success", retryAfterSeconds: 0, failedCount: 0 };
   };
+  let maximized = false;
   const requireOpen = () => {
     if (!unlocked) throw new SessionError("locked", "Phiên đang khóa.");
   };
 
   const methods: Record<string, (p: Record<string, unknown>) => unknown> = {
-    "host.info": () => ({ appVersion: "2.0.0-dev", runtime: "trình duyệt (máy chủ giả)", os: navigator.platform, webview: "dev", tempPath: "", escapeProbe: null, selfCheck: false }),
+    "host.info": () => ({ appVersion: "2.0.0-dev", runtime: "trình duyệt (máy chủ giả)", os: navigator.platform, webview: "dev", tempPath: "", escapeProbe: null, selfCheck: false, frame: "custom" }),
+    // Cửa sổ giả: trình duyệt không thu nhỏ, kéo được; chỉ đổi trạng thái phóng to để xem nút.
+    "window.state": () => ({ frame: "custom", maximized, active: true }),
+    "window.minimize": () => ({ frame: "custom", maximized, active: true }),
+    "window.toggleMaximize": () => {
+      maximized = !maximized;
+      emit("window.state", { frame: "custom", maximized, active: true });
+      return { frame: "custom", maximized, active: true };
+    },
+    "window.close": () => ({ frame: "custom", maximized, active: true }),
+    "window.drag": () => ({ frame: "custom", maximized, active: true }),
+    "window.resize": () => ({ frame: "custom", maximized, active: true }),
     "host.log": () => null,
     "session.status": () => ({
       state: unlocked ? "Unlocked" : account ? "Locked" : "NoAccount",

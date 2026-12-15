@@ -1,12 +1,15 @@
 // Cài đặt (concept 9): phần đã có lõi C# — giao diện, tự khóa, tài khoản, mã khôi phục, phiên bản, đặt lại ứng dụng.
 // Số nhập tay, cấu hình và cập nhật được thêm khi có phần lõi tương ứng.
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { BridgeRequestError, type Bridge } from "../bridge";
 import type { HostInfo } from "../host";
 import { IDLE_CHOICES, passwordChecks, recoveryGroups, sessionErrorText, type SessionStatus, type Theme } from "../session/session";
 import { Button, Card, Dialog, Field, Segmented } from "../ui/controls";
 import { NavIcon } from "../ui/icons";
 import type { TierSelection } from "../work/work";
+
+/** Yêu cầu từ menu tài khoản trên thanh tiêu đề: mở hộp Đổi mật khẩu, hoặc cuộn tới phần Tài khoản. n tăng mỗi lần bấm. */
+export type SettingsRequest = { open: "password" | "account" | null; n: number };
 
 type Props = {
   bridge: Bridge;
@@ -17,6 +20,7 @@ type Props = {
   onStatusChanged: () => void;
   tier: TierSelection;
   onChangeTier: () => void;
+  request?: SettingsRequest | null;
 };
 
 function Row({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
@@ -33,10 +37,16 @@ function Row({ title, sub, children }: { title: string; sub?: ReactNode; childre
 
 const errorText = (e: unknown) => sessionErrorText(e instanceof BridgeRequestError ? e.code : "", e instanceof Error ? e.message : "");
 
-export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged, tier, onChangeTier }: Props) {
+export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged, tier, onChangeTier, request }: Props) {
   const [idle, setIdle] = useState(status.idleMinutes);
   const [dialog, setDialog] = useState<null | "password" | "recovery" | "removeRecovery" | "reset">(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const account = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (request?.open === "password") setDialog("password");
+    if (request?.open === "account") account.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [request]);
 
   async function changeIdle(minutes: number) {
     const before = idle;
@@ -97,6 +107,7 @@ export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged
         <Row title="Khóa khi máy ngủ hoặc khóa màn hình" sub="Luôn bật" />
       </Card>
 
+      <div ref={account} className="scroll-mt-4">
       <Card title="Tài khoản" className="gap-0 pb-1.5">
         <Row title={status.userName ?? ""} sub="Tài khoản duy nhất trên máy này" />
         <Row title="Mật khẩu">
@@ -109,6 +120,7 @@ export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged
           </span>
         </Row>
       </Card>
+      </div>
 
       <Card title="Phiên bản" className="gap-0 pb-1.5">
         <Row title={`HEAD ${host?.appVersion ?? ""}`} sub={host ? `${host.runtime} · ${host.webview}` : undefined} />

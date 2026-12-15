@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  dataChipText,
   datasetLine,
   draftComplete,
   draftFrom,
@@ -117,5 +118,37 @@ describe("nguồn dữ liệu", () => {
     });
     expect(hmedLatestVisit([file(1, "2026-11-25"), file(2, "2026-11-27"), file(3, "")])).toBe("2026-11-27");
     expect(hmedLatestVisit([file(1, "")])).toBeNull();
+  });
+});
+
+describe("thẻ dữ liệu trên thanh tiêu đề", () => {
+  const ds = (id: number, kind: Dataset["kind"], exportDate: string | null, active = true, extra: Partial<Dataset> = {}): Dataset => ({
+    id,
+    kind,
+    fileName: "t.xlsx",
+    fingerprint: "",
+    exportDate,
+    importedAt: "2026-12-01T00:00:00Z",
+    rowCount: 1,
+    active,
+    ...extra,
+  });
+
+  it("một nguồn ghi đủ ngày", () => {
+    expect(dataChipText({ datasets: [ds(1, "hivinfo", "2026-11-30")], storageBytes: 0 }, "TINH")).toBe("HIV INFO 30/11/2026");
+  });
+
+  it("nhiều nguồn ghi ngày/tháng; HMED không có ngày xuất thì lấy ngày khám mới nhất; bỏ tệp không dùng", () => {
+    const hmed = { facilities: [], provinces: [], maxVisitDate: "2026-11-27" };
+    const data = {
+      datasets: [ds(1, "hivinfo", "2026-11-30"), ds(2, "hmed", null, true, { hmed }), ds(3, "hmed", "2026-12-05", false), ds(4, "a6", "2026-11-20")],
+      storageBytes: 0,
+    };
+    expect(dataChipText(data, "TINH")).toBe("HIV INFO 30/11 · HMED 27/11");
+    expect(dataChipText(data, "XA")).toBe("HIV INFO 30/11 · HMED 27/11 · Sổ A6 20/11");
+  });
+
+  it("không rõ ngày", () => {
+    expect(dataChipText({ datasets: [ds(1, "hivinfo", null)], storageBytes: 0 }, "TW")).toBe("HIV INFO chưa rõ ngày");
   });
 });

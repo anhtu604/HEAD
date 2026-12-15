@@ -1,12 +1,13 @@
-// Khung chính sau khi mở khóa và chọn tuyến (concept 4–14): thanh điều hướng trái chia nhóm, vùng nội dung bên phải.
+// Khung chính sau khi mở khóa và chọn tuyến (concept 4–14): thanh tiêu đề (concept Thanh tiêu đề, phương án A), thanh điều
+// hướng trái chia nhóm (thu gọn được), vùng nội dung bên phải cuộn riêng.
 // Tình hình dịch, Chất lượng và Vấn đề dùng chung một truy vấn phân tích (bộ lọc, kỳ, ngày chốt); các màn chưa dựng hiện trạng thái trống.
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { Bridge } from "../bridge";
 import type { HostInfo } from "../host";
-import { initials, type SessionStatus, type Theme } from "../session/session";
-import { Avatar } from "../ui/controls";
+import type { SessionStatus, Theme } from "../session/session";
 import { Mark, NavIcon, type IconName } from "../ui/icons";
-import { formatBytes, tierBadge, type DataList, type TierId, type TierSelection } from "../work/work";
+import { Tooltip } from "../ui/Tooltip";
+import { dataChipText, formatBytes, tierBadge, type DataList, type TierId, type TierSelection } from "../work/work";
 import { Epidemic } from "../screens/analysis/Epidemic";
 import { Hmed, HmedCutoffPill, HmedFilterBar } from "../screens/analysis/Hmed";
 import { A6, a6SourceLine } from "../screens/analysis/A6";
@@ -22,7 +23,9 @@ import { useHmed } from "../work/useHmed";
 import { linkSourceLine, type DeathScope, type PriorityTarget } from "../work/link";
 import { useCascade, useLink } from "../work/useLink";
 import { DEFAULT_MAP_CHOICE, type MapChoice } from "../work/mapPicture";
-import { Settings } from "./Settings";
+import { AccountMenu, type AccountAction } from "./AccountMenu";
+import { Settings, type SettingsRequest } from "./Settings";
+import { BarButton, BarChip, TitleBar, type WindowFrame } from "./TitleBar";
 import { Sources } from "./Sources";
 
 export type ScreenId = "epi" | "quality" | "issues" | "reports" | "tt05" | "link" | "hmed" | "a6" | "sources" | "settings";
@@ -61,6 +64,10 @@ const NAV: { label: string; items: NavItem[] }[] = [
   },
 ];
 
+/** Bề rộng thanh điều hướng: đầy đủ và thu gọn (chỉ biểu tượng). */
+const RAIL_WIDE = 248;
+const RAIL_NARROW = 72;
+
 /** Mục điều hướng theo tuyến (TierPolicy); chưa chọn tuyến thì ẩn các mục chỉ dành cho một số tuyến. */
 export function navFor(tier: TierId | null) {
   return NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.tiers || (tier !== null && i.tiers.includes(tier))) })).filter((g) => g.items.length > 0);
@@ -77,10 +84,51 @@ type Props = {
   data: DataList;
   onDataChanged: () => void;
   onChangeTier: () => void;
+  frame: WindowFrame;
 };
 
-export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged, tier, data, onDataChanged, onChangeTier }: Props) {
+/** Thu gọn hay mở thanh điều hướng: nhớ trên máy (prefs ui.rail). */
+function useRail(bridge: Bridge) {
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    bridge
+      .call<string | null>("prefs.get", { key: "ui.rail" })
+      .then((v) => setWide(v !== "narrow"))
+      .catch(() => {});
+  }, [bridge]);
+  const toggle = useCallback(() => {
+    setWide((w) => {
+      bridge.call("prefs.set", { key: "ui.rail", value: w ? "narrow" : "wide" }).catch(() => {});
+      return !w;
+    });
+  }, [bridge]);
+  return { wide, toggle };
+}
+
+export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged, tier, data, onDataChanged, onChangeTier, frame }: Props) {
   const [chosen, setChosen] = useState<ScreenId>("epi");
+  const rail = useRail(bridge);
+  const [settingsRequest, setSettingsRequest] = useState<SettingsRequest | null>(null);
+  const lock = useCallback(() => void bridge.call("session.lock").catch(() => {}), [bridge]);
+  const toggleRail = rail.toggle;
+
+  // Ctrl+B thu gọn hoặc mở thanh điều hướng; Ctrl+L khóa phiên.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+      const key = e.key.toLowerCase();
+      if (key === "b") {
+        e.preventDefault();
+        toggleRail();
+      } else if (key === "l") {
+        e.preventDefault();
+        lock();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleRail, lock]);
+
   const nav = navFor(tier.id);
   const items = nav.flatMap((g) => g.items);
   // Đổi sang tuyến không có màn đang mở (ví dụ TT05 ở tuyến xã) thì về Tình hình dịch.
@@ -119,73 +167,139 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   };
   const analytic = screen === "epi" || screen === "quality" || screen === "issues" || screen === "reports";
   const result = analysis.result;
+  const group = nav.find((g) => g.items.some((i) => i.id === screen))?.label;
+  const busy =
+    linkScreen && link.busy
+      ? `Đang ghép HIV INFO với HMED${tier.id === "XA" ? " và Sổ A6" : ""}…`
+      : screen === "hmed" && hmed.busy
+        ? "Đang phân tích HMED…"
+        : analytic && analysis.busy
+          ? "Đang tính…"
+          : null;
+  const onAccount = (a: AccountAction) => {
+    if (a === "lock") {
+      lock();
+      return;
+    }
+    setChosen("settings");
+    setSettingsRequest((r) => ({ open: a === "password" ? "password" : a === "recovery" ? "account" : null, n: (r?.n ?? 0) + 1 }));
+  };
+  const railWidth = rail.wide ? RAIL_WIDE : RAIL_NARROW;
+  // Yêu cầu từ menu tài khoản chỉ dùng một lần: rời Cài đặt thì bỏ, để lần mở sau không tự mở lại hộp thoại.
+  useEffect(() => {
+    if (screen !== "settings") setSettingsRequest(null);
+  }, [screen]);
   // Chỉ số đang chọn của hai bản đồ: giữ khi chuyển màn để ảnh bản đồ của tệp xuất (màn Báo cáo) vẽ đúng chỉ số đang xem.
   const [mapChoice, setMapChoice] = useState<MapChoice>(DEFAULT_MAP_CHOICE);
 
   return (
-    <div className="flex min-h-screen bg-canvas">
-      <aside className="sticky top-0 flex h-screen w-[248px] flex-none flex-col gap-0.5 overflow-y-auto bg-rail px-3.5 py-[22px] text-on-rail">
-        <div className="flex items-center gap-2.5 px-2.5 pt-1 pb-[18px]">
-          <Mark size={32} />
-          <span className="text-title3 font-semibold">HEAD</span>
-        </div>
-        <button
-          type="button"
-          onClick={onChangeTier}
-          aria-label={`Tuyến công tác: ${badge.title}${badge.sub ? ", " + badge.sub : ""}. Đổi tuyến`}
-          className="press mx-0.5 mb-2.5 flex cursor-pointer flex-col gap-0.5 rounded-[12px] bg-on-rail-wash px-3 py-2.5 text-left hover:shadow-[inset_0_0_0_1px_var(--color-on-rail-dim)]"
-        >
-          <span className="text-caption text-on-rail-dim">{badge.title}</span>
-          <span className="text-callout font-semibold">{badge.sub || badge.title}</span>
-        </button>
+    <div className="flex h-screen flex-col overflow-hidden bg-canvas">
+      <TitleBar
+        frame={frame}
+        railWidth={railWidth}
+        rail={
+          <>
+            <Tooltip label={rail.wide ? "Thu gọn thanh điều hướng (Ctrl+B)" : "Mở thanh điều hướng (Ctrl+B)"}>
+              <BarButton label={rail.wide ? "Thu gọn thanh điều hướng" : "Mở thanh điều hướng"} pressed={!rail.wide} onClick={rail.toggle} onRail>
+                <NavIcon name="sidebar" />
+              </BarButton>
+            </Tooltip>
+            {rail.wide ? (
+              <span className="flex items-center gap-2 pl-1 text-headline font-semibold whitespace-nowrap">
+                <Mark size={24} />
+                HEAD
+              </span>
+            ) : null}
+          </>
+        }
+      >
+        {rail.wide ? null : (
+          <span className="flex-none text-brand">
+            <Mark size={22} />
+          </span>
+        )}
+        <span className="flex min-w-0 flex-[0_1_auto] items-center gap-1.5 truncate text-body text-muted">
+          {group && group !== current.name ? (
+            <>
+              <span className="truncate">{group}</span>
+              <span aria-hidden>›</span>
+            </>
+          ) : null}
+          <b className="truncate font-semibold text-ink">{current.name}</b>
+        </span>
+        <span className="min-w-4 flex-1" />
+        <Tooltip label="Đổi tuyến">
+          <BarChip onClick={onChangeTier} label={`Tuyến công tác: ${badge.title}${badge.sub ? ", " + badge.sub : ""}. Đổi tuyến`}>
+            {badge.title}
+            {badge.sub ? ` · ${badge.sub}` : ""}
+          </BarChip>
+        </Tooltip>
+        {busy ? (
+          <BarChip busy>{busy}</BarChip>
+        ) : (
+          <Tooltip label="Mở Nguồn dữ liệu">
+            <BarChip onClick={() => setChosen("sources")} label={`Dữ liệu đang dùng: ${dataChipText(data, tier.id)}. Mở Nguồn dữ liệu`}>
+              {dataChipText(data, tier.id)}
+            </BarChip>
+          </Tooltip>
+        )}
+        <span aria-hidden className="mx-1 h-5 w-px flex-none bg-edge" />
+        <Tooltip label="Khóa ngay (Ctrl+L)">
+          <BarButton label="Khóa ngay" onClick={lock}>
+            <NavIcon name="lock" />
+          </BarButton>
+        </Tooltip>
+        <AccountMenu status={status} theme={theme} onTheme={onTheme} onAction={onAccount} />
+      </TitleBar>
+      <div className="flex min-h-0 flex-1">
+      <aside
+        className={`flex flex-none flex-col gap-0.5 overflow-x-hidden overflow-y-auto bg-rail pt-1 pb-5 text-on-rail transition-[width] duration-200 ease-out ${rail.wide ? "px-3.5" : "items-center px-0"}`}
+        style={{ width: railWidth }}
+      >
         <nav aria-label="Màn hình" className="flex flex-col gap-0.5">
-          {nav.map((g) => (
-            <div key={g.label} className="flex flex-col gap-0.5">
-              <div className="px-3 pt-3.5 pb-1 text-caption text-on-rail-dim">{g.label}</div>
+          {nav.map((g, gi) => (
+            <div key={g.label} className={`flex flex-col gap-0.5 ${rail.wide ? "" : "items-center"}`}>
+              {rail.wide ? (
+                <div className="px-3 pt-3.5 pb-1 text-caption whitespace-nowrap text-on-rail-dim">{g.label}</div>
+              ) : gi > 0 ? (
+                <span aria-hidden className="my-2 h-px w-7 bg-on-rail-wash" />
+              ) : (
+                <span aria-hidden className="h-2" />
+              )}
               {g.items.map((it) => {
                 const on = it.id === screen;
-                return (
+                const button = (
                   <button
                     key={it.id}
                     type="button"
                     aria-current={on ? "page" : undefined}
+                    aria-label={rail.wide ? undefined : it.name}
                     onClick={() => setChosen(it.id)}
-                    className={`press flex min-h-10 cursor-pointer items-center gap-3 rounded-[10px] px-3 text-callout hover:bg-on-rail-wash ${on ? "bg-on-rail-wash font-semibold text-on-rail" : "text-on-rail-dim"}`}
+                    className={`press flex min-h-10 cursor-pointer items-center rounded-[10px] text-callout hover:bg-on-rail-wash ${rail.wide ? "gap-3 px-3" : "w-11 justify-center"} ${on ? "bg-on-rail-wash font-semibold text-on-rail" : "text-on-rail-dim"}`}
                   >
                     <NavIcon name={it.icon} />
-                    <span className="flex-1 text-left">{it.name}</span>
+                    {rail.wide ? <span className="flex-1 text-left whitespace-nowrap">{it.name}</span> : null}
                   </button>
+                );
+                return rail.wide ? (
+                  button
+                ) : (
+                  <Tooltip key={it.id} label={it.name} side="right">
+                    {button}
+                  </Tooltip>
                 );
               })}
             </div>
           ))}
         </nav>
-        <div className="min-h-6 flex-1" />
-        <div className="flex items-center gap-2.5 border-t border-on-rail-wash px-2.5 pt-3">
-          <Avatar text={initials(status.userName)} inverse />
-          <span className="flex-1 truncate text-body font-medium">{status.userName}</span>
-          <button
-            type="button"
-            onClick={() => void bridge.call("session.lock").catch(() => {})}
-            aria-label="Khóa ngay"
-            className="press grid size-9 cursor-pointer place-items-center rounded-pill text-on-rail-dim hover:bg-on-rail-wash hover:text-on-rail"
-          >
-            <NavIcon name="lock" size={16} />
-          </button>
-        </div>
       </aside>
-      <main key={screen} className="fade-in flex min-w-0 flex-1 flex-col gap-[22px] px-9 pt-[26px] pb-12">
+      <main key={screen} className="fade-in flex min-w-0 flex-1 flex-col gap-[22px] overflow-y-auto px-9 pt-[18px] pb-12">
         <header className="flex flex-wrap items-center gap-3.5">
           <h1 className="flex-1 text-title1 font-semibold">{current.name}</h1>
           {screen === "sources" ? (
             <span className="flex items-center gap-2 text-footnote text-muted">
               <NavIcon name="shield" size={15} />
               Lưu mã hóa trên máy · {formatBytes(data.storageBytes)}
-            </span>
-          ) : null}
-          {(analytic && analysis.busy) || (screen === "hmed" && hmed.busy) || (linkScreen && link.busy) ? (
-            <span role="status" className="text-footnote text-muted">
-              Đang tính…
             </span>
           ) : null}
           {screen === "epi" && result ? (
@@ -229,6 +343,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
             onStatusChanged={onStatusChanged}
             tier={tier}
             onChangeTier={onChangeTier}
+            request={settingsRequest}
           />
         ) : screen === "sources" ? (
           <Sources bridge={bridge} tier={tier.id} data={data} onDataChanged={onDataChanged} />
@@ -313,6 +428,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
           <Empty />
         )}
       </main>
+      </div>
     </div>
   );
 }

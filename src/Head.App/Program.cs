@@ -67,6 +67,11 @@ public static class Program
             .SetTemporaryFilesPath(webviewTemp)
             .RegisterCustomSchemeHandler(Scheme, WebAssets.Serve);
 
+        if (AppIcon() is { } icon)
+        {
+            window.SetIconFile(icon);
+        }
+
         if (OperatingSystem.IsWindows())
         {
             // WebView2 dựa trên Chromium: dùng cùng bộ cờ chặn mạng như HEAD 1.0 (offline-lock.js).
@@ -84,11 +89,15 @@ public static class Program
             session.Database.Settings.Set("probe", "true", DateTimeOffset.UtcNow);
         }
 
+        // Windows: giao diện tự vẽ thanh tiêu đề (WindowFrame); gắn khi cửa sổ đã có HWND.
+        var frame = new WindowFrame(window);
+        window.RegisterWindowCreatedHandler((_, _) => frame.Attach());
+
         var analysisBridge = new AnalysisBridge(session);
         var hmedBridge = new HmedBridge(session);
         var host = new BridgeHost(
             window, options, webviewTemp, new SessionBridge(session), new WorkBridge(session, dataDirectory), analysisBridge, hmedBridge,
-            new LinkBridge(session, analysisBridge, hmedBridge));
+            new LinkBridge(session, analysisBridge, hmedBridge), frame);
         session.Locked += host.NotifyLocked;
         var lockMonitor = SystemLockMonitor.Start(reason => session.Lock(reason));
         window.RegisterWebMessageReceivedHandler((_, message) => host.Handle(message));
@@ -122,6 +131,18 @@ public static class Program
         session.Dispose();
         TryDelete(webviewTemp);
         return host.ExitCode;
+    }
+
+    /// <summary>
+    /// Icon của cửa sổ: <c>Assets/head.ico</c> trên Windows (thanh tiêu đề, Alt+Tab), <c>Assets/head.png</c> trên Ubuntu (GTK).
+    /// macOS lấy icon từ gói ứng dụng (đóng gói ở giai đoạn P5), Photino không đổi icon cửa sổ ở đó. Thiếu tệp thì dùng icon
+    /// mặc định, không dừng ứng dụng.
+    /// </summary>
+    internal static string? AppIcon()
+    {
+        var name = OperatingSystem.IsWindows() ? "head.ico" : OperatingSystem.IsLinux() ? "head.png" : null;
+        var path = name is null ? null : Path.Combine(AppContext.BaseDirectory, "Assets", name);
+        return path is not null && File.Exists(path) ? path : null;
     }
 
     /// <summary>Thư mục tạm còn sót khi lần chạy trước bị dừng đột ngột; thư mục đang dùng (bị khóa) được bỏ qua.</summary>
@@ -299,7 +320,7 @@ internal static class WebAssets
 /// <summary>Xử lý tin nhắn từ giao diện: { id, method, params } → { id, result } hoặc { id, error }.</summary>
 internal sealed class BridgeHost(
     PhotinoWindow window, Options options, string webviewTemp, SessionBridge session, WorkBridge work, AnalysisBridge analysis, HmedBridge hmed,
-    LinkBridge link)
+    LinkBridge link, WindowFrame frame)
 {
     public static string AppVersion =>
         typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
@@ -382,6 +403,7 @@ internal sealed class BridgeHost(
         Respond(id, method, () =>
             session.Handles(method) ? session.Invoke(method, p)
             : work.Handles(method) ? work.Invoke(method, p)
+            : WindowFrame.Handles(method) ? frame.Invoke(method, p)
             : method switch
             {
                 "host.info" => HostInfo(),
@@ -682,6 +704,8 @@ internal sealed class BridgeHost(
         ["runtime"] = RuntimeInformation.FrameworkDescription,
         ["os"] = RuntimeInformation.OSDescription + " " + RuntimeInformation.OSArchitecture,
         ["webview"] = OperatingSystem.IsWindows() ? "WebView2" : OperatingSystem.IsMacOS() ? "WKWebView" : "WebKitGTK",
+        // custom: giao diện vẽ thanh tiêu đề và nút cửa sổ (Windows); native: hệ điều hành giữ thanh tiêu đề.
+        ["frame"] = WindowFrame.Custom ? "custom" : "native",
         ["tempPath"] = webviewTemp,
         ["escapeProbe"] = options.EscapeProbe,
         // Có --report: giao diện chạy màn tự kiểm tra P0 (shell-smoke) thay cho giao diện sản phẩm.
