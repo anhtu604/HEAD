@@ -42,6 +42,7 @@ export const ICON_PATHS = {
   file: "M5 2.5h6.5l3.5 3.5v9.5H5Z M11.5 2.5V6H15 M7.5 9.5h5m-5 3h5",
   arrow: "M3.5 9h11m-4-4 4 4-4 4",
   sidebar: "M2.5 3.5h13v11h-13Zm4.5 0v11",
+  help: "M9 2a7 7 0 1 0 0 14A7 7 0 0 0 9 2Z M7 7a2 2 0 1 1 2.9 1.8c-.6.3-.9.8-.9 1.4v.3 M9 12.7v.2",
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

@@ -3,10 +3,11 @@
 // biểu tượng), nửa phải chỉ có một thẻ lấn 88 px sang nửa trái. Cửa sổ hẹp: dải xanh ở trên, thẻ lấn lên dải 28 px.
 // Trang cao theo cửa sổ thật (dvh); thẻ cao hơn cửa sổ thì trang cuộn, đầu thẻ không bị cắt (căn giữa bằng lề tự động).
 // Cửa sổ rộng mà thấp: nửa trái đứng yên, cao bằng cửa sổ, chỉ cột thẻ cuộn; cửa sổ thấp (short) thì thu gọn khoảng cách của
-// nửa trái để ghi chú nằm gọn trong cửa sổ.
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+// nửa trái. Điều cần biết không in sẵn trên màn: nằm trong popover của nút trợ giúp (AuthHelp).
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { Tooltip } from "../../ui/Tooltip";
 import { initials } from "../../session/session";
-import { Mark, NavIcon } from "../../ui/icons";
+import { Mark, NavIcon, type IconName } from "../../ui/icons";
 import { AuthArtwork, AuthEcho } from "./AuthArtwork";
 
 const STRAPLINE = "Giám sát dịch HIV";
@@ -16,11 +17,8 @@ const PAGE = {
     "linear-gradient(135deg, var(--color-canvas) 0%, var(--color-canvas) 50%, color-mix(in srgb, var(--color-brand-pale) 45%, var(--color-canvas)) 100%)",
 };
 
-/**
- * notes: các điều cần biết (màn Khởi tạo). Cửa sổ rộng: dưới dòng lớn ở nửa trái; cửa sổ hẹp: dưới thẻ, để không đẩy thẻ
- * xuống dưới dải xanh. wide: thẻ rộng 440 px (màn có nhiều ô).
- */
-export function AuthLayout({ children, notes, wide }: { children: ReactNode; notes?: string[]; wide?: boolean }) {
+/** wide: thẻ rộng 440 px (màn có nhiều ô). */
+export function AuthLayout({ children, wide }: { children: ReactNode; wide?: boolean }) {
   return (
     <div className="relative flex min-h-dvh flex-col overflow-clip md:flex-row" style={PAGE}>
       <AuthEcho />
@@ -38,7 +36,6 @@ export function AuthLayout({ children, notes, wide }: { children: ReactNode; not
         <div className="mt-12 hidden md:block md:short:mt-6">
           <span aria-hidden className="block h-px w-12 bg-on-rail/35" />
           <p className="mt-5 max-w-[15ch] text-[31px] leading-[1.22] font-semibold tracking-[-0.02em] short:mt-4 short:text-[27px]">{STRAPLINE}</p>
-          {notes ? <Notes notes={notes} className="mt-[22px] text-callout text-on-rail-dim short:mt-4" dot="bg-on-rail/70" /> : null}
         </div>
       </section>
 
@@ -53,7 +50,6 @@ export function AuthLayout({ children, notes, wide }: { children: ReactNode; not
           >
             {children}
           </div>
-          {notes ? <Notes notes={notes} className="mt-6 w-full max-w-[400px] px-2 text-footnote text-muted md:hidden" dot="bg-muted/60" /> : null}
         </main>
         <footer className="flex justify-center px-4 pb-[26px] md:justify-end md:px-8 md:pb-5">
           <span className="inline-flex items-center gap-[7px] rounded-pill border border-edge bg-surface/70 px-[11px] py-1 text-caption text-muted">
@@ -66,16 +62,75 @@ export function AuthLayout({ children, notes, wide }: { children: ReactNode; not
   );
 }
 
-function Notes({ notes, className, dot }: { notes: string[]; className: string; dot: string }) {
+export type HelpItem = { icon: IconName; text: string };
+
+/**
+ * Nút trợ giúp (dấu hỏi) của thẻ: bấm thì mở popover các điều cần biết, neo dưới nút, căn mép phải. Đóng khi bấm ra ngoài,
+ * bấm lại nút hoặc Esc (trả tiêu điểm về nút).
+ */
+export function AuthHelp({ label, title, items }: { label: string; title: string; items: HelpItem[] }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const id = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setOpen(false);
+      trigger.current?.focus();
+    };
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
   return (
-    <ul className={`flex max-w-[36ch] flex-col gap-2.5 leading-[1.45] ${className}`}>
-      {notes.map((n) => (
-        <li key={n} className="flex gap-2.5">
-          <span aria-hidden className={`mt-2 size-[5px] flex-none rounded-pill ${dot}`} />
-          {n}
-        </li>
-      ))}
-    </ul>
+    <div ref={root} className="relative flex-none">
+      <Tooltip label={label}>
+        <button
+          ref={trigger}
+          type="button"
+          aria-label={label}
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          onClick={() => setOpen((v) => !v)}
+          className={`press -m-1.5 grid size-9 cursor-pointer place-items-center rounded-pill transition-colors hover:bg-surface-2 hover:text-brand ${
+            open ? "bg-surface-2 text-brand" : "text-muted"
+          }`}
+        >
+          <NavIcon name="help" size={20} />
+        </button>
+      </Tooltip>
+      {open ? (
+        <div
+          id={id}
+          role="dialog"
+          aria-label={title}
+          className="fade-in absolute top-full right-0 z-40 mt-3 w-[min(320px,calc(100vw-48px))] rounded-[14px] bg-raised p-4 shadow-menu ring-1 ring-edge"
+        >
+          <p className="text-callout font-semibold text-ink">{title}</p>
+          <ul className="mt-3 flex flex-col gap-3">
+            {items.map((it) => (
+              <li key={it.text} className="flex gap-3 text-footnote leading-[1.45] text-ink">
+                <span aria-hidden className="grid size-7 flex-none place-items-center rounded-[8px] bg-surface-2 text-brand">
+                  <NavIcon name={it.icon} size={16} />
+                </span>
+                <span className="pt-[5px]">{it.text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

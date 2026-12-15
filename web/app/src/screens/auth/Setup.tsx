@@ -5,18 +5,19 @@ import { BridgeRequestError, type Bridge } from "../../bridge";
 import { CONFIRM_GROUPS, confirmsRecovery, passwordChecks, recoveryGroups, sessionErrorText } from "../../session/session";
 import { Field, Switch } from "../../ui/controls";
 import { NavIcon } from "../../ui/icons";
-import { AuthAlert, AuthButton, AuthHeading, AuthLayout } from "./AuthLayout";
+import { AuthAlert, AuthButton, AuthHeading, AuthHelp, AuthLayout, type HelpItem } from "./AuthLayout";
 
-const FACTS = [
-  "Mỗi máy một tài khoản, không có tài khoản quản trị dùng chung",
-  "Dữ liệu đã nạp được mã hóa bằng khóa sinh từ mật khẩu",
-  "Quên mật khẩu mà không có mã khôi phục thì phải nạp lại dữ liệu",
+// Điều cần biết: không in sẵn trên màn, mở bằng nút trợ giúp ở dòng bước.
+const FACTS: HelpItem[] = [
+  { icon: "monitor", text: "Mỗi máy một tài khoản, không có tài khoản quản trị dùng chung." },
+  { icon: "lock", text: "Dữ liệu đã nạp được mã hóa bằng khóa sinh từ mật khẩu." },
+  { icon: "key", text: "Quên mật khẩu mà không có mã khôi phục thì phải nạp lại dữ liệu." },
 ];
 
 export function Setup({ bridge, onDone }: { bridge: Bridge; onDone: () => void }) {
   const [code, setCode] = useState<string | null>(null);
   return (
-    <AuthLayout wide notes={FACTS}>
+    <AuthLayout wide>
       <Steps current={code ? 2 : 1} />
       <div key={code ? 2 : 1} className="fade-in">
         {code ? <SaveRecovery code={code} onDone={onDone} /> : <CreateAccount bridge={bridge} onCreated={(c) => (c ? setCode(c) : onDone())} />}
@@ -43,6 +44,9 @@ function Steps({ current }: { current: 1 | 2 }) {
       {step(1, "Tài khoản")}
       <span className="h-px flex-1 bg-edge" />
       {step(2, "Mã khôi phục")}
+      <span className="ml-1">
+        <AuthHelp label="Về tài khoản trên máy này" title="Tài khoản trên máy này" items={FACTS} />
+      </span>
     </div>
   );
 }
