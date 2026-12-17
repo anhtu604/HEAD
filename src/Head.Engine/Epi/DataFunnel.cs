@@ -13,7 +13,7 @@ namespace Head.Engine.Epi;
 public sealed record FunnelStep(string Id, string Label, string Title, int Count, string Kind);
 
 /// <summary>
-/// Phễu dữ liệu 6 bước trên màn Tình hình dịch: số dòng đọc → bỏ ca phụ → gộp trùng (số bị gộp) → thiếu/sai ngày XNKĐ →
+/// Phễu dữ liệu 6 bước trên màn Tình hình dịch: dòng trong phạm vi → bỏ ca phụ → gộp trùng (số bị gộp) → thiếu/sai ngày XNKĐ →
 /// ngoài kỳ, ngày chốt → số tính. Không đưa vào <see cref="QualityAggregator.ListItems"/> để giữ nguyên danh sách đối
 /// chiếu HEAD 1.0 (<c>QualityListParityTests</c>).
 /// </summary>
@@ -49,7 +49,7 @@ public static class DataFunnel
         var counted = epi.Total;
         return
         [
-            new(ReadId, "Dòng đọc", "Số dòng đọc", read, "read"),
+            new(ReadId, "Dòng trong phạm vi", "Số dòng trong phạm vi", read, "read"),
             new(SecondaryId, "Bỏ ca phụ", "Ca phụ đã loại", secondary, "drop"),
             new(DedupId, "Gộp trùng", "Bản ghi trùng đã gộp", dedup, "drop"),
             new(MissingDxId, "Thiếu/sai ngày XNKĐ", "Thiếu/sai ngày XNKĐ", missingDx, "drop"),
@@ -66,7 +66,7 @@ public static class DataFunnel
         DateOnly lifeCutoff) => id switch
     {
         ReadId => (
-            new QualityListItem(ReadId, Section, "Số dòng đọc", QualityListBase.Raw, static _ => true),
+            new QualityListItem(ReadId, Section, "Số dòng trong phạm vi", QualityListBase.Raw, static _ => true),
             [.. records.Raw.Concat(records.Secondary).OrderBy(r => r.Src)]),
         SecondaryId => (
             new QualityListItem(SecondaryId, Section, "Ca phụ đã loại", QualityListBase.Raw, static _ => true),

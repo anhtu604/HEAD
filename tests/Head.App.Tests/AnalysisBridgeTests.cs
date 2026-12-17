@@ -1034,6 +1034,8 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Equal(
             ["funnel.read", "funnel.secondary", "funnel.dedup", "funnel.missingDx", "funnel.outOfCutoff", "funnel.counted"],
             funnel.Select(s => s!["id"]!.GetValue<string>()).ToArray());
+        Assert.Equal("Dòng trong phạm vi", funnel[0]!["label"]!.GetValue<string>());
+        Assert.Equal("Số dòng trong phạm vi", funnel[0]!["title"]!.GetValue<string>());
         Assert.Equal([7, 1, 1, 1, 1, 3], funnel.Select(s => s!["count"]!.GetValue<int>()).ToArray());
     }
 
@@ -1070,6 +1072,10 @@ public sealed class AnalysisBridgeTests : IDisposable
             var list = Records(new JsonObject { ["item"] = id, ["cutoff"] = "2025-12-31" });
             Assert.Equal(expected, list["total"]!.GetValue<int>());
             Assert.Equal("Phễu dữ liệu", list["item"]!["section"]!.GetValue<string>());
+            if (id == "funnel.read")
+            {
+                Assert.Equal("Số dòng trong phạm vi", list["item"]!["label"]!.GetValue<string>());
+            }
         }
 
         // Kiểm tra ghi chú cho ca phụ và ngoài kỳ, đồng thời mở chi tiết hồ sơ ca phụ từ cả funnel.secondary lẫn funnel.read.

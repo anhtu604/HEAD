@@ -110,10 +110,14 @@ describe("C03: Tình hình dịch, Phễu dữ liệu và Thẻ dân số", () =
   it("DataFunnelBar cho bấm 6 bước khi có quyền định danh và tắt nút bấm khi không có quyền", async () => {
     const steps = mockAnalysis({}, TIER, DATASET).epi.funnel;
     const picked: FunnelStepId[] = [];
-    const el = await render(<DataFunnelBar steps={steps} canOpen onOpen={(id) => picked.push(id)} />);
+    const el = await render(<DataFunnelBar steps={steps} fileRowCount={DATASET.rowCount} canOpen onOpen={(id) => picked.push(id)} />);
 
     const buttons = Array.from(el.querySelectorAll("button"));
     expect(buttons).toHaveLength(6);
+    expect(buttons[0]!.textContent).toContain("Dòng trong phạm vi");
+    expect(buttons[0]!.textContent).toContain("trên 9.126 dòng của tệp");
+    expect(buttons[0]!.title).toContain("Số dòng trong phạm vi");
+    expect(buttons[0]!.title).toContain("trên 9.126 dòng của tệp");
     await act(async () => {
       buttons[2]!.click();
     });
@@ -121,20 +125,29 @@ describe("C03: Tình hình dịch, Phễu dữ liệu và Thẻ dân số", () =
 
     // Tuyến không được xem định danh: không sinh nút bấm.
     await act(async () => {
-      root!.render(<DataFunnelBar steps={steps} canOpen={false} onOpen={() => {}} />);
+      root!.render(<DataFunnelBar steps={steps} fileRowCount={DATASET.rowCount} canOpen={false} onOpen={() => {}} />);
     });
     expect(el.querySelectorAll("button")).toHaveLength(0);
-    expect(el.textContent).toContain("Dòng đọc");
+    expect(el.textContent).toContain("Dòng trong phạm vi");
+    expect(el.textContent).toContain("trên 9.126 dòng của tệp");
     expect(el.textContent).toContain("Số tính");
   });
 
   it("RecordsPanel hiện tiêu đề Phễu dữ liệu và ẩn nút Xuất Excel cho mục funnel.*", async () => {
     const bridge = fakeBridge();
     const el = await render(
-      <RecordsPanel bridge={bridge} query={emptyQuery()} cutoff="2026-11-30" item="funnel.dedup" onItem={() => {}} onClose={() => {}} />,
+      <RecordsPanel bridge={bridge} query={emptyQuery()} cutoff="2026-11-30" item="funnel.read" onItem={() => {}} onClose={() => {}} />,
     );
 
     expect(el.textContent).toContain("Tình hình dịch · Phễu dữ liệu");
+    expect(el.textContent).toContain("Số dòng trong phạm vi");
+    expect(el.textContent).not.toContain("Xuất Excel");
+
+    await act(async () => {
+      root!.render(
+        <RecordsPanel bridge={bridge} query={emptyQuery()} cutoff="2026-11-30" item="funnel.dedup" onItem={() => {}} onClose={() => {}} />,
+      );
+    });
     expect(el.textContent).toContain("Bản ghi trùng đã gộp");
     expect(el.textContent).not.toContain("Xuất Excel");
 

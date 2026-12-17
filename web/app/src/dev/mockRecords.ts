@@ -16,7 +16,7 @@ const SECTIONS: [RegExp, string][] = [
   [/^transfer/, "D. Thời gian chuyển GSCB (12 tháng)"],
 ];
 const LABELS: Record<string, string> = {
-  "funnel.read": "Số dòng đọc",
+  "funnel.read": "Số dòng trong phạm vi",
   "funnel.secondary": "Ca phụ đã loại",
   "funnel.dedup": "Bản ghi trùng đã gộp",
   "funnel.missingDx": "Thiếu/sai ngày XNKĐ",

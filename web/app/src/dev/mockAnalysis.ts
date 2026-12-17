@@ -97,7 +97,7 @@ export function mockAnalysis(
   const outOfCutoff = scale(18, k);
   const readCount = total + missingDx + outOfCutoff + dedupTotal + secondaryCount;
   const funnel: FunnelStep[] = [
-    { id: "funnel.read", label: "Dòng đọc", title: "Số dòng đọc", count: readCount, kind: "read" },
+    { id: "funnel.read", label: "Dòng trong phạm vi", title: "Số dòng trong phạm vi", count: readCount, kind: "read" },
     { id: "funnel.secondary", label: "Bỏ ca phụ", title: "Ca phụ đã loại", count: secondaryCount, kind: "drop" },
     { id: "funnel.dedup", label: "Gộp trùng", title: "Bản ghi trùng đã gộp", count: dedupTotal, kind: "drop" },
     { id: "funnel.missingDx", label: "Thiếu/sai ngày XNKĐ", title: "Thiếu/sai ngày XNKĐ", count: missingDx, kind: "drop" },

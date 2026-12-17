@@ -385,7 +385,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
             ) : null}
           </div>
           {screen === "epi" && result && result.inScope > 0 ? (
-            <DataFunnelBar steps={result.epi.funnel} canOpen={canListRecords(tier.id)} onOpen={setFunnelItem} />
+            <DataFunnelBar steps={result.epi.funnel} fileRowCount={result.dataset.rowCount} canOpen={canListRecords(tier.id)} onOpen={setFunnelItem} />
           ) : null}
         </header>
         {screen === "hmed" && hmed.result ? <HmedFilterBar result={hmed.result} query={hmed.query} update={hmed.update} /> : null}

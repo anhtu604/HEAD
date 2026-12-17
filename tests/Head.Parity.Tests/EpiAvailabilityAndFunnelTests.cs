@@ -126,6 +126,8 @@ public sealed class EpiAvailabilityAndFunnelTests
         var steps = DataFunnel.Compute(filtered, state, summary.Epi, summary.Context.LifeCutoff);
         Assert.Equal(6, steps.Count);
         Assert.Equal([DataFunnel.ReadId, DataFunnel.SecondaryId, DataFunnel.DedupId, DataFunnel.MissingDxId, DataFunnel.OutOfCutoffId, DataFunnel.CountedId], steps.Select(s => s.Id).ToArray());
+        Assert.Equal("Dòng trong phạm vi", steps[0].Label);
+        Assert.Equal("Số dòng trong phạm vi", steps[0].Title);
         Assert.Equal([10, 2, 1, 1, 1, 5], steps.Select(s => s.Count).ToArray());
         Assert.Equal(summary.Epi.Total, steps[5].Count);
         Assert.Equal(steps[0].Count - steps[1].Count - steps[2].Count - steps[3].Count - steps[4].Count, steps[5].Count);
@@ -136,6 +138,7 @@ public sealed class EpiAvailabilityAndFunnelTests
             var selected = DataFunnel.Select(step.Id, filtered, state, summary.Context.LifeCutoff);
             Assert.NotNull(selected);
             Assert.Equal(DataFunnel.Section, selected.Value.Item.Section);
+            Assert.Equal(step.Title, selected.Value.Item.Label);
             Assert.Equal(step.Count, selected.Value.Rows.Count);
         }
 
