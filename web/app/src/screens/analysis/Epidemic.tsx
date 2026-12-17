@@ -2,12 +2,13 @@
 // chỉ số chính, bản đồ theo xã, xếp hạng, ca mới và tử vong theo năm (hoặc theo tháng), tình hình chung (so với khu vực và cả
 // nước, khu vực tỉnh cũ, hai năm cuối kỳ, xu hướng theo đối tượng), ca mới phát hiện (trong kỳ hoặc theo năm, xu hướng tại các
 // địa bàn trọng điểm), người nhiễm còn sống, tử vong. Số của các biểu đồ theo đặc tả của C# (cùng số với tệp xuất).
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
 import { BarList, Columns, Legend, Pyramid, Ring, StackBar, YearChart } from "../../ui/charts";
 import { Button, Card, Segmented } from "../../ui/controls";
 import { catColor, ComboChart, GroupedColumns, PairColumns, seqColor, ShareColumns, SplitBars, TrendRows } from "../../ui/trendCharts";
 import {
+  cleanPopulationInput,
   decimal,
   missingColumnsNote,
   NO_DATA_LABEL,
@@ -50,6 +51,175 @@ function MissingKpi({ field }: { field: KpiFieldAvailability }) {
       <span className="text-[20px] leading-[1.3] font-medium text-muted">{NO_DATA_LABEL}</span>
       <span className="text-footnote text-muted">{missingColumnsNote(field)}</span>
     </>
+  );
+}
+
+function PopulationTile({ bridge, result, xa, refresh }: { bridge: Bridge; result: AnalysisResult; xa: boolean; refresh: () => void }) {
+  const e = result.epi;
+  const av = e.availability;
+  const meta = e.populationInfo ?? {
+    key: e.population?.key ?? "",
+    default: e.population?.default ?? e.population?.value ?? 0,
+    value: e.population?.value ?? 0,
+    overridden: Boolean(e.population?.overridden),
+    missing: e.population?.missing ?? [],
+    subProvince: xa,
+  };
+  const syncedText = meta.overridden || (!meta.subProvince && meta.value > 0) ? formatNumber(meta.value) : "";
+  const [draft, setDraft] = useState(syncedText);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const focusedRef = useRef(false);
+
+  useEffect(() => {
+    if (!focusedRef.current) setDraft(syncedText);
+    setError(null);
+  }, [meta.key, syncedText]);
+
+  async function save(raw: string) {
+    if (!meta.key || busy) return;
+    const trimmed = raw.trim();
+    if (trimmed === "") {
+      if (!meta.overridden) {
+        setDraft(syncedText);
+        setError(null);
+        return;
+      }
+      setBusy(true);
+      setError(null);
+      try {
+        await bridge.call("analysis.populationSet", { key: meta.key, value: null });
+        refresh();
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Không đặt lại được dân số.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    const parsed = cleanPopulationInput(trimmed);
+    if (parsed === null) {
+      setError("Dân số phải là số nguyên dương");
+      return;
+    }
+    if ((meta.overridden || !meta.subProvince) && parsed === meta.value) {
+      setDraft(formatNumber(parsed));
+      setError(null);
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    try {
+      await bridge.call("analysis.populationSet", { key: meta.key, value: parsed });
+      setDraft(formatNumber(parsed));
+      refresh();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Không lưu được dân số.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reset() {
+    if (!meta.key || !meta.overridden || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await bridge.call("analysis.populationSet", { key: meta.key, value: null });
+      refresh();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Không đặt lại được dân số.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-[2_1_320px] flex-col gap-1 px-[22px] py-0.5">
+      <span className="text-footnote text-muted">Tỷ lệ nhiễm HIV / 100.000 dân</span>
+      {!av.population.available ? (
+        <MissingKpi field={av.population} />
+      ) : (
+        <>
+          {e.population ? (
+            <>
+              <span className="text-[28px] leading-[1.15] font-light tracking-[-0.01em] tabular-nums">
+                {decimal(e.population.perHundredK)} <span className="text-body font-normal text-muted">/ 100.000 dân</span>
+              </span>
+              <span className="text-footnote text-muted">
+                {formatNumber(e.alive)} còn sống / {formatNumber(e.population.value)} dân ·{" "}
+                {meta.overridden ? "dân số nhập tay" : "dân số TB 2025 (Cục Thống kê)"}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="text-[28px] leading-[1.15] font-light text-muted">—</span>
+              <span className="text-footnote text-muted">
+                {meta.missing.length > 0
+                  ? `Chưa có dân số mặc định (${meta.missing.join(", ")}) — nhập dân số để tính`
+                  : xa
+                    ? "Dân số mặc định chỉ tính theo cấp Tỉnh/TP"
+                    : "Đang lọc dưới cấp tỉnh — chưa có dân số mặc định"}
+              </span>
+            </>
+          )}
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 text-footnote text-muted">
+              <span>Dân số</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                aria-label="Dân số"
+                disabled={busy || !meta.key}
+                placeholder="Nhập dân số"
+                value={draft}
+                onFocus={() => {
+                  focusedRef.current = true;
+                }}
+                onChange={(ev) => {
+                  setDraft(ev.target.value);
+                  setError(null);
+                }}
+                onBlur={(ev) => {
+                  focusedRef.current = false;
+                  void save(ev.target.value);
+                }}
+                onKeyDown={(ev) => {
+                  if (ev.key === "Enter") {
+                    ev.preventDefault();
+                    focusedRef.current = false;
+                    void save(ev.currentTarget.value);
+                  } else if (ev.key === "Escape") {
+                    focusedRef.current = false;
+                    setDraft(syncedText);
+                    setError(null);
+                    ev.currentTarget.blur();
+                  }
+                }}
+                className="h-8 w-[132px] rounded-[8px] bg-surface-2 px-2.5 text-body font-medium text-ink tabular-nums outline-none placeholder:font-normal placeholder:text-muted/70 focus:shadow-[inset_0_0_0_1.5px_var(--color-brand)] disabled:opacity-50"
+              />
+            </label>
+            <button
+              type="button"
+              disabled={busy || !meta.key || !meta.overridden}
+              onMouseDown={(ev) => ev.preventDefault()}
+              onClick={() => void reset()}
+              title="Trở về dân số mặc định (Cục Thống kê 2025)"
+              className="press h-8 cursor-pointer rounded-[8px] bg-surface-2 px-2.5 text-footnote font-medium text-ink hover:bg-surface-3 disabled:cursor-default disabled:opacity-45"
+            >
+              ↺ Mặc định
+            </button>
+            {error ? (
+              <span role="alert" className="text-footnote text-alarm">
+                {error}
+              </span>
+            ) : null}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -124,28 +294,7 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
           </div>
         </div>
         <div className="flex flex-wrap items-stretch rounded-card bg-surface px-2 py-4 shadow-[inset_0_0_0_1px_var(--color-divider)]">
-          <div className="flex flex-[2_1_320px] flex-col gap-1 px-[22px] py-0.5">
-            <span className="text-footnote text-muted">Tỷ lệ nhiễm HIV / 100.000 dân</span>
-            {!av.population.available ? (
-              <MissingKpi field={av.population} />
-            ) : e.population ? (
-              <>
-                <span className="text-[28px] leading-[1.15] font-light tracking-[-0.01em] tabular-nums">
-                  {decimal(e.population.perHundredK)} <span className="text-body font-normal text-muted">/ 100.000 dân</span>
-                </span>
-                <span className="text-footnote text-muted">
-                  {formatNumber(e.alive)} còn sống / {formatNumber(e.population.value)} dân · dân số TB 2025 (Cục Thống kê)
-                </span>
-              </>
-            ) : (
-              <>
-                <span className="text-[28px] leading-[1.15] font-light text-muted">—</span>
-                <span className="text-footnote text-muted">
-                  {xa ? "Dân số mặc định chỉ tính theo cấp Tỉnh/TP" : "Đang lọc dưới cấp tỉnh — chưa có dân số mặc định"}
-                </span>
-              </>
-            )}
-          </div>
+          <PopulationTile bridge={bridge} result={result} xa={xa} refresh={refresh} />
           <div className="flex flex-[1_1_190px] flex-col gap-1 border-l border-divider px-[22px] py-0.5">
             <span className="text-footnote text-muted">Số xã/phường</span>
             {av.places.available ? (

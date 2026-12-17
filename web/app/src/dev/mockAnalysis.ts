@@ -65,6 +65,7 @@ export function mockAnalysis(
   dataset: { fileName: string; exportDate: string; rowCount: number },
   kvpn?: KvpnInputs,
   missingCols: Set<string> = new Set(),
+  popOverrides?: ReadonlyMap<string, number>,
 ): AnalysisResult {
   const filter = q.filter ?? {};
   const province = tier?.area.provinceName ?? "Tỉnh An Hòa";
@@ -129,6 +130,19 @@ export function mockAnalysis(
     options.treatmentFacility = opts(["OPC An Lạc", "OPC Bình Minh", "OPC Hòa Bình", "OPC Long Thạnh", "Không rõ"]);
   }
 
+  const popProvinces =
+    filter.province && filter.province.length > 0
+      ? [...filter.province].sort()
+      : tier?.id === "VIEN" || tier?.id === "TW"
+        ? ["Thành phố Hải Đông", "Tỉnh An Hòa", "Tỉnh Bình Sơn"]
+        : [province];
+  const popKey = popProvinces.join("|");
+  const popDefault = popProvinces.length * 3_000_000;
+  const subProvince = xa || Boolean(filter.communeKey?.length) || Boolean(filter.region?.length);
+  const overridden = Boolean(popOverrides?.has(popKey));
+  const popValue = overridden ? popOverrides!.get(popKey)! : popDefault;
+  const populationInfo = { key: popKey, default: popDefault, value: popValue, overridden, missing: [] as string[], subProvince };
+
   return {
     dataset,
     inScope: scale(8214, k),
@@ -155,7 +169,18 @@ export function mockAnalysis(
       funnel,
       notes: scale(37, k) > 0 ? `${scale(37, k)} ca chưa xác định ARV tại mốc báo cáo` : "",
       firstYear: 1993,
-      population: xa || filter.communeKey ? null : { value: 3_000_000, perHundredK: (alive / 3_000_000) * 100_000 },
+      population:
+        overridden || !subProvince
+          ? {
+              value: popValue,
+              perHundredK: (alive / popValue) * 100_000,
+              key: popKey,
+              default: popDefault,
+              overridden,
+              missing: [],
+            }
+          : null,
+      populationInfo,
       periodNew,
       periodDeaths: availability.periodDeaths.available ? yearRows.reduce((s, y) => s + y.deaths, 0) : 0,
       change: yearRows.length >= 2 ? { year: yearRows.at(-1)!.year, previous: yearRows.at(-2)!.year, percent: (yearRows.at(-1)!.newCases / Math.max(1, yearRows.at(-2)!.newCases) - 1) * 100 } : null,

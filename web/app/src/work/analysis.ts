@@ -78,6 +78,23 @@ export function missingColumnsNote(field: KpiFieldAvailability): string {
   return field.available || field.missing.length === 0 ? "" : `Thiếu cột: ${field.missing.join(", ")}`;
 }
 
+export type PopulationInfo = {
+  key: string;
+  default: number;
+  value: number;
+  overridden: boolean;
+  missing: string[];
+  subProvince?: boolean;
+};
+
+/** Chuẩn hóa ô nhập dân số ("2.500.000", "2 500 000", "2500000" → 2500000); null khi rỗng hoặc không hợp lệ. */
+export function cleanPopulationInput(raw: string): number | null {
+  const s = raw.replace(/[.\s]/g, "");
+  if (!/^\d{1,12}$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 1 ? n : null;
+}
+
 export type EpiResult = {
   total: number;
   alive: number;
@@ -91,7 +108,8 @@ export type EpiResult = {
   funnel: FunnelStep[];
   notes: string;
   firstYear: number | null;
-  population: { value: number; perHundredK: number } | null;
+  population: { value: number; perHundredK: number; key?: string; default?: number; overridden?: boolean; missing?: string[] } | null;
+  populationInfo?: PopulationInfo;
   periodNew: number;
   periodDeaths: number;
   change: { year: string; previous: string; percent: number } | null;

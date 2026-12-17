@@ -113,8 +113,8 @@ internal sealed partial class AnalysisBridge
     internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p, Tier? tier)
     {
         if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record" or "analysis.issues"
-            or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.reports" or "analysis.embedCode" or "analysis.dedupGroups"
-            or "analysis.dedupUndo"))
+            or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.populationSet" or "analysis.reports" or "analysis.embedCode"
+            or "analysis.dedupGroups" or "analysis.dedupUndo"))
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
         }
@@ -167,6 +167,17 @@ internal sealed partial class AnalysisBridge
             });
         }
 
+        if (method == "analysis.populationSet")
+        {
+            // Dân số nhập tay theo khóa tập tỉnh là cài đặt của người dùng: lưu hoặc xóa ngay trên luồng giao diện.
+            var saved = SavePopulation(db, p);
+            return (token, () =>
+            {
+                scope.EnsureValid(token);
+                return saved;
+            });
+        }
+
         // Danh sách hồ sơ có định danh: chỉ tuyến được phép (tiers.json allowIdentifiedExports); tuyến lấy từ phiên, không
         // lấy từ giao diện.
         RecordsRequest? list = null;
@@ -182,7 +193,11 @@ internal sealed partial class AnalysisBridge
 
         var embed = method == "analysis.embedCode" ? ParseEmbed(p) : default;
         var dedupAsk = method == "analysis.dedupGroups" ? DedupGroupsRequest.Parse(p) : null;
-        var request = AnalysisRequest.Parse(p) with { Kvpn = ReadKvpn(db, tier) };
+        var request = AnalysisRequest.Parse(p) with
+        {
+            Kvpn = ReadKvpn(db, tier),
+            PopulationOverrides = ReadPopulationOverrides(db),
+        };
         var phcr = ReadPhcr(db);
         var today = Today();
         var load = Loader(db, token, tier, today, stage => Progress?.Invoke("hivinfo", stage));
@@ -373,7 +388,7 @@ internal sealed partial class AnalysisBridge
         var summary = AnalysisSummary.Compute(
             records, data.Epi, data.Quality, data.State, intake.SecondaryRecords.Count, today, withBench: tier?.Id == TierIds.Commune);
         var charts = ChartInputsFor(data, request, records, cutoff, period, selection, summary);
-        var epi = EpiJson(data, records, summary, selection, period, cutoff);
+        var epi = EpiJson(data, records, summary, selection, period, cutoff, request.PopulationOverrides);
         epi["charts"] = ScreenChartsJson(EpiCharts.Epidemic(charts), tier, charts.Compare);
         epi["compare"] = CompareJson(charts.Kvpn, summary.Epi.Alive, summary.Epi.Dead, request.Kvpn);
 
@@ -613,22 +628,29 @@ internal sealed partial class AnalysisBridge
 
     private static JsonObject EpiJson(
         LoadedAnalysis data, FilteredRecords records, AnalysisSummary summary, IReadOnlyDictionary<string, IReadOnlySet<string>> selection,
-        ReportPeriod period, DateOnly? cutoff)
+        ReportPeriod period, DateOnly? cutoff, IReadOnlyDictionary<string, double>? populationOverrides)
     {
         var a = summary.Epi;
         var kpi = summary.Kpi;
         var tier = data.Tier;
 
-        // Dân số chỉ có theo tỉnh: không tính tỷ lệ trên dân số khi địa bàn nhỏ hơn tỉnh.
+        // Dân số mặc định chỉ tính theo cấp Tỉnh/TP; khi người dùng nhập dân số tay (overridden) thì tính được cho mọi phạm vi.
+        var subProvince = tier?.Id == TierIds.Commune || selection.ContainsKey(FilterKeys.CommuneKey) || selection.ContainsKey(FilterKeys.Region);
+        var estimate = Population.Estimate(Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped), populationOverrides);
         JsonObject? population = null;
-        if (tier?.Id != TierIds.Commune && !selection.ContainsKey(FilterKeys.CommuneKey) && !selection.ContainsKey(FilterKeys.Region))
+        if (estimate.Value > 0 && (estimate.Overridden || (!subProvince && estimate.Missing.Count == 0)))
         {
-            var estimate = Population.Estimate(Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped));
-            if (estimate.Value > 0 && estimate.Missing.Count == 0)
+            population = new JsonObject
             {
-                population = new JsonObject { ["value"] = estimate.Value, ["perHundredK"] = a.Alive * 100000.0 / estimate.Value };
-            }
+                ["value"] = estimate.Value,
+                ["perHundredK"] = a.Alive * 100000.0 / estimate.Value,
+                ["key"] = estimate.Key,
+                ["default"] = estimate.Default,
+                ["overridden"] = estimate.Overridden,
+                ["missing"] = Array(estimate.Missing.Select(m => (JsonNode?)m)),
+            };
         }
+        var populationInfo = PopulationMetaJson(estimate, subProvince);
 
         var years = ReportPeriods.Years(period, cutoff);
         var yearRows = years.Select(y => (JsonNode?)new JsonObject
@@ -715,6 +737,7 @@ internal sealed partial class AnalysisBridge
             ["notes"] = kpi.Notes(),
             ["firstYear"] = data.DataYears.Count > 0 ? data.DataYears[0] : null,
             ["population"] = population,
+            ["populationInfo"] = populationInfo,
             ["periodNew"] = periodNew.Count,
             ["periodDeaths"] = records.PeriodDeaths.Count,
             ["change"] = change,
@@ -889,6 +912,9 @@ internal sealed record AnalysisRequest(
 {
     /// <summary>Số khu vực, cả nước đã lưu của tuyến (C# đọc từ cài đặt, không lấy từ giao diện).</summary>
     public KvpnInputs Kvpn { get; init; } = new();
+
+    /// <summary>Dân số nhập tay theo khóa tập tỉnh (<c>zzPopOv</c>, C# đọc từ cài đặt).</summary>
+    public IReadOnlyDictionary<string, double>? PopulationOverrides { get; init; }
 
     public static AnalysisRequest Parse(JsonNode? p)
     {

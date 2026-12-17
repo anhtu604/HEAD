@@ -5,6 +5,7 @@ import {
   FILTERS,
   activeAdvancedFilterCount,
   activeFilterCount,
+  cleanPopulationInput,
   filterValue,
   missingColumnsNote,
   niceTicks,
@@ -94,5 +95,15 @@ describe("định dạng số", () => {
     expect(missingColumnsNote({ available: true, missing: [] })).toBe("");
     expect(missingColumnsNote({ available: false, missing: ["Ngày tử vong"] })).toBe("Thiếu cột: Ngày tử vong");
     expect(missingColumnsNote({ available: false, missing: ["Ngày XNKĐ", "Ngày điều trị ARV"] })).toBe("Thiếu cột: Ngày XNKĐ, Ngày điều trị ARV");
+  });
+
+  it("chuẩn hóa dân số nhập tay (chấm/khoảng trắng, từ chối 0 và chữ)", () => {
+    expect(cleanPopulationInput("2.500.000")).toBe(2500000);
+    expect(cleanPopulationInput("2 500 000")).toBe(2500000);
+    expect(cleanPopulationInput("2500000")).toBe(2500000);
+    expect(cleanPopulationInput("")).toBeNull();
+    expect(cleanPopulationInput("0")).toBeNull();
+    expect(cleanPopulationInput("-100")).toBeNull();
+    expect(cleanPopulationInput("abc")).toBeNull();
   });
 });

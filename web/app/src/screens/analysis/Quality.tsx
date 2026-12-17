@@ -15,6 +15,7 @@ import { qualityTint, sitePivot, xnnmSteps } from "../../work/quality";
 import { canListRecords } from "../../work/records";
 import { datedFileName } from "../../work/reports";
 import { formatNumber, type TierSelection } from "../../work/work";
+import { CompareCard } from "./CompareCard";
 import { ConfirmDialog, DedupPanel } from "./DedupPanel";
 import { ExportCard, ExportStatus, useExport } from "./ExportCard";
 import { QualityMapCards } from "./MapCards";
@@ -168,7 +169,12 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
       </div>
       <div className="grid items-start gap-[18px] min-[1180px]:grid-cols-12">
         <LogicCard result={result} open={open} />
-        <TransferCard result={result} open={open} />
+        <div className="flex flex-col gap-[18px] min-[1180px]:col-span-5">
+          <TransferCard result={result} open={open} />
+          {tier.id !== "XA" ? (
+            <CompareCard bridge={bridge} compare={result.epi.compare} lifeCutoff={result.lifeCutoff} onSaved={refresh} />
+          ) : null}
+        </div>
       </div>
 
       <h2 className="mt-2.5 flex flex-wrap items-baseline gap-x-2.5 text-title2 font-semibold">
@@ -514,7 +520,7 @@ function TransferCard({ result, open }: { result: AnalysisResult; open: Open }) 
   const colors = ["var(--color-s-a)", "var(--color-s-c)", "var(--color-r3)", "var(--color-r5)"];
   const known = t ? t.counts.reduce((a, b) => a + b, 0) : 0;
   return (
-    <Card title="Thời gian chuyển GSCB" className="min-[1180px]:col-span-5">
+    <Card title="Thời gian chuyển GSCB">
       {t === null ? (
         <span className="text-body text-muted">Tệp không có cột Ngày chuyển GSCB hoặc Ngày XNKĐ.</span>
       ) : (

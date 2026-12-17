@@ -41,8 +41,10 @@ internal sealed partial class AnalysisBridge
             records, data.Epi, data.Quality, data.State, intake.SecondaryRecords.Count, today, withBench: tier?.Id == TierIds.Commune);
         var vien = TierScope.InstituteVariant(tier, instituteBuild: false);
 
-        // Dân số theo tỉnh của địa bàn (zzPopVal, chưa có dân số nhập tay); bảng 12b so sánh 4 Viện chỉ ở tuyến trung ương.
-        var population = Population.Estimate(Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped));
+        // Dân số theo tỉnh của địa bàn (zzPopVal, gồm dân số nhập tay); bảng 12b so sánh 4 Viện chỉ ở tuyến trung ương.
+        var population = Population.Estimate(
+            Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped),
+            request.PopulationOverrides);
         var instituteRows = tier?.Id == TierIds.Central ? InstituteComparison.Rows(summary.Epi.Provinces) : null;
         var context = EpiReportContext.Create(period, cutoff, vien, intake.Map, population.Value, instituteRows);
         var epi = ReportTables.Epidemic(summary.Epi, context);
@@ -231,7 +233,11 @@ internal sealed partial class AnalysisBridge
         }
 
         var phcr = ReadPhcr(db);
-        var request = AnalysisRequest.Parse(p) with { Kvpn = ReadKvpn(db, tier) };
+        var request = AnalysisRequest.Parse(p) with
+        {
+            Kvpn = ReadKvpn(db, tier),
+            PopulationOverrides = ReadPopulationOverrides(db),
+        };
         var today = Today();
         var folder = ReadFolder(db.Settings.Get(ExportFolderKey));
         var load = Loader(db, token, tier, today, stage => Progress?.Invoke("hivinfo", stage));

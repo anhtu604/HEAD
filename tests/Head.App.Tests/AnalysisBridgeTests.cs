@@ -1324,4 +1324,90 @@ public sealed class AnalysisBridgeTests : IDisposable
         var qExport = analysis.BeginExport("analysis.exportQuality", aidsFilter, work.CurrentTier())();
         Assert.True(qExport.Bytes.Length > 0);
     }
+
+    [Fact]
+    public void C07_ManualPopulationOverride_PersistsInSettings_UpdatesKpiAndAllExports_And_ResetsToDefault()
+    {
+        ImportSample();
+        SetProvinceTier();
+
+        var baseline = Run();
+        var pop = baseline["epi"]!["population"]!;
+        var popInfo = baseline["epi"]!["populationInfo"]!;
+        var defaultPop = popInfo["default"]!.GetValue<double>();
+        var key = popInfo["key"]!.GetValue<string>();
+        var alive = baseline["epi"]!["alive"]!.GetValue<int>();
+        Assert.Equal(province.Name, key);
+        Assert.True(defaultPop > 0);
+        Assert.False(popInfo["overridden"]!.GetValue<bool>());
+        Assert.Equal(defaultPop, pop["value"]!.GetValue<double>());
+        var defaultRate = pop["perHundredK"]!.GetValue<double>();
+
+        // 1. Lưu dân số nhập tay qua analysis.populationSet -> lưu vào db.Settings và cập nhật KPI + 6 nơi xuất.
+        var manualPop = 2_000_000d;
+        var saved = analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = key, ["value"] = manualPop }, work.CurrentTier())()!;
+        Assert.Equal(manualPop, saved["value"]!.GetValue<double>());
+        Assert.NotNull(session.Database.Settings.Get(AnalysisBridge.PopulationSettingKey));
+
+        var overriddenRun = Run();
+        Assert.True(overriddenRun["epi"]!["populationInfo"]!["overridden"]!.GetValue<bool>());
+        Assert.Equal(manualPop, overriddenRun["epi"]!["population"]!["value"]!.GetValue<double>());
+        Assert.Equal(defaultPop, overriddenRun["epi"]!["populationInfo"]!["default"]!.GetValue<double>());
+        var manualRate = alive * 100000.0 / manualPop;
+        Assert.Equal(manualRate, overriddenRun["epi"]!["population"]!["perHundredK"]!.GetValue<double>(), precision: 6);
+
+        // Sổ báo cáo (analysis.reports & exportReport): bảng 1 hiện dân số mới và tỷ lệ mới.
+        var reports = analysis.Begin("analysis.reports", new JsonObject(), work.CurrentTier())()!;
+        var table1Rows = reports["tables"]![0]!["rows"]!.AsArray();
+        Assert.Contains(table1Rows, r => r![0]!.GetValue<string>().Contains("Dân số dùng tính tỷ lệ", StringComparison.Ordinal) && r[1]!.GetValue<double>() == manualPop);
+        var expectedRateStr = Head.Domain.Js.JsNumber.ToFixed(manualRate, 1).Replace('.', ',');
+        Assert.Contains(table1Rows, r => r![0]!.GetValue<string>().Contains("/100.000 dân", StringComparison.Ordinal) && r[1]!.GetValue<string>() == expectedRateStr);
+
+        // Các tệp xuất: exportReport, exportCharts, exportSlides (PPTX chứa tỷ lệ mới), exportNd30 (DOCX chứa "dân số nhập tay" & 2.000.000), embedCode (ov chứa key).
+        var reportXlsx = analysis.BeginExport("analysis.exportReport", new JsonObject(), work.CurrentTier())();
+        Assert.True(reportXlsx.Bytes.Length > 0);
+        var chartXlsx = analysis.BeginExport("analysis.exportCharts", new JsonObject(), work.CurrentTier())();
+        Assert.True(chartXlsx.Bytes.Length > 0);
+
+        var slides = analysis.BeginExport("analysis.exportSlides", new JsonObject(), work.CurrentTier())();
+        using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(slides.Bytes)))
+        {
+            var slideTexts = string.Join("\n", zip.Entries
+                .Where(e => e.FullName.StartsWith("ppt/slides/slide", StringComparison.Ordinal))
+                .Select(e => { using var r = new StreamReader(e.Open()); return r.ReadToEnd(); }));
+            Assert.Contains(expectedRateStr, slideTexts);
+        }
+
+        var nd30 = analysis.BeginExport("analysis.exportNd30", new JsonObject { ["format"] = "docx" }, work.CurrentTier())();
+        using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(nd30.Bytes)))
+        {
+            using var doc = new StreamReader(zip.GetEntry("word/document.xml")!.Open());
+            var xml = doc.ReadToEnd();
+            Assert.Contains("dân số nhập tay", xml);
+            Assert.Contains("2.000.000", xml);
+            Assert.Contains(expectedRateStr, xml);
+        }
+
+        var embed = analysis.Begin("analysis.embedCode", new JsonObject(), work.CurrentTier())()!;
+        var snippet = embed["code"]!.GetValue<string>();
+        const string marker = "class=\"hivx-gz\">";
+        var start = snippet.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
+        var end = snippet.IndexOf("</script>", start, StringComparison.Ordinal);
+        var unpacked = Head.Export.Embed.EmbedPage.Unpack(snippet[start..end]);
+        Assert.Equal(manualPop, unpacked["pop"]!["ov"]![key]!.GetValue<double>());
+
+        // Tham số sai bị từ chối rõ ràng.
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = "", ["value"] = 100 }, work.CurrentTier())).Code);
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = key, ["value"] = -5 }, work.CurrentTier())).Code);
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = key, ["value"] = 0 }, work.CurrentTier())).Code);
+
+        // 2. Xóa về mặc định (value: null): xóa setting và khôi phục đúng số mặc định khớp oracle.
+        analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = key, ["value"] = null }, work.CurrentTier())();
+        Assert.Null(session.Database.Settings.Get(AnalysisBridge.PopulationSettingKey));
+
+        var resetRun = Run();
+        Assert.False(resetRun["epi"]!["populationInfo"]!["overridden"]!.GetValue<bool>());
+        Assert.Equal(defaultPop, resetRun["epi"]!["population"]!["value"]!.GetValue<double>());
+        Assert.Equal(defaultRate, resetRun["epi"]!["population"]!["perHundredK"]!.GetValue<double>(), precision: 6);
+    }
 }

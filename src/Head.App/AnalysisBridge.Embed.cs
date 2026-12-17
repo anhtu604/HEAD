@@ -55,11 +55,11 @@ internal sealed partial class AnalysisBridge
         var vien = TierScope.InstituteVariant(data.Tier, instituteBuild: false);
         var version = BridgeHost.AppVersion;
 
-        // Chưa có ô nhập dân số ở HEAD 2.0: dân số mặc định.
         var inputs = new EmbedInputs(
             records, data.Intake.RawRecords, data.Epi, data.Quality, data.State,
             QualityContext.Create(records.Cutoff, records.Period, today), data.Intake.Map, data.Tier, vien, input.Kvpn,
-            FilterRows(data, selection, areaKeys), selection, new Dictionary<string, double>(StringComparer.Ordinal), data.Intake.Unmerged.Count,
+            FilterRows(data, selection, areaKeys), selection,
+            request.PopulationOverrides ?? new Dictionary<string, double>(StringComparer.Ordinal), data.Intake.Unmerged.Count,
             version.IndexOf('+', StringComparison.Ordinal) is var plus and >= 0 ? version[..plus] : version,
             TierScope.Meta(data.Tier, vien).FullLabel, today, createdUtcMs);
         var json = EmbedData.Build(inputs, title, options, CommuneShapes.Default, CommuneLookup.Default);

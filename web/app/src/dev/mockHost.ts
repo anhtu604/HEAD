@@ -96,6 +96,7 @@ export function mockTransport(): Transport {
   let tier: Record<string, unknown> | null = null;
   // Số khu vực, cả nước theo tuyến (C# lưu theo cách so sánh của tuyến).
   const kvpnStore: Record<string, KvpnInputs> = {};
+  const popOverrides = new Map<string, number>();
   let phcr: PhcrParams = { minExcess: 2, sdMode: "sample", evalMonth: "", minMonthlyByProvince: {} };
   const datasets: MockDataset[] = [];
   let nextDataset = 1;
@@ -381,7 +382,7 @@ export function mockTransport(): Transport {
       const t = tier as { id: string; area: Record<string, string | null> } | null;
       const missingParam = params.get("missing") ?? "";
       const missingCols = new Set(missingParam.split(",").map((s) => s.trim()).filter(Boolean));
-      const r = mockAnalysis(p as Partial<AnalysisQuery>, t, d, kvpnStore[t?.id ?? ""], missingCols);
+      const r = mockAnalysis(p as Partial<AnalysisQuery>, t, d, kvpnStore[t?.id ?? ""], missingCols, popOverrides);
       return { ...r, quality: dedup.quality(r.quality, prefs.get("analysis.keepSecondary") === "on") };
     },
     "analysis.dedupGroups": (p) => {
@@ -495,6 +496,22 @@ export function mockTransport(): Transport {
       }
       kvpnStore[t.id] = values;
       return values;
+    },
+    "analysis.populationSet": (p) => {
+      requireOpen();
+      const key = typeof p.key === "string" ? p.key : "";
+      if (!key.trim()) throw new SessionError("invalid_params", "Khóa tập tỉnh của dân số không hợp lệ.");
+      if (p.value === null || p.value === "") {
+        popOverrides.delete(key);
+        return { key, value: null };
+      }
+      const raw = typeof p.value === "string" ? Number(p.value.replace(/[.\s]/g, "")) : Number(p.value);
+      if (!Number.isFinite(raw) || raw <= 0 || raw > 1_000_000_000_000) {
+        throw new SessionError("invalid_params", "Dân số phải là số nguyên dương.");
+      }
+      const value = Math.round(raw);
+      popOverrides.set(key, value);
+      return { key, value };
     },
     "analysis.phcrSet": (p) => {
       requireOpen();
