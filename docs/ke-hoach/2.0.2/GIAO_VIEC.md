@@ -148,7 +148,8 @@ Tổng.
   - Đ5 phạm vi: **địa bàn hiện tại** / thường trú / nơi XNKĐ;
   - Đ6 giới tính không rõ: **tính vào Tổng, ghi chú số ca** / bỏ khỏi Tổng.
 - Thiếu cột cho tùy chọn đang chọn (ví dụ mẫu chuẩn không có `Tinh XNKĐ`): ô trả "không đủ dữ liệu", không trả 0.
-- Mục III với mặc định phải bằng KPI Lũy tích, Còn sống, Tử vong của màn Tình hình dịch ở cùng ngày chốt (kiểm thử).
+- Mục III với mặc định Đ4 (chủ dự án chốt 17/12/2026: tử vong không rõ ngày **có tính** ở mục III), kiểm thử ở cùng ngày
+  chốt: III.1 = KPI Lũy tích; III.2 = KPI Còn sống; III.3 = KPI Tử vong + số tử vong không rõ ngày; III.1 = III.2 + III.3.
 - Kiểm thử: tệp giả 300 dòng đếm tay sẵn cho **từng ô** của bảng, mỗi tùy chọn ít nhất một kiểm thử đổi đúng ô bị ảnh
   hưởng. Không có HEAD 1.0 để so: ghi rõ trong mô tả commit.
 
