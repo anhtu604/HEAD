@@ -353,6 +353,67 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Equal("analysis.invalid", e.Code);
     }
 
+    /// <summary>
+    /// Lớp tỉnh (concept docs/concept/BanDoTinh.html): tuyến Trung ương chưa lọc tỉnh vẽ đủ 34 tỉnh (tỉnh không có hồ sơ là 0),
+    /// có <c>byProvince</c> theo thứ tự tỉnh; hồ sơ biết tỉnh mà không ghép được xã vẫn tính vào tỉnh, hồ sơ không rõ tỉnh đếm
+    /// riêng; lọc hai tỉnh thì bản đồ chỉ còn hai tỉnh đó; lọc một tỉnh thì không còn lớp tỉnh.
+    /// </summary>
+    [Fact]
+    public void Map_of_two_provinces_has_a_province_layer_counting_records_by_province()
+    {
+        var other = AreaCatalog.Default.FindProvince("01")!;
+        var a = province.Communes[0].Name;
+        string[] lines =
+        [
+            "Mã bệnh nhân,Họ và tên,Năm sinh,Giới tính,Tỉnh/TP hiện tại,Xã/Phường hiện tại,Ngày XNKĐ,Ngày tử vong,Đối tượng,Đường lây,Dân tộc,Số CCCD",
+            $"BN001,Nguyễn Văn Thử,1990,Nam,{province.Name},{a},05/03/2024,,,Tình dục khác giới,Kinh,079090000001",
+            $"BN002,Trần Thị Mẫu,1985,Nữ,{province.Name},{a},10/06/2025,,,Tình dục khác giới,Kinh,079185000002",
+            $"BN003,Lê Văn Giả,1970,Nam,{province.Name},Xã Không Có,01/02/2023,,,Tình dục khác giới,Kinh,079070000003",
+            $"BN004,Phạm Văn Bịa,2001,Nam,{other.Name},{other.Communes[0].Name},20/09/2025,,,Tình dục khác giới,Kinh,001201000004",
+            "BN005,Đỗ Văn Ngoài,1980,Nam,Tỉnh Khác Xa,Xã Không Có,03/03/2025,,,Tình dục khác giới,Kinh,",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_hai_tinh.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+
+        var epi = Run()["map"]!["epi"]!;
+        Assert.Equal(2, epi["unmatched"]!.GetValue<int>());
+        var layer = epi["byProvince"]!;
+        var names = layer["provinces"]!.AsArray().Select(x => x!.GetValue<string>()).ToArray();
+        Assert.Equal(CommuneShapes.Default.Provinces.Count, names.Length);
+        Assert.Equal(34, names.Length);
+        Assert.Equal(1, layer["unknown"]!.GetValue<int>());
+        var at = Array.FindIndex(names, n => n.Contains("Hồ Chí Minh", StringComparison.Ordinal));
+        Assert.True(at >= 0, string.Join(", ", names));
+        double?[] Values(JsonNode m, string id) =>
+            [.. m["metrics"]!.AsArray().First(x => x!["id"]!.GetValue<string>() == id)!["values"]!.AsArray().Select(v => v?.GetValue<double>())];
+        var hanoi = Array.FindIndex(names, n => n.Contains("Hà Nội", StringComparison.Ordinal));
+        var alive = Values(layer, "alive");
+        Assert.Equal(3, alive[at]);
+        Assert.Equal(1, alive[hanoi]);
+        Assert.Equal(4, alive.Sum(v => v ?? 0));
+        Assert.Equal(32, alive.Count(v => v == 0));
+        // Lớp xã chỉ có 3 hồ sơ ghép được xã; lớp tỉnh thêm BN003 (biết tỉnh, không ghép được xã).
+        Assert.Equal(3, Values(epi, "alive").Sum(v => v ?? 0));
+        Assert.Equal(province.Name, layer["filterValues"]!.AsArray()[at]!.AsArray().Single()!.GetValue<string>());
+        Assert.NotNull(Run()["map"]!["quality"]!["byProvince"]);
+
+        // Lọc hai tỉnh: chỉ hai tỉnh đó.
+        var two = Run(new JsonObject { ["filter"] = new JsonObject { ["province"] = new JsonArray(province.Name, other.Name) } })["map"]!["epi"]!;
+        Assert.Equal(2, two["byProvince"]!["provinces"]!.AsArray().Count);
+
+        // Tuyến tỉnh: như HEAD 1.0, chỉ tỉnh có hồ sơ (ở đây chỉ tỉnh của tuyến).
+        SetProvinceTier();
+        Assert.Null(Run()["map"]!["epi"]!["byProvince"]);
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+
+        // Lọc một tỉnh: bản đồ một tỉnh, không có lớp tỉnh.
+        var one = Run(new JsonObject { ["filter"] = new JsonObject { ["province"] = new JsonArray(province.Name) } })["map"]!;
+        Assert.Null(one["epi"]!["byProvince"]);
+        Assert.Null(one["quality"]!["byProvince"]);
+    }
+
     private JsonNode Records(JsonObject p) => analysis.Begin("analysis.records", p, work.CurrentTier())()!;
 
     private static string Codes(JsonNode list) =>
