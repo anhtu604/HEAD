@@ -506,22 +506,30 @@ internal sealed class XlsxReader
     // Chế độ đọc mọi sheet với giá trị thô, không đổi ô ngày thành Date (XLSX.read với {dense: true}, không cellDates).
     private readonly bool raw;
 
-    private XlsxReader(List<ZipArchiveEntry> entries, int parallelMinRows, bool raw = false)
+    // LECH-21: đổi ô ngày có định dạng tháng-trước-ngày sang dd/mm/yyyy theo giá trị ngày.
+    private readonly bool normalizeMonthFirstDates;
+
+    private XlsxReader(List<ZipArchiveEntry> entries, int parallelMinRows, bool raw = false, bool normalizeMonthFirstDates = true)
     {
         this.entries = entries;
         this.parallelMinRows = parallelMinRows;
         this.raw = raw;
+        this.normalizeMonthFirstDates = normalizeMonthFirstDates;
         formats = Ssf.Ssf.BuiltIn.ToDictionary(p => JsNumber.ToString(p.Key), p => p.Value, StringComparer.Ordinal);
     }
 
     /// <summary>Đọc và trả sheet được chọn (null nếu không có hoặc SheetJS bỏ sheet vì lỗi), kèm tên sheet.</summary>
     public static (XSheet? Sheet, string? Name, bool Date1904) Read(byte[] data) => Read(data, parallelMinRows: 64);
 
-    internal static (XSheet? Sheet, string? Name, bool Date1904) Read(byte[] data, int parallelMinRows)
+    internal static (XSheet? Sheet, string? Name, bool Date1904) Read(
+        byte[] data, int parallelMinRows, bool normalizeMonthFirstDates = true)
     {
         CheckSignature(data);
         using var archive = OpenZip(data);
-        var reader = new XlsxReader(archive.Entries.Where(e => !e.FullName.EndsWith('/')).ToList(), parallelMinRows);
+        var reader = new XlsxReader(
+            archive.Entries.Where(e => !e.FullName.EndsWith('/')).ToList(),
+            parallelMinRows,
+            normalizeMonthFirstDates: normalizeMonthFirstDates);
         var (names, sheets, date1904) = reader.ReadWorkbook(all: false);
         var chosen = names.Contains("DATA") ? "DATA" : names.Count > 0 ? names[0] : null;
         return (chosen is not null ? sheets.LastOrDefault(s => s.Name == chosen).Sheet : null, chosen, date1904);
@@ -1613,7 +1621,23 @@ internal sealed class XlsxReader
         }
 
         SafeFormat(cell, numFmt);
-        if (IsDateCell(cell, numFmt))
+        var isDate = IsDateCell(cell, numFmt);
+        // LECH-21: ô ngày có định dạng tháng-trước-ngày (14, m/d/yy, mm-dd-yy, m/d/yyyy h:mm…) đổi chữ sang dd/mm/yyyy
+        // theo chính giá trị ngày (bỏ giờ), không sửa định dạng ngày-trước-tháng, ISO yyyy-mm-dd, General hay ô chữ.
+        if (normalizeMonthFirstDates && (isDate || cell.T == "d") && cell.W is not null && numFmt is not 0.0)
+        {
+            var fmt = numFmt as string ?? FormatAt(numFmt);
+            if (fmt is not null)
+            {
+                var serial = isDate ? (double)cell.V! : DateToNumber(((JsDate)cell.V!).Ms);
+                if (IsMonthFirst(fmt, serial) && Ssf.Ssf.FormatDdMmYyyy(serial, date1904) is { } dmy)
+                {
+                    cell.W = dmy;
+                }
+            }
+        }
+
+        if (isDate)
         {
             cell.T = "d";
             cell.V = new JsDate(NumberToDate((double)cell.V!));
@@ -1715,7 +1739,26 @@ internal sealed class XlsxReader
     // giữ kết quả theo cặp (định dạng, bit của số). Có giới hạn để cột số toàn giá trị khác nhau không làm phình bộ nhớ.
     private readonly Dictionary<(string Fmt, long Bits), string> formatted = [];
     private readonly Dictionary<string, bool> dateFormats = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> monthFirstSections = new(StringComparer.Ordinal);
     private const int FormattedLimit = 200_000;
+
+    // LECH-21: bộ đệm nhận diện phân đoạn định dạng ngày tháng-trước-ngày theo chuỗi phân đoạn đã chọn.
+    private bool IsMonthFirst(string fmt, double serial)
+    {
+        var section = !fmt.Contains(';') && !fmt.Contains('@') ? fmt : Ssf.Ssf.ResolveSection(fmt, serial);
+        if (section is null)
+        {
+            return false;
+        }
+
+        if (!monthFirstSections.TryGetValue(section, out var result))
+        {
+            result = Ssf.Ssf.IsMonthFirstDateSection(section);
+            monthFirstSections[section] = result;
+        }
+
+        return result;
+    }
 
     private string SsfFormat(string fmt, object? value)
     {

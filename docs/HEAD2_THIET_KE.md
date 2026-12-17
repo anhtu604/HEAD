@@ -1173,6 +1173,7 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-18 | xlsx: một ô lỗi cấu trúc (chỉ số chuỗi dùng chung vượt bảng, công thức mảng thiếu `ref`, công thức dùng chung dời ra trái cột A, thẻ định dạng chữ lạ) làm mất cả sheet, tệp được đọc như không có dòng nào | SheetJS `parse_ws_xml` |
 | LECH-19 | HMED: dò sheet lao tiềm ẩn theo biểu thức `inh\|3hp\|3rh` trên tiêu đề cột, nên "inh" khớp cả chữ "tinh" (ví dụ cột tỉnh) | `extractLatentTbByUuid` (`linkage/engine.js`) |
 | LECH-20 | Hàm so sánh không nhất quán: "Không rõ" trả về 1 cả khi so với chính "Không rõ" (lựa chọn tỉnh, xã của Phân tích HMED), `compareRankedRows` xét riêng ca chuyển đi. Thứ tự các mục "Không rõ" khi đó do từng bước TimSort của V8 quyết định; HEAD 2.0 chép đủ TimSort (`JsArray`) để giữ đúng thứ tự | `cascadeCommunes`, `initFilterControls` (`hmed.js`), `compareRankedRows` |
+| LECH-21 | xlsx: ô ngày định dạng tháng-trước-ngày (mã 14 `m/d/yy`, `mm-dd-yy`, `m/d/yyyy h:mm`…) được SheetJS (`raw: false`) xuất chữ theo tháng/ngày (`1/15/13`), khiến `ViDateParser` báo lỗi hoặc đảo ngày/tháng trên tệp query HIV INFO. **HEAD 2.0 xử lý (duyệt 17/12/2026):** tại `XlsxReader.BuildCell`, nhận diện định dạng tháng-trước-ngày (`Ssf.IsMonthFirstDate`) và đổi chữ sang `dd/mm/yyyy` theo giá trị serial qua `Ssf.FormatDdMmYyyy` (bỏ phần giờ); giữ nguyên định dạng ngày-trước-tháng, ISO `yyyy-mm-dd`, ô chữ, General, `ReadAll` và CSV | SheetJS `safe_format` với định dạng 14 |
 
 ### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp và chuẩn hóa bản ghi
 
