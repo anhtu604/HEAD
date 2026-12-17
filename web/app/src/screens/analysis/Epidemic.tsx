@@ -9,6 +9,8 @@ import { Button, Card, Segmented } from "../../ui/controls";
 import { catColor, ComboChart, GroupedColumns, PairColumns, seqColor, ShareColumns, SplitBars, TrendRows } from "../../ui/trendCharts";
 import {
   decimal,
+  missingColumnsNote,
+  NO_DATA_LABEL,
   percent,
   signedPercent,
   type AnalysisQuery,
@@ -16,6 +18,7 @@ import {
   type Count,
   type EpiChart,
   type EpiChartId,
+  type KpiFieldAvailability,
   type PlaceRow,
 } from "../../work/analysis";
 import { formatDate, formatNumber, type TierSelection } from "../../work/work";
@@ -41,25 +44,42 @@ const COL4 = "min-[1180px]:col-span-4";
 const COL6 = "min-[1180px]:col-span-6";
 const COL12 = "min-[1180px]:col-span-12";
 
+function MissingKpi({ field }: { field: KpiFieldAvailability }) {
+  return (
+    <>
+      <span className="text-[20px] leading-[1.3] font-medium text-muted">{NO_DATA_LABEL}</span>
+      <span className="text-footnote text-muted">{missingColumnsNote(field)}</span>
+    </>
+  );
+}
+
 export function Epidemic({ bridge, result, tier, query, update, refresh, metric, onMetric }: Props) {
   const e = result.epi;
+  const av = e.availability;
   const [yearView, setYearView] = useState<"years" | "months">("years");
   const [newView, setNewView] = useState<"period" | "years">("period");
   const chart = (id: EpiChartId): EpiChart | undefined => e.charts[id];
   const xa = tier.id === "XA";
   const byProvince = tier.id === "VIEN" || tier.id === "TW";
-  const stats = [
-    { k: "Lũy tích", v: e.total, sub: e.firstYear ? `từ ${e.firstYear}` : "" },
+  const stats: { k: string; v: number; sub: string; avail: KpiFieldAvailability }[] = [
+    { k: "Lũy tích", v: e.total, sub: e.firstYear ? `từ ${e.firstYear}` : "", avail: av.total },
     {
       k: "Còn sống",
       v: e.alive,
-      sub: e.population ? `${decimal(e.population.perHundredK)} / 100.000 dân` : `${percent(e.alive, e.total)} lũy tích`,
+      sub: av.total.available ? `${percent(e.alive, e.total)} lũy tích` : "",
+      avail: av.alive,
     },
-    { k: "Tử vong", v: e.dead, sub: `tỷ số còn sống ${e.ratio}` },
+    {
+      k: "Tử vong",
+      v: e.dead,
+      sub: av.ratio.available ? `tỷ số còn sống ${e.ratio}` : missingColumnsNote(av.ratio),
+      avail: av.dead,
+    },
     {
       k: "Ca mới trong kỳ",
       v: e.periodNew,
       sub: e.change ? `${signedPercent(e.change.percent)} so với ${e.change.previous}` : result.period.label,
+      avail: av.periodNew,
     },
   ];
   const trend = chart("trend");
@@ -73,19 +93,86 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
           {stats.map((s, i) => (
             <div key={s.k} className={`flex flex-[1_1_150px] flex-col gap-1.5 px-[22px] py-0.5 ${i > 0 ? "border-l border-divider" : ""}`}>
               <span className="text-footnote text-muted">{s.k}</span>
-              <span className="text-[34px] leading-[1.1] font-light tracking-[-0.01em]">{formatNumber(s.v)}</span>
-              <span className="text-footnote text-muted">{s.sub}</span>
+              {s.avail.available ? (
+                <>
+                  <span className="text-[34px] leading-[1.1] font-light tracking-[-0.01em] tabular-nums">{formatNumber(s.v)}</span>
+                  <span className="text-footnote text-muted">{s.sub}</span>
+                </>
+              ) : (
+                <MissingKpi field={s.avail} />
+              )}
             </div>
           ))}
-          <div className="flex flex-[1_1_210px] items-center gap-4 border-l border-divider px-[22px] py-0.5">
-            <Ring part={e.onArt} whole={e.alive} label={`Đang điều trị ARV ${percent(e.onArt, e.alive)}`} />
-            <span className="flex flex-col gap-1">
-              <span className="text-footnote text-muted">Đang điều trị ARV</span>
-              <span className="text-[34px] leading-[1.1] font-light tracking-[-0.01em]">{percent(e.onArt, e.alive)}</span>
-              <span className="text-footnote text-muted">
-                {formatNumber(e.onArt)} / {formatNumber(e.alive)} còn sống
+          <div className={`flex flex-[1_1_220px] gap-4 border-l border-divider px-[22px] py-0.5 ${av.onArt.available ? "items-center" : "items-start"}`}>
+            {av.onArt.available ? (
+              <>
+                <Ring part={e.onArt} whole={e.alive} label={`Đang điều trị ARV ${percent(e.onArt, e.alive)}`} />
+                <span className="flex flex-col gap-1">
+                  <span className="text-footnote text-muted">Đang điều trị ARV</span>
+                  <span className="text-[34px] leading-[1.1] font-light tracking-[-0.01em] tabular-nums">{percent(e.onArt, e.alive)}</span>
+                  <span className="text-footnote text-muted">
+                    {formatNumber(e.onArt)} / {formatNumber(e.alive)} còn sống
+                  </span>
+                </span>
+              </>
+            ) : (
+              <span className="flex flex-col gap-1.5">
+                <span className="text-footnote text-muted">Đang điều trị ARV</span>
+                <MissingKpi field={av.onArt} />
               </span>
-            </span>
+            )}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-stretch rounded-card bg-surface px-2 py-4 shadow-[inset_0_0_0_1px_var(--color-divider)]">
+          <div className="flex flex-[2_1_320px] flex-col gap-1 px-[22px] py-0.5">
+            <span className="text-footnote text-muted">Tỷ lệ nhiễm HIV / 100.000 dân</span>
+            {!av.population.available ? (
+              <MissingKpi field={av.population} />
+            ) : e.population ? (
+              <>
+                <span className="text-[28px] leading-[1.15] font-light tracking-[-0.01em] tabular-nums">
+                  {decimal(e.population.perHundredK)} <span className="text-body font-normal text-muted">/ 100.000 dân</span>
+                </span>
+                <span className="text-footnote text-muted">
+                  {formatNumber(e.alive)} còn sống / {formatNumber(e.population.value)} dân · dân số TB 2025 (Cục Thống kê)
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="text-[28px] leading-[1.15] font-light text-muted">—</span>
+                <span className="text-footnote text-muted">
+                  {xa ? "Dân số mặc định chỉ tính theo cấp Tỉnh/TP" : "Đang lọc dưới cấp tỉnh — chưa có dân số mặc định"}
+                </span>
+              </>
+            )}
+          </div>
+          <div className="flex flex-[1_1_190px] flex-col gap-1 border-l border-divider px-[22px] py-0.5">
+            <span className="text-footnote text-muted">Số xã/phường</span>
+            {av.places.available ? (
+              <>
+                <span className="text-[28px] leading-[1.15] font-light tracking-[-0.01em] tabular-nums">{formatNumber(e.communeCount)}</span>
+                <span className="text-footnote text-muted">địa bàn có ca nhiễm</span>
+              </>
+            ) : (
+              <MissingKpi field={av.places} />
+            )}
+          </div>
+          <div className="flex flex-[1_1_220px] flex-col gap-1 border-l border-divider px-[22px] py-0.5">
+            <span className="text-footnote text-muted">Chưa xác định địa bàn</span>
+            {av.places.available ? (
+              <>
+                <span className={`text-[28px] leading-[1.15] font-light tracking-[-0.01em] tabular-nums ${e.unmapped > 0 ? "text-warn" : ""}`}>
+                  {formatNumber(e.unmapped)}
+                </span>
+                <span className="text-footnote text-muted">
+                  {e.unmapped > 0
+                    ? `${av.total.available ? `${percent(e.unmapped, e.total)} lũy tích · ` : ""}thiếu xã hoặc chưa mapping`
+                    : "không có hồ sơ thiếu địa bàn"}
+                </span>
+              </>
+            ) : (
+              <MissingKpi field={av.places} />
+            )}
           </div>
         </div>
         {e.notes ? <span className="text-footnote text-muted">{e.notes}</span> : null}
@@ -146,7 +233,8 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
                 label={`Biểu đồ ca mới phát hiện và tử vong theo tháng, ${monthly.note}`}
               />
               <span className="text-footnote text-muted">
-                {monthly.note} · ca mới {formatNumber(e.periodNew)}, tử vong {formatNumber(e.periodDeaths)}
+                {monthly.note} · ca mới {av.periodNew.available ? formatNumber(e.periodNew) : NO_DATA_LABEL}, tử vong{" "}
+                {av.periodDeaths.available ? formatNumber(e.periodDeaths) : NO_DATA_LABEL}
               </span>
             </>
           )}
@@ -189,7 +277,10 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
 
       <div className="mt-2.5 flex flex-wrap items-center gap-3">
         <h2 className="flex-1 text-title2 font-semibold">
-          Ca mới phát hiện <span className="text-callout font-medium text-muted">· {formatNumber(e.periodNew)} ca trong kỳ</span>
+          Ca mới phát hiện{" "}
+          <span className="text-callout font-medium text-muted">
+            · {av.periodNew.available ? `${formatNumber(e.periodNew)} ca trong kỳ` : NO_DATA_LABEL}
+          </span>
         </h2>
         <Segmented
           label="Cách xem ca mới"
@@ -202,7 +293,13 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
         />
       </div>
       {newView === "period" ? (
-        e.periodNew === 0 ? (
+        !av.periodNew.available ? (
+          <Card>
+            <span className="text-body text-muted">
+              {NO_DATA_LABEL} ({missingColumnsNote(av.periodNew)}).
+            </span>
+          </Card>
+        ) : e.periodNew === 0 ? (
           <Card>
             <span className="text-body text-muted">Không có ca mới phát hiện trong kỳ {result.period.label}.</span>
           </Card>
@@ -269,7 +366,10 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
       </div>
 
       <h2 className="mt-2.5 text-title2 font-semibold">
-        Tử vong <span className="text-callout font-medium text-muted">· {formatNumber(e.dead)} ca</span>
+        Tử vong{" "}
+        <span className="text-callout font-medium text-muted">
+          · {av.dead.available ? `${formatNumber(e.dead)} ca` : NO_DATA_LABEL}
+        </span>
       </h2>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <ShareCard spec={chart("deadAge")} title="Nhóm tuổi" ordered className={COL4} foot="Tỷ trọng theo năm tử vong" />

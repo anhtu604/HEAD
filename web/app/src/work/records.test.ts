@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canListRecords, itemTitle, listParams, listSummary, pageRange, panelCaption, sectionTitle, type RecordList } from "./records";
+import { canExportRecordItem, canListRecords, itemTitle, listParams, listSummary, pageRange, panelCaption, sectionTitle, type RecordList } from "./records";
 
 const list = (over: Partial<RecordList> = {}): RecordList => ({
   item: { id: "missing.0", section: "A. Thiếu thông tin (còn sống)", label: "1. Thiếu cả CMND/CCCD", deduped: false, base: "alive" },
@@ -30,7 +30,20 @@ describe("danh sách hồ sơ", () => {
     expect(sectionTitle("C. Lỗi logic")).toBe("Cờ lỗi logic");
     expect(panelCaption("C. Lỗi logic")).toBe("Chất lượng dữ liệu · Cờ lỗi logic");
     expect(panelCaption("Vấn đề")).toBe("Vấn đề");
+    expect(panelCaption("Phễu dữ liệu")).toBe("Tình hình dịch · Phễu dữ liệu");
     expect(sectionTitle("Khác")).toBe("Khác");
+  });
+
+  it("ẩn xuất Excel cho mục cảnh báo (issue.*) và phễu dữ liệu (funnel.*)", () => {
+    expect(canExportRecordItem("dup")).toBe(true);
+    expect(canExportRecordItem("missing.0")).toBe(true);
+    expect(canExportRecordItem("issue.PHCR_XA.a")).toBe(false);
+    expect(canExportRecordItem("funnel.read")).toBe(false);
+    expect(canExportRecordItem("funnel.secondary")).toBe(false);
+    expect(canExportRecordItem("funnel.dedup")).toBe(false);
+    expect(canExportRecordItem("funnel.missingDx")).toBe(false);
+    expect(canExportRecordItem("funnel.outOfCutoff")).toBe(false);
+    expect(canExportRecordItem("funnel.counted")).toBe(false);
   });
 
   it("dòng tóm tắt theo tập nền và ngày chốt", () => {

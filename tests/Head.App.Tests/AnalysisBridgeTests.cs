@@ -954,4 +954,147 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Equal(1, q["dedup"]!["cccd"]!.GetValue<int>());
         Assert.Equal(1, q["secondary"]!.GetValue<int>());
     }
+
+    [Fact]
+    public void C03_EpiJson_Returns_Availability_CommuneCount_Unmapped_And_SixStepFunnel()
+    {
+        var c1 = province.Communes[0].Name;
+        var c2 = province.Communes[1].Name;
+        // Thiếu cột Ngày tử vong và Ngày ARV; có Trạng thái người nhiễm và Ca phụ.
+        string[] lines =
+        [
+            "IDQL,Họ tên,Nam sinh,Gioi tinh,Số giấy tờ,Tinh HT,Xa HT,Ngay XNKD,Trang Thai NN,Ca phụ",
+            $"Q01,Nguyễn Văn Một,1990,Nam,079090000001,{province.Name},{c1},05/03/2024,Còn sống,",
+            $"Q02,Trần Thị Hai,1988,Nữ,079188000002,{province.Name},{c2},10/06/2024,Còn sống,",
+            $"Q03,Lê Văn Ba,1985,Nam,079085000003,{province.Name},,12/09/2024,Còn sống,",
+            $"Q04,Lê Văn Ba,1985,Nam,079085000003,{province.Name},,13/09/2024,Còn sống,",
+            $"Q05,Phạm Thị Năm,1992,Nữ,079192000005,{province.Name},{c1},,Còn sống,",
+            $"Q06,Hoàng Văn Sáu,1991,Nam,079091000006,{province.Name},{c2},15/02/2026,Còn sống,",
+            $"Q07,Võ Văn Bảy,1989,Nam,079089000007,{province.Name},{c1},08/04/2024,Còn sống,Q01",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_c03.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var r = Run(new JsonObject { ["cutoff"] = "2025-12-31" });
+        var epi = r["epi"]!;
+
+        // Số xã/phường (c1, c2) và Chưa xác định địa bàn (Q03 trống xã).
+        Assert.Equal(2, epi["communeCount"]!.GetValue<int>());
+        Assert.Equal(1, epi["unmapped"]!.GetValue<int>());
+        Assert.Equal(3, epi["total"]!.GetValue<int>());
+
+        // Cờ đủ cột KPI: thiếu Ngày tử vong -> dead/ratio/periodDeaths false; thiếu Ngày điều trị ARV -> onArt false.
+        var av = epi["availability"]!;
+        Assert.True(av["total"]!["available"]!.GetValue<bool>());
+        Assert.True(av["alive"]!["available"]!.GetValue<bool>());
+        Assert.True(av["periodNew"]!["available"]!.GetValue<bool>());
+        Assert.True(av["population"]!["available"]!.GetValue<bool>());
+        Assert.True(av["places"]!["available"]!.GetValue<bool>());
+        Assert.False(av["dead"]!["available"]!.GetValue<bool>());
+        Assert.Equal(["Ngày tử vong"], av["dead"]!["missing"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray());
+        Assert.False(av["ratio"]!["available"]!.GetValue<bool>());
+        Assert.False(av["periodDeaths"]!["available"]!.GetValue<bool>());
+        Assert.False(av["onArt"]!["available"]!.GetValue<bool>());
+        Assert.Equal(["Ngày điều trị ARV"], av["onArt"]!["missing"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray());
+
+        // Phễu 6 bước: 7 đọc -> 1 bỏ ca phụ -> 1 gộp trùng -> 1 thiếu XNKĐ -> 1 sau ngày chốt -> 3 số tính.
+        var funnel = epi["funnel"]!.AsArray();
+        Assert.Equal(6, funnel.Count);
+        Assert.Equal(
+            ["funnel.read", "funnel.secondary", "funnel.dedup", "funnel.missingDx", "funnel.outOfCutoff", "funnel.counted"],
+            funnel.Select(s => s!["id"]!.GetValue<string>()).ToArray());
+        Assert.Equal([7, 1, 1, 1, 1, 3], funnel.Select(s => s!["count"]!.GetValue<int>()).ToArray());
+    }
+
+    [Fact]
+    public void C03_FunnelRecords_And_RecordDetail_SupportAllSixSteps_IncludingSecondary_And_BlockExport()
+    {
+        var c1 = province.Communes[0].Name;
+        string[] lines =
+        [
+            "IDQL,Họ tên,Nam sinh,Gioi tinh,Số giấy tờ,Tinh HT,Xa HT,Ngay XNKD,Trang Thai NN,Ca phụ",
+            $"Q01,Nguyễn Văn Một,1990,Nam,079090000001,{province.Name},{c1},05/03/2024,Còn sống,",
+            $"Q02,Nguyễn Văn Một,1990,Nam,079090000001,{province.Name},{c1},06/03/2024,Còn sống,",
+            $"Q03,Phạm Thị Ba,1992,Nữ,079192000003,{province.Name},{c1},,Còn sống,",
+            $"Q04,Hoàng Văn Bốn,1991,Nam,079091000004,{province.Name},{c1},15/02/2026,Còn sống,",
+            $"Q05,Võ Văn CaPhu,1989,Nam,079089000005,{province.Name},{c1},08/04/2024,Còn sống,Q01",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_c03_records.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var expectedCounts = new Dictionary<string, int>
+        {
+            ["funnel.read"] = 5,
+            ["funnel.secondary"] = 1,
+            ["funnel.dedup"] = 1,
+            ["funnel.missingDx"] = 1,
+            ["funnel.outOfCutoff"] = 1,
+            ["funnel.counted"] = 1,
+        };
+
+        foreach (var (id, expected) in expectedCounts)
+        {
+            var list = Records(new JsonObject { ["item"] = id, ["cutoff"] = "2025-12-31" });
+            Assert.Equal(expected, list["total"]!.GetValue<int>());
+            Assert.Equal("Phễu dữ liệu", list["item"]!["section"]!.GetValue<string>());
+        }
+
+        // Kiểm tra ghi chú cho ca phụ và ngoài kỳ, đồng thời mở chi tiết hồ sơ ca phụ từ cả funnel.secondary lẫn funnel.read.
+        var secList = Records(new JsonObject { ["item"] = "funnel.secondary", ["cutoff"] = "2025-12-31" });
+        var secRow = Assert.Single(secList["rows"]!.AsArray())!;
+        Assert.Equal("Ca phụ của mã Q01", secRow["note"]!.GetValue<string>());
+        var secSrc = secRow["src"]!.GetValue<int>();
+
+        var secDetail = analysis.Begin("analysis.record", new JsonObject { ["item"] = "funnel.secondary", ["src"] = secSrc, ["cutoff"] = "2025-12-31" }, work.CurrentTier())()!;
+        Assert.Equal("Q05", secDetail["code"]!.GetValue<string>());
+        Assert.Equal("Võ Văn CaPhu", secDetail["name"]!.GetValue<string>());
+
+        var readSecDetail = analysis.Begin("analysis.record", new JsonObject { ["item"] = "funnel.read", ["src"] = secSrc, ["cutoff"] = "2025-12-31" }, work.CurrentTier())()!;
+        Assert.Equal("Q05", readSecDetail["code"]!.GetValue<string>());
+
+        var outList = Records(new JsonObject { ["item"] = "funnel.outOfCutoff", ["cutoff"] = "2025-12-31" });
+        Assert.Contains("31/12/2025", Assert.Single(outList["rows"]!.AsArray())!["note"]!.GetValue<string>());
+
+        // Không cho phép xuất Excel quality đối với mục funnel.*.
+        var exportErr = Assert.Throws<BridgeException>(() => analysis.BeginExport("analysis.exportQuality", new JsonObject { ["item"] = "funnel.dedup" }, work.CurrentTier()));
+        Assert.Equal("invalid_params", exportErr.Code);
+
+        // Tuyến không được xem định danh (VIEN) vẫn bị chặn khi hỏi danh sách phễu.
+        work.Invoke("tier.set", new JsonObject { ["id"] = "VIEN", ["area"] = new JsonObject { ["institute"] = "IPHCM" } });
+        var forbidden = Assert.Throws<BridgeException>(() => Records(new JsonObject { ["item"] = "funnel.read" }));
+        Assert.Equal("analysis.forbidden", forbidden.Code);
+    }
+
+    [Fact]
+    public void C03_EpiJson_MissingDxColumn_MarksAllKpisUnavailable()
+    {
+        var c1 = province.Communes[0].Name;
+        string[] lines =
+        [
+            "Mã bệnh nhân,Họ và tên,Năm sinh,Giới tính,Tỉnh/TP hiện tại,Xã/Phường hiện tại,Ngày tử vong,Ngày ARV",
+            $"BN01,Nguyễn Văn A,1990,Nam,{province.Name},{c1},,10/01/2024",
+            $"BN02,Trần Thị B,1992,Nữ,{province.Name},{c1},15/06/2024,",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_no_dx.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var epi = Run()["epi"]!;
+        var av = epi["availability"]!.AsObject();
+        foreach (var key in new[] { "total", "alive", "dead", "ratio", "periodNew", "periodDeaths", "onArt", "population", "places" })
+        {
+            Assert.False(av[key]!["available"]!.GetValue<bool>());
+            Assert.Contains("Ngày XNKĐ", av[key]!["missing"]!.AsArray().Select(n => n!.GetValue<string>()));
+        }
+
+        var funnel = epi["funnel"]!.AsArray();
+        Assert.Equal(2, funnel[0]!["count"]!.GetValue<int>()); // read
+        Assert.Equal(2, funnel[3]!["count"]!.GetValue<int>()); // missingDx
+        Assert.Equal(0, funnel[5]!["count"]!.GetValue<int>()); // counted
+    }
 }

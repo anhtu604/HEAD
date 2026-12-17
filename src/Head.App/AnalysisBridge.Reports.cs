@@ -174,6 +174,7 @@ internal sealed partial class AnalysisBridge
         {
             onlyItem = itemNode is JsonValue v && v.TryGetValue<string>(out var s) && s.Length is > 0 and <= 300
                 && !s.StartsWith(IssuePrefix, StringComparison.Ordinal)
+                && !DataFunnel.IsFunnelId(s)
                 ? s
                 : throw new BridgeException("invalid_params", "Mục danh sách không hợp lệ.");
         }

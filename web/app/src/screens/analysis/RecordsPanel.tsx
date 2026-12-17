@@ -7,6 +7,7 @@ import type { Bridge } from "../../bridge";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
 import type { AnalysisQuery } from "../../work/analysis";
 import {
+  canExportRecordItem,
   itemTitle,
   panelCaption,
   listParams,
@@ -45,9 +46,9 @@ export function RecordsPanel({ bridge, query, cutoff, item, onItem, onClose }: P
   const [selected, setSelected] = useState<number | null>(null);
   const [detail, setDetail] = useState<RecordDetail | null>(null);
   const seq = useRef(0);
-  // Xuất Excel mục đang xem (zzQExport([mục]) của HEAD 1.0); mục của màn Vấn đề không có tệp xuất.
+  // Xuất Excel mục đang xem (zzQExport([mục]) của HEAD 1.0); mục của màn Vấn đề và phễu dữ liệu không có tệp xuất.
   const exporting = useExport(bridge);
-  const exportable = !item.startsWith("issue.");
+  const exportable = canExportRecordItem(item);
 
   // Mục khác (bấm từ phần "các mục khác"): bắt đầu lại từ đầu.
   useEffect(() => {

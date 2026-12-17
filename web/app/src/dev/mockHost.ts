@@ -354,7 +354,9 @@ export function mockTransport(): Transport {
       const d = datasets.find((x) => x.kind === "hivinfo" && x.active);
       if (!d) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
       const t = tier as { id: string; area: Record<string, string | null> } | null;
-      const r = mockAnalysis(p as Partial<AnalysisQuery>, t, d, kvpnStore[t?.id ?? ""]);
+      const missingParam = params.get("missing") ?? "";
+      const missingCols = new Set(missingParam.split(",").map((s) => s.trim()).filter(Boolean));
+      const r = mockAnalysis(p as Partial<AnalysisQuery>, t, d, kvpnStore[t?.id ?? ""], missingCols);
       return { ...r, quality: dedup.quality(r.quality, prefs.get("analysis.keepSecondary") === "on") };
     },
     "analysis.dedupGroups": (p) => {

@@ -1,6 +1,19 @@
 // Kết quả analysis.run bịa cho máy chủ giả khi phát triển (không có trong bản dựng). Số liệu theo concept, co giãn theo
 // bộ lọc để thấy giao diện đổi; tên xã, tỉnh đều bịa.
-import type { AnalysisQuery, AnalysisResult, CompareBlock, Count, EpiChart, EpiChartId, FilterKey, FilterOption, KvpnInputs } from "../work/analysis";
+import type {
+  AnalysisQuery,
+  AnalysisResult,
+  CompareBlock,
+  Count,
+  EpiChart,
+  EpiChartId,
+  FilterKey,
+  FilterOption,
+  FunnelStep,
+  KpiAvailability,
+  KpiFieldAvailability,
+  KvpnInputs,
+} from "../work/analysis";
 import type { MapData, MapScale, MapShapes } from "../work/communeMap";
 
 const COMMUNES = ["Phường An Lạc", "Phường Tân Phú", "Xã Bình Minh", "Phường Hòa Bình", "Xã Long Thạnh", "Xã Phước Hòa", "Phường Phú Lợi", "Xã Thạnh Mỹ", "Xã Đông Hưng", "Phường Bến Gỗ", "Xã Mỹ Lộc"];
@@ -23,11 +36,35 @@ function mockXnnm(period: { y1: number; y2: number }, k: number) {
   return { years: `${period.y1}–${period.y2}`, steps: counts(XNNM_STEPS, k), byYear };
 }
 
+function mockAvailability(missingCols: Set<string>): KpiAvailability {
+  const hasDx = !missingCols.has("dx");
+  const hasDeath = !missingCols.has("death");
+  const hasLife = hasDeath || !missingCols.has("status");
+  const hasArv = !missingCols.has("arv");
+  const hasCommune = !missingCols.has("commune");
+  const check = (...reqs: [boolean, string][]): KpiFieldAvailability => {
+    const missing = reqs.filter(([ok]) => !ok).map(([, label]) => label);
+    return { available: missing.length === 0, missing };
+  };
+  return {
+    total: check([hasDx, "Ngày XNKĐ"]),
+    alive: check([hasDx, "Ngày XNKĐ"], [hasLife, "Ngày tử vong hoặc Trạng thái người nhiễm"]),
+    dead: check([hasDx, "Ngày XNKĐ"], [hasDeath, "Ngày tử vong"]),
+    ratio: check([hasDx, "Ngày XNKĐ"], [hasDeath, "Ngày tử vong"]),
+    periodNew: check([hasDx, "Ngày XNKĐ"]),
+    periodDeaths: check([hasDx, "Ngày XNKĐ"], [hasDeath, "Ngày tử vong"]),
+    onArt: check([hasDx, "Ngày XNKĐ"], [hasArv, "Ngày điều trị ARV"], [hasLife, "Ngày tử vong hoặc Trạng thái người nhiễm"]),
+    population: check([hasDx, "Ngày XNKĐ"], [hasLife, "Ngày tử vong hoặc Trạng thái người nhiễm"]),
+    places: check([hasDx, "Ngày XNKĐ"], [hasCommune, "Xã/Phường hiện tại"]),
+  };
+}
+
 export function mockAnalysis(
   q: Partial<AnalysisQuery>,
   tier: { id: string; area: Record<string, string | null> } | null,
   dataset: { fileName: string; exportDate: string; rowCount: number },
   kvpn?: KvpnInputs,
+  missingCols: Set<string> = new Set(),
 ): AnalysisResult {
   const filter = q.filter ?? {};
   const province = tier?.area.provinceName ?? "Tỉnh An Hòa";
@@ -51,7 +88,24 @@ export function mockAnalysis(
   const periodNew = yearRows.reduce((s, y) => s + y.newCases, 0);
   const alive = scale(6035, k);
   const dead = scale(2179, k);
+  const total = alive + dead;
   const xa = tier?.id === "XA";
+  const availability = mockAvailability(missingCols);
+  const secondaryCount = scale(37, k);
+  const dedupTotal = scale(312, k);
+  const missingDx = scale(9, k);
+  const outOfCutoff = scale(18, k);
+  const readCount = total + missingDx + outOfCutoff + dedupTotal + secondaryCount;
+  const funnel: FunnelStep[] = [
+    { id: "funnel.read", label: "Dòng đọc", title: "Số dòng đọc", count: readCount, kind: "read" },
+    { id: "funnel.secondary", label: "Bỏ ca phụ", title: "Ca phụ đã loại", count: secondaryCount, kind: "drop" },
+    { id: "funnel.dedup", label: "Gộp trùng", title: "Bản ghi trùng đã gộp", count: dedupTotal, kind: "drop" },
+    { id: "funnel.missingDx", label: "Thiếu/sai ngày XNKĐ", title: "Thiếu/sai ngày XNKĐ", count: missingDx, kind: "drop" },
+    { id: "funnel.outOfCutoff", label: "Ngoài kỳ, ngày chốt", title: "Ngoài kỳ, sau ngày chốt", count: outOfCutoff, kind: "drop" },
+    { id: "funnel.counted", label: "Số tính", title: "Số hồ sơ tính (lũy tích)", count: total, kind: "result" },
+  ];
+  const communeCount = filter.communeKey?.length ?? (xa ? 1 : COMMUNES.length);
+  const unmapped = xa ? 0 : scale(37, k);
 
   const options: AnalysisResult["filters"]["options"] = {};
   if (!xa) {
@@ -78,17 +132,21 @@ export function mockAnalysis(
     dataYears: Array.from({ length: 34 }, (_, i) => 1993 + i),
     filters: { options, applied: filter },
     epi: {
-      total: alive + dead,
+      total,
       alive,
-      dead,
+      dead: availability.dead.available ? dead : 0,
       unknownDeath: 0,
-      ratio: dead ? (alive / dead).toFixed(2).replace(".", ",") : "–",
-      onArt: scale(5275, k),
+      ratio: availability.ratio.available && dead ? (alive / dead).toFixed(2).replace(".", ",") : "–",
+      onArt: availability.onArt.available ? scale(5275, k) : 0,
+      communeCount,
+      unmapped,
+      availability,
+      funnel,
       notes: scale(37, k) > 0 ? `${scale(37, k)} ca chưa xác định ARV tại mốc báo cáo` : "",
       firstYear: 1993,
       population: xa || filter.communeKey ? null : { value: 3_000_000, perHundredK: (alive / 3_000_000) * 100_000 },
       periodNew,
-      periodDeaths: yearRows.reduce((s, y) => s + y.deaths, 0),
+      periodDeaths: availability.periodDeaths.available ? yearRows.reduce((s, y) => s + y.deaths, 0) : 0,
       change: yearRows.length >= 2 ? { year: yearRows.at(-1)!.year, previous: yearRows.at(-2)!.year, percent: (yearRows.at(-1)!.newCases / Math.max(1, yearRows.at(-2)!.newCases) - 1) * 100 } : null,
       years: yearRows,
       communes: xa ? [] : COMMUNES.map((c, i) => ({ key: `${province}|${c}`, name: c, province, total: scale(ALIVE[i]! * 1.36, k), alive: scale(ALIVE[i]!, k), dead: scale(ALIVE[i]! * 0.36, k) })),

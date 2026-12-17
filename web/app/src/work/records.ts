@@ -59,8 +59,16 @@ const SECTIONS: Record<string, string> = {
 /** Nhóm của mục, viết ngắn cho dòng trên tiêu đề. */
 export const sectionTitle = (section: string) => SECTIONS[section] ?? section;
 
-/** Dòng trên tiêu đề khung danh sách: màn và nhóm của mục ("Vấn đề" cho mục của một cảnh báo). */
-export const panelCaption = (section: string) => (section === "Vấn đề" ? "Vấn đề" : `Chất lượng dữ liệu · ${sectionTitle(section)}`);
+/** Mục danh sách có hỗ trợ xuất Excel chất lượng dữ liệu hay không (ẩn với cảnh báo issue.* và phễu funnel.*). */
+export const canExportRecordItem = (item: string) => !item.startsWith("issue.") && !item.startsWith("funnel.");
+
+/** Dòng trên tiêu đề khung danh sách: màn và nhóm của mục ("Vấn đề" cho cảnh báo, "Tình hình dịch · Phễu dữ liệu" cho phễu). */
+export const panelCaption = (section: string) =>
+  section === "Vấn đề"
+    ? "Vấn đề"
+    : section === "Phễu dữ liệu"
+      ? "Tình hình dịch · Phễu dữ liệu"
+      : `Chất lượng dữ liệu · ${sectionTitle(section)}`;
 
 /** Dòng dưới tiêu đề: số hồ sơ, tập dữ liệu, ngày chốt. */
 export function listSummary(list: RecordList, cutoff: string | null): string {

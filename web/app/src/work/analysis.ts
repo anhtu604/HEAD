@@ -56,6 +56,24 @@ export type CompareBlock = {
 
 export type PlaceRow = { key: string; name: string; province: string; total: number; alive: number; dead: number };
 
+/** Trạng thái đủ cột cho một chỉ số KPI dựa trên ColumnMap (C#). */
+export type KpiFieldAvailability = { available: boolean; missing: string[] };
+
+export type KpiAvailabilityKey = "total" | "alive" | "dead" | "ratio" | "periodNew" | "periodDeaths" | "onArt" | "population" | "places";
+
+export type KpiAvailability = Record<KpiAvailabilityKey, KpiFieldAvailability>;
+
+export type FunnelStepId = "funnel.read" | "funnel.secondary" | "funnel.dedup" | "funnel.missingDx" | "funnel.outOfCutoff" | "funnel.counted";
+
+export type FunnelStep = { id: FunnelStepId; label: string; title: string; count: number; kind: "read" | "drop" | "result" };
+
+export const NO_DATA_LABEL = "Không có dữ liệu";
+
+/** Ghi chú tên cột tiếng Việt cần bổ sung khi chỉ số KPI thiếu cột. */
+export function missingColumnsNote(field: KpiFieldAvailability): string {
+  return field.available || field.missing.length === 0 ? "" : `Thiếu cột: ${field.missing.join(", ")}`;
+}
+
 export type EpiResult = {
   total: number;
   alive: number;
@@ -63,6 +81,10 @@ export type EpiResult = {
   unknownDeath: number;
   ratio: string;
   onArt: number;
+  communeCount: number;
+  unmapped: number;
+  availability: KpiAvailability;
+  funnel: FunnelStep[];
   notes: string;
   firstYear: number | null;
   population: { value: number; perHundredK: number } | null;

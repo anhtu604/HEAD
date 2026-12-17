@@ -638,6 +638,9 @@ internal sealed partial class AnalysisBridge
                 ["unknown"] = a.AlivePyramid.Get(g + "|U"),
             });
 
+        var availability = KpiAvailability.From(data.Intake.Map);
+        var funnel = DataFunnel.Compute(records, data.State, a, summary.Context.LifeCutoff);
+
         return new JsonObject
         {
             ["total"] = a.Total,
@@ -646,6 +649,10 @@ internal sealed partial class AnalysisBridge
             ["unknownDeath"] = a.UnknownDeath,
             ["ratio"] = kpi.Ratio,
             ["onArt"] = a.OnArt,
+            ["communeCount"] = kpi.Communes,
+            ["unmapped"] = kpi.Unmapped,
+            ["availability"] = AvailabilityJson(availability),
+            ["funnel"] = FunnelJson(funnel),
             ["notes"] = kpi.Notes(),
             ["firstYear"] = data.DataYears.Count > 0 ? data.DataYears[0] : null,
             ["population"] = population,
@@ -664,6 +671,38 @@ internal sealed partial class AnalysisBridge
             ["ethnicity"] = Array(a.AliveEthnicity.OrderByDescending(e => e.Value).Select(e => (JsonNode?)Pair(e.Key, e.Value))),
         };
     }
+
+    private static JsonObject AvailabilityJson(KpiAvailability a)
+    {
+        static JsonObject Field(KpiFieldAvailability f) => new()
+        {
+            ["available"] = f.Available,
+            ["missing"] = Array(f.Missing.Select(m => (JsonNode?)m)),
+        };
+
+        return new JsonObject
+        {
+            ["total"] = Field(a.Total),
+            ["alive"] = Field(a.Alive),
+            ["dead"] = Field(a.Dead),
+            ["ratio"] = Field(a.Ratio),
+            ["periodNew"] = Field(a.PeriodNew),
+            ["periodDeaths"] = Field(a.PeriodDeaths),
+            ["onArt"] = Field(a.OnArt),
+            ["population"] = Field(a.Population),
+            ["places"] = Field(a.Places),
+        };
+    }
+
+    private static JsonArray FunnelJson(IReadOnlyList<FunnelStep> steps) =>
+        Array(steps.Select(s => (JsonNode?)new JsonObject
+        {
+            ["id"] = s.Id,
+            ["label"] = s.Label,
+            ["title"] = s.Title,
+            ["count"] = s.Count,
+            ["kind"] = s.Kind,
+        }));
 
     private static JsonObject QualityJson(IntakeResult intake, FilteredRecords records, AnalysisSummary summary, ReportPeriod period, DateOnly? cutoff)
     {

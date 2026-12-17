@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeFilterCount, filterValue, niceTicks, percent, periodPill, setFilter, signedPercent } from "./analysis";
+import { activeFilterCount, filterValue, missingColumnsNote, niceTicks, NO_DATA_LABEL, percent, periodPill, setFilter, signedPercent } from "./analysis";
 
 describe("bộ lọc", () => {
   const options = [
@@ -44,5 +44,12 @@ describe("định dạng số", () => {
     expect(niceTicks(7)).toEqual([0, 2.5, 5, 7.5]);
     expect(niceTicks(0)).toEqual([0, 1]);
     for (const max of [1, 9, 99, 1234, 98410]) expect(niceTicks(max).at(-1)!).toBeGreaterThanOrEqual(max);
+  });
+
+  it("ghi chú thiếu cột KPI hiện tên cột tiếng Việt khi thiếu", () => {
+    expect(NO_DATA_LABEL).toBe("Không có dữ liệu");
+    expect(missingColumnsNote({ available: true, missing: [] })).toBe("");
+    expect(missingColumnsNote({ available: false, missing: ["Ngày tử vong"] })).toBe("Thiếu cột: Ngày tử vong");
+    expect(missingColumnsNote({ available: false, missing: ["Ngày XNKĐ", "Ngày điều trị ARV"] })).toBe("Thiếu cột: Ngày XNKĐ, Ngày điều trị ARV");
   });
 });
