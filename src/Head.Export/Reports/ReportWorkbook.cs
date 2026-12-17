@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Head.Domain.Js;
+using Head.Engine.Classification;
 using Head.Engine.Epi;
 using Head.Engine.Filters;
 using Head.Engine.Reports;
@@ -15,7 +16,7 @@ public sealed record FilterChoice(string Value, string Label);
 /// <summary>Dòng "Bộ lọc đang áp dụng" (hàm <c>mi</c> và nhãn của mảng <c>ln</c> trong legacy/src/app.js).</summary>
 public static class FilterSummary
 {
-    /// <summary>Nhãn của các bộ lọc chung, theo thứ tự <c>ln</c>.</summary>
+    /// <summary>Nhãn của các bộ lọc chung và 7 bộ lọc nâng cao (HIV INFO), theo thứ tự <c>ln</c> (giữ nhãn "Cư trú" của HEAD 1.0).</summary>
     public static readonly IReadOnlyList<(string Key, string Label)> Labels =
     [
         (FilterKeys.Province, "Tỉnh/TP"),
@@ -25,16 +26,36 @@ public static class FilterSummary
         (FilterKeys.Sex, "Giới tính"),
         (FilterKeys.Age, "Nhóm tuổi"),
         (FilterKeys.Risk, "Đối tượng"),
+        (FilterKeys.Route, "Đường lây"),
+        (FilterKeys.Ethnicity, "Dân tộc"),
+        (FilterKeys.LifeStatus, "Tình trạng sống"),
+        (FilterKeys.ArtStatus, "Tình trạng ARV"),
+        (FilterKeys.Aids, "AIDS"),
+        (FilterKeys.DiagnosisFacility, "Cơ sở xét nghiệm khẳng định / nơi phát hiện"),
+        (FilterKeys.TreatmentFacility, "Cơ sở điều trị hiện tại"),
     ];
 
     /// <summary>
     /// <c>mi</c>: bỏ ra một, hai mục (ít hơn số mục chọn) thì ghi "Loại ca …"; không thì liệt kê, quá ba mục thì ghi
-    /// "a, b, c và n mục khác". Các bộ lọc chung không có mục gộp nhóm (mục "Dân tộc thiểu số" chỉ có ở bộ lọc dân tộc).
+    /// "a, b, c và n mục khác". Bộ lọc dân tộc có nhóm "Dân tộc thiểu số" gộp các dân tộc khác Kinh và Không rõ.
     /// </summary>
-    public static (string Label, string Value) Row(string label, IReadOnlyList<FilterChoice> options, IReadOnlySet<string> selected)
+    public static (string Label, string Value) Row(string label, IReadOnlyList<FilterChoice> options, IReadOnlySet<string> selected) =>
+        Row(label, options, selected, isEthnicity: false);
+
+    internal static (string Label, string Value) Row(
+        string label, IReadOnlyList<FilterChoice> options, IReadOnlySet<string> selected, bool isEthnicity)
     {
-        var chosen = options.Where(o => selected.Contains(o.Value)).Select(o => o.Label).ToList();
-        var left = options.Where(o => !selected.Contains(o.Value)).Select(o => o.Label).ToList();
+        var hasMinority = isEthnicity && selected.Contains(FilterKeys.MinorityOption);
+        static bool IsMinorityMember(string v) => v != "Kinh" && v != FilterKeys.MinorityOption && v != HivClassifier.Unknown;
+        var chosen = options
+            .Where(o => selected.Contains(o.Value) && !(hasMinority && IsMinorityMember(o.Value)))
+            .Select(o => o.Label)
+            .ToList();
+        var left = options
+            .Where(o => !(selected.Contains(o.Value) || (hasMinority && IsMinorityMember(o.Value)))
+                && !(isEthnicity && o.Value == FilterKeys.MinorityOption))
+            .Select(o => o.Label)
+            .ToList();
         if (left.Count > 0 && left.Count <= 2 && left.Count < chosen.Count)
         {
             return (label, "Loại ca " + string.Join(", ", left));
@@ -57,7 +78,7 @@ public static class FilterSummary
         {
             if (options.TryGetValue(key, out var opts) && opts.Count > 0 && selection.TryGetValue(key, out var selected))
             {
-                rows.Add(Row(label, opts, selected));
+                rows.Add(Row(label, opts, selected, isEthnicity: key == FilterKeys.Ethnicity));
             }
         }
 

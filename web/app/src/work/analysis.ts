@@ -2,9 +2,13 @@
 import type { MapData } from "./communeMap";
 import { formatDate, formatNumber } from "./work";
 
-export type FilterKey = "province" | "region" | "communeKey" | "residence" | "sex" | "age" | "risk";
+export type GeneralFilterKey = "province" | "region" | "communeKey" | "residence" | "sex" | "age" | "risk";
+export type AdvancedFilterKey = "route" | "ethnicity" | "lifeStatus" | "artStatus" | "aids" | "diagnosisFacility" | "treatmentFacility";
+export type FilterKey = GeneralFilterKey | AdvancedFilterKey;
 export type FilterSelection = Partial<Record<FilterKey, string[]>>;
 export type FilterOption = { value: string; label: string; hint?: string | null };
+export type FilterGroupOption = { value: string; isMember: (value: string) => boolean };
+export type FilterDefinition = { key: FilterKey; label: string; title?: string; searchAlways?: boolean };
 export type PeriodQuery = { y1: number; y2: number; m1: number; m2: number; full: boolean };
 export type AnalysisQuery = { filter: FilterSelection; period: PeriodQuery | null; cutoff: string | null };
 
@@ -174,27 +178,57 @@ export type AnalysisResult = {
   map: MapData;
 };
 
-/** Thứ tự và nhãn của các bộ lọc chung trên thanh lọc (concept: Địa bàn, Khu vực, Cư trú, Giới tính, Nhóm tuổi, Đối tượng). */
-export const FILTERS: { key: FilterKey; label: string }[] = [
+/** Thứ tự và nhãn của các bộ lọc chung trên thanh lọc (HTCT: hiện trạng cư trú theo tỉnh hiện tại). */
+export const FILTERS: FilterDefinition[] = [
   { key: "province", label: "Tỉnh" },
   { key: "communeKey", label: "Địa bàn" },
   { key: "region", label: "Khu vực" },
-  { key: "residence", label: "Cư trú" },
+  { key: "residence", label: "HTCT", title: "Hiện trạng cư trú theo tỉnh hiện tại" },
   { key: "sex", label: "Giới tính" },
   { key: "age", label: "Nhóm tuổi" },
   { key: "risk", label: "Đối tượng" },
 ];
 
+/** Bảy bộ lọc nâng cao dựa trên cột của HIV INFO (hai bộ lọc cơ sở luôn có ô tìm). */
+export const ADVANCED_FILTERS: FilterDefinition[] = [
+  { key: "route", label: "Đường lây" },
+  { key: "ethnicity", label: "Dân tộc" },
+  { key: "lifeStatus", label: "Tình trạng sống" },
+  { key: "artStatus", label: "Tình trạng ARV" },
+  { key: "aids", label: "AIDS" },
+  { key: "diagnosisFacility", label: "Cơ sở XNKĐ", title: "Cơ sở xét nghiệm khẳng định / nơi phát hiện", searchAlways: true },
+  { key: "treatmentFacility", label: "Cơ sở điều trị", title: "Cơ sở điều trị hiện tại", searchAlways: true },
+];
+
+export const MINORITY_ETHNICITY = "Dân tộc thiểu số";
+
+/** Nhóm gộp "Dân tộc thiểu số" của bộ lọc dân tộc (giữ nguyên Kinh và Không rõ tách riêng). */
+export const ETHNICITY_GROUP: FilterGroupOption = {
+  value: MINORITY_ETHNICITY,
+  isMember: (v) => v !== "Kinh" && v !== MINORITY_ETHNICITY && v !== "Không rõ",
+};
+
+const ADVANCED_KEY_SET = new Set<string>(ADVANCED_FILTERS.map((f) => f.key));
+
 export const emptyQuery = (): AnalysisQuery => ({ filter: {}, period: null, cutoff: null });
 
-/** Giá trị hiện trên viên lọc: "Tất cả", tên mục đã chọn, hoặc "N mục". */
-export function filterValue(selected: string[] | undefined, options: FilterOption[] | undefined): string {
+/** Giá trị hiện trên viên lọc: "Tất cả", tên mục đã chọn, hoặc "N mục" (gộp các dân tộc thuộc "Dân tộc thiểu số"). */
+export function filterValue(selected: string[] | undefined, options: FilterOption[] | undefined, groupOption?: FilterGroupOption): string {
   if (!selected || selected.length === 0) return "Tất cả";
+  const chosen = new Set(selected);
+  if (groupOption && chosen.has(groupOption.value) && options) {
+    const collapsed = options.filter((o) => chosen.has(o.value) && !groupOption.isMember(o.value));
+    if (collapsed.length === 1) return collapsed[0]!.label;
+    if (collapsed.length > 1) return `${collapsed.length} mục`;
+  }
   if (selected.length === 1) return options?.find((o) => o.value === selected[0])?.label ?? selected[0]!;
   return `${selected.length} mục`;
 }
 
 export const activeFilterCount = (f: FilterSelection) => Object.values(f).filter((v) => v && v.length > 0).length;
+
+export const activeAdvancedFilterCount = (f: FilterSelection) =>
+  Object.entries(f).filter(([k, v]) => ADVANCED_KEY_SET.has(k) && v && v.length > 0).length;
 
 /** Đổi tập giá trị của một bộ lọc; bỏ chọn hết thì xóa khóa. Đổi tỉnh, khu vực thì bỏ xã đã chọn (danh sách xã đổi theo). */
 export function setFilter(f: FilterSelection, key: FilterKey, values: string[]): FilterSelection {

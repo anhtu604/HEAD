@@ -117,6 +117,17 @@ export function mockAnalysis(
   options.sex = opts(["Nam", "Nữ"]);
   options.age = opts(["<15", "15–19", "20–24", "25–49", "50+"]);
   options.risk = opts(["Nghiện chích ma túy", "Phụ nữ bán dâm", "MSM", "Vợ/chồng/bạn tình của người nhiễm", "Khác", "Không rõ"]);
+  if (!missingCols.has("route")) options.route = opts(["Tình dục", "Đường máu", "Mẹ truyền sang con", "Không rõ"]);
+  if (!missingCols.has("ethnicity")) options.ethnicity = opts(["Kinh", "Dân tộc thiểu số", "Ba Na", "Chăm", "Hoa", "Khmer", "Tày", "Không rõ"]);
+  if (!missingCols.has("status") || !missingCols.has("death")) options.lifeStatus = opts(["Còn sống", "Tử vong", "Tử vong không rõ ngày"]);
+  if (!missingCols.has("artStatus")) options.artStatus = opts(["Đang điều trị", "Bỏ trị", "Chưa điều trị", "Chuyển đi", "Tử vong"]);
+  if (!missingCols.has("aids")) options.aids = opts(["Có AIDS", "Không ghi nhận AIDS"]);
+  if (!missingCols.has("diagnosisFacility")) {
+    options.diagnosisFacility = opts(["CDC tỉnh An Hòa", "Bệnh viện Đa khoa tỉnh", "Bệnh viện Nhiệt đới", "TTYT Long Thạnh", "Không rõ"]);
+  }
+  if (!missingCols.has("treatmentFacility")) {
+    options.treatmentFacility = opts(["OPC An Lạc", "OPC Bình Minh", "OPC Hòa Bình", "OPC Long Thạnh", "Không rõ"]);
+  }
 
   return {
     dataset,

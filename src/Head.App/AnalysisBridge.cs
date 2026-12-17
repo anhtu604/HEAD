@@ -26,7 +26,8 @@ internal sealed record LoadedAnalysis(
     long DatasetId, int Year, DatasetInfo Info, Tier? Tier, IntakeResult Intake, DuplicateState State, DuplicateDetails Details,
     QualityAggregator Quality,
     EpiAggregator Epi, IReadOnlyList<CaseRecord> Scoped, IReadOnlyList<int> DataYears,
-    Func<CaseRecord, bool> InScope, Func<CaseRecord, bool> InBench, string Stamp);
+    Func<CaseRecord, bool> InScope, Func<CaseRecord, bool> InBench,
+    IReadOnlyDictionary<string, AdvancedFilterOptions> AdvancedFilters, string Stamp);
 
 /// <summary>Kết quả nạp vừa tính lúc nhập tệp, giữ trong bộ nhớ đệm của phiên cho lần phân tích đầu.</summary>
 internal sealed record AdoptedIntake(long DatasetId, int Year, IntakeResult Intake);
@@ -336,14 +337,16 @@ internal sealed partial class AnalysisBridge
         }
 
         var scoped = intake.DedupedRecords.Where(inScope.Contains).ToList();
+        var scopedRaw = intake.RawRecords.Where(inScope.Contains).ToList();
+        var advancedFilters = FilterOptions.Advanced(scoped, scopedRaw, intake.Map);
         return new LoadedAnalysis(
             info.Id, today.Year, info, tier, intake, DuplicateState.From(intake), DuplicateDetails.From(intake),
             new QualityAggregator(intake.Columns, intake.Map, flags),
             new EpiAggregator(intake.Columns, intake.Map, TierScope.InstituteVariant(tier, instituteBuild: false)),
-            scoped, ReportPeriods.DataYears(scoped), inScope.Contains, inBench.Contains, stamp);
+            scoped, ReportPeriods.DataYears(scoped), inScope.Contains, inBench.Contains, advancedFilters, stamp);
     }
 
-    /// <summary>Bộ lọc chung, kỳ báo cáo và ngày chốt của yêu cầu áp vào bộ dữ liệu (bộ lọc địa bàn theo tuyến).</summary>
+    /// <summary>Bộ lọc chung và nâng cao, kỳ báo cáo và ngày chốt của yêu cầu áp vào bộ dữ liệu (bộ lọc địa bàn theo tuyến).</summary>
     private static (FilteredRecords Records, DateOnly? Cutoff, ReportPeriod Period, Dictionary<string, IReadOnlySet<string>> Selection,
         IReadOnlyList<string> AreaKeys) Filter(LoadedAnalysis data, AnalysisRequest request, DateOnly today)
     {
@@ -353,6 +356,8 @@ internal sealed partial class AnalysisBridge
         var areaKeys = AreaFilterKeys(data.Tier);
         var selection = request.Filter
             .Where(e => !FilterKeys.Area.Contains(e.Key) || areaKeys.Contains(e.Key))
+            .Where(e => !FilterKeys.Advanced.Contains(e.Key)
+                || (data.AdvancedFilters.TryGetValue(e.Key, out var adv) && adv.Available && adv.Values.Count > 0))
             .ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
         var records = new FilteredRecords(
             intake.DedupedRecords, intake.RawRecords, intake.SecondaryRecords, new CaseFilter(selection), period, cutoff, data.InScope,
@@ -576,6 +581,14 @@ internal sealed partial class AnalysisBridge
         lists.Add((FilterKeys.Sex, Plain(FilterOptions.Sexes(rows))));
         lists.Add((FilterKeys.Age, Plain(FilterOptions.Ages(rows))));
         lists.Add((FilterKeys.Risk, Plain(FilterOptions.Risks(rows))));
+        foreach (var key in FilterKeys.Advanced)
+        {
+            if (data.AdvancedFilters.TryGetValue(key, out var adv) && adv.Available && adv.Values.Count > 0)
+            {
+                lists.Add((key, Plain(adv.Values)));
+            }
+        }
+
         return lists;
     }
 
@@ -884,7 +897,7 @@ internal sealed record AnalysisRequest(
         {
             foreach (var (key, value) in f)
             {
-                if (!FilterKeys.General.Contains(key))
+                if (!FilterKeys.General.Contains(key) && !FilterKeys.Advanced.Contains(key))
                 {
                     throw new BridgeException("invalid_params", "Bộ lọc không hỗ trợ: " + key);
                 }

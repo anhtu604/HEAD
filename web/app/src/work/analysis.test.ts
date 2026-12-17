@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { activeFilterCount, filterValue, missingColumnsNote, niceTicks, NO_DATA_LABEL, percent, periodPill, setFilter, signedPercent } from "./analysis";
+import {
+  ADVANCED_FILTERS,
+  ETHNICITY_GROUP,
+  FILTERS,
+  activeAdvancedFilterCount,
+  activeFilterCount,
+  filterValue,
+  missingColumnsNote,
+  niceTicks,
+  NO_DATA_LABEL,
+  percent,
+  periodPill,
+  setFilter,
+  signedPercent,
+} from "./analysis";
 
 describe("bộ lọc", () => {
   const options = [
@@ -19,6 +33,35 @@ describe("bộ lọc", () => {
     expect(f).toEqual({ province: ["Tỉnh A"], sex: ["Nam"] });
     expect(setFilter(f, "sex", [])).toEqual({ province: ["Tỉnh A"] });
     expect(activeFilterCount({ sex: [], age: ["50+"] })).toBe(1);
+  });
+
+  it("C06: nhãn HTCT, 7 bộ lọc nâng cao (2 cơ sở có ô tìm) và nhóm Dân tộc thiểu số", () => {
+    const res = FILTERS.find((f) => f.key === "residence");
+    expect(res?.label).toBe("HTCT");
+    expect(res?.title).toBe("Hiện trạng cư trú theo tỉnh hiện tại");
+
+    expect(ADVANCED_FILTERS.map((f) => f.key)).toEqual([
+      "route",
+      "ethnicity",
+      "lifeStatus",
+      "artStatus",
+      "aids",
+      "diagnosisFacility",
+      "treatmentFacility",
+    ]);
+    expect(ADVANCED_FILTERS.find((f) => f.key === "diagnosisFacility")?.searchAlways).toBe(true);
+    expect(ADVANCED_FILTERS.find((f) => f.key === "treatmentFacility")?.searchAlways).toBe(true);
+    expect(activeAdvancedFilterCount({ sex: ["Nam"], route: ["Tình dục"], ethnicity: ["Kinh"] })).toBe(2);
+
+    const ethOpts = [
+      { value: "Kinh", label: "Kinh" },
+      { value: "Dân tộc thiểu số", label: "Dân tộc thiểu số" },
+      { value: "Hoa", label: "Hoa" },
+      { value: "Khmer", label: "Khmer" },
+      { value: "Không rõ", label: "Không rõ" },
+    ];
+    expect(filterValue(["Dân tộc thiểu số", "Hoa", "Khmer"], ethOpts, ETHNICITY_GROUP)).toBe("Dân tộc thiểu số");
+    expect(filterValue(["Kinh", "Dân tộc thiểu số", "Hoa", "Khmer"], ethOpts, ETHNICITY_GROUP)).toBe("2 mục");
   });
 });
 

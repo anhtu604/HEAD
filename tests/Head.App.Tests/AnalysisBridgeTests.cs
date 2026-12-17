@@ -1194,4 +1194,134 @@ public sealed class AnalysisBridgeTests : IDisposable
         session.Lock(LockReason.Manual);
         Assert.Equal("locked", Assert.Throws<BridgeException>(() => sessionBridge.Invoke("session.identifiedExports", null)).Code);
     }
+
+    [Fact]
+    public void C06_Query71Columns_ReceivesFullHtctValues_And_SixAvailableAdvancedFilters_And_AppliesToExports()
+    {
+        var c1 = province.Communes[0].Name;
+        var c2 = province.Communes[1].Name;
+        // Đủ cột query 71 cột đại diện (không có cột AIDS → bộ lọc aids ẩn; Hiện trạng cư trú hiện tại đủ 4 giá trị).
+        string[] lines =
+        [
+            "IDQL,Họ tên,Gioi tinh,Nam sinh,Dan toc,Số giấy tờ,Tinh HT,Xa HT,Hiện trạng cư trú hiện tại,Doi tuong,Duong lay,Ngay XNKD,Noi XNKĐ,Ngay tu vong,Trạng thái điều trị,Cơ sở điều trị,Trang Thai NN,Ca phụ",
+            $"Q01,Nguyễn Văn Một,Nam,1990,Kinh,079090000001,{province.Name},{c1},Đang điều trị tại địa phương,MSM,Tình dục khác giới,10/03/2024,CDC tỉnh,,Đang được điều trị,OPC An Lạc,Còn sống,",
+            $"Q02,Trần Thị Hai,Nữ,1988,Khmer,079188000002,{province.Name},{c1},Có mặt tại địa phương,Bạn tình,Tình dục khác giới,12/04/2024,BV Đa khoa,,Đang được điều trị,OPC Bình Minh,Còn sống,",
+            $"Q03,Lê Văn Ba,Nam,1985,Hoa,079085000003,{province.Name},{c2},Chuyển đi tỉnh khác,NCMT,Lây qua đường máu,15/05/2024,CDC tỉnh,20/09/2025,Tử vong,OPC An Lạc,Tử vong,",
+            $"Q04,Phạm Thị Bốn,Nữ,1992,Không rõ,079192000004,{province.Name},{c2},Không rõ,Khác,Không rõ,18/06/2025,BV Nhiệt đới,,Bỏ trị,OPC Bình Minh,Còn sống,",
+            $"Q05,Ngô Văn Năm,Nam,1980,Kinh,079080000005,{province.Name},{c1},Đang điều trị tại địa phương,Khác,Tình dục khác giới,20/07/2025,CDC tỉnh,,,OPC An Lạc,Tử vong,",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_c06_query71.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var baseline = Run();
+        var options = baseline["filters"]!["options"]!.AsObject();
+
+        // 1. Bộ lọc HTCT (khóa residence) nhận đủ cả 4 giá trị của cột "Hiện trạng cư trú hiện tại" trong mẫu query.
+        var htctValues = options["residence"]!.AsArray().Select(n => n!["value"]!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(
+            new[] { "Chuyển đi tỉnh khác", "Có mặt tại địa phương", "Đang điều trị tại địa phương", "Không rõ" }.Order(StringComparer.Ordinal).ToArray(),
+            htctValues.Order(StringComparer.Ordinal).ToArray());
+
+        // 2. Có đủ 6 bộ lọc nâng cao có cột (route, ethnicity, lifeStatus, artStatus, diagnosisFacility, treatmentFacility); aids không có cột nên ẩn.
+        foreach (var k in new[] { "route", "ethnicity", "lifeStatus", "artStatus", "diagnosisFacility", "treatmentFacility" })
+        {
+            Assert.True(options.ContainsKey(k), $"Thiếu bộ lọc nâng cao {k}");
+            Assert.NotEmpty(options[k]!.AsArray());
+        }
+        Assert.False(options.ContainsKey("aids"));
+
+        // 3. Dân tộc có nhóm gộp "Dân tộc thiểu số"; lọc theo nhóm này lấy đúng Khmer + Hoa (2 ca).
+        var ethValues = options["ethnicity"]!.AsArray().Select(n => n!["value"]!.GetValue<string>()).ToList();
+        Assert.Contains("Dân tộc thiểu số", ethValues);
+        var minorityRun = Run(new JsonObject { ["filter"] = new JsonObject { ["ethnicity"] = new JsonArray("Dân tộc thiểu số") } });
+        Assert.Equal(2, minorityRun["epi"]!["total"]!.GetValue<int>());
+
+        // 4. Kiểm tra các bộ lọc nâng cao còn lại (route, lifeStatus, artStatus, diagnosisFacility, treatmentFacility).
+        Assert.Equal(1, Run(new JsonObject { ["filter"] = new JsonObject { ["route"] = new JsonArray("Đường máu") } })["epi"]!["total"]!.GetValue<int>());
+        Assert.Equal(1, Run(new JsonObject { ["filter"] = new JsonObject { ["lifeStatus"] = new JsonArray("Tử vong không rõ ngày") } })["epi"]!["total"]!.GetValue<int>());
+        Assert.Equal(2, Run(new JsonObject { ["filter"] = new JsonObject { ["artStatus"] = new JsonArray("Đang được điều trị") } })["epi"]!["total"]!.GetValue<int>());
+        Assert.Equal(3, Run(new JsonObject { ["filter"] = new JsonObject { ["diagnosisFacility"] = new JsonArray("CDC tỉnh") } })["epi"]!["total"]!.GetValue<int>());
+        Assert.Equal(2, Run(new JsonObject { ["filter"] = new JsonObject { ["treatmentFacility"] = new JsonArray("OPC Bình Minh") } })["epi"]!["total"]!.GetValue<int>());
+
+        // 5. Bộ lọc nâng cao + HTCT (nhãn xuất vẫn giữ "Cư trú") đi qua analysis.reports, exportReport, exportCharts, exportSlides, exportNd30, embedCode.
+        var comboFilter = new JsonObject
+        {
+            ["filter"] = new JsonObject
+            {
+                ["residence"] = new JsonArray("Đang điều trị tại địa phương", "Có mặt tại địa phương"),
+                ["route"] = new JsonArray("Tình dục"),
+                ["treatmentFacility"] = new JsonArray("OPC An Lạc"),
+            },
+        };
+        var filteredRun = Run(comboFilter);
+        Assert.Equal(2, filteredRun["epi"]!["total"]!.GetValue<int>());
+
+        var reports = analysis.Begin("analysis.reports", comboFilter, work.CurrentTier())()!;
+        var filterRows = reports["filters"]!.AsArray().Select(n => (Label: n!["label"]!.GetValue<string>(), Value: n["value"]!.GetValue<string>())).ToList();
+        Assert.Contains(("Cư trú", "Có mặt tại địa phương, Đang điều trị tại địa phương"), filterRows);
+        Assert.Contains(("Đường lây", "Tình dục"), filterRows);
+        Assert.Contains(("Cơ sở điều trị hiện tại", "OPC An Lạc"), filterRows);
+
+        // Trang đầu của reports là Tổng quan: Lũy tích = 2.
+        var overviewRows = reports["tables"]![0]!["rows"]!.AsArray();
+        Assert.Equal(2, overviewRows[0]![1]!.GetValue<double>());
+
+        // Các tệp xuất nhận đúng bộ lọc (không ném lỗi invalid_params và giữ đúng số dòng/dữ liệu sau lọc).
+        var reportXlsx = analysis.BeginExport("analysis.exportReport", comboFilter, work.CurrentTier())();
+        Assert.True(reportXlsx.Bytes.Length > 0);
+        var chartXlsx = analysis.BeginExport("analysis.exportCharts", comboFilter, work.CurrentTier())();
+        Assert.True(chartXlsx.Bytes.Length > 0);
+        var slides = analysis.BeginExport("analysis.exportSlides", comboFilter, work.CurrentTier())();
+        Assert.True(slides.Bytes.Length > 0);
+        var nd30 = analysis.BeginExport("analysis.exportNd30", new JsonObject
+        {
+            ["filter"] = comboFilter["filter"]!.DeepClone(),
+            ["format"] = "xlsx",
+        }, work.CurrentTier())();
+        Assert.True(nd30.Bytes.Length > 0);
+
+        var embed = analysis.Begin("analysis.embedCode", comboFilter, work.CurrentTier())()!;
+        Assert.True(embed["code"]!.GetValue<string>().Length > 0);
+    }
+
+    [Fact]
+    public void C06_AllSevenAdvancedFilters_IncludingAids_ApplyToAnalysisAndQualityExport()
+    {
+        var c1 = province.Communes[0].Name;
+        string[] lines =
+        [
+            "Mã bệnh nhân,Họ và tên,Năm sinh,Giới tính,Tỉnh/TP hiện tại,Xã/Phường hiện tại,Ngày XNKĐ,Đường lây,Dân tộc,Trạng thái người nhiễm,Trạng thái điều trị,Tình trạng AIDS,Cơ sở xét nghiệm khẳng định,Cơ sở điều trị",
+            $"A01,Nguyễn Văn Một,1990,Nam,{province.Name},{c1},10/01/2024,Tình dục khác giới,Kinh,Còn sống,Đang điều trị,AIDS,CDC A,OPC 1",
+            $"A02,Trần Thị Hai,1992,Nữ,{province.Name},{c1},15/02/2024,Lây qua đường máu,Tày,Còn sống,Bỏ trị,,BV B,OPC 2",
+            $"A03,Lê Văn Ba,1988,Nam,{province.Name},{c1},20/03/2024,Tình dục khác giới,Kinh,Còn sống,Đang điều trị,Không AIDS,CDC A,OPC 1",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_c06_all7.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var baseline = Run();
+        var options = baseline["filters"]!["options"]!.AsObject();
+        foreach (var k in new[] { "route", "ethnicity", "lifeStatus", "artStatus", "aids", "diagnosisFacility", "treatmentFacility" })
+        {
+            Assert.True(options.ContainsKey(k), $"Thiếu bộ lọc nâng cao {k}");
+        }
+
+        var aidsFilter = new JsonObject
+        {
+            ["filter"] = new JsonObject
+            {
+                ["aids"] = new JsonArray("Có AIDS"),
+                ["diagnosisFacility"] = new JsonArray("CDC A"),
+            },
+        };
+        var r = Run(aidsFilter);
+        Assert.Equal(1, r["epi"]!["total"]!.GetValue<int>());
+        Assert.Equal(1, r["quality"]!["records"]!.GetValue<int>());
+
+        var qExport = analysis.BeginExport("analysis.exportQuality", aidsFilter, work.CurrentTier())();
+        Assert.True(qExport.Bytes.Length > 0);
+    }
 }
