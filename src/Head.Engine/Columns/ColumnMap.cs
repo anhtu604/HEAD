@@ -62,7 +62,8 @@ public sealed class ColumnMap
     // KB-06: các cột mới của mẫu query (chỉ phát vào Entries() khi tệp có cột để giữ oracle mẫu chuẩn không đổi).
     internal static readonly string[] ProvinceDxNames = ["Tỉnh XN khẳng định", "Tinh XNKĐ"];
     internal static readonly string[] DataEntryDateNames = ["Ngày nhập liệu", "Ngay nhap lieu"];
-    internal static readonly string[] RecentTestDateNames = ["Ngày XNNM", "Ngay XNNM"];
+    internal static readonly string[] RecentTestDateNames =
+        ["Ngày XNNM", "Ngay XNNM", "Ngày làm XNNM", "Ngay lam XNNM", "Ngày xét nghiệm nhiễm mới", "Ngay xet nghiem nhiem moi"];
 
     private readonly Dictionary<string, string> values;
     private readonly string rawDataEntryDate;

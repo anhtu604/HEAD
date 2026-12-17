@@ -1675,4 +1675,120 @@ public sealed class AnalysisBridgeTests : IDisposable
                 () => analysis.BeginExport("analysis.exportCharts", bad, work.CurrentTier())).Code);
         }
     }
+
+    [Fact]
+    public void C11_Tt07Bridge_PersistsOptionsPerTier_ComputesQuarterAndYear_MatchesKpi_And_ValidatesParams()
+    {
+        var c1 = province.Communes[0].Name;
+        var c2 = province.Communes[1].Name;
+        string[] lines =
+        [
+            "IDQL,Họ tên,Gioi tinh,Nam sinh,Tinh HT,Xa HT,Tinh TT,Xa TT,Tinh XNKĐ,Hiện trạng cư trú hiện tại,Ngay XNKD,Ngay nhap lieu,Ngay chuyen quan ly,Trang Thai NN,Ngay tu vong,RITA,Ngay XNNM,Ca phụ",
+            $"P01,Nguyễn Văn A,Nam,1990,{province.Name},{c1},{province.Name},{c1},{province.Name},Đang ở tại địa phương,10/07/2026,12/07/2026,15/07/2026,Còn sống,,Nhiễm mới,20/07/2026,",
+            $"P02,Trần Thị B,Nữ,1992,{province.Name},{c1},Tỉnh Tây Ninh,Phường 1,{province.Name},Tạm trú,05/08/2026,06/08/2026,07/08/2026,Còn sống,,Nhiễm lâu,10/08/2026,",
+            $"P03,Lê Văn C,Không rõ,1988,{province.Name},{c2},{province.Name},{c2},Tỉnh Long An,Ngoại tỉnh,25/06/2026,05/07/2026,28/06/2026,Tử vong,,Nhiễm mới,08/07/2026,",
+            $"P04,Phạm Thị D,Nữ,1985,{province.Name},{c1},{province.Name},{c1},{province.Name},Đang ở tại địa phương,10/03/2024,12/03/2024,15/03/2024,Tử vong,01/09/2026,,,",
+            $"P05,Hoàng Văn E,Nam,1995,Tỉnh Đồng Nai,Phường Trảng Dài,{province.Name},{c1},Tỉnh Đồng Nai,Đang ở tại địa phương,01/05/2025,02/05/2025,03/05/2025,Còn sống,,,,",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_c11_tt07.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var provinceTier = work.CurrentTier()!;
+        var cutoff = "2026-09-30";
+
+        // 1. Mặc định ở tuyến TINH, Q3/2026: Mục III khớp 4 đẳng thức KPI Phương án A với analysis.run ở cùng ngày chốt.
+        var run = Run(new JsonObject { ["cutoff"] = cutoff });
+        var kpi = run["epi"]!.AsObject();
+        var q3 = analysis.Begin("analysis.tt07", new JsonObject
+        {
+            ["cutoff"] = cutoff,
+            ["tt07Period"] = new JsonObject { ["kind"] = "quarter", ["year"] = 2026, ["quarter"] = 3 },
+        }, provinceTier)()!.AsObject();
+
+        Assert.Equal("Quý 3/2026", q3["period"]!["label"]!.GetValue<string>());
+        Assert.Equal("30/09/2026", q3["cutoffDisplay"]!.GetValue<string>());
+        Assert.Equal(3, q3["sections"]!.AsArray().Count);
+        Assert.Equal(1, q3["unknownDeathCount"]!.GetValue<int>());
+
+        var s3Rows = q3["sections"]!.AsArray()[2]!["rows"]!.AsArray();
+        var iii1 = s3Rows[0]!["total"]!.GetValue<int>();
+        var iii2 = s3Rows[1]!["total"]!.GetValue<int>();
+        var iii3 = s3Rows[2]!["total"]!.GetValue<int>();
+        Assert.Equal(kpi["total"]!.GetValue<int>(), iii1);
+        Assert.Equal(kpi["alive"]!.GetValue<int>(), iii2);
+        Assert.Equal(kpi["dead"]!.GetValue<int>() + kpi["unknownDeath"]!.GetValue<int>(), iii3);
+        Assert.Equal(iii1, iii2 + iii3);
+
+        // 2. Báo cáo Năm bỏ Mục I (chỉ còn Mục II, III).
+        var y2026 = analysis.Begin("analysis.tt07", new JsonObject
+        {
+            ["cutoff"] = cutoff,
+            ["tt07Period"] = new JsonObject { ["kind"] = "year", ["year"] = 2026 },
+        }, provinceTier)()!.AsObject();
+        Assert.Equal(2, y2026["sections"]!.AsArray().Count);
+        Assert.Equal("II", y2026["sections"]!.AsArray()[0]!["id"]!.GetValue<string>());
+
+        // 3. Lưu 6 tùy chọn công thức theo tuyến trong db.Settings với khóa "tt07.pl4." + TierScope.Key(tier).
+        var saved = analysis.Begin("analysis.tt07Set", new JsonObject
+        {
+            ["d1"] = "entry",
+            ["d2"] = "htct",
+            ["d3"] = "recentTestDate",
+            ["d4"] = "exclude",
+            ["d5"] = "permanent",
+            ["d6"] = "exclude",
+        }, provinceTier)()!.AsObject();
+        Assert.Equal("entry", saved["d1"]!.GetValue<string>());
+        Assert.Equal("permanent", saved["d5"]!.GetValue<string>());
+
+        var expectedKey = "tt07.pl4." + Head.Engine.Tiers.TierScope.Key(provinceTier);
+        var storedRaw = session.Database.Settings.Get(expectedKey);
+        Assert.NotNull(storedRaw);
+        Assert.Contains("\"d4\":\"exclude\"", storedRaw, StringComparison.Ordinal);
+
+        // Gọi lại analysis.tt07 ở tuyến TINH dùng đúng cấu hình đã lưu:
+        // Đ5=permanent giữ P01 (Nam), P03 (Không rõ, TV không rõ ngày), P04 (Nữ, TV 01/09/2026), P05 (Nam) và bỏ P02 (TT Tây Ninh);
+        // Đ6=exclude bỏ P03 khỏi Tổng -> III.1 = 2 Nam + 1 Nữ = 3 (unknownSex=1); Đ4=exclude -> III.3 = 1 (chỉ P04).
+        var afterSet = analysis.Begin("analysis.tt07", new JsonObject
+        {
+            ["cutoff"] = cutoff,
+            ["tt07Period"] = new JsonObject { ["kind"] = "quarter", ["year"] = 2026, ["quarter"] = 3 },
+        }, provinceTier)()!.AsObject();
+        Assert.Equal("entry", afterSet["options"]!["d1"]!.GetValue<string>());
+        Assert.Equal("exclude", afterSet["options"]!["d4"]!.GetValue<string>());
+        var afterS3 = afterSet["sections"]!.AsArray()[2]!["rows"]!.AsArray();
+        Assert.Equal(2, afterS3[0]!["male"]!.GetValue<int>());
+        Assert.Equal(1, afterS3[0]!["female"]!.GetValue<int>());
+        Assert.Equal(3, afterS3[0]!["total"]!.GetValue<int>());
+        Assert.Equal(1, afterS3[0]!["unknownSex"]!.GetValue<int>());
+        Assert.Equal(1, afterS3[2]!["total"]!.GetValue<int>());
+
+        // 4. Đổi sang tuyến khác (TW, VIEN, XA): mỗi tuyến có cài đặt độc lập (cả 4 tuyến đều dùng được).
+        work.Invoke("tier.set", new JsonObject { ["id"] = "VIEN", ["area"] = new JsonObject { ["institute"] = "IPHCM" } });
+        var vienRes = analysis.Begin("analysis.tt07", new JsonObject { ["cutoff"] = cutoff }, work.CurrentTier())()!.AsObject();
+        Assert.Equal("dx", vienRes["options"]!["d1"]!.GetValue<string>());
+        Assert.Equal("includeSection3", vienRes["options"]!["d4"]!.GetValue<string>());
+
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        var twRes = analysis.Begin("analysis.tt07", new JsonObject { ["cutoff"] = cutoff }, work.CurrentTier())()!.AsObject();
+        Assert.Equal(5, twRes["sections"]!.AsArray()[2]!["rows"]!.AsArray()[0]!["total"]!.GetValue<int>());
+
+        // 5. Từ chối tham số sai với invalid_params.
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() =>
+            analysis.Begin("analysis.tt07Set", new JsonObject { ["d1"] = "khong-hop-le" }, provinceTier)).Code);
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() =>
+            analysis.Begin("analysis.tt07Set", new JsonObject { ["d4"] = "unknown" }, provinceTier)).Code);
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() =>
+            analysis.Begin("analysis.tt07", new JsonObject
+            {
+                ["tt07Period"] = new JsonObject { ["kind"] = "quarter", ["year"] = 2026, ["quarter"] = 5 },
+            }, provinceTier)).Code);
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() =>
+            analysis.Begin("analysis.tt07", new JsonObject
+            {
+                ["tt07Period"] = new JsonObject { ["kind"] = "month", ["year"] = 2026 },
+            }, provinceTier)).Code);
+    }
 }

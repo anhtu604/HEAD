@@ -115,7 +115,7 @@ internal sealed partial class AnalysisBridge
     {
         if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record" or "analysis.issues"
             or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.populationSet" or "analysis.reports" or "analysis.embedCode"
-            or "analysis.dedupGroups" or "analysis.dedupUndo"))
+            or "analysis.dedupGroups" or "analysis.dedupUndo" or "analysis.tt07" or "analysis.tt07Set"))
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
         }
@@ -179,6 +179,17 @@ internal sealed partial class AnalysisBridge
             });
         }
 
+        if (method == "analysis.tt07Set")
+        {
+            // 6 tùy chọn công thức Phụ lục 4 lưu theo tuyến ngay trên luồng giao diện.
+            var saved = SaveTt07Options(db, tier, p);
+            return (token, () =>
+            {
+                scope.EnsureValid(token);
+                return saved;
+            });
+        }
+
         // Danh sách hồ sơ có định danh: chỉ tuyến được phép (tiers.json allowIdentifiedExports); tuyến lấy từ phiên, không
         // lấy từ giao diện.
         RecordsRequest? list = null;
@@ -194,6 +205,15 @@ internal sealed partial class AnalysisBridge
 
         var embed = method == "analysis.embedCode" ? ParseEmbed(p) : default;
         var dedupAsk = method == "analysis.dedupGroups" ? DedupGroupsRequest.Parse(p) : null;
+        Tt07Period? tt07Period = null;
+        Tt07Options tt07Options = Tt07Options.Default;
+        if (method == "analysis.tt07")
+        {
+            tt07Period = ParseTt07Period(p?["tt07Period"]);
+            var savedTt07 = ReadTt07Options(db, tier);
+            tt07Options = p?["options"] is { } optNode ? ParseTt07OptionsStrict(optNode, savedTt07) : savedTt07;
+        }
+
         var request = AnalysisRequest.Parse(p) with
         {
             Kvpn = ReadKvpn(db, tier),
@@ -213,6 +233,7 @@ internal sealed partial class AnalysisBridge
                 "analysis.reports" => Reports(token, data, request, today),
                 "analysis.embedCode" => EmbedCode(data, request, embed.Title, embed.Options, today),
                 "analysis.dedupGroups" => DedupGroups(data, request, dedupAsk!, today),
+                "analysis.tt07" => Tt07(data, request, tt07Period, tt07Options, today),
                 _ => Run(data, request, phcr, today),
             };
             scope.EnsureValid(token);
