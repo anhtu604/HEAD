@@ -7,7 +7,7 @@ Chủ dự án duyệt ngày 17/12/2026. Làm trên nhánh riêng, không đưa 
 | Quy tắc | Nội dung |
 |---|---|
 | Người làm | agy, mức suy luận xhigh. Mục có ⚑: hỏi thêm astra 6.3, mức medium, trước khi viết mã |
-| Một commit | Trọn một mục: mã, kiểm thử, tài liệu. Mỗi mục có đặc tả riêng ở `docs/ke-hoach/2.0.2/Cxx_*.md` |
+| Một commit | Trọn một mục: mã, kiểm thử, tài liệu. Đặc tả cả 13 mục: `GIAO_VIEC.md`; commit 1 chi tiết ở `C01_doc_ngay.md` |
 | Số liệu | Mẫu chuẩn HIV INFO phải khớp oracle 100%. Khác HEAD 1.0 có chủ đích thì đặt mã `LECH-xx` hoặc `KB-xx`, đánh dấu tại chỗ trong mã, kiểm thử mang tên mã đó |
 | Giao diện | Gửi ảnh cho chủ dự án duyệt trước khi commit |
 | Kiểm thử | CI đang dừng vì lỗi thanh toán GitHub Actions (từ `32aa6e6`). Trong lúc chờ: build, test, oracle trên Linux. Windows và macOS chờ CI |
