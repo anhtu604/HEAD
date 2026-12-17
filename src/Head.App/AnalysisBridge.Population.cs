@@ -145,6 +145,10 @@ internal sealed partial class AnalysisBridge
         {
             raw = l;
         }
+        else if (v.TryGetValue<int>(out var i))
+        {
+            raw = i;
+        }
         else if (v.TryGetValue<string>(out var s))
         {
             var clean = s.Replace(".", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal).Trim();

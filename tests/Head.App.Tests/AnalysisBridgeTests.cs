@@ -1410,4 +1410,127 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Equal(defaultPop, resetRun["epi"]!["population"]!["value"]!.GetValue<double>());
         Assert.Equal(defaultRate, resetRun["epi"]!["population"]!["perHundredK"]!.GetValue<double>(), precision: 6);
     }
+
+    [Fact]
+    public void C08_PhcrMapMode_MatchesPhcrEvaluateAll_And_ExportsOutbreakChartsAndSlides()
+    {
+        // Dữ liệu 5 năm (2022-2026) để đủ 48 tháng nền tại 11/2026:
+        // - Xã 0: nền A=1, B=1, C=1; X=8 (đỏ: > TB+2SD=1 và > TB+2=3)
+        // - Xã 1: nền A=1, B=1, C=1; X=3 (tháng 11/2026 có 3 ca -> vàng khi ngưỡng tháng = 3)
+        // - Xã 2: nền A=1, B=1, C=1; X=1 (ok: không vượt ngưỡng)
+        var shapeCommunes = CommuneShapes.Default.ByCode[province.Code].Communes;
+        var c0 = shapeCommunes[0];
+        var c1 = shapeCommunes[1];
+        var c2 = shapeCommunes[2];
+        var rows = new List<string> { "Mã bệnh nhân,Họ và tên,Năm sinh,Giới tính,Tỉnh/TP hiện tại,Mã Phường/Xã hiện tại,Xã/Phường hiện tại,Ngày XNKĐ" };
+        var id = 1;
+        void Add(ShapeCommune c, string dx) => rows.Add($"P{id++:000},Bệnh nhân {id},1990,Nam,{province.Name},{c.Code},{c.Name},{dx}");
+
+        foreach (var c in new[] { c0, c1, c2 })
+        {
+            Add(c, "10/01/2022"); // sớm hơn đầu cửa sổ A (12/2022)
+            Add(c, "10/05/2023"); // cửa sổ A
+            Add(c, "10/05/2024"); // cửa sổ B
+            Add(c, "10/05/2025"); // cửa sổ C
+        }
+        // Xã 0: 8 ca trong X (12/2025 - 11/2026)
+        for (var i = 0; i < 8; i++) Add(c0, $"0{i + 1}/03/2026");
+        // Xã 1: 3 ca trong tháng T (11/2026)
+        for (var i = 0; i < 3; i++) Add(c1, $"1{i}/11/2026");
+        // Xã 2: 1 ca trong X
+        Add(c2, "05/06/2026");
+
+        // Thêm 1 tỉnh khác để kiểm tra byProvince khi chưa chọn tuyến (nhiều tỉnh).
+        var otherProv = AreaCatalog.Default.Provinces.First(p => p.Code != province.Code);
+        rows.Add($"P{id++:000},Bệnh nhân Khác,1990,Nam,{otherProv.Name},{otherProv.Communes[0].Code},{otherProv.Communes[0].Name},10/05/2026");
+
+        var path = Path.Combine(dir.FullName, "hivinfo_c08_phcr.csv");
+        File.WriteAllText(path, string.Join("\r\n", rows), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+
+        // 1. Khi chưa chọn tuyến và có >1 tỉnh: analysis.issues bật byProvince = true.
+        var multiIssues = analysis.Begin("analysis.issues", new JsonObject(), null)()!;
+        Assert.True(multiIssues["phcr"]!["byProvince"]!.GetValue<bool>());
+
+        // 2. Chọn tuyến tỉnh: byProvince = false; bật ngưỡng tháng = 3 cho tỉnh để Xã 1 lên Vàng.
+        SetProvinceTier();
+        var provKey = Head.Engine.Issues.Phcr.ProvinceKey(province.Name);
+        analysis.Begin("analysis.phcrSet", new JsonObject
+        {
+            ["minExcess"] = 2,
+            ["sdMode"] = "sample",
+            ["evalMonth"] = "2026-11",
+            ["minMonthlyByProvince"] = new JsonObject { [provKey] = 3 },
+        }, work.CurrentTier())();
+
+        var run = Run();
+        Assert.Equal(0, run["map"]!["epi"]!["unmatched"]!.GetValue<int>());
+        var phcr = run["map"]!["epi"]!["phcr"]!;
+        Assert.Equal("11/2026", phcr["evalMonth"]!.GetValue<string>());
+        Assert.True(phcr["hasSufficientBaseline"]!.GetValue<bool>());
+        Assert.Equal(1, phcr["red"]!.GetValue<int>());
+        Assert.Equal(1, phcr["yellow"]!.GetValue<int>());
+
+        var shapes = analysis.Begin("analysis.mapShapes", new JsonObject { ["key"] = run["map"]!["epi"]!["key"]!.GetValue<string>() }, work.CurrentTier())()!;
+        var unitCodes = shapes["units"]!.AsArray().Select(u => u!["code"]!.GetValue<string>()).ToList();
+        var units = phcr["units"]!.AsArray();
+        Assert.Equal(unitCodes.Count, units.Count);
+
+        var idx0 = unitCodes.IndexOf(c0.Code);
+        var idx1 = unitCodes.IndexOf(c1.Code);
+        var idx2 = unitCodes.IndexOf(c2.Code);
+        Assert.Equal("red", units[idx0]!["level"]!.GetValue<string>());
+        Assert.Equal(8, units[idx0]!["x"]!.GetValue<int>());
+        Assert.Equal("yellow", units[idx1]!["level"]!.GetValue<string>());
+        Assert.Equal(3, units[idx1]!["monthT"]!.GetValue<int>());
+        Assert.Equal("ok", units[idx2]!["level"]!.GetValue<string>());
+
+        // Khớp với Phcr.EvaluateAll qua analysis.issues.
+        var issues = analysis.Begin("analysis.issues", new JsonObject(), work.CurrentTier())()!;
+        Assert.False(issues["phcr"]!["byProvince"]!.GetValue<bool>());
+        Assert.Equal(1, issues["phcr"]!["red"]!.GetValue<int>());
+        Assert.Equal(1, issues["phcr"]!["yellow"]!.GetValue<int>());
+        var phcrIssues = issues["issues"]!.AsArray().Where(i => i!["code"]!.GetValue<string>() == "PHCR_XA").ToList();
+        Assert.Equal(2, phcrIssues.Count);
+        Assert.Contains(phcrIssues, i => i!["phcr"]!["commune"]!.GetValue<string>() == c0.Name && i["level"]!.GetValue<string>() == "red");
+        Assert.Contains(phcrIssues, i => i!["phcr"]!["commune"]!.GetValue<string>() == c1.Name && i["level"]!.GetValue<string>() == "yellow");
+
+        // 3. Xuất Biểu đồ Excel và Trình chiếu PPTX với metric "phcr" (chế độ Cảnh báo dịch).
+        var maps = new JsonObject
+        {
+            ["epi"] = new JsonObject { ["metric"] = "phcr", ["png"] = TinyPng, ["ratio"] = 0.7 },
+        };
+        var charts = analysis.BeginExport("analysis.exportCharts", new JsonObject { ["maps"] = maps.DeepClone() }, work.CurrentTier())();
+        using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(charts.Bytes)))
+        {
+            var sheetsXml = string.Join("\n", zip.Entries
+                .Where(e => e.FullName.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal))
+                .Select(e => { using var r = new StreamReader(e.Open()); return r.ReadToEnd(); }));
+            Assert.Contains("Cảnh báo dịch", sheetsXml);
+            Assert.Contains("Ngưỡng", sheetsXml);
+            Assert.Contains("Tiêu chí đạt", sheetsXml);
+        }
+
+        var slides = analysis.BeginExport("analysis.exportSlides", new JsonObject { ["maps"] = maps.DeepClone() }, work.CurrentTier())();
+        using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(slides.Bytes)))
+        {
+            var slideTexts = string.Join("\n", zip.Entries
+                .Where(e => e.FullName.StartsWith("ppt/slides/slide", StringComparison.Ordinal))
+                .Select(e => { using var r = new StreamReader(e.Open()); return r.ReadToEnd(); }));
+            Assert.Contains("Cảnh báo dịch (PHCR)", slideTexts);
+        }
+
+        // 4. Đặt evalMonth = "" và ngày chốt 2024-12-31 (không đủ 48 tháng nền từ 01/2021): đơn vị không vượt chuyển sang noBase.
+        analysis.Begin("analysis.phcrSet", new JsonObject
+        {
+            ["minExcess"] = 2,
+            ["sdMode"] = "sample",
+            ["evalMonth"] = "",
+            ["minMonthlyByProvince"] = new JsonObject { [provKey] = 3 },
+        }, work.CurrentTier())();
+        var earlyRun = Run(new JsonObject { ["cutoff"] = "2024-12-31" });
+        var earlyPhcr = earlyRun["map"]!["epi"]!["phcr"]!;
+        Assert.False(earlyPhcr["hasSufficientBaseline"]!.GetValue<bool>());
+        Assert.Equal("noBase", earlyPhcr["units"]![idx2]!["level"]!.GetValue<string>());
+    }
 }

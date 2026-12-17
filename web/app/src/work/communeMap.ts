@@ -31,7 +31,40 @@ type MapCommon = {
   communeKeys: string[][];
 };
 
-export type EpiMap = MapCommon & { metrics: MapMetric[] };
+export type PhcrMapLevel = "red" | "yellow" | "ok" | "noBase";
+
+export type PhcrMapUnit = {
+  level: PhcrMapLevel;
+  a: number;
+  b: number;
+  c: number;
+  x: number;
+  mean: number;
+  sd: number;
+  threshold: number;
+  meanPlusK: number;
+  excess: number;
+  monthT: number;
+  minMonthly: number | null;
+  primaryMet: boolean;
+  supplementMet: boolean;
+  criteriaStatus: string;
+};
+
+export type EpiMapPhcr = {
+  evalMonth: string;
+  evalYm: string;
+  windowAStart: string;
+  sdLabel: string;
+  excessOverMean: number;
+  hasSufficientBaseline: boolean;
+  baselineMessage: string;
+  red: number;
+  yellow: number;
+  units: PhcrMapUnit[];
+};
+
+export type EpiMap = MapCommon & { metrics: MapMetric[]; phcr?: EpiMapPhcr | null };
 export type QualityMap = MapCommon & { fields: MapQualityField[] };
 export type MapData = { epi: EpiMap | null; quality: QualityMap | null };
 
@@ -173,6 +206,65 @@ export const provincesLabel = (names: string[]) => (names.length <= 3 ? names.ma
 
 /** "11/2026" từ ngày ISO. */
 export const monthLabel = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+export const PHCR_METRIC_ID = "phcr";
+
+const ALERT_COLORS = {
+  red: "var(--color-map-alert-red)",
+  yellow: "var(--color-map-alert-yellow)",
+  ok: "var(--color-map-alert-ok)",
+  noBase: "var(--color-map-alert-nobase)",
+} as const;
+
+/** Màu của một xã trên bản đồ ở chế độ Cảnh báo dịch (PHCR). */
+export function phcrFill(phcr: EpiMapPhcr, i: number, inFilter: boolean): string {
+  if (!inFilter) return HATCH;
+  const u = phcr.units[i];
+  return u ? ALERT_COLORS[u.level] : NO_DATA;
+}
+
+/** Chú giải chế độ Cảnh báo dịch (PHCR) trên bản đồ dịch tễ. */
+export function phcrLegend(phcr: EpiMapPhcr, outside: boolean): LegendItem[] {
+  const k = Number.isInteger(phcr.excessOverMean) ? String(phcr.excessOverMean) : decimal(phcr.excessOverMean).replace(/,?0+$/, "");
+  const items: LegendItem[] = [
+    { fill: ALERT_COLORS.red, label: `Đỏ: X > μ+2σ & X > μ+${k}` },
+    { fill: ALERT_COLORS.yellow, label: "Vàng: tháng T ≥ ngưỡng tỉnh" },
+    { fill: ALERT_COLORS.ok, label: "Không vượt ngưỡng" },
+  ];
+  if (!phcr.hasSufficientBaseline) items.push({ fill: ALERT_COLORS.noBase, label: "Không đủ 48 tháng nền" });
+  if (outside) items.push({ fill: HATCH, label: "Ngoài bộ lọc địa bàn", pattern: true });
+  return items;
+}
+
+/** Xã/phường có cảnh báo Đỏ/Vàng (Đỏ trước, sau đó vượt TB, X, tháng T), tối đa n xã. */
+export function phcrTopUnits(phcr: EpiMapPhcr, inFilter: boolean[], n = 10): number[] {
+  const alerted: { i: number; u: PhcrMapUnit }[] = [];
+  for (let i = 0; i < phcr.units.length; i++) {
+    const u = phcr.units[i];
+    if (inFilter[i] && u && (u.level === "red" || u.level === "yellow")) {
+      alerted.push({ i, u });
+    }
+  }
+  alerted.sort(
+    (a, b) =>
+      (a.u.level === "red" ? 0 : 1) - (b.u.level === "red" ? 0 : 1) ||
+      b.u.excess - a.u.excess ||
+      b.u.x - a.u.x ||
+      b.u.monthT - a.u.monthT ||
+      a.i - b.i,
+  );
+  return alerted.slice(0, n).map((x) => x.i);
+}
+
+/** Dòng chú thích chi tiết thông số PHCR khi trỏ vào xã trên bản đồ. */
+export function phcrTooltipLines(u: PhcrMapUnit, evalMonth: string): [string, string] {
+  const fmt = (v: number) => (Number.isInteger(v) ? String(v) : decimal(v, 2).replace(/,?0+$/, ""));
+  const monthPart = `tháng ${evalMonth}=${formatNumber(u.monthT)} ca${u.minMonthly != null ? ` (≥${fmt(u.minMonthly)})` : ""}`;
+  return [
+    `X=${formatNumber(u.x)} ca · A/B/C=${formatNumber(u.a)}/${formatNumber(u.b)}/${formatNumber(u.c)} · TB=${fmt(u.mean)} · SD=${fmt(u.sd)}`,
+    `Ngưỡng TB+2SD=${fmt(u.threshold)} · ${monthPart} — ${u.criteriaStatus}`,
+  ];
+}
 
 /** Mười xã có giá trị lớn nhất (lớn hơn 0), giữ thứ tự xã khi bằng nhau. */
 export function topUnits(values: (number | null)[], n = 10): number[] {

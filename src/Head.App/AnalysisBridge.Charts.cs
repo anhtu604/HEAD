@@ -3,6 +3,8 @@ using Head.Domain.Js;
 using Head.Engine.Epi;
 using Head.Engine.Filters;
 using Head.Engine.Geo;
+using Head.Engine.Issues;
+using Head.Engine.Records;
 using Head.Engine.Reports;
 using Head.Engine.Tiers;
 using Head.Export.Pptx;
@@ -93,7 +95,8 @@ internal sealed partial class AnalysisBridge
     /// Trang bản đồ (<c>chartExcelMap</c>, <c>chartExcelRememberMap</c>): tiêu đề "thẻ — chỉ số", dòng trạng thái của bản đồ,
     /// bảng số theo xã trong bộ lọc địa bàn, ảnh do giao diện vẽ.
     /// </summary>
-    private static ChartSheet? MapSheet(MapResult? map, MapPicture? picture, bool quality, DateOnly today)
+    private static ChartSheet? MapSheet(
+        MapResult? map, MapPicture? picture, bool quality, DateOnly today, FilteredRecords? records = null, PhcrSettings? phcr = null)
     {
         if (map is null || picture is null)
         {
@@ -131,6 +134,49 @@ internal sealed partial class AnalysisBridge
 
             note = $"Tính trên dữ liệu thô còn sống theo Bộ lọc chung, ngày chốt {Kvpn.DateLabel(date)}. Màu phản ánh tỷ lệ của chỉ số đã chọn; "
                 + "không phải kết luận chất lượng chung. Không khôi phục được lịch sử trạng thái cư trú/điều trị.";
+        }
+        else if (picture.Metric == "phcr")
+        {
+            if (records is null || phcr is null)
+            {
+                throw new BridgeException("invalid_params", "Thiếu dữ liệu PHCR cho bản đồ cảnh báo dịch.");
+            }
+
+            var phcrCutoff = records.Cutoff ?? map.Latest ?? today;
+            var phcrResult = Phcr.EvaluateMap(
+                a, records.Analysis, phcrCutoff, phcr, Phcr.DefaultEvalMonth(phcrCutoff, records.Deduped, today));
+            label = "Cảnh báo dịch";
+            percent = false;
+            headers = new JsonArray("Tỉnh", "Xã", "A", "B", "C", "μ", "σ", "Ngưỡng", "X", "X−μ", "Ca tháng T", "Tiêu chí đạt");
+            static double? Round2(double v) => double.IsFinite(v) ? Math.Round(v * 100.0, MidpointRounding.AwayFromZero) / 100.0 : null;
+            for (var i = 0; i < units.Count; i++)
+            {
+                if (a.InFilter[i])
+                {
+                    var st = phcrResult.Communes[i].Counts;
+                    rows.Add(new JsonArray(
+                        units[i].Province.Name,
+                        units[i].Commune.Name,
+                        st.A,
+                        st.B,
+                        st.C,
+                        st.HasSufficientBaseline ? Round2(st.Mean) : null,
+                        st.HasSufficientBaseline ? Round2(st.Sd) : null,
+                        st.HasSufficientBaseline ? Round2(st.Threshold) : null,
+                        st.X,
+                        st.HasSufficientBaseline ? Round2(st.Excess) : null,
+                        st.MonthT,
+                        st.CriteriaStatus));
+                }
+            }
+
+            var provinces = units.Select(u => u.Province.Name).Distinct(StringComparer.Ordinal).Count();
+            var inFilter = a.InFilter.Count(f => f);
+            note = $"Tính tại {Kvpn.DateLabel(date)}. Đang hiển thị {provinces} Tỉnh/TP, {EpiCharts.W(inFilter)}/{EpiCharts.W(units.Count)} xã/phường trong bộ lọc."
+                + $" Cảnh báo PHCR ({Phcr.ProvinceSuggestionLabel}, tháng T = {phcrResult.Windows.T.Vi}, {phcrResult.SdLabel}, X > μ + {phcrResult.ExcessOverMean}): "
+                + $"{EpiCharts.W(phcrResult.Red)} xã Đỏ, {EpiCharts.W(phcrResult.Yellow)} xã Vàng."
+                + (!phcrResult.HasSufficientBaseline ? $" {phcrResult.InsufficientBaselineMessage}." : "")
+                + (a.Unmatched > 0 ? $" {EpiCharts.W(a.Unmatched)} hồ sơ chưa ghép được vào ranh giới xã (chưa xác định/khác tên)." : "");
         }
         else
         {
@@ -172,8 +218,8 @@ internal sealed partial class AnalysisBridge
 
     /// <summary>Tệp Excel biểu đồ của tuyến hiện tại.</summary>
     private static ExportFile ChartsExport(
-        LoadedAnalysis data, AnalysisRequest request, MapPicture? epiPicture, MapPicture? qualityPicture, DateOnly today, double createdUtcMs,
-        string? folder)
+        LoadedAnalysis data, AnalysisRequest request, PhcrSettings phcr, MapPicture? epiPicture, MapPicture? qualityPicture,
+        DateOnly today, double createdUtcMs, string? folder)
     {
         var (input, records, cutoff, period, selection, areaKeys) = ChartData(data, request, today);
         var sheets = EpiCharts.ExcelSpecs(input).Select(s => new ChartSheet(s)).ToList();
@@ -181,7 +227,9 @@ internal sealed partial class AnalysisBridge
         var deduped = data.Intake.DedupedRecords;
         var epiMap = epiPicture is null
             ? null
-            : MapSheet(CommuneMap.Epidemic(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, today), epiPicture, false, today);
+            : MapSheet(
+                CommuneMap.Epidemic(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, today),
+                epiPicture, false, today, records, phcr);
         var qualityMap = qualityPicture is null
             ? null
             : MapSheet(
@@ -232,9 +280,11 @@ internal sealed partial class AnalysisBridge
         DeckMap? map = null;
         if (epiPicture is not null)
         {
-            var metric = CommuneMap.Metrics.FirstOrDefault(m => m.Id == epiPicture.Metric)
-                ?? throw new BridgeException("invalid_params", "Chỉ số bản đồ không hợp lệ.");
-            map = new DeckMap(metric.Label, epiPicture.Png, epiPicture.Ratio);
+            var label = epiPicture.Metric == "phcr"
+                ? "Cảnh báo dịch (PHCR)"
+                : (CommuneMap.Metrics.FirstOrDefault(m => m.Id == epiPicture.Metric)
+                    ?? throw new BridgeException("invalid_params", "Chỉ số bản đồ không hợp lệ.")).Label;
+            map = new DeckMap(label, epiPicture.Png, epiPicture.Ratio);
         }
 
         var version = BridgeHost.AppVersion;

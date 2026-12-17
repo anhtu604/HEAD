@@ -15,6 +15,7 @@ import type {
   KvpnInputs,
 } from "../work/analysis";
 import type { MapData, MapScale, MapShapes } from "../work/communeMap";
+import type { PhcrParams } from "../work/issues";
 
 const COMMUNES = ["Phường An Lạc", "Phường Tân Phú", "Xã Bình Minh", "Phường Hòa Bình", "Xã Long Thạnh", "Xã Phước Hòa", "Phường Phú Lợi", "Xã Thạnh Mỹ", "Xã Đông Hưng", "Phường Bến Gỗ", "Xã Mỹ Lộc"];
 const ALIVE = [612, 548, 497, 431, 388, 352, 309, 287, 244, 198, 121];
@@ -66,6 +67,7 @@ export function mockAnalysis(
   kvpn?: KvpnInputs,
   missingCols: Set<string> = new Set(),
   popOverrides?: ReadonlyMap<string, number>,
+  phcr?: PhcrParams,
 ): AnalysisResult {
   const filter = q.filter ?? {};
   const province = tier?.area.provinceName ?? "Tỉnh An Hòa";
@@ -276,7 +278,7 @@ export function mockAnalysis(
         .sort((a, b) => b.flagged - a.flagged || b.alive - a.alive)
         .slice(0, 10),
     },
-    map: mockMap(province, k, filter.communeKey, cutoff),
+    map: mockMap(province, k, filter.communeKey, cutoff, phcr),
   };
 }
 
@@ -439,7 +441,7 @@ function mockScale(max: number): MapScale {
   return { step, labels, palette: labels.map((_, r) => (n === 1 ? 2 : Math.round((r * 4) / (n - 1)))) };
 }
 
-function mockMap(province: string, k: number, communeKeys: string[] | undefined, cutoff: string): MapData {
+function mockMap(province: string, k: number, communeKeys: string[] | undefined, cutoff: string, phcr?: PhcrParams): MapData {
   const keys = COMMUNES.map((c) => [`${province}|${c}`]);
   const inFilter = keys.map((key) => !communeKeys || communeKeys.length === 0 || communeKeys.includes(key[0]!));
   const per = (f: number) => ALIVE.map((v, i) => (inFilter[i] ? Math.round(v * f * Math.max(k, 0.05)) : null));
@@ -448,6 +450,61 @@ function mockMap(province: string, k: number, communeKeys: string[] | undefined,
     return { id, label, kind: "count" as const, values, scale: mockScale(Math.max(0, ...values.map((v) => v ?? 0))) };
   };
   const common = { key: "00", provinces: [province], unmatched: Math.round(37 * k), latest: cutoff, inFilter, communeKeys: keys };
+
+  const evalYm = phcr?.evalMonth || cutoff.slice(0, 7);
+  const [yy, mm] = evalYm.split("-").map(Number);
+  const evalMonth = `${String(mm).padStart(2, "0")}/${yy}`;
+  const aStart = new Date(Date.UTC(yy!, (mm ?? 1) - 1 - 47, 1));
+  const windowAStart = `${String(aStart.getUTCMonth() + 1).padStart(2, "0")}/${aStart.getUTCFullYear()}`;
+  const excessOverMean = phcr?.minExcess ?? 2;
+  const sdLabel = phcr?.sdMode === "population" ? "SD tổng thể (n)" : "SD mẫu (n−1)";
+  const hasSufficientBaseline = cutoff >= "2024-01-01";
+  const provKey = province.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/^(?:tinh|thanh pho|tp\.?)\s+/, "").trim();
+  const minMonthly = phcr?.minMonthlyByProvince && provKey in phcr.minMonthlyByProvince ? (phcr.minMonthlyByProvince[provKey] ?? null) : 3;
+
+  const units = COMMUNES.map((_, idx) => {
+    const isRed = hasSufficientBaseline && idx === 0;
+    const isYellow = !isRed && minMonthly !== null && idx === 2;
+    const a = isRed ? 5 : isYellow ? 3 : Math.max(1, Math.round(ALIVE[idx]! * 0.03 * k));
+    const b = isRed ? 6 : isYellow ? 4 : Math.max(1, Math.round(ALIVE[idx]! * 0.032 * k));
+    const c = isRed ? 8 : isYellow ? 3 : Math.max(1, Math.round(ALIVE[idx]! * 0.034 * k));
+    const mean = (a + b + c) / 3;
+    const varSum = (a - mean) ** 2 + (b - mean) ** 2 + (c - mean) ** 2;
+    const sd = Math.sqrt(varSum / (phcr?.sdMode === "population" ? 3 : 2));
+    const threshold = mean + 2 * sd;
+    const meanPlusK = mean + excessOverMean;
+    const x = isRed ? 14 : isYellow ? 5 : Math.round(mean);
+    const monthT = isRed ? 2 : isYellow ? Math.max(3, minMonthly ?? 3) : 1;
+    const level: "red" | "yellow" | "ok" | "noBase" = isRed ? "red" : isYellow ? "yellow" : hasSufficientBaseline ? "ok" : "noBase";
+    const criteriaStatus = isRed
+      ? `Chính`
+      : isYellow
+        ? `Bổ sung`
+        : hasSufficientBaseline
+          ? "Không"
+          : `Không đủ nền`;
+    return {
+      level,
+      a,
+      b,
+      c,
+      x,
+      mean,
+      sd,
+      threshold,
+      meanPlusK,
+      excess: x - mean,
+      monthT,
+      minMonthly,
+      primaryMet: isRed,
+      supplementMet: isYellow || (isRed && minMonthly !== null && monthT >= minMonthly),
+      criteriaStatus,
+    };
+  });
+
+  const red = units.filter((u, i) => inFilter[i] && u.level === "red").length;
+  const yellow = units.filter((u, i) => inFilter[i] && u.level === "yellow").length;
+
   return {
     epi: {
       ...common,
@@ -464,6 +521,18 @@ function mockMap(province: string, k: number, communeKeys: string[] | undefined,
         count("vlSuppressed", "Có tải lượng virus dưới 1.000", 0.8),
         count("late12", "Chẩn đoán muộn trong 12 tháng gần nhất", 0.012),
       ],
+      phcr: {
+        evalMonth,
+        evalYm,
+        windowAStart,
+        sdLabel,
+        excessOverMean,
+        hasSufficientBaseline,
+        baselineMessage: hasSufficientBaseline ? "" : `Không đủ 48 tháng dữ liệu nền (cần từ ${windowAStart})`,
+        red,
+        yellow,
+        units,
+      },
     },
     quality: {
       ...common,

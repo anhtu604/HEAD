@@ -2,7 +2,21 @@
 // theo xã thành SVG rời (bản đồ, khung riêng của đảo xa, tên quần đảo, chú giải) rồi chuyển sang PNG trên canvas, như hàm ga()
 // của HEAD 1.0; cách vẽ như bản đồ trên màn (mapStrokes, concept BanDoToanQuoc). Ảnh luôn dùng màu của giao diện sáng để in
 // và trình chiếu rõ, kể cả khi người dùng đang ở giao diện tối.
-import { HATCH, mapStrokes, metricFill, metricLegend, qualityFill, qualityLegend, type EpiMap, type LegendItem, type MapShapes, type QualityMap } from "./communeMap";
+import {
+  HATCH,
+  PHCR_METRIC_ID,
+  mapStrokes,
+  metricFill,
+  metricLegend,
+  phcrFill,
+  phcrLegend,
+  qualityFill,
+  qualityLegend,
+  type EpiMap,
+  type LegendItem,
+  type MapShapes,
+  type QualityMap,
+} from "./communeMap";
 
 /** Chỉ số đang chọn của hai bản đồ (màn Tình hình dịch, Chất lượng dữ liệu); ảnh xuất vẽ đúng chỉ số này. */
 export type MapChoice = { epi: string; quality: string };
@@ -24,6 +38,10 @@ export const LIGHT_COLORS: Readonly<Record<string, string>> = {
   "--color-r3": "#ffd27a",
   "--color-r4": "#f59e5b",
   "--color-r5": "#d9534f",
+  "--color-map-alert-red": "#c62828",
+  "--color-map-alert-yellow": "#e6a100",
+  "--color-map-alert-ok": "#e8f3ec",
+  "--color-map-alert-nobase": "#dfe5ec",
   "--color-map-empty": "#f3f6f9",
   "--color-map-nodata": "#e3e8ee",
   "--color-map-hatch": "#eef1f4",
@@ -163,10 +181,16 @@ export async function svgToPng(svg: string, width: number, height: number, pixel
   return { png: url.slice(url.indexOf(",") + 1), ratio: h / pixels };
 }
 
-/** Ảnh bản đồ dịch tễ theo chỉ số đã chọn; null khi không có bản đồ. */
+/** Ảnh bản đồ dịch tễ theo chỉ số đã chọn (hoặc chế độ Cảnh báo dịch PHCR); null khi không có bản đồ. */
 export async function epiMapPicture(map: EpiMap | null, shapes: MapShapes | null, metricId: string): Promise<MapPicture | null> {
-  const metric = map?.metrics.find((m) => m.id === metricId) ?? map?.metrics[0];
-  if (!map || !shapes || !metric) return null;
+  if (!map || !shapes) return null;
+  if (metricId === PHCR_METRIC_ID && map.phcr) {
+    const fills = map.inFilter.map((f, i) => phcrFill(map.phcr!, i, f));
+    const { svg, width, height } = mapSvg(shapes, fills, phcrLegend(map.phcr, map.inFilter.some((f) => !f)));
+    return { metric: PHCR_METRIC_ID, ...(await svgToPng(svg, width, height)) };
+  }
+  const metric = map.metrics.find((m) => m.id === metricId) ?? map.metrics[0];
+  if (!metric) return null;
   const fills = map.inFilter.map((f, i) => metricFill(metric, i, f));
   const { svg, width, height } = mapSvg(shapes, fills, metricLegend(metric, map.inFilter.some((f) => !f)));
   return { metric: metric.id, ...(await svgToPng(svg, width, height)) };

@@ -1,17 +1,22 @@
-// Thẻ bản đồ theo xã của màn Tình hình dịch (11 chỉ số, concept đã duyệt) và Chất lượng dữ liệu (4 chỉ số chất lượng),
-// kèm danh sách xã có giá trị cao nhất cho bản đồ chất lượng. Bấm vào xã để lọc theo xã (trừ tuyến xã).
-import { useCallback, useMemo } from "react";
+// Thẻ bản đồ theo xã của màn Tình hình dịch (11 chỉ số + chế độ Cảnh báo dịch PHCR) và Chất lượng dữ liệu (4 chỉ số chất
+// lượng), kèm danh sách xã có giá trị cao nhất hoặc đang cảnh báo PHCR. Bấm vào xã để lọc theo xã (trừ tuyến xã).
+import { useCallback, useMemo, useRef } from "react";
 import type { Bridge } from "../../bridge";
 import { MapLegend, MapView, useMapShapes } from "../../ui/CommuneMap";
 import { Card } from "../../ui/controls";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
-import { setFilter, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
+import { decimal, setFilter, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
 import {
+  PHCR_METRIC_ID,
   formatMapValue,
   insetNote,
   metricFill,
   metricLegend,
   monthLabel,
+  phcrFill,
+  phcrLegend,
+  phcrTooltipLines,
+  phcrTopUnits,
   provincesLabel,
   qualityFill,
   qualityLegend,
@@ -32,6 +37,8 @@ type Props = {
   canFilter: boolean;
   className?: string;
 };
+
+const plain = (n: number) => (Number.isInteger(n) ? String(n) : decimal(n, 2).replace(/,?0+$/, ""));
 
 /** Lọc theo xã khi bấm: dùng chung cho hai bản đồ. */
 function usePick(map: EpiMap | QualityMap | null, query: AnalysisQuery, update: Props["update"], canFilter: boolean) {
@@ -59,9 +66,18 @@ const unitName = (s: MapShapes, i: number, many: boolean) => {
 export function EpiMapCard({ bridge, result, query, update, canFilter, className = "", metricId, onMetric }: Props & { metricId: string; onMetric: (id: string) => void }) {
   const map = result.map.epi;
   const { shapes, error } = useMapShapes(bridge, map?.key ?? null);
-  const metric = map?.metrics.find((m) => m.id === metricId) ?? map?.metrics[0];
+  const lastMetricRef = useRef(metricId !== PHCR_METRIC_ID ? metricId : (map?.metrics[0]?.id ?? "cumulative"));
+  if (metricId !== PHCR_METRIC_ID) lastMetricRef.current = metricId;
+
+  const phcr = map?.phcr ?? null;
+  const isPhcr = metricId === PHCR_METRIC_ID && Boolean(phcr);
+  const metric = map?.metrics.find((m) => m.id === (isPhcr ? lastMetricRef.current : metricId)) ?? map?.metrics[0];
   const { pickable, picked, onPick } = usePick(map, query, update, canFilter);
-  const fills = useMemo(() => (map && metric ? map.inFilter.map((f, i) => metricFill(metric, i, f)) : []), [map, metric]);
+  const fills = useMemo(() => {
+    if (!map) return [];
+    if (isPhcr && phcr) return map.inFilter.map((f, i) => phcrFill(phcr, i, f));
+    return metric ? map.inFilter.map((f, i) => metricFill(metric, i, f)) : [];
+  }, [map, isPhcr, phcr, metric]);
 
   if (!map || !metric) {
     return (
@@ -77,19 +93,36 @@ export function EpiMapCard({ bridge, result, query, update, canFilter, className
       title="Bản đồ theo xã, phường"
       className={className}
       aside={
-        <PillMenu caption="Chỉ số" value={metric.label} width={340} align="right">
-          {(close) => (
-            <ChoiceList
-              label="Chỉ số của bản đồ"
-              options={map.metrics}
-              value={metric.id}
-              onPick={(id) => {
-                onMetric(id);
-                close();
-              }}
-            />
-          )}
-        </PillMenu>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {phcr ? (
+            <button
+              type="button"
+              aria-pressed={isPhcr}
+              onClick={() => onMetric(isPhcr ? lastMetricRef.current : PHCR_METRIC_ID)}
+              className={`press inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-pill px-3.5 text-body font-semibold transition-colors ${
+                isPhcr
+                  ? "bg-alarm-wash text-alarm shadow-[inset_0_0_0_1.5px_var(--color-alarm)]"
+                  : "bg-surface text-muted shadow-[inset_0_0_0_1px_var(--color-edge)] hover:text-ink hover:shadow-[inset_0_0_0_1px_var(--color-warn)]"
+              }`}
+            >
+              <span aria-hidden>⚠</span>
+              <span>Cảnh báo dịch</span>
+            </button>
+          ) : null}
+          <PillMenu caption="Chỉ số" value={isPhcr ? "Cảnh báo dịch (PHCR)" : metric.label} width={340} align="right">
+            {(close) => (
+              <ChoiceList
+                label="Chỉ số của bản đồ"
+                options={map.metrics}
+                value={isPhcr ? "" : metric.id}
+                onPick={(id) => {
+                  onMetric(id);
+                  close();
+                }}
+              />
+            )}
+          </PillMenu>
+        </div>
       }
     >
       <MapBody shapes={shapes} error={error}>
@@ -97,23 +130,45 @@ export function EpiMapCard({ bridge, result, query, update, canFilter, className
           <MapView
             shapes={s}
             fills={fills}
-            label={`Bản đồ theo xã, phường, ${provincesLabel(map.provinces)}: ${metric.label}`}
+            label={`Bản đồ theo xã, phường, ${provincesLabel(map.provinces)}: ${isPhcr ? "Cảnh báo dịch (PHCR)" : metric.label}`}
             pickable={pickable}
             picked={picked}
             onPick={onPick}
-            tip={(i) => (
-              <span className="flex flex-col gap-0.5">
-                <span className="font-semibold text-ink">{unitName(s, i, many)}</span>
-                <span>{map.inFilter[i] ? formatMapValue(metric.values[i] ?? null, metric.kind) : "Ngoài bộ lọc địa bàn"}</span>
-              </span>
-            )}
+            tip={(i) => {
+              if (!map.inFilter[i]) {
+                return (
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-semibold text-ink">{unitName(s, i, many)}</span>
+                    <span>Ngoài bộ lọc địa bàn</span>
+                  </span>
+                );
+              }
+              if (isPhcr && phcr && phcr.units[i]) {
+                const [l1, l2] = phcrTooltipLines(phcr.units[i]!, phcr.evalMonth);
+                return (
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-semibold text-ink">{unitName(s, i, many)}</span>
+                    <span>{l1}</span>
+                    <span className="text-muted">{l2}</span>
+                  </span>
+                );
+              }
+              return (
+                <span className="flex flex-col gap-0.5">
+                  <span className="font-semibold text-ink">{unitName(s, i, many)}</span>
+                  <span>{formatMapValue(metric.values[i] ?? null, metric.kind)}</span>
+                </span>
+              );
+            }}
           />
         )}
       </MapBody>
-      <MapLegend items={metricLegend(metric, outside)} />
+      <MapLegend items={isPhcr && phcr ? phcrLegend(phcr, outside) : metricLegend(metric, outside)} />
       <MapNotes
         notes={[
-          `Dữ liệu đã lọc trùng, theo Bộ lọc chung · tháng đánh giá ${monthLabel(map.latest)}${metric.id === "period" ? ` · kỳ ${result.period.label}` : ""}`,
+          isPhcr && phcr
+            ? `Cảnh báo PHCR (Theo dự thảo HD PHCR 01/12/2026 – chưa ban hành · tháng T = ${phcr.evalMonth} · ${phcr.sdLabel} · X > μ + ${plain(phcr.excessOverMean)}): ${formatNumber(phcr.red)} xã Đỏ, ${formatNumber(phcr.yellow)} xã Vàng${!phcr.hasSufficientBaseline ? ` · ${phcr.baselineMessage}` : ""}.`
+            : `Dữ liệu đã lọc trùng, theo Bộ lọc chung · tháng đánh giá ${monthLabel(map.latest)}${metric.id === "period" ? ` · kỳ ${result.period.label}` : ""}`,
           map.unmatched > 0 ? `${formatNumber(map.unmatched)} hồ sơ chưa ghép được vào ranh giới xã (chưa xác định hoặc khác tên).` : null,
           insetNote(shapes),
         ]}
@@ -237,14 +292,48 @@ export function QualityMapCards({
   );
 }
 
-/** Mười xã có giá trị cao nhất theo chỉ số đang vẽ trên bản đồ dịch tễ. */
+/** Mười xã có giá trị cao nhất theo chỉ số đang vẽ trên bản đồ dịch tễ, hoặc xã đang cảnh báo dịch (PHCR). */
 export function EpiMapTopCard({ bridge, result, metricId, className = "" }: { bridge: Bridge; result: AnalysisResult; metricId: string; className?: string }) {
   const map = result.map.epi;
   const { shapes } = useMapShapes(bridge, map?.key ?? null);
+  const phcr = map?.phcr ?? null;
+  const isPhcr = metricId === PHCR_METRIC_ID && Boolean(phcr);
   const metric = map?.metrics.find((m) => m.id === metricId) ?? map?.metrics[0];
-  if (!map || !metric) return null;
+  if (!map || (!isPhcr && !metric)) return null;
+
   const many = map.provinces.length > 1;
-  const top = topUnits(metric.values);
+  if (isPhcr && phcr) {
+    const alerted = phcrTopUnits(phcr, map.inFilter);
+    return (
+      <Card title="Xã, phường cảnh báo dịch (PHCR)" className={className}>
+        {alerted.length === 0 ? <span className="text-body text-muted">Không có xã, phường nào vượt ngưỡng cảnh báo dịch.</span> : null}
+        <div className="flex flex-col">
+          {alerted.map((i, n) => {
+            const u = phcr.units[i]!;
+            const isRed = u.level === "red";
+            return (
+              <div key={i} className="flex items-baseline gap-2.5 border-b border-divider py-2 last:border-b-0">
+                <span className="w-[18px] text-footnote text-muted">{n + 1}</span>
+                <span className="flex-1 text-callout">
+                  {shapes ? shapes.units[i]?.name : ""}
+                  {many && shapes ? <span className="text-footnote text-muted"> · {shapes.units[i]?.province}</span> : null}
+                </span>
+                <span className={`text-callout font-semibold ${isRed ? "text-alarm" : "text-warn"}`}>
+                  {isRed ? `Đỏ · ${formatNumber(u.x)} ca` : `Vàng · T:${formatNumber(u.monthT)}`}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        <span className="text-footnote text-muted">
+          Tháng T = {phcr.evalMonth} · {phcr.sdLabel}
+          {!phcr.hasSufficientBaseline ? ` · ${phcr.baselineMessage}` : ""}
+        </span>
+      </Card>
+    );
+  }
+
+  const top = topUnits(metric!.values);
   return (
     <Card title="Xã, phường cao nhất theo bản đồ" className={className}>
       {top.length === 0 ? <span className="text-body text-muted">Không có xã, phường nào có số liệu của chỉ số này.</span> : null}
@@ -256,11 +345,11 @@ export function EpiMapTopCard({ bridge, result, metricId, className = "" }: { br
               {shapes ? shapes.units[i]?.name : ""}
               {many && shapes ? <span className="text-footnote text-muted"> · {shapes.units[i]?.province}</span> : null}
             </span>
-            <span className="text-callout font-semibold">{formatMapValue(metric.values[i] ?? null, metric.kind)}</span>
+            <span className="text-callout font-semibold">{formatMapValue(metric!.values[i] ?? null, metric!.kind)}</span>
           </div>
         ))}
       </div>
-      <span className="text-footnote text-muted">{metric.label}</span>
+      <span className="text-footnote text-muted">{metric!.label}</span>
     </Card>
   );
 }

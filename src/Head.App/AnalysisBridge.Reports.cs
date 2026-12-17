@@ -261,7 +261,7 @@ internal sealed partial class AnalysisBridge
                     file = Nd30Export(data, request, phcr, word, header, today, created, folder);
                     break;
                 case "analysis.exportCharts":
-                    file = ChartsExport(data, request, epiPicture, qualityPicture, today, created, folder);
+                    file = ChartsExport(data, request, phcr, epiPicture, qualityPicture, today, created, folder);
                     break;
                 case "analysis.exportSlides":
                     file = SlidesExport(data, request, epiPicture, today, created, folder);

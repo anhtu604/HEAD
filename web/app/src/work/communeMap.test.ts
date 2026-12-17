@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { countClass, metricFill, percentLevel, qualityLevel, toggleCommune, topUnits, HATCH, NO_DATA, EMPTY, type MapMetric } from "./communeMap";
+import {
+  EMPTY,
+  HATCH,
+  NO_DATA,
+  countClass,
+  metricFill,
+  percentLevel,
+  phcrFill,
+  phcrLegend,
+  phcrTooltipLines,
+  phcrTopUnits,
+  qualityLevel,
+  toggleCommune,
+  topUnits,
+  type EpiMapPhcr,
+  type MapMetric,
+} from "./communeMap";
 
 // Thang đếm ca cho giá trị lớn nhất 101 (ti của HEAD 1.0, Engine MapScale): bước 25, 5 lớp.
 const scale = { step: 25, labels: ["1–25 ca", "26–50 ca", "51–75 ca", "76–100 ca", "101–125 ca"], palette: [0, 1, 2, 3, 4] };
@@ -35,5 +51,57 @@ describe("bản đồ theo xã", () => {
     expect(toggleCommune(["T|A"], ["T|A"])).toEqual([]);
     expect(toggleCommune(["T|B"], ["T|A"])).toEqual(["T|A"]);
     expect(toggleCommune(["T|B"], [])).toEqual(["T|B"]);
+  });
+
+  it("C08: tô màu PHCR, chú giải, xếp thứ tự xã cảnh báo và dòng chú thích", () => {
+    const unit = (level: "red" | "yellow" | "ok" | "noBase", excess = 0, x = 1, monthT = 0) => ({
+      level,
+      a: 1,
+      b: 1,
+      c: 1,
+      x,
+      mean: 1,
+      sd: 0,
+      threshold: 1,
+      meanPlusK: 3,
+      excess,
+      monthT,
+      minMonthly: 3,
+      primaryMet: level === "red",
+      supplementMet: level === "yellow",
+      criteriaStatus: level === "red" ? "Đỏ" : level === "yellow" ? "Vàng" : "Không",
+    });
+    const phcr: EpiMapPhcr = {
+      evalMonth: "11/2026",
+      evalYm: "2026-11",
+      windowAStart: "12/2022",
+      sdLabel: "SD mẫu (n−1)",
+      excessOverMean: 2,
+      hasSufficientBaseline: false,
+      baselineMessage: "Không đủ 48 tháng nền",
+      red: 1,
+      yellow: 1,
+      units: [unit("yellow", 1, 2, 4), unit("ok"), unit("red", 6, 8, 2), unit("noBase")],
+    };
+    expect(phcrFill(phcr, 0, true)).toBe("var(--color-map-alert-yellow)");
+    expect(phcrFill(phcr, 1, true)).toBe("var(--color-map-alert-ok)");
+    expect(phcrFill(phcr, 2, true)).toBe("var(--color-map-alert-red)");
+    expect(phcrFill(phcr, 3, true)).toBe("var(--color-map-alert-nobase)");
+    expect(phcrFill(phcr, 2, false)).toBe(HATCH);
+
+    expect(phcrLegend(phcr, true).map((l) => l.label)).toEqual([
+      "Đỏ: X > μ+2σ & X > μ+2",
+      "Vàng: tháng T ≥ ngưỡng tỉnh",
+      "Không vượt ngưỡng",
+      "Không đủ 48 tháng nền",
+      "Ngoài bộ lọc địa bàn",
+    ]);
+    expect(phcrTopUnits(phcr, [true, true, true, true])).toEqual([2, 0]);
+    expect(phcrTopUnits(phcr, [true, true, false, true])).toEqual([0]);
+
+    const [l1, l2] = phcrTooltipLines(phcr.units[2]!, "11/2026");
+    expect(l1).toContain("X=8 ca");
+    expect(l1).toContain("A/B/C=1/1/1");
+    expect(l2).toContain("tháng 11/2026=2 ca (≥3)");
   });
 });

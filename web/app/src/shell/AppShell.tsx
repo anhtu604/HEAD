@@ -481,7 +481,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   onMetric={(epi) => setMapChoice((c) => ({ ...c, epi }))}
                 />
               ) : screen === "issues" ? (
-                <Issues bridge={bridge} tier={tier} query={analysis.query} />
+                <Issues bridge={bridge} tier={tier} query={analysis.query} onPhcrChanged={analysis.refresh} />
               ) : screen === "reports" ? (
                 <Reports bridge={bridge} result={result} query={analysis.query} mapChoice={mapChoice} />
               ) : (

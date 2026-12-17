@@ -15,6 +15,10 @@ describe("ảnh bản đồ để xuất", () => {
 
   it("đổi biến CSS sang mã màu, mẫu gạch chéo sang mẫu trong ảnh", () => {
     expect(lightFill("var(--color-q3)")).toBe("#7fbbe6");
+    expect(lightFill("var(--color-map-alert-red)")).toBe("#c62828");
+    expect(lightFill("var(--color-map-alert-yellow)")).toBe("#e6a100");
+    expect(lightFill("var(--color-map-alert-ok)")).toBe("#e8f3ec");
+    expect(lightFill("var(--color-map-alert-nobase)")).toBe("#dfe5ec");
     expect(lightFill(EMPTY)).toBe("#f3f6f9");
     expect(lightFill(NO_DATA)).toBe("#e3e8ee");
     expect(lightFill(HATCH)).toBe("url(#h)");

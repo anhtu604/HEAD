@@ -9,6 +9,7 @@ using Head.Engine.Epi;
 using Head.Engine.Filters;
 using Head.Engine.Geo;
 using Head.Engine.Intake;
+using Head.Engine.Issues;
 using Head.Engine.Quality;
 using Head.Engine.Records;
 using Head.Engine.Reports;
@@ -212,7 +213,7 @@ internal sealed partial class AnalysisBridge
                 "analysis.reports" => Reports(token, data, request, today),
                 "analysis.embedCode" => EmbedCode(data, request, embed.Title, embed.Options, today),
                 "analysis.dedupGroups" => DedupGroups(data, request, dedupAsk!, today),
-                _ => Run(data, request, today),
+                _ => Run(data, request, phcr, today),
             };
             scope.EnsureValid(token);
             return result;
@@ -380,7 +381,7 @@ internal sealed partial class AnalysisBridge
         return (records, cutoff, period, selection, areaKeys);
     }
 
-    private static JsonObject Run(LoadedAnalysis data, AnalysisRequest request, DateOnly today)
+    private static JsonObject Run(LoadedAnalysis data, AnalysisRequest request, PhcrSettings phcr, DateOnly today)
     {
         var tier = data.Tier;
         var intake = data.Intake;
@@ -409,17 +410,18 @@ internal sealed partial class AnalysisBridge
             ["filters"] = FiltersJson(data, selection, areaKeys),
             ["epi"] = epi,
             ["quality"] = QualityJson(intake, records, summary, period, cutoff),
-            ["map"] = MapJson(data, records, selection, today),
+            ["map"] = MapJson(data, records, selection, phcr, today),
         };
     }
 
     /// <summary>
     /// Số liệu bản đồ theo xã của màn Tình hình dịch và Chất lượng dữ liệu, theo thứ tự xã của <c>analysis.mapShapes</c>
-    /// cùng khóa: xã trong bộ lọc địa bàn, khóa "Tỉnh|Xã" của hồ sơ trong xã (bấm xã để lọc), giá trị từng chỉ số và thang
-    /// màu của chỉ số đếm ca. Null khi không ghép được tỉnh nào vào địa giới.
+    /// cùng khóa: xã trong bộ lọc địa bàn, khóa "Tỉnh|Xã" của hồ sơ trong xã (bấm xã để lọc), giá trị từng chỉ số, thang
+    /// màu của chỉ số đếm ca và trạng thái cảnh báo dịch PHCR. Null khi không ghép được tỉnh nào vào địa giới.
     /// </summary>
     private static JsonObject MapJson(
-        LoadedAnalysis data, FilteredRecords records, IReadOnlyDictionary<string, IReadOnlySet<string>> selection, DateOnly today)
+        LoadedAnalysis data, FilteredRecords records, IReadOnlyDictionary<string, IReadOnlySet<string>> selection,
+        PhcrSettings phcr, DateOnly today)
     {
         var deduped = data.Intake.DedupedRecords;
         var epi = CommuneMap.Epidemic(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, today);
@@ -482,6 +484,45 @@ internal sealed partial class AnalysisBridge
 
                 return (JsonNode?)o;
             }));
+
+            var phcrCutoff = records.Cutoff ?? epi!.Latest ?? today;
+            var phcrResult = Phcr.EvaluateMap(
+                epi!.Assignment, records.Analysis, phcrCutoff, phcr, Phcr.DefaultEvalMonth(phcrCutoff, records.Deduped, today));
+            epiJson["phcr"] = new JsonObject
+            {
+                ["evalMonth"] = phcrResult.Windows.T.Vi,
+                ["evalYm"] = phcrResult.Windows.T.Ym,
+                ["windowAStart"] = phcrResult.Windows.AStart.Vi,
+                ["sdLabel"] = phcrResult.SdLabel,
+                ["excessOverMean"] = phcrResult.ExcessOverMean,
+                ["hasSufficientBaseline"] = phcrResult.HasSufficientBaseline,
+                ["baselineMessage"] = phcrResult.InsufficientBaselineMessage,
+                ["red"] = phcrResult.Red,
+                ["yellow"] = phcrResult.Yellow,
+                ["units"] = Array(phcrResult.Communes.Select(item =>
+                {
+                    var c = item.Counts;
+                    var level = c.Level ?? (c.HasSufficientBaseline ? "ok" : "noBase");
+                    return (JsonNode?)new JsonObject
+                    {
+                        ["level"] = level,
+                        ["a"] = c.A,
+                        ["b"] = c.B,
+                        ["c"] = c.C,
+                        ["x"] = c.X,
+                        ["mean"] = c.Mean,
+                        ["sd"] = c.Sd,
+                        ["threshold"] = c.Threshold,
+                        ["meanPlusK"] = c.MeanPlusK,
+                        ["excess"] = c.Excess,
+                        ["monthT"] = c.MonthT,
+                        ["minMonthly"] = c.MinMonthly,
+                        ["primaryMet"] = c.PrimaryMet,
+                        ["supplementMet"] = c.SupplementMet,
+                        ["criteriaStatus"] = c.CriteriaStatus,
+                    };
+                })),
+            };
         }
 
         var qualityJson = Common(quality);
