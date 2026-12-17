@@ -158,7 +158,7 @@ internal sealed partial class AnalysisBridge
         new HashSet<string>(StringComparer.Ordinal)
         {
             "analysis.exportReport", "analysis.exportQuality", "analysis.exportDedup", "analysis.exportNd30", "analysis.exportCharts",
-            "analysis.exportSlides", "analysis.exportEmbed", "analysis.exportDedupDecisions",
+            "analysis.exportSlides", "analysis.exportEmbed", "analysis.exportDedupDecisions", "analysis.exportTt07",
         };
 
     /// <summary>
@@ -194,15 +194,20 @@ internal sealed partial class AnalysisBridge
                 : throw new BridgeException("invalid_params", "Mục danh sách không hợp lệ.");
         }
 
-        // Báo cáo NĐ30: Word hoặc Excel; thể thức chỉ dùng cho báo cáo tuyến (tuyến xã không có hộp thoại thể thức).
+        // Báo cáo NĐ30 & Phụ lục 4 TT07: Word hoặc Excel; thể thức sửa được và giữ theo tuyến trong phiên.
         var word = false;
         Nd30Header? header = null;
-        if (method == "analysis.exportNd30")
+        Tt07Period? tt07Period = null;
+        if (method is "analysis.exportNd30" or "analysis.exportTt07")
         {
             word = p?["format"] is JsonValue fv && fv.TryGetValue<string>(out var format) && format is "docx" or "xlsx"
                 ? format == "docx"
                 : throw new BridgeException("invalid_params", "Định dạng tệp không hợp lệ.");
-            header = IsCommune(tier) ? null : Nd30Header.Parse(p?["header"]);
+            header = method == "analysis.exportNd30" && IsCommune(tier) ? null : Nd30Header.Parse(p?["header"]);
+            if (method == "analysis.exportTt07")
+            {
+                tt07Period = ParseTt07Period(p?["tt07Period"]);
+            }
         }
 
         // Biểu đồ Excel: tùy chọn only lọc đúng 1 biểu đồ (22 mã) hoặc 1 bản đồ (mapSvg / qmapSvg).
@@ -239,12 +244,19 @@ internal sealed partial class AnalysisBridge
         var token = scope.Capture();
         var db = scope.Database(token);
 
+        var tt07Options = Tt07Options.Default;
+        if (method == "analysis.exportTt07")
+        {
+            var savedTt07 = ReadTt07Options(db, tier);
+            tt07Options = p?["options"] is { } optNode ? ParseTt07OptionsStrict(optNode, savedTt07) : savedTt07;
+        }
+
         // Thể thức gửi kèm được giữ cho lần sau; không gửi thì dùng thể thức đã giữ (như HEAD 1.0).
         if (header is not null)
         {
             SaveHeader(token, tier, header);
         }
-        else if (method == "analysis.exportNd30" && !IsCommune(tier))
+        else if ((method == "analysis.exportNd30" && !IsCommune(tier)) || method == "analysis.exportTt07")
         {
             header = SavedHeader(token, tier);
         }
@@ -276,6 +288,9 @@ internal sealed partial class AnalysisBridge
                     break;
                 case "analysis.exportNd30":
                     file = Nd30Export(data, request, phcr, word, header, today, created, folder);
+                    break;
+                case "analysis.exportTt07":
+                    file = Tt07ExportFile(data, request, tt07Period, tt07Options, word, header, today, created, folder);
                     break;
                 case "analysis.exportCharts":
                     file = ChartsExport(data, request, phcr, onlyChart, epiPicture, qualityPicture, today, created, folder);

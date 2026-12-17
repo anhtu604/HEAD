@@ -233,7 +233,7 @@ internal sealed partial class AnalysisBridge
                 "analysis.reports" => Reports(token, data, request, today),
                 "analysis.embedCode" => EmbedCode(data, request, embed.Title, embed.Options, today),
                 "analysis.dedupGroups" => DedupGroups(data, request, dedupAsk!, today),
-                "analysis.tt07" => Tt07(data, request, tt07Period, tt07Options, today),
+                "analysis.tt07" => Tt07(token, data, request, tt07Period, tt07Options, today),
                 _ => Run(data, request, phcr, today),
             };
             scope.EnsureValid(token);

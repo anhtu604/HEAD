@@ -4,6 +4,7 @@ using Head.Data;
 using Head.Engine.Filters;
 using Head.Engine.Reports;
 using Head.Engine.Tiers;
+using Head.Export.Reports;
 
 namespace Head.App;
 
@@ -207,7 +208,10 @@ internal sealed partial class AnalysisBridge
     private static JsonObject Tt07ResultJson(
         Tt07Result result,
         IReadOnlyList<int> availableYears,
-        IReadOnlyList<(string Label, string Value)> filters)
+        IReadOnlyList<(string Label, string Value)> filters,
+        Tier? tier,
+        Nd30Header? savedHeader,
+        double createdUtcMs)
     {
         static JsonObject RowJson(Tt07Row row) => new()
         {
@@ -232,6 +236,20 @@ internal sealed partial class AnalysisBridge
             ["rows"] = Array(sec.Rows.Select(r => (JsonNode?)RowJson(r))),
         };
 
+        var def = Tt07Export.DefaultHeader(tier);
+        var defaultsObj = new JsonObject
+        {
+            ["parentAgency"] = def.Parent,
+            ["issuingAgency"] = def.Unit,
+            ["signerTitle"] = def.Signer,
+        };
+        var headerObj = new JsonObject
+        {
+            ["parentAgency"] = savedHeader is { ParentAgency.Length: > 0 } ? savedHeader.ParentAgency : def.Parent,
+            ["issuingAgency"] = savedHeader is { IssuingAgency.Length: > 0 } ? savedHeader.IssuingAgency : def.Unit,
+            ["signerTitle"] = savedHeader is { SignerTitle.Length: > 0 } ? savedHeader.SignerTitle : def.Signer,
+        };
+
         return new JsonObject
         {
             ["period"] = new JsonObject
@@ -246,6 +264,11 @@ internal sealed partial class AnalysisBridge
             ["dataCutoff"] = Iso(result.DataCutoff),
             ["effectiveCutoff"] = Iso(result.EffectiveCutoff),
             ["cutoffDisplay"] = result.EffectiveCutoff.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+            ["recipient"] = Tt07Export.Recipient(tier),
+            ["docx"] = Tt07Export.FileName(result.Period, createdUtcMs, "docx"),
+            ["xlsx"] = Tt07Export.FileName(result.Period, createdUtcMs, "xlsx"),
+            ["header"] = headerObj,
+            ["headerDefaults"] = defaultsObj,
             ["options"] = Tt07OptionsJson(result.Options),
             ["defaults"] = Tt07OptionsJson(Tt07Options.Default),
             ["formulaDescriptions"] = Array(result.FormulaDescriptions.Select(d => (JsonNode?)d)),
@@ -259,9 +282,31 @@ internal sealed partial class AnalysisBridge
         };
     }
 
-    private static JsonObject Tt07(LoadedAnalysis data, AnalysisRequest request, Tt07Period? period, Tt07Options options, DateOnly today)
+    private JsonObject Tt07(
+        SessionToken token, LoadedAnalysis data, AnalysisRequest request, Tt07Period? period, Tt07Options options, DateOnly today)
     {
         var (result, years, filters) = ComputeTt07(data, request, period, options, today);
-        return Tt07ResultJson(result, years, filters);
+        var created = time.GetUtcNow().ToUnixTimeMilliseconds();
+        return Tt07ResultJson(result, years, filters, data.Tier, SavedHeader(token, data.Tier), created);
+    }
+
+    private static ExportFile Tt07ExportFile(
+        LoadedAnalysis data,
+        AnalysisRequest request,
+        Tt07Period? period,
+        Tt07Options options,
+        bool word,
+        Nd30Header? header,
+        DateOnly today,
+        double createdUtcMs,
+        string? folder)
+    {
+        var (result, _, filters) = ComputeTt07(data, request, period, options, today);
+        var ov = header is null ? null : new Tt07HeaderOverride(header.ParentAgency, header.IssuingAgency, header.SignerTitle);
+        var info = new Tt07ExportInfo(data.Tier, data.Info.FileName, filters, today, createdUtcMs, ov);
+        var ext = word ? "docx" : "xlsx";
+        var bytes = word ? Tt07Export.Docx(result, info) : Tt07Export.Xlsx(result, info);
+        var rowCount = result.Sections.Sum(s => s.Rows.Count);
+        return new ExportFile("tt07", Tt07Export.FileName(result.Period, createdUtcMs, ext), bytes, word ? 0 : 2, rowCount, folder);
     }
 }

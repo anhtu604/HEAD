@@ -1791,4 +1791,85 @@ public sealed class AnalysisBridgeTests : IDisposable
                 ["tt07Period"] = new JsonObject { ["kind"] = "month", ["year"] = 2026 },
             }, provinceTier)).Code);
     }
+
+    [Fact]
+    public void C12_ExportTt07_DocxAndXlsx_AllTiers_AuditExport_And_ValidatesParams()
+    {
+        var c1 = province.Communes[0].Name;
+        string[] lines =
+        [
+            "IDQL,Họ tên,Gioi tinh,Nam sinh,Tinh HT,Xa HT,Tinh TT,Xa TT,Tinh XNKĐ,Hiện trạng cư trú hiện tại,Ngay XNKD,Ngay nhap lieu,Ngay chuyen quan ly,Trang Thai NN,Ngay tu vong,RITA,Ngay XNNM,Ca phụ",
+            $"E01,Nguyễn Văn A,Nam,1990,{province.Name},{c1},{province.Name},{c1},{province.Name},Đang ở tại địa phương,15/07/2026,16/07/2026,17/07/2026,Còn sống,,Nhiễm mới,20/07/2026,",
+            $"E02,Trần Thị B,Nữ,1992,{province.Name},{c1},Tỉnh Long An,Phường 1,{province.Name},Tạm trú,10/08/2026,11/08/2026,12/08/2026,Còn sống,,Nhiễm lâu,15/08/2026,",
+            $"E03,Lê Văn C,Không rõ,1988,{province.Name},{c1},{province.Name},{c1},{province.Name},Đang ở tại địa phương,05/03/2025,06/03/2025,07/03/2025,Tử vong,,,,",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_c12_tt07.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var pTier = work.CurrentTier()!;
+        var q3Period = new JsonObject { ["kind"] = "quarter", ["year"] = 2026, ["quarter"] = 3 };
+
+        // 1. analysis.tt07 trả đủ recipient, docx/xlsx tên tệp và header mặc định.
+        var tt07 = analysis.Begin("analysis.tt07", new JsonObject { ["cutoff"] = "2026-09-30", ["tt07Period"] = q3Period.DeepClone() }, pTier)()!.AsObject();
+        Assert.Contains("Cục Phòng bệnh", tt07["recipient"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Matches(@"^Phu_luc_4_TT07_Q3_2026_\d{8}\.docx$", tt07["docx"]!.GetValue<string>());
+        Assert.Matches(@"^Phu_luc_4_TT07_Q3_2026_\d{8}\.xlsx$", tt07["xlsx"]!.GetValue<string>());
+
+        // 2. Xuất Word (.docx) và Excel (.xlsx) với thể thức ghi đè; không mang định danh, ghi AuditKinds.Export.
+        var docx = analysis.BeginExport("analysis.exportTt07", new JsonObject
+        {
+            ["cutoff"] = "2026-09-30",
+            ["tt07Period"] = q3Period.DeepClone(),
+            ["format"] = "docx",
+            ["header"] = new JsonObject { ["parentAgency"] = "SỞ Y TẾ THỬ C12", ["issuingAgency"] = "CDC THỬ C12", ["signerTitle"] = "GIÁM ĐỐC THỬ" },
+        }, pTier)();
+        Assert.Equal("tt07", docx.Kind);
+        Assert.False(docx.Identified);
+        Assert.Matches(@"^Phu_luc_4_TT07_Q3_2026_\d{8}\.docx$", docx.FileName);
+        using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(docx.Bytes)))
+        {
+            using var sr = new StreamReader(zip.GetEntry("word/document.xml")!.Open());
+            var xml = sr.ReadToEnd();
+            Assert.Contains("SỞ Y TẾ THỬ C12", xml, StringComparison.Ordinal);
+            Assert.Contains("GIÁM ĐỐC THỬ", xml, StringComparison.Ordinal);
+            Assert.DoesNotContain("Nguyễn Văn A", xml, StringComparison.Ordinal);
+        }
+
+        var xlsx = analysis.BeginExport("analysis.exportTt07", new JsonObject
+        {
+            ["cutoff"] = "2026-09-30",
+            ["tt07Period"] = new JsonObject { ["kind"] = "year", ["year"] = 2026 },
+            ["format"] = "xlsx",
+        }, pTier)();
+        Assert.Equal("tt07", xlsx.Kind);
+        Assert.Equal(2, xlsx.Sheets);
+        Assert.False(xlsx.Identified);
+        Assert.Matches(@"^Phu_luc_4_TT07_2026_\d{8}\.xlsx$", xlsx.FileName);
+        // Thể thức đã lưu theo tuyến trong phiên được dùng lại ở lần xuất kế tiếp.
+        var xlsxSheet1 = Sheet(xlsx, 1);
+        Assert.Contains("SỞ Y TẾ THỬ C12", xlsxSheet1, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nguyễn Văn A", xlsxSheet1, StringComparison.Ordinal);
+
+        // Ghi nhật ký xuất thường (AuditKinds.Export), không ghi AuditKinds.IdentifiedExport.
+        var outFolder = Directory.CreateDirectory(Path.Combine(dir.FullName, "out-c12")).FullName;
+        analysis.Exported(docx, outFolder, ExportTarget.Write(outFolder, docx.FileName, docx.Bytes));
+        Assert.Single(session.Database.Audit.RecentByKind(AuditKinds.Export));
+        Assert.Empty(session.Database.Audit.RecentByKind(AuditKinds.IdentifiedExport));
+
+        // 3. Cả 4 tuyến (XA, TINH, VIEN, TW) đều xuất được Phụ lục 4.
+        work.Invoke("tier.set", new JsonObject { ["id"] = "XA", ["area"] = new JsonObject { ["provinceCode"] = province.Code, ["provinceName"] = province.Name, ["communeCode"] = province.Communes[0].Code, ["communeName"] = c1 } });
+        Assert.Equal("tt07", analysis.BeginExport("analysis.exportTt07", new JsonObject { ["format"] = "docx" }, work.CurrentTier())().Kind);
+        work.Invoke("tier.set", new JsonObject { ["id"] = "VIEN", ["area"] = new JsonObject { ["institute"] = "IPHCM" } });
+        Assert.Equal("tt07", analysis.BeginExport("analysis.exportTt07", new JsonObject { ["format"] = "docx" }, work.CurrentTier())().Kind);
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        Assert.Equal("tt07", analysis.BeginExport("analysis.exportTt07", new JsonObject { ["format"] = "xlsx" }, work.CurrentTier())().Kind);
+
+        // 4. Từ chối định dạng/kỳ/tùy chọn sai với invalid_params.
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() =>
+            analysis.BeginExport("analysis.exportTt07", new JsonObject { ["format"] = "pdf" }, pTier)).Code);
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() =>
+            analysis.BeginExport("analysis.exportTt07", new JsonObject { ["format"] = "docx", ["options"] = new JsonObject { ["d2"] = "sai" } }, pTier)).Code);
+    }
 }

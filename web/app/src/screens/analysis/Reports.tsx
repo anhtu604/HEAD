@@ -6,22 +6,31 @@
 import { useEffect, useRef, useState } from "react";
 import type { Bridge } from "../../bridge";
 import { loadMapShapes } from "../../ui/CommuneMap";
-import { Button, Card, Dialog, Field, Switch } from "../../ui/controls";
+import { Button, Card, Dialog, Field, Segmented, Switch } from "../../ui/controls";
 import type { AnalysisQuery, AnalysisResult } from "../../work/analysis";
 import { epiMapPicture, qualityMapPicture, type MapChoice, type MapPicture } from "../../work/mapPicture";
 import {
   cellText,
   DEFAULT_EMBED,
+  DEFAULT_TT07_OPTIONS,
+  isCustomTt07Options,
   nd30Header,
   numericCell,
   splitTitle,
   tableText,
+  TT07_FORMULA_FIELDS,
+  TT07_INSUFFICIENT_DATA,
+  tt07TableText,
   type EmbedCode,
   type EmbedOptions,
   type Nd30Header,
   type Nd30Info,
   type ReportsResult,
   type ReportTable,
+  type Tt07Options,
+  type Tt07Period,
+  type Tt07PeriodKind,
+  type Tt07Result,
 } from "../../work/reports";
 import { ExportCard, ExportStatus, useExport } from "./ExportCard";
 
@@ -154,6 +163,7 @@ export function Reports({ bridge, result: analysis, query, mapChoice }: Props) {
           idle="Bấm vào thẻ để chọn thư mục lưu. Các tệp này chỉ có số tổng hợp, không có thông tin định danh."
         />
       </section>
+      <Tt07Card bridge={bridge} query={query} exporting={exporting} />
       {nd30Format && result.nd30.kind === "tier" ? (
         <Nd30HeaderDialog
           info={result.nd30}
@@ -402,3 +412,399 @@ function TableCard({ bridge, table }: { bridge: Bridge; table: ReportTable }) {
     </Card>
   );
 }
+
+/**
+ * Thẻ "Phụ lục 4 – TT07" (Thông tư 07/2023/TT-BYT): chọn báo cáo quý hoặc năm (năm bỏ Mục I), xem trước bảng 5 cột
+ * (ô thiếu cột ghi "Không đủ dữ liệu", không ghi 0), khung "Công thức" chỉnh 6 tùy chọn Đ1–Đ6 (lưu theo tuyến qua
+ * analysis.tt07Set), và nút xuất Word (.docx), Excel (.xlsx).
+ */
+function Tt07Card({ bridge, query, exporting }: { bridge: Bridge; query: AnalysisQuery; exporting: ReturnType<typeof useExport> }) {
+  const [period, setPeriod] = useState<Tt07Period | null>(null);
+  const [result, setResult] = useState<Tt07Result | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [savingFormula, setSavingFormula] = useState(false);
+  const [formulaNote, setFormulaNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [copied, setCopied] = useState<{ ok: boolean; text: string } | null>(null);
+  const [headerOpen, setHeaderOpen] = useState(false);
+  const [customHeader, setCustomHeader] = useState<Nd30Header | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const seq = useRef(0);
+
+  useEffect(() => {
+    const mine = ++seq.current;
+    const params = period ? { ...query, tt07Period: period } : query;
+    bridge
+      .call<Tt07Result>("analysis.tt07", params, { wait: "unbounded" })
+      .then((r) => {
+        if (mine !== seq.current) return;
+        setResult(r);
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        if (mine === seq.current) setError(e instanceof Error ? e.message : String(e));
+      });
+  }, [bridge, query, period, reloadTick]);
+
+  const activePeriod: Tt07Period = period ?? (result
+    ? result.period.kind === "year"
+      ? { kind: "year", year: result.period.year }
+      : { kind: "quarter", year: result.period.year, quarter: (result.period.quarter ?? 1) as 1 | 2 | 3 | 4 }
+    : { kind: "quarter", year: new Date().getFullYear(), quarter: 1 });
+
+  const setKind = (kind: Tt07PeriodKind) => {
+    setCopied(null);
+    if (kind === "year") {
+      setPeriod({ kind: "year", year: activePeriod.year });
+    } else {
+      const q = activePeriod.kind === "quarter" ? activePeriod.quarter : ((result?.period.quarter ?? 3) as 1 | 2 | 3 | 4);
+      setPeriod({ kind: "quarter", year: activePeriod.year, quarter: q });
+    }
+  };
+
+  const setYear = (year: number) => {
+    setCopied(null);
+    setPeriod(activePeriod.kind === "year" ? { kind: "year", year } : { kind: "quarter", year, quarter: activePeriod.quarter });
+  };
+
+  const setQuarter = (quarter: 1 | 2 | 3 | 4) => {
+    setCopied(null);
+    setPeriod({ kind: "quarter", year: activePeriod.year, quarter });
+  };
+
+  const updateOption = (patch: Partial<Tt07Options>) => {
+    setSavingFormula(true);
+    setFormulaNote(null);
+    bridge
+      .call<Tt07Options>("analysis.tt07Set", patch)
+      .then(() => {
+        setSavingFormula(false);
+        setFormulaNote({ ok: true, text: "Đã lưu tùy chọn công thức theo tuyến." });
+        setReloadTick((t) => t + 1);
+      })
+      .catch((e: unknown) => {
+        setSavingFormula(false);
+        setFormulaNote({ ok: false, text: e instanceof Error ? e.message : "Không lưu được công thức." });
+      });
+  };
+
+  const exportFile = (format: "docx" | "xlsx") => {
+    const payload = {
+      ...query,
+      tt07Period: activePeriod,
+      format,
+      ...(customHeader ? { header: customHeader } : {}),
+    };
+    exporting.run("analysis.exportTt07", payload, `tt07.${format}`);
+  };
+
+  const copyTable = () => {
+    if (!result) return;
+    void bridge
+      .call("app.copyText", { text: tt07TableText(result) })
+      .then(() => setCopied({ ok: true, text: "Đã chép bảng Phụ lục 4, dán được vào Word hoặc Excel." }))
+      .catch((e: unknown) => setCopied({ ok: false, text: e instanceof Error ? e.message : "Không chép được bảng." }));
+  };
+
+  const selectCls =
+    "min-h-9 rounded-[10px] border border-edge bg-surface px-3 text-body text-ink outline-none transition-colors focus:border-brand disabled:opacity-55";
+
+  return (
+    <section aria-label="Phụ lục 4 – TT07">
+      <Card className="gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-headline font-semibold">Phụ lục 4 – TT07</h2>
+            <span className="rounded-pill bg-surface-2 px-2.5 py-0.5 text-caption font-medium text-muted">
+              Thông tư 07/2023/TT-BYT
+            </span>
+          </div>
+          {result ? (
+            <p className="text-footnote text-muted">
+              Kính gửi: <strong className="font-medium text-ink">{result.recipient}</strong> · Thời gian chốt số liệu:{" "}
+              <strong className="font-medium text-ink tabular-nums">{result.cutoffDisplay}</strong>
+            </p>
+          ) : (
+            <p className="text-footnote text-muted">Báo cáo tổng hợp giám sát ca bệnh HIV/AIDS theo quý hoặc năm.</p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button disabled={!result || exporting.state.busy !== null} onClick={() => setHeaderOpen(true)}>
+            Sửa thể thức
+          </Button>
+          <Button disabled={!result} onClick={copyTable}>
+            Chép bảng
+          </Button>
+          <Button
+            kind="compact"
+            busy={exporting.state.busy === "tt07.docx"}
+            disabled={!result || exporting.state.busy !== null}
+            onClick={() => exportFile("docx")}
+          >
+            Xuất Word (.docx)
+          </Button>
+          <Button
+            kind="secondary"
+            busy={exporting.state.busy === "tt07.xlsx"}
+            disabled={!result || exporting.state.busy !== null}
+            onClick={() => exportFile("xlsx")}
+          >
+            Xuất Excel (.xlsx)
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3 border-b border-divider pb-3">
+        <Segmented<Tt07PeriodKind>
+          label="Loại kỳ báo cáo Phụ lục 4"
+          value={activePeriod.kind}
+          onChange={setKind}
+          options={[
+            { value: "quarter", label: "Theo quý" },
+            { value: "year", label: "Theo năm" },
+          ]}
+        />
+        {activePeriod.kind === "quarter" ? (
+          <label className="flex items-center gap-2 text-footnote text-muted">
+            <span>Quý</span>
+            <select
+              aria-label="Quý báo cáo Phụ lục 4"
+              className={selectCls}
+              value={activePeriod.quarter}
+              onChange={(e) => setQuarter(Number(e.target.value) as 1 | 2 | 3 | 4)}
+            >
+              <option value={1}>Quý 1</option>
+              <option value={2}>Quý 2</option>
+              <option value={3}>Quý 3</option>
+              <option value={4}>Quý 4</option>
+            </select>
+          </label>
+        ) : null}
+        <label className="flex items-center gap-2 text-footnote text-muted">
+          <span>Năm</span>
+          <select
+            aria-label="Năm báo cáo Phụ lục 4"
+            className={selectCls}
+            value={activePeriod.year}
+            onChange={(e) => setYear(Number(e.target.value))}
+          >
+            {(result?.availableYears ?? [activePeriod.year]).map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </label>
+        {result ? (
+          <span className="ml-auto text-footnote text-muted">
+            Kỳ: <strong className="font-medium text-ink">{result.period.label}</strong>
+            {result.period.kind === "year" ? " (báo cáo năm bỏ Mục I)" : ""}
+          </span>
+        ) : null}
+      </div>
+
+      {error ? (
+        <div role="alert" className="rounded-[12px] bg-alarm-wash px-4 py-3 text-body text-alarm">
+          Không tính được Phụ lục 4: {error}
+        </div>
+      ) : !result ? (
+        <div role="status" className="py-6 text-body text-muted">
+          Đang tính bảng Phụ lục 4…
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 items-start gap-5 min-[1180px]:grid-cols-12">
+          <div className="flex flex-col gap-3 min-[1180px]:col-span-7">
+            <div className="overflow-x-auto rounded-[12px] border border-divider">
+              <table className="w-full border-separate border-spacing-0 text-body tabular-nums">
+                <thead>
+                  <tr className="bg-surface-2 text-footnote text-muted">
+                    <th scope="col" className="w-12 border-b border-divider px-2.5 py-2.5 text-center font-medium">
+                      TT
+                    </th>
+                    <th scope="col" className="border-b border-divider px-2.5 py-2.5 text-left font-medium">
+                      Chỉ tiêu
+                    </th>
+                    <th scope="col" className="w-24 border-b border-divider px-2.5 py-2.5 text-right font-medium">
+                      Nam
+                    </th>
+                    <th scope="col" className="w-24 border-b border-divider px-2.5 py-2.5 text-right font-medium">
+                      Nữ
+                    </th>
+                    <th scope="col" className="w-28 border-b border-divider px-2.5 py-2.5 text-right font-medium">
+                      Tổng
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.sections.map((sec) => (
+                    <Tt07SectionRows key={sec.id} section={sec} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {copied ? (
+              <span role="status" className={`text-footnote ${copied.ok ? "text-ok" : "text-alarm"}`}>
+                {copied.text}
+              </span>
+            ) : null}
+
+            <div className="flex flex-col gap-1 rounded-[12px] bg-surface-2 px-3.5 py-3 text-footnote text-muted">
+              <span className="font-semibold text-ink">Chú thích cuối bảng</span>
+              {result.notes.length > 0 ? (
+                result.notes.map((n, idx) => <span key={idx}>• {n}</span>)
+              ) : (
+                <span>• Giới tính không rõ: 0 ca (không phát sinh trong bảng).</span>
+              )}
+              <span className="pt-0.5 text-caption">
+                Tệp xuất: <code className="font-mono">{result.docx}</code> · <code className="font-mono">{result.xlsx}</code>
+              </span>
+            </div>
+          </div>
+
+          <section aria-label="Công thức" className="flex flex-col gap-3 rounded-[14px] bg-surface-2 p-4 min-[1180px]:col-span-5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-callout font-semibold">Công thức</h3>
+              <Button
+                kind="link"
+                disabled={savingFormula || !isCustomTt07Options(result.options)}
+                onClick={() => updateOption(DEFAULT_TT07_OPTIONS)}
+              >
+                Khôi phục mặc định
+              </Button>
+            </div>
+            <p className="text-footnote text-muted">
+              Sáu tùy chọn Đ1–Đ6 lưu riêng theo tuyến và được in kèm vào chú thích cuối bảng khi xuất Word, Excel.
+            </p>
+            <div className="flex flex-col gap-2.5">
+              {TT07_FORMULA_FIELDS.map((field) => (
+                <label key={field.key} className="flex flex-col gap-1">
+                  <span className="text-footnote font-medium text-ink">
+                    {field.code}. {field.label}
+                  </span>
+                  <select
+                    aria-label={`${field.code}. ${field.label}`}
+                    className={`${selectCls} w-full`}
+                    disabled={savingFormula}
+                    value={result.options[field.key]}
+                    onChange={(e) => updateOption({ [field.key]: e.target.value } as Partial<Tt07Options>)}
+                  >
+                    {field.choices.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+            {formulaNote ? (
+              <span role="status" className={`text-footnote ${formulaNote.ok ? "text-ok" : "text-alarm"}`}>
+                {formulaNote.text}
+              </span>
+            ) : null}
+          </section>
+        </div>
+      )}
+
+      {headerOpen && result ? (
+        <Tt07HeaderDialog
+          current={customHeader ?? result.header}
+          defaults={result.headerDefaults}
+          onClose={() => setHeaderOpen(false)}
+          onSave={(h) => {
+            setCustomHeader(h);
+            setHeaderOpen(false);
+          }}
+        />
+      ) : null}
+      </Card>
+    </section>
+  );
+}
+
+function Tt07SectionRows({ section }: { section: Tt07Result["sections"][number] }) {
+  const fmt = (n: number | null, bold = false) =>
+    n === null ? (
+      <span className="text-footnote italic text-muted">{TT07_INSUFFICIENT_DATA}</span>
+    ) : (
+      <span className={bold ? "font-semibold" : ""}>{n.toLocaleString("vi-VN")}</span>
+    );
+  return (
+    <>
+      <tr className="bg-surface-2/60">
+        <th colSpan={5} scope="colgroup" className="border-b border-divider px-2.5 py-2 text-left text-callout font-semibold text-ink">
+          {section.roman}. {section.title}
+        </th>
+      </tr>
+      {section.rows.map((row) => (
+        <tr key={row.id} data-tt07-row={row.id}>
+          <td className="border-b border-divider px-2.5 py-2 text-center text-footnote text-muted">{row.order}</td>
+          <th
+            scope="row"
+            className={`border-b border-divider px-2.5 py-2 text-left ${row.isSubRow ? "pl-7 font-normal italic text-muted" : "font-medium text-ink"}`}
+          >
+            {row.label}
+          </th>
+          {row.allMissing ? (
+            <td colSpan={3} className="border-b border-divider px-2.5 py-2 text-center text-footnote italic text-muted">
+              {TT07_INSUFFICIENT_DATA}
+            </td>
+          ) : (
+            <>
+              <td className="border-b border-divider px-2.5 py-2 text-right">{fmt(row.male)}</td>
+              <td className="border-b border-divider px-2.5 py-2 text-right">{fmt(row.female)}</td>
+              <td className="border-b border-divider px-2.5 py-2 text-right">{fmt(row.total, !row.isSubRow)}</td>
+            </>
+          )}
+        </tr>
+      ))}
+    </>
+  );
+}
+
+function Tt07HeaderDialog({
+  current,
+  defaults,
+  onClose,
+  onSave,
+}: {
+  current: Nd30Header;
+  defaults: Nd30Header;
+  onClose: () => void;
+  onSave: (header: Nd30Header) => void;
+}) {
+  const [header, setHeader] = useState<Nd30Header>(current);
+  const set = (key: keyof Nd30Header) => (e: { target: { value: string } }) => setHeader((h) => ({ ...h, [key]: e.target.value }));
+  return (
+    <Dialog title="Thể thức Phụ lục 4 – TT07" onClose={onClose} width={520}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave(nd30Header(header));
+        }}
+      >
+        <Field label="Đơn vị chủ quản" value={header.parentAgency} onChange={set("parentAgency")} maxLength={200} autoFocus />
+        <Field label="Tên đơn vị ban hành" value={header.issuingAgency} onChange={set("issuingAgency")} maxLength={200} />
+        <Field
+          label="Chức danh người ký"
+          value={header.signerTitle}
+          onChange={set("signerTitle")}
+          maxLength={200}
+          hint="Ô để trống dùng thể thức mặc định của tuyến. Áp dụng khi xuất Word (.docx) và Excel (.xlsx)."
+        />
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button className="mr-auto" onClick={() => setHeader(defaults)}>
+            Khôi phục mặc định
+          </Button>
+          <Button onClick={onClose}>Hủy</Button>
+          <Button kind="primary" type="submit" className="min-h-9 px-5 text-body">
+            Áp dụng
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+

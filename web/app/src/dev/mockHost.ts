@@ -12,8 +12,8 @@ import type { HmedQuery } from "../work/hmed";
 import { mockIssues } from "./mockIssues";
 import { mockCascade, mockLink, mockLinkRows } from "./mockLink";
 import { LINK_EXPORTS, type LinkExportKind } from "../work/link";
-import { checkMapPictures, mockExport, mockReports } from "./mockReports";
-import { CHART_EXPORT_ID_SET } from "../work/reports";
+import { checkMapPictures, mockExport, mockReports, mockTt07 } from "./mockReports";
+import { CHART_EXPORT_ID_SET, DEFAULT_TT07_OPTIONS, type Nd30Header, type Tt07Options, type Tt07Period } from "../work/reports";
 import { mockRecord, mockRecords } from "./mockRecords";
 import type { PhcrParams } from "../work/issues";
 import type { Transport } from "../bridge";
@@ -97,6 +97,8 @@ export function mockTransport(): Transport {
   let tier: Record<string, unknown> | null = null;
   // Số khu vực, cả nước theo tuyến (C# lưu theo cách so sánh của tuyến).
   const kvpnStore: Record<string, KvpnInputs> = {};
+  const tt07Store: Record<string, Tt07Options> = {};
+  const tt07HeaderStore: Record<string, Nd30Header> = {};
   const popOverrides = new Map<string, number>();
   let phcr: PhcrParams = { minExcess: 2, sdMode: "sample", evalMonth: "", minMonthlyByProvince: {} };
   const datasets: MockDataset[] = [];
@@ -453,6 +455,37 @@ export function mockTransport(): Transport {
       if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
       const prefix = tier?.id === "XA" ? "Bao_cao_HIV_tuyen_xa_" : tier?.id === "TW" ? "Bao_cao_HIV_toan_quoc_" : "Bao_cao_HIV_tuyen_tinh_";
       return mockExport(prefix, p.format === "xlsx" ? "xlsx" : "docx");
+    },
+    "analysis.tt07": (p) => {
+      requireOpen();
+      if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
+      const t = tier as { id?: string; area?: Record<string, string | null> } | null;
+      const tKey = t?.id ?? "TINH";
+      const opts = { ...DEFAULT_TT07_OPTIONS, ...(tt07Store[tKey] ?? {}), ...((p.options as Partial<Tt07Options> | undefined) ?? {}) };
+      const period = (p.tt07Period as Tt07Period | undefined) ?? null;
+      return mockTt07((p.cutoff as string | null | undefined) ?? null, t, period, opts, tt07HeaderStore[tKey] ?? null);
+    },
+    "analysis.tt07Set": (p) => {
+      requireOpen();
+      const t = tier as { id?: string } | null;
+      const tKey = t?.id ?? "TINH";
+      const next: Tt07Options = { ...DEFAULT_TT07_OPTIONS, ...(tt07Store[tKey] ?? {}), ...(p as Partial<Tt07Options>) };
+      tt07Store[tKey] = next;
+      return next;
+    },
+    "analysis.exportTt07": (p) => {
+      requireOpen();
+      if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
+      const fmt = p.format === "xlsx" ? "xlsx" : p.format === "docx" ? "docx" : null;
+      if (!fmt) throw new SessionError("invalid_params", "Định dạng tệp không hợp lệ.");
+      const t = tier as { id?: string } | null;
+      const tKey = t?.id ?? "TINH";
+      if (p.header && typeof p.header === "object") {
+        tt07HeaderStore[tKey] = p.header as Nd30Header;
+      }
+      const period = p.tt07Period as Tt07Period | undefined;
+      const token = period?.kind === "year" ? String(period.year) : period?.kind === "quarter" ? `Q${period.quarter}_${period.year}` : "Q3_2026";
+      return mockExport(`Phu_luc_4_TT07_${token}_`, fmt);
     },
     "analysis.exportCharts": (p) => {
       requireOpen();

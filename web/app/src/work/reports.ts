@@ -124,3 +124,173 @@ export function datedFileName(prefix: string, now: Date = new Date()): string {
 export function nd30Header(h: Nd30Header): Nd30Header {
   return { parentAgency: h.parentAgency.trim(), issuingAgency: h.issuingAgency.trim(), signerTitle: h.signerTitle.trim() };
 }
+
+/** Kỳ báo cáo Phụ lục 4 (TT07/2023/TT-BYT): theo quý (Mục I–III) hoặc theo năm (bỏ Mục I). */
+export type Tt07PeriodKind = "quarter" | "year";
+
+export type Tt07Period =
+  | { kind: "quarter"; year: number; quarter: 1 | 2 | 3 | 4 }
+  | { kind: "year"; year: number; quarter?: null };
+
+/** Sáu tùy chọn công thức Đ1–Đ6 của Phụ lục 4 (khớp AnalysisBridge.Tt07.cs & GIAO_VIEC.md). */
+export type Tt07Options = {
+  d1: "dx" | "entry" | "transfer";
+  d2: "dxVsPerm" | "currentVsPerm" | "htct";
+  d3: "dxDate" | "recentTestDate";
+  d4: "includeSection3" | "exclude";
+  d5: "current" | "permanent" | "dxPlace";
+  d6: "includeInTotal" | "exclude";
+};
+
+export const DEFAULT_TT07_OPTIONS: Tt07Options = {
+  d1: "dx",
+  d2: "dxVsPerm",
+  d3: "dxDate",
+  d4: "includeSection3",
+  d5: "current",
+  d6: "includeInTotal",
+};
+
+export const TT07_INSUFFICIENT_DATA = "Không đủ dữ liệu";
+
+export type Tt07FormulaField<K extends keyof Tt07Options = keyof Tt07Options> = {
+  key: K;
+  code: string;
+  label: string;
+  choices: { value: Tt07Options[K]; label: string; isDefault?: boolean }[];
+};
+
+export const TT07_FORMULA_FIELDS: readonly Tt07FormulaField[] = [
+  {
+    key: "d1",
+    code: "Đ1",
+    label: "Ngày phát hiện mới",
+    choices: [
+      { value: "dx", label: "Ngày XNKĐ (mặc định)", isDefault: true },
+      { value: "entry", label: "Ngày nhập liệu" },
+      { value: "transfer", label: "Ngày chuyển GSCB" },
+    ],
+  },
+  {
+    key: "d2",
+    code: "Đ2",
+    label: "Ngoại tỉnh",
+    choices: [
+      { value: "dxVsPerm", label: "Tỉnh XNKĐ khác tỉnh thường trú (mặc định)", isDefault: true },
+      { value: "currentVsPerm", label: "Tỉnh hiện tại khác tỉnh thường trú" },
+      { value: "htct", label: "Theo hiện trạng cư trú (HTCT)" },
+    ],
+  },
+  {
+    key: "d3",
+    code: "Đ3",
+    label: "Nhiễm mới theo phương cách (RITA)",
+    choices: [
+      { value: "dxDate", label: "Theo ngày XNKĐ (mặc định)", isDefault: true },
+      { value: "recentTestDate", label: "Theo ngày XNNM" },
+    ],
+  },
+  {
+    key: "d4",
+    code: "Đ4",
+    label: "Tử vong không rõ ngày",
+    choices: [
+      { value: "includeSection3", label: "Không tính mục I–II, tính mục III (mặc định)", isDefault: true },
+      { value: "exclude", label: "Không tính" },
+    ],
+  },
+  {
+    key: "d5",
+    code: "Đ5",
+    label: "Phạm vi địa bàn",
+    choices: [
+      { value: "current", label: "Địa bàn hiện tại (mặc định)", isDefault: true },
+      { value: "permanent", label: "Thường trú" },
+      { value: "dxPlace", label: "Nơi XNKĐ" },
+    ],
+  },
+  {
+    key: "d6",
+    code: "Đ6",
+    label: "Giới tính không rõ",
+    choices: [
+      { value: "includeInTotal", label: "Tính vào Tổng, ghi chú số ca (mặc định)", isDefault: true },
+      { value: "exclude", label: "Bỏ khỏi Tổng" },
+    ],
+  },
+] as const;
+
+export type Tt07Row = {
+  id: string;
+  order: string;
+  label: string;
+  isSubRow: boolean;
+  male: number | null;
+  female: number | null;
+  total: number | null;
+  unknownSex: number;
+  available: boolean;
+  allMissing: boolean;
+  missingColumns: string[];
+};
+
+export type Tt07Section = {
+  id: string;
+  roman: string;
+  title: string;
+  rows: Tt07Row[];
+};
+
+export type Tt07Result = {
+  period: { kind: Tt07PeriodKind; year: number; quarter: number | null; label: string; start: string; end: string };
+  dataCutoff: string | null;
+  effectiveCutoff: string;
+  cutoffDisplay: string;
+  recipient: string;
+  docx: string;
+  xlsx: string;
+  header: Nd30Header;
+  headerDefaults: Nd30Header;
+  options: Tt07Options;
+  defaults: Tt07Options;
+  formulaDescriptions: string[];
+  scopeAvailable: boolean;
+  scopeMissingColumns: string[];
+  unknownDeathCount: number;
+  availableYears: number[];
+  filters: { label: string; value: string }[];
+  sections: Tt07Section[];
+  notes: string[];
+};
+
+/** Kiểm tra tùy chọn đang dùng có khác mặc định không. */
+export function isCustomTt07Options(opt: Tt07Options): boolean {
+  return (
+    opt.d1 !== DEFAULT_TT07_OPTIONS.d1 ||
+    opt.d2 !== DEFAULT_TT07_OPTIONS.d2 ||
+    opt.d3 !== DEFAULT_TT07_OPTIONS.d3 ||
+    opt.d4 !== DEFAULT_TT07_OPTIONS.d4 ||
+    opt.d5 !== DEFAULT_TT07_OPTIONS.d5 ||
+    opt.d6 !== DEFAULT_TT07_OPTIONS.d6
+  );
+}
+
+/** Chép bảng Phụ lục 4 dạng văn bản phân tách tab để dán vào Word/Excel (ô thiếu ghi "Không đủ dữ liệu", không ghi 0). */
+export function tt07TableText(r: Tt07Result): string {
+  const num = (v: number | null) => (v === null ? TT07_INSUFFICIENT_DATA : String(v));
+  const lines = [
+    `Phụ lục 4 – TT07 (${r.period.label})`,
+    `Kính gửi: ${r.recipient}`,
+    `Thời gian chốt số liệu: ${r.cutoffDisplay}`,
+    "",
+    ["TT", "Chỉ tiêu", "Nam", "Nữ", "Tổng"].join("\t"),
+  ];
+  for (const sec of r.sections) {
+    lines.push(`${sec.roman}. ${sec.title}`);
+    for (const row of sec.rows) {
+      lines.push([row.order, row.isSubRow ? `  ${row.label}` : row.label, num(row.male), num(row.female), num(row.total)].join("\t"));
+    }
+  }
+  return lines.join("\r\n");
+}
+
