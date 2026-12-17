@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -405,6 +405,8 @@ internal sealed class BridgeHost(
     PhotinoWindow window, Options options, string webviewTemp, SessionBridge session, WorkBridge work, AnalysisBridge analysis, HmedBridge hmed,
     LinkBridge link, WindowFrame frame, UpdateBridge update)
 {
+    private readonly SessionScope scope = analysis.Scope;
+
     public static string AppVersion =>
         typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "?";
 
@@ -456,19 +458,19 @@ internal sealed class BridgeHost(
 
         if (AnalysisBridge.ExportMethods.Contains(method))
         {
-            SaveExport(id, method, () => analysis.BeginExport(method, p, work.CurrentTier()));
+            SaveExport(id, method, () => analysis.BeginExportScoped(method, p, work.CurrentTier()));
             return;
         }
 
         if (HmedBridge.ExportMethods.Contains(method))
         {
-            SaveExport(id, method, () => hmed.BeginExport(method, p, work.CurrentTier()));
+            SaveExport(id, method, () => hmed.BeginExportScoped(method, p, work.CurrentTier()));
             return;
         }
 
         if (LinkBridge.ExportMethods.Contains(method))
         {
-            SaveExport(id, method, () => link.BeginExport(method, p, work.CurrentTier()));
+            SaveExport(id, method, () => link.BeginExportScoped(method, p, work.CurrentTier()));
             return;
         }
 
@@ -480,19 +482,19 @@ internal sealed class BridgeHost(
 
         if (AnalysisBridge.Handles(method))
         {
-            Analyze(id, method, () => analysis.Begin(method, p, work.CurrentTier()));
+            Analyze(id, method, () => analysis.BeginScoped(method, p, work.CurrentTier()));
             return;
         }
 
         if (HmedBridge.Handles(method))
         {
-            Analyze(id, method, () => hmed.Begin(method, p));
+            Analyze(id, method, () => hmed.BeginScoped(method, p));
             return;
         }
 
         if (LinkBridge.Handles(method))
         {
-            Analyze(id, method, () => link.Begin(method, p, work.CurrentTier()));
+            Analyze(id, method, () => link.BeginScoped(method, p, work.CurrentTier()));
             return;
         }
 
@@ -662,12 +664,13 @@ internal sealed class BridgeHost(
     /// <c>hmed.exportExcel</c>, <c>hmed.exportSlides</c>, <c>link.export</c>): dựng tệp ở luồng nền, mở hộp thoại chọn thư mục (Photino không điền sẵn được tên tệp trong
     /// hộp thoại lưu, nên HEAD đặt tên mặc định như HEAD 1.0), ghi tệp mới không ghi đè, rồi ghi nhật ký và nhớ thư mục trên luồng giao diện. Mỗi lúc chỉ một lần xuất.
     /// </summary>
-    private void SaveExport(int id, string method, Func<Func<ExportFile>> begin)
+    private void SaveExport(int id, string method, Func<(SessionToken Token, Func<ExportFile> Build)> begin)
     {
+        SessionToken token;
         Func<ExportFile> build;
         try
         {
-            build = begin();
+            (token, build) = begin();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -686,34 +689,19 @@ internal sealed class BridgeHost(
             Func<JsonNode?> finish;
             try
             {
-                var file = build();
-                var start = file.Folder is { } f && Directory.Exists(f) && !ExportTarget.IsNetwork(f)
-                    ? f
-                    : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-                var folders = window.ShowOpenFolder("Chọn thư mục lưu " + file.FileName, start, false);
-                if (folders is not { Length: > 0 } || string.IsNullOrEmpty(folders[0]))
-                {
-                    finish = () => new JsonObject { ["cancelled"] = true };
-                }
-                else
-                {
-                    var folder = folders[0];
-                    string saved;
-                    try
+                finish = SessionCoordinator.PrepareExport(
+                    scope,
+                    token,
+                    build,
+                    file =>
                     {
-                        saved = ExportTarget.Write(folder, file.FileName, file.Bytes);
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        throw new BridgeException("export.failed", "Không ghi được tệp vào thư mục này. Chọn thư mục khác.");
-                    }
-
-                    finish = () =>
-                    {
-                        analysis.Exported(file, folder, saved);
-                        return new JsonObject { ["saved"] = true, ["fileName"] = saved, ["folder"] = folder };
-                    };
-                }
+                        var start = file.Folder is { } f && Directory.Exists(f) && !ExportTarget.IsNetwork(f)
+                            ? f
+                            : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                        var folders = window.ShowOpenFolder("Chọn thư mục lưu " + file.FileName, start, false);
+                        return folders is { Length: > 0 } && !string.IsNullOrEmpty(folders[0]) ? folders[0] : null;
+                    },
+                    analysis.Exported);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -746,12 +734,13 @@ internal sealed class BridgeHost(
     /// <c>analysis.*</c>, <c>hmed.*</c>, <c>link.*</c>: đọc tuyến và dữ liệu đã lưu trên luồng giao diện (<paramref name="begin"/>), tính ở
     /// luồng nền, gửi kết quả trên luồng giao diện. Các lần gọi độc lập với nhau; giao diện chỉ dùng kết quả của lần gọi mới nhất.
     /// </summary>
-    private void Analyze(int id, string method, Func<Func<JsonNode?>> begin)
+    private void Analyze(int id, string method, Func<(SessionToken Token, Func<JsonNode?> Compute)> begin)
     {
+        SessionToken token;
         Func<JsonNode?> compute;
         try
         {
-            compute = begin();
+            (token, compute) = begin();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -764,8 +753,7 @@ internal sealed class BridgeHost(
             Func<JsonNode?> finish;
             try
             {
-                var result = compute();
-                finish = () => result;
+                finish = SessionCoordinator.PrepareAnalyze(scope, token, compute);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -790,10 +778,12 @@ internal sealed class BridgeHost(
     /// </summary>
     private void DedupChange(int id, string method, JsonNode? p)
     {
+        SessionToken token = default;
         Func<string?>? readFile = method == "analysis.dedupImport"
             ? () =>
             {
                 var paths = window.ShowOpenFile("Chọn tệp quyết định gỡ trùng", null, false, [("Quyết định gỡ trùng (.json)", ["*.json"])]);
+                scope.EnsureValid(token);
                 if (paths is not { Length: > 0 } || string.IsNullOrEmpty(paths[0]))
                 {
                     return null;
@@ -819,7 +809,7 @@ internal sealed class BridgeHost(
         Func<Func<JsonNode?>> compute;
         try
         {
-            compute = analysis.BeginDedupChange(method, p, work.CurrentTier(), readFile);
+            (token, compute) = analysis.BeginDedupChangeScoped(method, p, work.CurrentTier(), readFile);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -838,7 +828,7 @@ internal sealed class BridgeHost(
             Func<JsonNode?> finish;
             try
             {
-                finish = compute();
+                finish = SessionCoordinator.PrepareDedupChange(scope, token, compute);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -874,9 +864,11 @@ internal sealed class BridgeHost(
     private void Import(int id, JsonNode? p)
     {
         var kind = p?["kind"]?.GetValue<string>() ?? "";
+        SessionToken token;
         try
         {
             work.EnsureCanImport(kind);
+            token = scope.Capture();
         }
         catch (BridgeException ex)
         {
@@ -898,6 +890,7 @@ internal sealed class BridgeHost(
         {
             try
             {
+                scope.EnsureValid(token);
                 if (a6)
                 {
                     work.EnsureA6Tier();
@@ -918,42 +911,19 @@ internal sealed class BridgeHost(
             Func<JsonNode?> finish;
             try
             {
-                var paths = hmed
-                    ? window.ShowOpenFile("Chọn tệp HMED", null, true, [("Bảng tính HMED (.xlsx)", ["*.xlsx"])])
-                    : a6
-                    ? window.ShowOpenFile("Chọn tệp Sổ A6", null, true, [("Sổ A6 (.xlsx)", ["*.xlsx"])])
-                    : window.ShowOpenFile("Chọn tệp HIV INFO", null, false, [("Bảng tính HIV INFO (.xlsx, .csv)", ["*.xlsx", "*.csv"])]);
-                if (paths is not { Length: > 0 } || string.IsNullOrEmpty(paths[0]))
-                {
-                    finish = () => new JsonObject { ["cancelled"] = true };
-                }
-                else if (hmed)
-                {
-                    // Nhiều tệp, mỗi tệp theo một tài khoản HMED; phân tích HIV INFO đang giữ không đổi.
-                    var plan = work.PrepareHmedImport(paths.Where(x => !string.IsNullOrEmpty(x)).ToList(), replace, known);
-                    finish = () => work.CommitHmedImport(plan);
-                }
-                else if (a6)
-                {
-                    // Nhiều tệp từ nhiều trạm và tháng; phân tích HIV INFO đang giữ không đổi.
-                    var plan = work.PrepareA6Import(paths.Where(x => !string.IsNullOrEmpty(x)).ToList(), replace, known);
-                    finish = () => work.CommitHmedImport(plan);
-                }
-                else
-                {
-                    var plan = work.PrepareImport(kind, paths[0]);
-                    finish = () =>
-                    {
-                        analysis.Forget();
-                        var result = work.CommitImport(plan);
-                        if (result["dataset"]?["id"]?.GetValue<long>() is { } datasetId)
-                        {
-                            analysis.Adopt(datasetId, plan.CurrentYear, plan.Intake);
-                        }
-
-                        return result;
-                    };
-                }
+                finish = SessionCoordinator.PrepareImport(
+                    scope,
+                    token,
+                    kind,
+                    replace,
+                    known,
+                    () => hmed
+                        ? window.ShowOpenFile("Chọn tệp HMED", null, true, [("Bảng tính HMED (.xlsx)", ["*.xlsx"])])
+                        : a6
+                        ? window.ShowOpenFile("Chọn tệp Sổ A6", null, true, [("Sổ A6 (.xlsx)", ["*.xlsx"])])
+                        : window.ShowOpenFile("Chọn tệp HIV INFO", null, false, [("Bảng tính HIV INFO (.xlsx, .csv)", ["*.xlsx", "*.csv"])]),
+                    work,
+                    analysis);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {

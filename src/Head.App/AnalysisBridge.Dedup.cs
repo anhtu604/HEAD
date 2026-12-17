@@ -46,7 +46,12 @@ internal sealed partial class AnalysisBridge
     /// </summary>
     /// <param name="readFile">Với <c>analysis.dedupImport</c>: mở hộp thoại chọn tệp và đọc nội dung (luồng nền); null khi người
     /// dùng hủy.</param>
-    public Func<Func<JsonNode?>> BeginDedupChange(string method, JsonNode? p, Tier? tier, Func<string?>? readFile = null)
+    public Func<Func<JsonNode?>> BeginDedupChange(string method, JsonNode? p, Tier? tier, Func<string?>? readFile = null) =>
+        BeginDedupChangeScoped(method, p, tier, readFile).Work;
+
+    /// <summary>Như <see cref="BeginDedupChange"/>, trả thêm <see cref="SessionToken"/> để cầu nối kiểm tra lại khi chốt.</summary>
+    internal (SessionToken Token, Func<Func<JsonNode?>> Work) BeginDedupChangeScoped(
+        string method, JsonNode? p, Tier? tier, Func<string?>? readFile = null)
     {
         if (!DedupChangeMethods.Contains(method))
         {
@@ -59,26 +64,34 @@ internal sealed partial class AnalysisBridge
         }
 
         var picks = method == "analysis.dedupApply" ? ParsePicks(p) : [];
-        var db = Database();
+        var token = scope.Capture();
+        var db = scope.Database(token);
         var today = Today();
-        var load = Loader(db, tier, today, stage => Progress?.Invoke("hivinfo", stage));
-        return () =>
+        var load = Loader(db, token, tier, today, stage => Progress?.Invoke("hivinfo", stage));
+        return (token, () =>
         {
+            scope.EnsureValid(token);
             IReadOnlyList<KeyValuePair<string, string>> entries;
             JsonObject result;
             if (method == "analysis.dedupApply")
             {
                 var data = load();
                 var pairs = PickedPairs(data, picks);
-                entries = DedupSettings.Entries(data.DatasetId, pairs, NormCodes(data.Intake), session.DedupGroupKey);
+                entries = DedupSettings.Entries(data.DatasetId, pairs, NormCodes(data.Intake), key => scope.DedupGroupKey(token, key));
+                scope.EnsureValid(token);
                 result = new JsonObject { ["saved"] = entries.Count };
             }
             else
             {
                 var text = readFile?.Invoke();
+                scope.EnsureValid(token);
                 if (text is null)
                 {
-                    return () => new JsonObject { ["cancelled"] = true };
+                    return () =>
+                    {
+                        scope.EnsureValid(token);
+                        return new JsonObject { ["cancelled"] = true };
+                    };
                 }
 
                 var data = load();
@@ -96,7 +109,8 @@ internal sealed partial class AnalysisBridge
                     throw new BridgeException("analysis.invalid", ex.Message);
                 }
 
-                entries = DedupSettings.Entries(data.DatasetId, imported.Exclusions, NormCodes(intake), session.DedupGroupKey);
+                entries = DedupSettings.Entries(data.DatasetId, imported.Exclusions, NormCodes(intake), key => scope.DedupGroupKey(token, key));
+                scope.EnsureValid(token);
                 result = new JsonObject
                 {
                     ["matched"] = imported.Matched,
@@ -108,27 +122,16 @@ internal sealed partial class AnalysisBridge
 
             return () =>
             {
+                scope.EnsureValid(token);
                 if (entries.Count > 0)
                 {
-                    Database().DedupDecisions.SetMany(entries, time.GetUtcNow());
+                    scope.Database(token).DedupDecisions.SetMany(entries, time.GetUtcNow());
                     Forget();
                 }
 
                 return result;
             };
-        };
-    }
-
-    private HeadDatabase Database()
-    {
-        try
-        {
-            return session.Database;
-        }
-        catch (Head.Session.SessionException ex)
-        {
-            throw new BridgeException(ex.Code, ex.Message);
-        }
+        });
     }
 
     /// <summary><c>analysis.dedupUndo</c>, trên luồng giao diện: xóa mọi quyết định gỡ trùng.</summary>

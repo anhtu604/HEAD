@@ -896,8 +896,11 @@ public sealed class AnalysisBridgeTests : IDisposable
 
     private const string PhcrDefaults = """{"minExcess":2,"sdMode":"sample","evalMonth":"","minMonthlyByProvince":{}}""";
 
-    private object? CachedField(string name) =>
-        typeof(AnalysisBridge).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(analysis);
+    private object? CachedField(string name)
+    {
+        var value = typeof(AnalysisBridge).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(analysis);
+        return value is ISessionCacheSlot slot ? slot.PeekValue() : value;
+    }
 
     // Chỉ báo khi mở dữ liệu (15/12/2026): báo bước khi thật sự nạp, không báo khi dùng lại dữ liệu đang giữ.
     [Fact]

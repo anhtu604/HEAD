@@ -28,6 +28,9 @@ internal sealed record LoadedAnalysis(
     EpiAggregator Epi, IReadOnlyList<CaseRecord> Scoped, IReadOnlyList<int> DataYears,
     Func<CaseRecord, bool> InScope, Func<CaseRecord, bool> InBench, string Stamp);
 
+/// <summary>Kết quả nạp vừa tính lúc nhập tệp, giữ trong bộ nhớ đệm của phiên cho lần phân tích đầu.</summary>
+internal sealed record AdoptedIntake(long DatasetId, int Year, IntakeResult Intake);
+
 /// <summary>
 /// <c>analysis.run</c>: phân tích bộ HIV INFO đang dùng theo tuyến, bộ lọc chung, kỳ báo cáo và ngày chốt, cho màn Tình
 /// hình dịch và Chất lượng dữ liệu. Chia hai bước như nạp tệp: <see cref="Begin"/> đọc CSDL trên luồng giao diện, phần
@@ -49,54 +52,64 @@ internal sealed partial class AnalysisBridge
     private static readonly string[] CascadeLabels =
         ["Ca mới có ngày XNKĐ", "Đồng ý làm XN nhiễm mới", "Có kết quả XN nhanh", "XN nhanh: nhiễm mới", "Kết luận nhiễm mới"];
 
-    private readonly SessionManager session;
+    private readonly SessionScope scope;
     private readonly TimeProvider time;
-    private readonly object gate = new();
-    private LoadedAnalysis? loaded;
+    private readonly SessionCache<LoadedAnalysis> loaded;
 
     // Kết quả nạp vừa tính khi nhập tệp (cùng bảng với dòng gốc đã lưu): lần phân tích đầu dùng luôn, khỏi đọc lại CSDL
     // và chạy lại các bước nạp.
-    private (long DatasetId, int Year, IntakeResult Intake)? adopted;
+    private readonly SessionCache<AdoptedIntake> adopted;
 
     public AnalysisBridge(SessionManager session, TimeProvider? clock = null)
     {
-        this.session = session;
+        scope = SessionScope.For(session);
         time = clock ?? TimeProvider.System;
-        session.Locked += _ =>
-        {
-            Forget();
-            ForgetHeaders();
-        };
+        loaded = new SessionCache<LoadedAnalysis>(scope);
+        adopted = new SessionCache<AdoptedIntake>(scope);
+        nd30Headers = new SessionCache<IReadOnlyDictionary<string, Nd30Header>>(scope);
     }
+
+    internal SessionScope Scope => scope;
 
     public static bool Handles(string method) => method.StartsWith("analysis.", StringComparison.Ordinal);
 
-    /// <summary>Bỏ bộ dữ liệu đang giữ trong bộ nhớ (khóa phiên, nạp hoặc gỡ tệp).</summary>
+    /// <summary>Bỏ bộ dữ liệu đang giữ trong bộ nhớ (nạp hoặc gỡ tệp, đổi quyết định gỡ trùng). Không xóa thể thức NĐ30 của phiên.</summary>
     public void Forget()
     {
-        lock (gate)
+        scope.RunLocked(() =>
         {
-            loaded = null;
-            adopted = null;
-        }
+            loaded.SetLocked(null);
+            adopted.SetLocked(null);
+        });
     }
 
     /// <summary>
     /// Nhận kết quả nạp của tệp vừa lưu thành bộ <paramref name="datasetId"/>. Bảng của lần nhập và bảng đọc lại từ CSDL
     /// giống hệt nhau, ngày xuất cũng là ngày đã lưu, nên kết quả nạp dùng được cho bộ này khi năm hiện tại chưa đổi.
     /// </summary>
-    public void Adopt(long datasetId, int year, IntakeResult intake)
+    public void Adopt(long datasetId, int year, IntakeResult intake) =>
+        Adopt(scope.Capture(), datasetId, year, intake);
+
+    /// <summary>Nhận kết quả nạp gắn với <paramref name="token"/> của phiên đã bắt đầu thao tác nhập; lệch thế hệ thì ném <c>locked</c>.</summary>
+    public void Adopt(SessionToken token, long datasetId, int year, IntakeResult intake)
     {
-        lock (gate)
+        if (!scope.TryRunLocked(token, () =>
         {
-            loaded = null;
-            adopted = (datasetId, year, intake);
+            loaded.SetLocked(null);
+            adopted.SetLocked(new AdoptedIntake(datasetId, year, intake));
+        }))
+        {
+            throw SessionScope.Locked();
         }
     }
 
     /// <summary>Bước 1, trên luồng giao diện: kiểm tra tham số, đọc tuyến và (khi cần) dòng gốc từ CSDL.</summary>
     /// <returns>Phần tính toán, chạy được ở luồng nền.</returns>
-    public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier)
+    public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier) =>
+        BeginScoped(method, p, tier).Compute;
+
+    /// <summary>Như <see cref="Begin"/>, trả thêm <see cref="SessionToken"/> để cầu nối kiểm tra lại khi chốt trên luồng giao diện.</summary>
+    internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p, Tier? tier)
     {
         if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record" or "analysis.issues"
             or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.reports" or "analysis.embedCode" or "analysis.dedupGroups"
@@ -105,21 +118,18 @@ internal sealed partial class AnalysisBridge
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
         }
 
-        HeadDatabase db;
-        try
-        {
-            db = session.Database;
-        }
-        catch (SessionException ex)
-        {
-            throw new BridgeException(ex.Code, ex.Message);
-        }
+        var token = scope.Capture();
+        var db = scope.Database(token);
 
         if (method == "analysis.mapShapes")
         {
             // Địa giới không phải dữ liệu hồ sơ, nhưng vẫn chỉ trả khi phiên đang mở (đã qua bước lấy CSDL ở trên).
             var key = p?["key"] is JsonValue v && v.TryGetValue<string>(out var k) ? k : "";
-            return () => MapShapesJson(key);
+            return (token, () =>
+            {
+                scope.EnsureValid(token);
+                return MapShapesJson(key);
+            });
         }
 
         if (method == "analysis.phcrSet")
@@ -127,21 +137,33 @@ internal sealed partial class AnalysisBridge
             // Tham số PHCR là cài đặt của người dùng, không phải dữ liệu hồ sơ: lưu ngay trên luồng giao diện.
             var settings = ParsePhcr(p);
             db.Settings.Set(PhcrSettingKey, PhcrJson(settings).ToJsonString(), time.GetUtcNow());
-            return () => PhcrJson(settings);
+            return (token, () =>
+            {
+                scope.EnsureValid(token);
+                return PhcrJson(settings);
+            });
         }
 
         if (method == "analysis.dedupUndo")
         {
             // Hoàn tác tất cả: xóa mọi quyết định gỡ trùng ngay; lần chạy sau nạp lại.
             var undone = DedupUndo(db);
-            return () => undone;
+            return (token, () =>
+            {
+                scope.EnsureValid(token);
+                return undone;
+            });
         }
 
         if (method == "analysis.kvpnSet")
         {
             // Số khu vực, cả nước là cài đặt của người dùng như tham số PHCR: lưu ngay, theo cách so sánh của tuyến trong phiên.
             var saved = SaveKvpn(db, tier, p);
-            return () => saved;
+            return (token, () =>
+            {
+                scope.EnsureValid(token);
+                return saved;
+            });
         }
 
         // Danh sách hồ sơ có định danh: chỉ tuyến được phép (tiers.json allowIdentifiedExports); tuyến lấy từ phiên, không
@@ -162,21 +184,23 @@ internal sealed partial class AnalysisBridge
         var request = AnalysisRequest.Parse(p) with { Kvpn = ReadKvpn(db, tier) };
         var phcr = ReadPhcr(db);
         var today = Today();
-        var load = Loader(db, tier, today, stage => Progress?.Invoke("hivinfo", stage));
-        return () =>
+        var load = Loader(db, token, tier, today, stage => Progress?.Invoke("hivinfo", stage));
+        return (token, () =>
         {
             var data = load();
-            return method switch
+            var result = method switch
             {
                 "analysis.records" => Records(data, request, list!, phcr, today),
                 "analysis.record" => Record(data, request, list!, phcr, today),
                 "analysis.issues" => Issues(data, request, phcr, today),
-                "analysis.reports" => Reports(data, request, today),
+                "analysis.reports" => Reports(token, data, request, today),
                 "analysis.embedCode" => EmbedCode(data, request, embed.Title, embed.Options, today),
                 "analysis.dedupGroups" => DedupGroups(data, request, dedupAsk!, today),
                 _ => Run(data, request, today),
             };
-        };
+            scope.EnsureValid(token);
+            return result;
+        });
     }
 
     private DateOnly Today() => DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
@@ -191,59 +215,81 @@ internal sealed partial class AnalysisBridge
 
     /// <summary>
     /// Bộ HIV INFO đang dùng cho màn Ghép nối (<c>getHivRecords</c> của HEAD 1.0: hồ sơ đã gộp trùng): như
-    /// <see cref="Loader"/>, phải gọi trên luồng giao diện, hàm trả về chạy ở luồng nền.
+    /// <see cref="Loader"/>, phải gọi trên luồng giao diện, hàm trả về chạy ở luồng nền với cùng <paramref name="token"/>.
     /// </summary>
-    internal Func<LoadedAnalysis> HivLoader(HeadDatabase db, Tier? tier, DateOnly today, Action<string>? stage = null) =>
-        Loader(db, tier, today, stage);
+    internal Func<LoadedAnalysis> HivLoader(HeadDatabase db, SessionToken token, Tier? tier, DateOnly today, Action<string>? stage = null) =>
+        Loader(db, token, tier, today, stage);
 
     /// <summary>
     /// Trên luồng giao diện: tìm bộ HIV INFO đang dùng và (khi chưa có trong bộ nhớ) đọc dòng gốc từ CSDL. Hàm trả về chạy ở
     /// luồng nền: dùng lại bộ đã nạp cùng tuyến, hoặc kết quả nạp cùng tệp khác tuyến, hoặc chạy các bước nạp. Quyết định gỡ
-    /// trùng hoặc thiết lập giữ ca phụ đổi thì nạp lại (so dấu <see cref="DedupSettings.Stamp"/>).
+    /// trùng hoặc thiết lập giữ ca phụ đổi thì nạp lại (so dấu <see cref="DedupSettings.Stamp"/>). Mọi nhánh kiểm tra
+    /// <paramref name="token"/> trước khi dùng cache hoặc lưu kết quả mới.
     /// </summary>
-    private Func<LoadedAnalysis> Loader(HeadDatabase db, Tier? tier, DateOnly today, Action<string>? stage = null)
+    private Func<LoadedAnalysis> Loader(HeadDatabase db, SessionToken token, Tier? tier, DateOnly today, Action<string>? stage = null)
     {
         var info = db.Datasets.Active(DatasetKinds.HivInfo) ?? throw new BridgeException("analysis.noData", "Chưa có tệp HIV INFO.");
         var dedup = DedupSettings.Read(db);
-        LoadedAnalysis? cached;
+        LoadedAnalysis? cached = null;
         IntakeResult? reuse = null;
-        lock (gate)
+        if (!scope.TryRunLocked(token, () =>
         {
-            cached = loaded is { } l && l.DatasetId == info.Id && l.Year == today.Year && TierScope.Key(l.Tier) == TierScope.Key(tier)
+            var current = loaded.ValueLocked;
+            cached = current is { } l && l.DatasetId == info.Id && l.Year == today.Year && TierScope.Key(l.Tier) == TierScope.Key(tier)
                 && l.Stamp == dedup.Stamp ? l : null;
             if (cached is null)
             {
                 // Cùng bộ dữ liệu, khác tuyến: giữ kết quả nạp, chỉ tính lại phần theo tuyến. Kết quả nạp lúc nhập tệp không có
                 // quyết định gỡ trùng và không giữ ca phụ.
-                reuse = loaded is { } same && same.DatasetId == info.Id && same.Year == today.Year && same.Stamp == dedup.Stamp ? same.Intake
-                    : adopted is { } a && a.DatasetId == info.Id && a.Year == today.Year && dedup.Stamp.Length == 0 ? a.Intake
+                var a = adopted.ValueLocked;
+                reuse = current is { } same && same.DatasetId == info.Id && same.Year == today.Year && same.Stamp == dedup.Stamp ? same.Intake
+                    : a is { } ad && ad.DatasetId == info.Id && ad.Year == today.Year && dedup.Stamp.Length == 0 ? ad.Intake
                     : null;
             }
+        }))
+        {
+            throw SessionScope.Locked();
         }
 
-        var decisions = dedup.Decisions(info.Id, session.DedupGroupKey);
+        var decisions = dedup.Decisions(info.Id, key => scope.DedupGroupKey(token, key));
 
         var table = cached is null && reuse is null ? db.Datasets.Load(info) : null;
+        Action<string>? safeStage = stage is null ? null : s =>
+        {
+            if (scope.IsValid(token))
+            {
+                stage(s);
+            }
+        };
         return () =>
         {
-            var data = cached;
-            if (data is null)
+            if (cached is not null)
             {
-                var intake = reuse;
-                if (intake is null)
-                {
-                    stage?.Invoke("dedup");
-                    intake = Intake(info, table!, today, stage, dedup.KeepSecondary, decisions);
-                }
-
-                stage?.Invoke("compute");
-                data = Prepare(info, tier, intake, today, dedup.Stamp);
+                scope.EnsureValid(token);
+                return cached;
             }
 
-            lock (gate)
+            scope.EnsureValid(token);
+            var intake = reuse;
+            if (intake is null)
             {
-                loaded = data;
-                adopted = null;
+                safeStage?.Invoke("dedup");
+                scope.EnsureValid(token);
+                intake = Intake(info, table!, today, safeStage, dedup.KeepSecondary, decisions);
+                scope.EnsureValid(token);
+            }
+
+            safeStage?.Invoke("compute");
+            scope.EnsureValid(token);
+            var data = Prepare(info, tier, intake, today, dedup.Stamp);
+
+            if (!scope.TryRunLocked(token, () =>
+            {
+                loaded.SetLocked(data);
+                adopted.SetLocked(null);
+            }))
+            {
+                throw SessionScope.Locked();
             }
 
             return data;

@@ -58,7 +58,7 @@ internal sealed record Nd30Header(string ParentAgency, string IssuingAgency, str
 /// </summary>
 internal sealed partial class AnalysisBridge
 {
-    private readonly Dictionary<string, Nd30Header> nd30Headers = new(StringComparer.Ordinal);
+    private readonly SessionCache<IReadOnlyDictionary<string, Nd30Header>> nd30Headers;
 
     private static bool IsCommune(Tier? tier) => tier?.Id == TierIds.Commune;
 
@@ -79,32 +79,27 @@ internal sealed partial class AnalysisBridge
         return new Nd30Header(d.Parent, d.Unit, d.Signer);
     }
 
-    private Nd30Header? SavedHeader(Tier? tier)
-    {
-        lock (gate)
-        {
-            return nd30Headers.GetValueOrDefault(TierScope.Key(tier));
-        }
-    }
+    private Nd30Header? SavedHeader(SessionToken token, Tier? tier) =>
+        nd30Headers.GetOrDefault(token)?.GetValueOrDefault(TierScope.Key(tier));
 
-    private void SaveHeader(Tier? tier, Nd30Header header)
+    private void SaveHeader(SessionToken token, Tier? tier, Nd30Header header)
     {
-        lock (gate)
+        var key = TierScope.Key(tier);
+        if (!nd30Headers.TryUpdate(token, existing =>
         {
-            nd30Headers[TierScope.Key(tier)] = header;
-        }
-    }
-
-    private void ForgetHeaders()
-    {
-        lock (gate)
+            var next = existing is null
+                ? new Dictionary<string, Nd30Header>(StringComparer.Ordinal)
+                : new Dictionary<string, Nd30Header>(existing, StringComparer.Ordinal);
+            next[key] = header;
+            return next;
+        }))
         {
-            nd30Headers.Clear();
+            throw SessionScope.Locked();
         }
     }
 
     /// <summary>Phần NĐ30 của <c>analysis.reports</c>: loại báo cáo, tên, tên tệp mặc định, thể thức đang dùng và mặc định.</summary>
-    private JsonObject Nd30Info(Tier? tier, double createdUtcMs)
+    private JsonObject Nd30Info(SessionToken token, Tier? tier, double createdUtcMs)
     {
         if (IsCommune(tier))
         {
@@ -125,7 +120,7 @@ internal sealed partial class AnalysisBridge
             ["institute"] = inst is null ? null : new JsonObject { ["id"] = inst.Id, ["shortName"] = inst.ShortName, ["name"] = inst.Name },
         };
         var defaults = DefaultHeader(tier);
-        var saved = SavedHeader(tier);
+        var saved = SavedHeader(token, tier);
         return new JsonObject
         {
             ["kind"] = "tier",

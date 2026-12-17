@@ -119,14 +119,14 @@ internal sealed partial class AnalysisBridge
             "dedupList", DedupWorkbook.FileName(createdUtcMs), Export.Xlsx.XlsxWriter.Write(sheets), sheets.Count, rows.Count, folder);
     }
 
-    private JsonObject Reports(LoadedAnalysis data, AnalysisRequest request, DateOnly today)
+    private JsonObject Reports(SessionToken token, LoadedAnalysis data, AnalysisRequest request, DateOnly today)
     {
         var created = time.GetUtcNow().ToUnixTimeMilliseconds();
         var (tables, epiCount, info) = ReportData(data, request, today, created);
         return new JsonObject
         {
             ["fileName"] = ReportWorkbook.FileName(created),
-            ["nd30"] = Nd30Info(data.Tier, created),
+            ["nd30"] = Nd30Info(token, data.Tier, created),
             ["chartsFile"] = Export.Reports.ChartWorkbook.FileName(
                 TierScope.Meta(data.Tier, TierScope.InstituteVariant(data.Tier, instituteBuild: false)).Id, created),
             ["slidesFile"] = Export.Pptx.SlideDeck.FileName(created),
@@ -155,7 +155,11 @@ internal sealed partial class AnalysisBridge
     /// (lấy từ phiên), tham số và thư mục lưu lần trước. Hàm trả về chạy ở luồng nền và dựng sổ Excel theo đúng bộ lọc, kỳ,
     /// ngày chốt mà màn hình đang hiện.
     /// </summary>
-    public Func<ExportFile> BeginExport(string method, JsonNode? p, Tier? tier)
+    public Func<ExportFile> BeginExport(string method, JsonNode? p, Tier? tier) =>
+        BeginExportScoped(method, p, tier).Build;
+
+    /// <summary>Như <see cref="BeginExport"/>, trả thêm <see cref="SessionToken"/> để kiểm tra trước khi chọn thư mục và ghi tệp.</summary>
+    internal (SessionToken Token, Func<ExportFile> Build) BeginExportScoped(string method, JsonNode? p, Tier? tier)
     {
         if (!ExportMethods.Contains(method))
         {
@@ -204,65 +208,74 @@ internal sealed partial class AnalysisBridge
         // Trang HTML nhúng: tiêu đề và bốn phần người dùng chọn.
         var embed = method == "analysis.exportEmbed" ? ParseEmbed(p) : default;
 
-        HeadDatabase db;
-        try
-        {
-            db = session.Database;
-        }
-        catch (Head.Session.SessionException ex)
-        {
-            throw new BridgeException(ex.Code, ex.Message);
-        }
+        var token = scope.Capture();
+        var db = scope.Database(token);
 
         // Thể thức gửi kèm được giữ cho lần sau; không gửi thì dùng thể thức đã giữ (như HEAD 1.0).
         if (header is not null)
         {
-            SaveHeader(tier, header);
+            SaveHeader(token, tier, header);
         }
         else if (method == "analysis.exportNd30" && !IsCommune(tier))
         {
-            header = SavedHeader(tier);
+            header = SavedHeader(token, tier);
         }
 
         var phcr = ReadPhcr(db);
         var request = AnalysisRequest.Parse(p) with { Kvpn = ReadKvpn(db, tier) };
         var today = Today();
         var folder = ReadFolder(db.Settings.Get(ExportFolderKey));
-        var load = Loader(db, tier, today);
+        var load = Loader(db, token, tier, today, stage => Progress?.Invoke("hivinfo", stage));
         var created = time.GetUtcNow().ToUnixTimeMilliseconds();
-        return () =>
+        return (token, () =>
         {
             var data = load();
+            ExportFile file;
             switch (method)
             {
                 case "analysis.exportQuality":
-                    return QualityExport(data, request, onlyItem, today, created, folder);
+                    file = QualityExport(data, request, onlyItem, today, created, folder);
+                    break;
                 case "analysis.exportDedup":
-                    return DedupExport(data, request, pending, today, created, folder);
+                    file = DedupExport(data, request, pending, today, created, folder);
+                    break;
                 case "analysis.exportDedupDecisions":
-                    return DedupDecisionsExport(data, today, folder);
+                    file = DedupDecisionsExport(data, today, folder);
+                    break;
                 case "analysis.exportNd30":
-                    return Nd30Export(data, request, phcr, word, header, today, created, folder);
+                    file = Nd30Export(data, request, phcr, word, header, today, created, folder);
+                    break;
                 case "analysis.exportCharts":
-                    return ChartsExport(data, request, epiPicture, qualityPicture, today, created, folder);
+                    file = ChartsExport(data, request, epiPicture, qualityPicture, today, created, folder);
+                    break;
                 case "analysis.exportSlides":
-                    return SlidesExport(data, request, epiPicture, today, created, folder);
+                    file = SlidesExport(data, request, epiPicture, today, created, folder);
+                    break;
                 case "analysis.exportEmbed":
-                    return EmbedExport(data, request, embed.Title, embed.Options, today, created, folder);
+                    file = EmbedExport(data, request, embed.Title, embed.Options, today, created, folder);
+                    break;
                 default:
                     var (tables, _, info) = ReportData(data, request, today, created);
                     var sheets = ReportWorkbook.Sheets(info, tables);
-                    return new ExportFile(
+                    file = new ExportFile(
                         "report19", ReportWorkbook.FileName(created), Export.Xlsx.XlsxWriter.Write(sheets), sheets.Count,
                         tables.Sum(t => t.Rows.Count), folder);
+                    break;
             }
-        };
+
+            scope.EnsureValid(token);
+            return file;
+        });
     }
 
     /// <summary>Ghi nhật ký và nhớ thư mục sau khi lưu xong (trên luồng giao diện). Nhật ký không ghi đường dẫn.</summary>
-    public void Exported(ExportFile file, string folder, string savedName)
+    public void Exported(ExportFile file, string folder, string savedName) =>
+        Exported(scope.Capture(), file, folder, savedName);
+
+    /// <summary>Ghi nhật ký xuất gắn với <paramref name="token"/> của phiên đã khởi chạy lệnh xuất; lệch thế hệ thì ném <c>locked</c>.</summary>
+    public void Exported(SessionToken token, ExportFile file, string folder, string savedName)
     {
-        var db = session.Database;
+        var db = scope.Database(token);
         var now = time.GetUtcNow();
         var detail = new JsonObject { ["type"] = file.Kind, ["file"] = savedName, ["sheets"] = file.Sheets, ["rows"] = file.Rows };
         db.Audit.Append(AuditKinds.Export, detail.ToJsonString(), now);
