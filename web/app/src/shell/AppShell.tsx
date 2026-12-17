@@ -10,6 +10,7 @@ import type { SessionStatus, Theme } from "../session/session";
 import { NavIcon, type IconName } from "../ui/icons";
 import { Logo } from "../ui/Logo";
 import { Tooltip } from "../ui/Tooltip";
+import { useChartLabels } from "../ui/chartLabels";
 import { dataChipText, formatBytes, formatNumber, tierBadge, type DataList, type TierId, type TierSelection } from "../work/work";
 import { unmergedLabel } from "../work/dedup";
 import { LoadFailed, LoadingView } from "../ui/LoadingView";
@@ -119,6 +120,7 @@ function useRail(bridge: Bridge) {
 export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged, tier, data, onDataChanged, onChangeTier, frame }: Props) {
   const [chosen, setChosen] = useState<ScreenId>("epi");
   const rail = useRail(bridge);
+  const chartLabels = useChartLabels(bridge);
   const [settingsRequest, setSettingsRequest] = useState<SettingsRequest | null>(null);
   const lock = useCallback(() => void bridge.call("session.lock").catch(() => {}), [bridge]);
   const toggleRail = rail.toggle;
@@ -427,7 +429,14 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
               </button>
             </div>
           ) : hmed.result ? (
-            <Hmed bridge={bridge} result={hmed.result} query={hmed.query} update={hmed.update} />
+            <Hmed
+              bridge={bridge}
+              result={hmed.result}
+              query={hmed.query}
+              update={hmed.update}
+              showLabels={chartLabels.show}
+              onShowLabels={chartLabels.set}
+            />
           ) : (
             <LoadingView title="Đang mở dữ liệu HMED" sub={hmedSub} progress={hmedLoad} skeleton="dashboard" />
           )
@@ -479,6 +488,8 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   refresh={analysis.refresh}
                   metric={mapChoice.epi}
                   onMetric={(epi) => setMapChoice((c) => ({ ...c, epi }))}
+                  showLabels={chartLabels.show}
+                  onShowLabels={chartLabels.set}
                 />
               ) : screen === "issues" ? (
                 <Issues bridge={bridge} tier={tier} query={analysis.query} onPhcrChanged={analysis.refresh} />

@@ -331,7 +331,11 @@ export function mockTransport(): Transport {
     },
     "prefs.set": (p) => {
       requireOpen();
-      prefs.set(String(p.key), p.value);
+      const key = String(p.key);
+      if (key === "ui.chartLabels" && p.value !== "on" && p.value !== "off") {
+        throw new SessionError("invalid_params", `Giá trị không hợp lệ cho ${key}.`);
+      }
+      prefs.set(key, p.value);
       return null;
     },
     "tier.catalog": () => {

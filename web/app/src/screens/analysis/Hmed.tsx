@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { Bridge } from "../../bridge";
 import { loadMapShapes, MapLegend, MapView, useMapShapes } from "../../ui/CommuneMap";
 import { BarList, Legend, Pyramid, Ring, YearChart } from "../../ui/charts";
+import { ChartLabelsToggle, useChartLabels } from "../../ui/chartLabels";
 import { Button, Card, Segmented } from "../../ui/controls";
 import { CheckList, ChoiceList, PillMenu } from "../../ui/PillMenu";
 import { filterValue } from "../../work/analysis";
@@ -147,9 +148,19 @@ function CutoffPanel({ current, fallback, onApply }: { current: string; fallback
   );
 }
 
-export function Hmed({ bridge, result, query, update }: { bridge: Bridge; result: HmedResult; query: HmedQuery; update: Update }) {
+export function Hmed({ bridge, result, query, update, showLabels, onShowLabels }: {
+  bridge: Bridge;
+  result: HmedResult;
+  query: HmedQuery;
+  update: Update;
+  showLabels?: boolean;
+  onShowLabels?: (next: boolean) => void;
+}) {
   // Chế độ của biểu đồ bắt đầu ARV: ảnh xuất vẽ đúng chế độ đang xem, như HEAD 1.0 chụp biểu đồ đang hiện.
   const [trendMode, setTrendMode] = useState<"quarter" | "year">("quarter");
+  const localLabels = useChartLabels(bridge, showLabels === undefined);
+  const labelsOn = showLabels ?? localLabels.show;
+  const setLabelsOn = onShowLabels ?? localLabels.set;
   const exporting = useExport(bridge);
   const r = result.report;
   const k = r.kpi;
@@ -178,9 +189,12 @@ export function Hmed({ bridge, result, query, update }: { bridge: Bridge; result
   return (
     <>
       <section className="flex flex-col gap-3">
-        <span className="text-footnote text-muted">
-          Trạng thái tại ngày chốt {formatDate(r.cutoffDate)} · {result.source.summary}
-        </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-footnote text-muted">
+            Trạng thái tại ngày chốt {formatDate(r.cutoffDate)} · {result.source.summary}
+          </span>
+          <ChartLabelsToggle checked={labelsOn} onChange={setLabelsOn} />
+        </div>
         <div className="flex flex-wrap items-stretch rounded-card bg-surface px-2 py-5 shadow-[inset_0_0_0_1px_var(--color-divider)]">
           {stats.map((s, i) => (
             <div key={s.k} className={`flex flex-[1_1_150px] flex-col gap-1.5 px-[22px] py-0.5 ${i > 0 ? "border-l border-divider" : ""}`}>
@@ -190,7 +204,7 @@ export function Hmed({ bridge, result, query, update }: { bridge: Bridge; result
             </div>
           ))}
           <div className="flex flex-[1_1_230px] items-center gap-4 border-l border-divider px-[22px] py-0.5">
-            <Ring part={k.vl12mCount} whole={k.managed} tone="brand" label={`Có xét nghiệm tải lượng vi rút trong 12 tháng ${rate(k.vl12mPct)}`} />
+            <Ring part={k.vl12mCount} whole={k.managed} tone="brand" showLabels={labelsOn} label={`Có xét nghiệm tải lượng vi rút trong 12 tháng ${rate(k.vl12mPct)}`} />
             <span className="flex flex-col gap-1">
               <span className="text-footnote text-muted">Có XN TLVR 12 tháng</span>
               <span className={big}>{rate(k.vl12mPct)}</span>
@@ -206,7 +220,7 @@ export function Hmed({ bridge, result, query, update }: { bridge: Bridge; result
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <FacilityCard report={r} className="min-[1180px]:col-span-7" />
         <StatusCard report={r} className="min-[1180px]:col-span-5" />
-        <TrendCard report={r} mode={trendMode} onMode={setTrendMode} className="min-[1180px]:col-span-7" />
+        <TrendCard report={r} mode={trendMode} onMode={setTrendMode} showLabels={labelsOn} className="min-[1180px]:col-span-7" />
         <OverdueCard report={r} className="min-[1180px]:col-span-5" />
       </div>
 
@@ -216,7 +230,7 @@ export function Hmed({ bridge, result, query, update }: { bridge: Bridge; result
         Đặc điểm bệnh nhân <span className="text-callout font-medium text-muted">· {formatNumber(k.managed)} đang quản lý</span>
       </h2>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
-        <PyramidCard report={r} className="min-[1180px]:col-span-7" />
+        <PyramidCard report={r} showLabels={labelsOn} className="min-[1180px]:col-span-7" />
         <Card title="Nhóm đối tượng" className="min-[1180px]:col-span-5">
           <BarList rows={r.risk.map((x) => ({ label: x.label, value: x.count }))} aside={(v) => <span className="w-[52px] text-right text-footnote text-muted">{pct(v, k.total)}</span>} />
           <span className="text-footnote text-muted">Trên tổng bệnh nhân trong bộ lọc; một hồ sơ có thể thuộc nhiều nhóm.</span>
@@ -225,7 +239,7 @@ export function Hmed({ bridge, result, query, update }: { bridge: Bridge; result
 
       <h2 className="mt-2.5 text-title2 font-semibold">Tải lượng vi rút và lao</h2>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
-        <ViralLoadCard report={r} className="min-[1180px]:col-span-7" />
+        <ViralLoadCard report={r} showLabels={labelsOn} className="min-[1180px]:col-span-7" />
         <TbCard report={r} className="min-[1180px]:col-span-5" />
       </div>
 
@@ -347,10 +361,11 @@ function StatusCard({ report, className }: { report: HmedReport; className: stri
   );
 }
 
-function TrendCard({ report, mode, onMode, className }: {
+function TrendCard({ report, mode, onMode, showLabels, className }: {
   report: HmedReport;
   mode: "quarter" | "year";
   onMode: (mode: "quarter" | "year") => void;
+  showLabels: boolean;
   className: string;
 }) {
   const quarters = report.trend.byQuarter.slice(-20);
@@ -380,6 +395,7 @@ function TrendCard({ report, mode, onMode, className }: {
       ) : (
         <YearChart
           rows={rows}
+          showLabels={showLabels}
           label={`Số bệnh nhân bắt đầu ARV ${mode === "year" ? "theo năm" : "theo quý"}`}
           tip={(x) => `${full.get(x.label) ?? x.label}: ${formatNumber(x.bar)} bệnh nhân mới, ${formatNumber(x.line)} tất cả loại bệnh nhân`}
         />
@@ -494,7 +510,7 @@ function RetentionCard({ report }: { report: HmedReport }) {
   );
 }
 
-function PyramidCard({ report, className }: { report: HmedReport; className: string }) {
+function PyramidCard({ report, showLabels, className }: { report: HmedReport; showLabels: boolean; className: string }) {
   const p = report.pyramid;
   const male = p.male.reduce((a, b) => a + b, 0);
   const female = p.female.reduce((a, b) => a + b, 0);
@@ -510,7 +526,7 @@ function PyramidCard({ report, className }: { report: HmedReport; className: str
         </span>
       }
     >
-      <Pyramid rows={rows} label="Tháp tuổi bệnh nhân đang quản lý" />
+      <Pyramid rows={rows} showLabels={showLabels} label="Tháp tuổi bệnh nhân đang quản lý" />
       <span className="text-footnote text-muted">
         Tuổi tính theo năm của ngày chốt.
         {p.unknownAge || p.unknownSex ? ` Thiếu tuổi hoặc giới tính ${formatNumber(p.unknownAge + p.unknownSex)} bệnh nhân, không vẽ trên tháp.` : ""}
@@ -519,13 +535,13 @@ function PyramidCard({ report, className }: { report: HmedReport; className: str
   );
 }
 
-function ViralLoadCard({ report, className }: { report: HmedReport; className: string }) {
+function ViralLoadCard({ report, showLabels, className }: { report: HmedReport; showLabels: boolean; className: string }) {
   const k = report.kpi;
   const cell = "border-b border-divider px-2 py-2.5 text-right";
   return (
     <Card title="Xét nghiệm tải lượng vi rút theo năm" className={className}>
       <div className="flex items-center gap-4">
-        <Ring part={k.vlSuppressedCount} whole={k.vlInterpretableCount} label={`Ức chế tải lượng vi rút ${rate(k.vlSuppressedPct)}`} />
+        <Ring part={k.vlSuppressedCount} whole={k.vlInterpretableCount} showLabels={showLabels} label={`Ức chế tải lượng vi rút ${rate(k.vlSuppressedPct)}`} />
         <span className="flex flex-col gap-1">
           <span className="text-footnote text-muted">Ức chế dưới 1.000 bản sao/mL</span>
           <span className="text-title2 font-semibold">{rate(k.vlSuppressedPct)}</span>

@@ -25,6 +25,8 @@ internal sealed class SessionBridge(SessionManager session)
     {
         ["ui.theme"] = ["light", "dark", "auto"],
         ["ui.rail"] = ["wide", "narrow"],
+        // Hiện/ẩn nhãn số liệu trên biểu đồ (C10); mặc định bật khi chưa lưu.
+        ["ui.chartLabels"] = ["on", "off"],
         // Giữ ca phụ khi phân tích (Cài đặt › Dữ liệu, concept docs/concept/ChatLuongDot2.html); mặc định tắt như HEAD 1.0.
         [Head.App.DedupSettings.KeepSecondaryKey] = ["off", "on"],
     };

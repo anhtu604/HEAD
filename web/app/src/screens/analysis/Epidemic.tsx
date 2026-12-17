@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
 import { BarList, Columns, Legend, Pyramid, Ring, StackBar, YearChart } from "../../ui/charts";
+import { ChartLabelsToggle, useChartLabels } from "../../ui/chartLabels";
 import { Button, Card, Segmented } from "../../ui/controls";
 import { catColor, ComboChart, GroupedColumns, PairColumns, seqColor, ShareColumns, SplitBars, TrendRows } from "../../ui/trendCharts";
 import {
@@ -39,6 +40,9 @@ type Props = {
   /** Chỉ số đang vẽ trên bản đồ (giữ ở AppShell). */
   metric: string;
   onMetric: (id: string) => void;
+  /** Hiện nhãn số liệu trên biểu đồ (tùy chọn để không gãy caller cũ; mặc định tự đọc prefs ui.chartLabels). */
+  showLabels?: boolean;
+  onShowLabels?: (next: boolean) => void;
 };
 
 const COL7 = "min-[1180px]:col-span-7";
@@ -225,11 +229,14 @@ function PopulationTile({ bridge, result, xa, refresh }: { bridge: Bridge; resul
   );
 }
 
-export function Epidemic({ bridge, result, tier, query, update, refresh, metric, onMetric }: Props) {
+export function Epidemic({ bridge, result, tier, query, update, refresh, metric, onMetric, showLabels, onShowLabels }: Props) {
   const e = result.epi;
   const av = e.availability;
   const [yearView, setYearView] = useState<"years" | "months">("years");
   const [newView, setNewView] = useState<"period" | "years">("period");
+  const localLabels = useChartLabels(bridge, showLabels === undefined);
+  const labelsOn = showLabels ?? localLabels.show;
+  const setLabelsOn = onShowLabels ?? localLabels.set;
   const chartExport = useChartExport(bridge);
   const excel = (id: ChartExportId) => (
     <ChartExcelButton
@@ -270,7 +277,10 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
   return (
     <>
       <section className="flex flex-col gap-3">
-        <span className="text-footnote text-muted">Tính đến ngày chốt {formatDate(result.lifeCutoff)}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-footnote text-muted">Tính đến ngày chốt {formatDate(result.lifeCutoff)}</span>
+          <ChartLabelsToggle checked={labelsOn} onChange={setLabelsOn} />
+        </div>
         <div className="flex flex-wrap items-stretch rounded-card bg-surface px-2 py-5 shadow-[inset_0_0_0_1px_var(--color-divider)]">
           {stats.map((s, i) => (
             <div key={s.k} className={`flex flex-[1_1_150px] flex-col gap-1.5 px-[22px] py-0.5 ${i > 0 ? "border-l border-divider" : ""}`}>
@@ -288,7 +298,7 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
           <div className={`flex flex-[1_1_220px] gap-4 border-l border-divider px-[22px] py-0.5 ${av.onArt.available ? "items-center" : "items-start"}`}>
             {av.onArt.available ? (
               <>
-                <Ring part={e.onArt} whole={e.alive} label={`Đang điều trị ARV ${percent(e.onArt, e.alive)}`} />
+                <Ring part={e.onArt} whole={e.alive} showLabels={labelsOn} label={`Đang điều trị ARV ${percent(e.onArt, e.alive)}`} />
                 <span className="flex flex-col gap-1">
                   <span className="text-footnote text-muted">Đang điều trị ARV</span>
                   <span className="text-[34px] leading-[1.1] font-light tracking-[-0.01em] tabular-nums">{percent(e.onArt, e.alive)}</span>
@@ -386,6 +396,7 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
               <YearChart
                 rows={e.years.map((y) => ({ label: y.label, bar: y.newCases, line: y.deaths }))}
                 rate={trend?.series[2]?.data}
+                showLabels={labelsOn}
                 label={`Biểu đồ ca mới phát hiện và tử vong ${result.period.label}`}
               />
               <span className="text-footnote text-muted">{result.period.comparisonLabel}</span>
@@ -395,6 +406,7 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
               <YearChart
                 rows={monthly.labels.map((l, i) => ({ label: l, bar: monthly.series[0]?.data[i] ?? 0, line: monthly.series[1]?.data[i] ?? 0 }))}
                 short={(l) => l.replace("Tháng ", "T")}
+                showLabels={labelsOn}
                 label={`Biểu đồ ca mới phát hiện và tử vong theo tháng, ${monthly.note}`}
               />
               <span className="text-footnote text-muted">
@@ -423,6 +435,7 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
             <PairColumns
               groups={c.labels.map((l) => (l === "Số HIV mới phát hiện" ? "Ca mới phát hiện" : l))}
               series={c.series.map((s) => ({ name: s.name, data: s.data.map((v) => v ?? 0), ...(s.labels ? { labels: s.labels } : {}) }))}
+              showLabels={labelsOn}
               label={c.title}
             />
           )}
@@ -434,6 +447,7 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
               labels={c.labels}
               bars={{ name: "Tổng số ca mới", data: (c.series[0]?.data ?? []).map((v) => v ?? 0) }}
               lines={c.series.slice(1).map((s, i) => ({ name: s.name, data: s.data, color: LINE_COLORS[i % LINE_COLORS.length]! }))}
+              showLabels={labelsOn}
               label={c.title}
             />
           )}
@@ -471,13 +485,13 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
         ) : (
           <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
             <Card title="Giới tính" className={COL6}>
-              <StackBar rows={e.newSex} label="Ca mới theo giới tính" format={(v) => `${formatNumber(v)} · ${percent(v, e.periodNew)}`} />
+              <StackBar rows={e.newSex} showLabels={labelsOn} label="Ca mới theo giới tính" format={(v) => `${formatNumber(v)} · ${percent(v, e.periodNew)}`} />
             </Card>
             <Card title="Nhóm tuổi" className={COL6}>
-              <Columns rows={e.newAge} label="Ca mới theo nhóm tuổi" />
+              <Columns rows={e.newAge} showLabels={labelsOn} label="Ca mới theo nhóm tuổi" />
             </Card>
             <Card title="Đường lây" className={COL6}>
-              <StackBar rows={top(e.newRoute, 5)} label="Ca mới theo đường lây" format={(v) => percent(v, e.periodNew, 0)} />
+              <StackBar rows={top(e.newRoute, 5)} showLabels={labelsOn} label="Ca mới theo đường lây" format={(v) => percent(v, e.periodNew, 0)} />
             </Card>
             <Card title="Nhóm đối tượng" className={COL6} aside={excel("riskChart")}>
               <BarList rows={top(e.newRisk, 5)} />
@@ -486,10 +500,10 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
         )
       ) : (
         <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
-          <ShareCard spec={chart("sexNew")} title="Giới tính" colors={["var(--color-s-a)", "var(--color-s-c)"]} excel={excel("sexNew")} />
-          <ShareCard spec={chart("ageChart")} title="Nhóm tuổi" ordered excel={excel("ageChart")} />
-          <ShareCard spec={chart("routeChart")} title="Đường lây" excel={excel("routeChart")} />
-          <ShareCard spec={byGroup(chart("riskTrend2"))} title="Nhóm đối tượng" excel={excel("riskTrend2")} />
+          <ShareCard spec={chart("sexNew")} title="Giới tính" colors={["var(--color-s-a)", "var(--color-s-c)"]} showLabels={labelsOn} excel={excel("sexNew")} />
+          <ShareCard spec={chart("ageChart")} title="Nhóm tuổi" ordered showLabels={labelsOn} excel={excel("ageChart")} />
+          <ShareCard spec={chart("routeChart")} title="Đường lây" showLabels={labelsOn} excel={excel("routeChart")} />
+          <ShareCard spec={byGroup(chart("riskTrend2"))} title="Nhóm đối tượng" showLabels={labelsOn} excel={excel("riskTrend2")} />
         </div>
       )}
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
@@ -497,7 +511,7 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
           {(c) => {
             const series = c.series.map((s) => ({ name: s.name, data: s.data.map((v) => v ?? 0) }));
             return c.labels.length <= 8 ? (
-              <GroupedColumns labels={c.labels} series={series} label={c.title} />
+              <GroupedColumns labels={c.labels} series={series} showLabels={labelsOn} label={c.title} />
             ) : (
               <TrendRows labels={c.labels} series={series} label={c.title} />
             );
@@ -522,7 +536,7 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
             </div>
           }
         >
-          <Pyramid rows={e.pyramid} label="Tháp tuổi người nhiễm còn sống" />
+          <Pyramid rows={e.pyramid} showLabels={labelsOn} label="Tháp tuổi người nhiễm còn sống" />
           <Unknown pyramid={e.pyramid} />
         </Card>
         <ChartCard spec={chart("aliveRisk")} title="Nhóm đối tượng" excel={excel("aliveRisk")} className={COL4}>
@@ -540,7 +554,7 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
         </span>
       </h2>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
-        <ShareCard spec={chart("deadAge")} title="Nhóm tuổi" ordered excel={excel("deadAge")} className={COL4} foot="Tỷ trọng theo năm tử vong" />
+        <ShareCard spec={chart("deadAge")} title="Nhóm tuổi" ordered showLabels={labelsOn} excel={excel("deadAge")} className={COL4} foot="Tỷ trọng theo năm tử vong" />
         <ChartCard spec={chart("deadRisk")} title="Nhóm đối tượng" excel={excel("deadRisk")} className={COL4}>
           {(c) => <ExpandList rows={rowsOf(c)} whole={e.dead} tone="death" />}
         </ChartCard>
@@ -600,7 +614,7 @@ function ChartCard({ spec, title, className = COL6, children, foot, excel }: {
 }
 
 /** Tỷ trọng (%) từng nhóm theo năm: đặc tả có mỗi dãy là một nhóm, mỗi nhãn là một năm. */
-function ShareCard({ spec, title, colors, ordered, className = COL6, foot, excel }: {
+function ShareCard({ spec, title, colors, ordered, className = COL6, foot, excel, showLabels = true }: {
   spec: EpiChart | undefined;
   title: string;
   colors?: string[];
@@ -608,6 +622,7 @@ function ShareCard({ spec, title, colors, ordered, className = COL6, foot, excel
   className?: string;
   foot?: string;
   excel?: ReactNode;
+  showLabels?: boolean;
 }) {
   return (
     <ChartCard spec={spec} title={title} className={className} excel={excel} {...(foot ? { foot } : {})}>
@@ -616,7 +631,7 @@ function ShareCard({ spec, title, colors, ordered, className = COL6, foot, excel
         const palette = colors ?? groups.map((_, i) => (ordered ? seqColor(i, groups.length) : catColor(i)));
         // Rộng của khung vẽ gần với rộng thật của thẻ để chữ trên cột không quá nhỏ.
         const width = className === COL4 ? 340 : 520;
-        return <ShareColumns width={width} labels={c.labels} groups={groups} colors={palette} label={`${c.title} (tỷ trọng theo năm)`} />;
+        return <ShareColumns width={width} labels={c.labels} groups={groups} colors={palette} showLabels={showLabels} label={`${c.title} (tỷ trọng theo năm)`} />;
       }}
     </ChartCard>
   );
