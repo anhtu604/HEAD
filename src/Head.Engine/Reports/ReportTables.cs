@@ -275,7 +275,8 @@ public static class ReportTables
         var o = new List<(string Label, int? Count, int Base)>
         {
             (MissingLabels[0], r[0] ? t.Missing[0] : null, s),
-            ("Sai định dạng CCCD", Has(e.Cccd) ? t.CccdInvalid : null, t.CccdPresent),
+            // KB-08: không chấm "Sai định dạng CCCD" khi cột giấy tờ là "Số giấy tờ" dùng chung.
+            ("Sai định dạng CCCD", e.HasDedicatedCccd ? t.CccdInvalid : null, t.CccdPresent),
         };
         o.AddRange(MissingLabels.Skip(1).Select((l, c) => (l, r[c + 1] ? t.Missing[c + 1] : (int?)null, s)));
         i.Add(new ReportTable("14. Thiếu thông tin trong số còn sống", ["Chỉ số", "Số hồ sơ", "Mẫu số", "Tỷ lệ"],

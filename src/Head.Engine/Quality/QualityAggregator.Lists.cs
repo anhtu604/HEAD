@@ -138,7 +138,8 @@ public sealed partial class QualityAggregator
             s.Add(new("missing.0", o, "1. " + MissingLabels[0], alive, first));
         }
 
-        if (Has(map.Cccd))
+        // KB-08: chỉ tạo danh sách "Sai định dạng CCCD" khi tệp có cột CCCD riêng (không áp cho "Số giấy tờ").
+        if (map.HasDedicatedCccd)
         {
             s.Add(new("cccdInvalid", o, "2. Sai định dạng CCCD", alive, InvalidCccd));
         }

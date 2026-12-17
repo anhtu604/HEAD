@@ -98,7 +98,13 @@ public static class CaseIntake
         for (var idx = 0; idx < table.Rows.Count; idx++)
         {
             var row = table.Rows[idx];
-            if (map.CaseType.Length > 0 && !options.KeepSecondary && ViDateParser.IsSecondaryCase(lookup.Get(row, map.CaseType)))
+            // KB-07: cột "Ca phụ" của mẫu query ghi mã ca chính (ô khác rỗng là ca phụ, rỗng là ca chính);
+            // các cột "Phân loại ca…" giữ nguyên quy tắc chữ "Ca phụ" của ViDateParser.IsSecondaryCase.
+            var rawCaseType = map.CaseType.Length > 0 ? lookup.Get(row, map.CaseType) : null;
+            var isSecondary = map.CaseType.Length > 0 && (map.IsPrimaryIdCaseType
+                ? Text.TextNormalizer.Clean(rawCaseType).Length > 0
+                : ViDateParser.IsSecondaryCase(rawCaseType));
+            if (isSecondary && !options.KeepSecondary)
             {
                 secondary.Add(idx + 2);
                 secondaryRows.Add(row);

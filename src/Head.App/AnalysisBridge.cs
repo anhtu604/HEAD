@@ -723,7 +723,7 @@ internal sealed partial class AnalysisBridge
                 ["xnkd"] = q.Dedup[2],
                 ["groups"] = DedupGroupCounts(intake, records.Raw),
             },
-            ["cccdChecked"] = Has(map.Cccd),
+            ["cccdChecked"] = map.HasDedicatedCccd, // KB-08
             ["cccdInvalid"] = q.CccdInvalid,
             ["cccdPresent"] = q.CccdPresent,
             ["cccdConflict"] = q.CccdConflict,

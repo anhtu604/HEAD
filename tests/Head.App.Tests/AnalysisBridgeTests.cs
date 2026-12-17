@@ -925,4 +925,33 @@ public sealed class AnalysisBridgeTests : IDisposable
         Run();
         Assert.Equal(["compute"], stages);
     }
+
+    [Fact]
+    public void KB06_KB07_KB08_Query_columns_disable_cccdChecked_and_exclude_primary_id_secondary_cases()
+    {
+        var a = province.Communes[0].Name;
+        string[] lines =
+        [
+            "IDQL,Họ tên,Nam sinh,Gioi tinh,Số giấy tờ,Tinh HT,Xa HT,Ngay XNKD,Ngày ARV đầu tiên,Trang Thai NN,Trạng thái điều trị,Ca phụ",
+            $"IDQL01,Nguyễn Văn An,1990,Nam,123456789,{province.Name},{a},05/03/2024,10/03/2024,Còn sống,Đang được điều trị,",
+            $"IDQL02,Nguyễn Văn An,1990,Nam,123456789,{province.Name},{a},05/03/2024,10/03/2024,Còn sống,Đang được điều trị,",
+            $"IDQL03,Trần Thị Bình,1992,Nữ,999092000003,{province.Name},{a},10/06/2025,10/06/2025,Còn sống,Đang được điều trị,",
+            $"IDQL04,Lê Văn CaPhu,1988,Nam,111222333,{province.Name},{a},12/06/2025,,Còn sống,Chưa điều trị,IDQL01",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_query_kb08.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var r = Run();
+        Assert.Equal(2, r["epi"]!["total"]!.GetValue<int>());
+        Assert.Equal(2, r["epi"]!["onArt"]!.GetValue<int>());
+
+        var q = r["quality"]!;
+        Assert.False(q["cccdChecked"]!.GetValue<bool>());
+        Assert.Equal(0, q["cccdInvalid"]!.GetValue<int>());
+        Assert.Equal(0, q["cccdPresent"]!.GetValue<int>());
+        Assert.Equal(1, q["dedup"]!["cccd"]!.GetValue<int>());
+        Assert.Equal(1, q["secondary"]!.GetValue<int>());
+    }
 }

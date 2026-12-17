@@ -1186,6 +1186,9 @@ HEAD 2.0 báo lỗi rõ thay vì đọc như HEAD 1.0 ở các trường hợp s
 | KB-03 | Tệp không phải zip mà không có đuôi `.csv` bị từ chối | SheetJS thử đọc như văn bản theo bảng mã Latin-1 | Chờ duyệt |
 | KB-04 | `utf8read` theo bản chạy trong Worker của trình duyệt (như HEAD 1.0 thật); oracle chạy Node dùng `Buffer`. Hai bản chỉ khác nhau với ô `t="str"` chứa thực thể số lớn hơn U+00FF, nên tệp mẫu tránh trường hợp này | | Chờ duyệt |
 | KB-05 | Nguyên nhân tử vong ghi đúng tên một thuộc tính có sẵn của đối tượng JS (ví dụ "constructor", "toString"): HEAD 2.0 giữ nguyên chữ | `Je` tra bảng `zzDC[r]` nên trả về một hàm thay vì chuỗi | Chờ duyệt |
+| KB-06 | Nhận diện mẫu query HIV INFO 71 cột (tên cột không dấu/rút gọn thêm vào cuối danh sách chấp nhận của `ColumnMap`), thêm trường `provinceDx` (`Tỉnh XN khẳng định`, `Tinh XNKĐ`) và cột `dataEntryDate` riêng (`Ngày nhập liệu`, `Ngay nhap lieu`, vẫn giữ bí danh `transferSurveillanceDate` khi tệp không có cột riêng) | Không nhận các cột mẫu query; `dataEntryDate` luôn là bí danh của `transferSurveillanceDate` | Đã duyệt 17/12/2026 |
+| KB-07 | Cột `Ca phụ` của mẫu query ghi mã HIV INFO của ca chính (ô khác rỗng là ca phụ, ô rỗng là ca chính); các cột `Phân loại ca…` vẫn giữ quy tắc `ViDateParser.IsSecondaryCase` | Chỉ nhận chữ `"Ca phụ"` qua `isSecondary` | Đã duyệt 17/12/2026 |
+| KB-08 | Cột `Số giấy tờ` của mẫu query được ánh xạ sang `cccd` để dùng làm giấy tờ chung cho gộp trùng bước 1, trùng CCCD khác người, cờ logic và mục thiếu giấy tờ; tắt kiểm tra `"Sai định dạng CCCD"` (vì chứa lẫn CCCD và CMND 9/12 số) | Không nhận cột `Số giấy tờ` | Đã duyệt 17/12/2026 |
 
 ## Phụ lục C. Thuật ngữ
 
