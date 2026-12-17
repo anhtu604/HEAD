@@ -40,6 +40,9 @@ public static partial class EpiCharts
     public const string EpiTab = "Tình hình dịch";
     public const string QualityTab = "Chất lượng dữ liệu";
     public const string QualityTitle = "Tình hình thực hiện XNNM (ca mới sau loại trùng)";
+    public const string QualityChartId = "qualityRecentChart";
+    public const string EpiMapId = "mapSvg";
+    public const string QualityMapId = "qmapSvg";
 
     /// <summary><c>Yn</c>: các nhóm biểu đồ của tab Tình hình dịch theo thứ tự hiển thị.</summary>
     public static readonly IReadOnlyList<(string Group, string[] Ids)> Groups =
@@ -49,6 +52,14 @@ public static partial class EpiCharts
         ("Đặc điểm ca nhiễm HIV còn sống", ["aliveAgeSex", "aliveEthnicity", "aliveRisk"]),
         ("Đặc điểm ca nhiễm HIV tử vong", ["deadAge", "deadRisk", "deadCause"]),
     ];
+
+    /// <summary>Tập 22 mã biểu đồ hợp lệ (21 mã của <see cref="Groups"/> và <see cref="QualityChartId"/>).</summary>
+    public static readonly IReadOnlySet<string> ValidChartIds =
+        new HashSet<string>(Groups.SelectMany(g => g.Ids).Append(QualityChartId), StringComparer.Ordinal);
+
+    /// <summary>Tập 24 mã <c>only</c> hợp lệ của <c>analysis.exportCharts</c> (22 biểu đồ và 2 bản đồ).</summary>
+    public static readonly IReadOnlySet<string> ValidExportIds =
+        new HashSet<string>(ValidChartIds.Concat([EpiMapId, QualityMapId]), StringComparer.Ordinal);
 
     /// <summary><c>O</c> (giao diện sáng).</summary>
     private static class O
@@ -799,36 +810,55 @@ public static partial class EpiCharts
                 : "";
 
     /// <summary><c>chartExcelSpecs()</c> không gồm hai bản đồ: các biểu đồ tab Tình hình dịch rồi chuỗi XNNM của tab Chất lượng.</summary>
-    public static List<JsonObject> ExcelSpecs(ChartInputs input)
+    public static List<JsonObject> ExcelSpecs(ChartInputs input) => ExcelSpecs(input, only: null);
+
+    /// <summary>
+    /// <c>chartExcelSpecs(only)</c> không gồm hai bản đồ: các biểu đồ tab Tình hình dịch rồi chuỗi XNNM của tab Chất lượng;
+    /// khi truyền <paramref name="only"/> chỉ dựng đúng biểu đồ đó (rỗng với <see cref="EpiMapId"/>, <see cref="QualityMapId"/>
+    /// hoặc mã không tồn tại).
+    /// </summary>
+    public static List<JsonObject> ExcelSpecs(ChartInputs input, string? only)
     {
-        var epi = Epidemic(input);
         var years = input.Context.Years;
         var cutoff = input.Records.Cutoff;
         var specs = new List<JsonObject>();
-        foreach (var (_, ids) in Groups)
+        if (only is EpiMapId or QualityMapId)
         {
-            foreach (var id in ids)
-            {
-                if (!epi.TryGetValue(id, out var source))
-                {
-                    continue;
-                }
+            return specs;
+        }
 
-                var title = Or(StrOrNull(source["title"]), Heading(id, input.Tier, input.Compare));
-                var note = input.Vien && id is "topHigh" or "topLow"
-                    ? TopSub(input.Tier)
-                    : string.Join(" · ", new[] { ChartText.PeriodText(StrOrNull(source["periodNote"]), years, cutoff), StrOrNull(source["warnNote"]), StrOrNull(source["note"]) }
-                        .Where(x => !string.IsNullOrEmpty(x)));
-                specs.Add(ExcelSpec(source, EpiTab, title, note, years));
+        if (only != QualityChartId)
+        {
+            var epi = Epidemic(input);
+            foreach (var (_, ids) in Groups)
+            {
+                foreach (var id in ids)
+                {
+                    if (!epi.TryGetValue(id, out var source) || (only is not null && id != only))
+                    {
+                        continue;
+                    }
+
+                    var title = Or(StrOrNull(source["title"]), Heading(id, input.Tier, input.Compare));
+                    var note = input.Vien && id is "topHigh" or "topLow"
+                        ? TopSub(input.Tier)
+                        : string.Join(" · ", new[] { ChartText.PeriodText(StrOrNull(source["periodNote"]), years, cutoff), StrOrNull(source["warnNote"]), StrOrNull(source["note"]) }
+                            .Where(x => !string.IsNullOrEmpty(x)));
+                    specs.Add(ExcelSpec(source, EpiTab, title, note, years));
+                }
             }
         }
 
-        var q = QualityCascade(input.Analysis, input.Map);
-        var labels = q["labels"]!.AsArray().Select(Str).ToList();
-        var marks = q["series"]![0]!["labels"]!.AsArray().Select(Str).ToList();
-        var missing = labels.Where((_, i) => marks[i] == "Không có trường").ToList();
-        var qNote = "Năm phát hiện dùng trong cascade XNNM: Tất cả" + (missing.Count > 0 ? ". Không có trường cho: " + string.Join(", ", missing) + "." : ".");
-        specs.Add(ExcelSpec(q, QualityTab, QualityTitle, qNote, years));
+        if (only is null or QualityChartId)
+        {
+            var q = QualityCascade(input.Analysis, input.Map);
+            var labels = q["labels"]!.AsArray().Select(Str).ToList();
+            var marks = q["series"]![0]!["labels"]!.AsArray().Select(Str).ToList();
+            var missing = labels.Where((_, i) => marks[i] == "Không có trường").ToList();
+            var qNote = "Năm phát hiện dùng trong cascade XNNM: Tất cả" + (missing.Count > 0 ? ". Không có trường cho: " + string.Join(", ", missing) + "." : ".");
+            specs.Add(ExcelSpec(q, QualityTab, QualityTitle, qNote, years));
+        }
+
         return specs;
     }
 

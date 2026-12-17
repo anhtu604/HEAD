@@ -216,25 +216,25 @@ internal sealed partial class AnalysisBridge
         return new ChartSheet(spec, new ChartImage(picture.Png, picture.Ratio));
     }
 
-    /// <summary>Tệp Excel biểu đồ của tuyến hiện tại.</summary>
+    /// <summary>Tệp Excel biểu đồ của tuyến hiện tại (toàn bộ hoặc lọc đúng 1 biểu đồ/bản đồ qua <paramref name="only"/>).</summary>
     private static ExportFile ChartsExport(
-        LoadedAnalysis data, AnalysisRequest request, PhcrSettings phcr, MapPicture? epiPicture, MapPicture? qualityPicture,
+        LoadedAnalysis data, AnalysisRequest request, PhcrSettings phcr, string? only, MapPicture? epiPicture, MapPicture? qualityPicture,
         DateOnly today, double createdUtcMs, string? folder)
     {
         var (input, records, cutoff, period, selection, areaKeys) = ChartData(data, request, today);
-        var sheets = EpiCharts.ExcelSpecs(input).Select(s => new ChartSheet(s)).ToList();
+        var sheets = EpiCharts.ExcelSpecs(input, only).Select(s => new ChartSheet(s)).ToList();
 
         var deduped = data.Intake.DedupedRecords;
-        var epiMap = epiPicture is null
-            ? null
-            : MapSheet(
+        var epiMap = only is null or EpiCharts.EpiMapId && epiPicture is not null
+            ? MapSheet(
                 CommuneMap.Epidemic(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, today),
-                epiPicture, false, today, records, phcr);
-        var qualityMap = qualityPicture is null
-            ? null
-            : MapSheet(
+                epiPicture, false, today, records, phcr)
+            : null;
+        var qualityMap = only is null or EpiCharts.QualityMapId && qualityPicture is not null
+            ? MapSheet(
                 CommuneMap.Quality(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, data.Quality, data.State),
-                qualityPicture, true, today);
+                qualityPicture, true, today)
+            : null;
         if (qualityMap is not null)
         {
             var at = sheets.FindIndex(s => s.Spec["tab"]?.GetValue<string>() == EpiCharts.QualityTab);
@@ -244,6 +244,15 @@ internal sealed partial class AnalysisBridge
         if (epiMap is not null)
         {
             sheets.Insert(0, epiMap);
+        }
+
+        if (sheets.Count == 0)
+        {
+            throw new BridgeException(
+                "invalid_params",
+                only is EpiCharts.EpiMapId or EpiCharts.QualityMapId
+                    ? "Không có bản đồ để xuất."
+                    : "Không có biểu đồ để xuất.");
         }
 
         // Dòng bộ lọc như chartExcelExport: tuyến, các bộ lọc đang áp dụng, kỳ báo cáo, so sánh theo năm, ngày chốt dữ liệu.

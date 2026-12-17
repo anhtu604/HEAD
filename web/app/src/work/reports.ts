@@ -44,6 +44,38 @@ export type EmbedCode = { code: string; communes: number; units: number; kb: num
 
 export type ExportResult = { cancelled: true } | { saved: true; fileName: string; folder: string };
 
+/** 24 mã only hợp lệ của analysis.exportCharts (22 biểu đồ và 2 bản đồ mapSvg/qmapSvg, khớp EpiCharts.ValidExportIds). */
+export const CHART_EXPORT_IDS = [
+  "overviewChart",
+  "kvpnChart",
+  "regionChart",
+  "periodCompare",
+  "trend",
+  "monthlyPeriod",
+  "riskTrend",
+  "topHigh",
+  "topLow",
+  "communeTrend",
+  "sexNew",
+  "ageChart",
+  "riskTrend2",
+  "routeChart",
+  "riskChart",
+  "aliveAgeSex",
+  "aliveEthnicity",
+  "aliveRisk",
+  "deadAge",
+  "deadRisk",
+  "deadCause",
+  "qualityRecentChart",
+  "mapSvg",
+  "qmapSvg",
+] as const;
+
+export type ChartExportId = (typeof CHART_EXPORT_IDS)[number];
+
+export const CHART_EXPORT_ID_SET: ReadonlySet<string> = new Set(CHART_EXPORT_IDS);
+
 /** Số thứ tự, tên bảng và phần ghi chú sau dấu "•" của tiêu đề: "4. Ca mới theo nhóm tuổi • So sánh cùng kỳ…". */
 export function splitTitle(title: string): { no: string; name: string; note: string } {
   const m = /^(\d+[a-z]?)\.\s*(.*)$/.exec(title);

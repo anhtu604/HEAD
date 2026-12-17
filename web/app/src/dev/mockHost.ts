@@ -13,6 +13,7 @@ import { mockIssues } from "./mockIssues";
 import { mockCascade, mockLink, mockLinkRows } from "./mockLink";
 import { LINK_EXPORTS, type LinkExportKind } from "../work/link";
 import { checkMapPictures, mockExport, mockReports } from "./mockReports";
+import { CHART_EXPORT_ID_SET } from "../work/reports";
 import { mockRecord, mockRecords } from "./mockRecords";
 import type { PhcrParams } from "../work/issues";
 import type { Transport } from "../bridge";
@@ -452,6 +453,15 @@ export function mockTransport(): Transport {
     "analysis.exportCharts": (p) => {
       requireOpen();
       if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
+      if (p.only !== undefined && p.only !== null) {
+        if (typeof p.only !== "string" || !CHART_EXPORT_ID_SET.has(p.only)) {
+          throw new SessionError("invalid_params", "Mã biểu đồ không hợp lệ.");
+        }
+        const maps = p.maps as { epi?: unknown; quality?: unknown } | undefined;
+        if ((p.only === "mapSvg" && !maps?.epi) || (p.only === "qmapSvg" && !maps?.quality)) {
+          throw new SessionError("invalid_params", "Thiếu ảnh bản đồ để xuất.");
+        }
+      }
       checkMapPictures(p.maps);
       return mockExport(`HEAD_BieuDo_${tier?.id ?? "TINH"}_`);
     },

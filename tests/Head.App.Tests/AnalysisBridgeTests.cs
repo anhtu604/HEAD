@@ -1533,4 +1533,146 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.False(earlyPhcr["hasSufficientBaseline"]!.GetValue<bool>());
         Assert.Equal("noBase", earlyPhcr["units"]![idx2]!["level"]!.GetValue<string>());
     }
+
+    [Fact]
+    public void C09_ExportCharts_Only_SupportsAll22ChartsAndBothMapsIncludingPhcr_AndRejectsInvalid()
+    {
+        // Dữ liệu 5 năm (2022-2026) để đủ bản đồ thường, bản đồ PHCR 12 cột, bản đồ chất lượng và đủ 22 biểu đồ.
+        var shapeCommunes = CommuneShapes.Default.ByCode[province.Code].Communes;
+        var c0 = shapeCommunes[0];
+        var c1 = shapeCommunes[1];
+        var rows = new List<string>
+        {
+            "Mã bệnh nhân,Họ và tên,Năm sinh,Giới tính,Số CCCD,Tỉnh/TP hiện tại,Mã Phường/Xã hiện tại,Xã/Phường hiện tại,Đối tượng,Đường lây,Ngày XNKĐ,Ngày tử vong,Nguyên nhân tử vong,Đồng ý làm XNNM,Kết quả XN sinh phẩm nhanh,Kết luận nhiễm mới",
+        };
+        var id = 1;
+        void Add(ShapeCommune c, string sex, string dx, string death = "", string cause = "", string cccd = "079090000001") =>
+            rows.Add($"P{id++:000},Nguyễn Văn Thử {id},1990,{sex},{cccd},{province.Name},{c.Code},{c.Name},MSM,Tình dục khác giới,{dx},{death},{cause},Có,Nhiễm mới,Nhiễm mới");
+
+        Add(c0, "Nam", "10/01/2022");
+        Add(c0, "Nữ", "10/05/2023");
+        Add(c0, "Nam", "10/05/2024", "15/06/2025", "Liên quan AIDS", "");
+        Add(c0, "Nữ", "10/05/2025");
+        for (var i = 0; i < 6; i++)
+        {
+            Add(c0, i % 2 == 0 ? "Nam" : "Nữ", $"0{i + 1}/03/2026", cccd: $"07909000010{i}");
+        }
+
+        Add(c1, "Nam", "10/01/2022");
+        Add(c1, "Nam", "10/05/2023");
+        Add(c1, "Nữ", "10/05/2024");
+        Add(c1, "Nam", "10/05/2025");
+        Add(c1, "Nam", "12/11/2026", cccd: "");
+
+        var path = Path.Combine(dir.FullName, "hivinfo_c09.csv");
+        File.WriteAllText(path, string.Join("\r\n", rows), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var bothMaps = new JsonObject
+        {
+            ["epi"] = new JsonObject { ["metric"] = "cumulative", ["png"] = TinyPng, ["ratio"] = 0.7 },
+            ["quality"] = new JsonObject { ["metric"] = "flag", ["png"] = TinyPng, ["ratio"] = 0.7 },
+        };
+
+        // 1. Toàn bộ 22 mã biểu đồ hợp lệ: xuất đúng 2 sheet (Mục lục 1 dòng + 1 biểu đồ), 0 PNG ngay cả khi có maps.
+        Assert.Equal(22, Head.Engine.Reports.EpiCharts.ValidChartIds.Count);
+        foreach (var chartId in Head.Engine.Reports.EpiCharts.ValidChartIds)
+        {
+            var payload = new JsonObject { ["only"] = chartId };
+            if (chartId == "trend")
+            {
+                payload["maps"] = bothMaps.DeepClone();
+            }
+
+            var file = analysis.BeginExport("analysis.exportCharts", payload, work.CurrentTier())();
+            Assert.Equal("charts", file.Kind);
+            Assert.Matches(@"^HEAD_BieuDo_TINH_\d{8}\.xlsx$", file.FileName);
+            Assert.Equal(2, file.Sheets);
+            Assert.Equal(1, file.Rows);
+
+            using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(file.Bytes));
+            Assert.Equal(2, zip.Entries.Count(e => e.FullName.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)));
+            Assert.Single(zip.Entries, e => e.FullName.StartsWith("xl/charts/chart", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal));
+            Assert.DoesNotContain(zip.Entries, e => e.FullName.EndsWith(".png", StringComparison.Ordinal));
+            var indexXml = Part(file, "xl/worksheets/sheet1.xml");
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(indexXml, "<hyperlink "));
+            Assert.DoesNotContain("Nguyễn Văn Thử", indexXml);
+        }
+
+        // 2. Bản đồ dịch tễ thường (only: "mapSvg", metric: "cumulative"): 2 sheet, 1 PNG, 0 chart XML.
+        var epiMapFile = analysis.BeginExport("analysis.exportCharts", new JsonObject
+        {
+            ["only"] = "mapSvg",
+            ["maps"] = bothMaps.DeepClone(),
+        }, work.CurrentTier())();
+        Assert.Equal(2, epiMapFile.Sheets);
+        Assert.Equal(1, epiMapFile.Rows);
+        Assert.Matches(@"^HEAD_BieuDo_TINH_\d{8}\.xlsx$", epiMapFile.FileName);
+        using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(epiMapFile.Bytes)))
+        {
+            Assert.Single(zip.Entries, e => e.FullName.EndsWith(".png", StringComparison.Ordinal));
+            Assert.DoesNotContain(zip.Entries, e => e.FullName.StartsWith("xl/charts/chart", StringComparison.Ordinal));
+        }
+
+        var epiMapSheet = Sheet(epiMapFile, 2);
+        Assert.Contains("Bản đồ chỉ số HIV theo xã/phường — Lũy tích", epiMapSheet);
+        Assert.DoesNotContain("Bản đồ cảnh báo chất lượng dữ liệu", epiMapSheet);
+
+        // 3. Bản đồ dịch tễ chế độ PHCR (only: "mapSvg", metric: "phcr"): 2 sheet, 1 PNG, bảng 12 cột PHCR.
+        var phcrMapFile = analysis.BeginExport("analysis.exportCharts", new JsonObject
+        {
+            ["only"] = "mapSvg",
+            ["maps"] = new JsonObject
+            {
+                ["epi"] = new JsonObject { ["metric"] = "phcr", ["png"] = TinyPng, ["ratio"] = 0.7 },
+            },
+        }, work.CurrentTier())();
+        Assert.Equal(2, phcrMapFile.Sheets);
+        Assert.Equal(1, phcrMapFile.Rows);
+        using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(phcrMapFile.Bytes)))
+        {
+            Assert.Single(zip.Entries, e => e.FullName.EndsWith(".png", StringComparison.Ordinal));
+            Assert.DoesNotContain(zip.Entries, e => e.FullName.StartsWith("xl/charts/chart", StringComparison.Ordinal));
+        }
+
+        var phcrMapSheet = Sheet(phcrMapFile, 2);
+        Assert.Contains("Bản đồ chỉ số HIV theo xã/phường — Cảnh báo dịch", phcrMapSheet);
+        foreach (var col in new[] { "Tỉnh", "Xã", "Ngưỡng", "X−μ", "Ca tháng T", "Tiêu chí đạt" })
+        {
+            Assert.Contains(col, phcrMapSheet);
+        }
+
+        // 4. Bản đồ chất lượng (only: "qmapSvg"): 2 sheet, 1 PNG, 0 chart XML.
+        var qMapFile = analysis.BeginExport("analysis.exportCharts", new JsonObject
+        {
+            ["only"] = "qmapSvg",
+            ["maps"] = bothMaps.DeepClone(),
+        }, work.CurrentTier())();
+        Assert.Equal(2, qMapFile.Sheets);
+        Assert.Equal(1, qMapFile.Rows);
+        using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(qMapFile.Bytes)))
+        {
+            Assert.Single(zip.Entries, e => e.FullName.EndsWith(".png", StringComparison.Ordinal));
+            Assert.DoesNotContain(zip.Entries, e => e.FullName.StartsWith("xl/charts/chart", StringComparison.Ordinal));
+        }
+
+        var qMapSheet = Sheet(qMapFile, 2);
+        Assert.Contains("Bản đồ cảnh báo chất lượng dữ liệu", qMapSheet);
+
+        // 5. Chặn only rỗng, mã lạ, sai kiểu, hoặc mapSvg/qmapSvg thiếu ảnh.
+        foreach (var bad in new JsonObject[]
+        {
+            new() { ["only"] = "" },
+            new() { ["only"] = "khong-ton-tai" },
+            new() { ["only"] = 123 },
+            new() { ["only"] = "mapSvg" },
+            new() { ["only"] = "qmapSvg" },
+            new() { ["only"] = "mapSvg", ["maps"] = new JsonObject { ["quality"] = bothMaps["quality"]!.DeepClone() } },
+        })
+        {
+            Assert.Equal("invalid_params", Assert.Throws<BridgeException>(
+                () => analysis.BeginExport("analysis.exportCharts", bad, work.CurrentTier())).Code);
+        }
+    }
 }

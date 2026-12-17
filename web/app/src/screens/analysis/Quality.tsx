@@ -13,8 +13,9 @@ import { percent, setFilter, type AnalysisQuery, type AnalysisResult } from "../
 import { toggleCommune } from "../../work/communeMap";
 import { qualityTint, sitePivot, xnnmSteps } from "../../work/quality";
 import { canListRecords } from "../../work/records";
-import { datedFileName } from "../../work/reports";
+import { datedFileName, type ChartExportId } from "../../work/reports";
 import { formatNumber, type TierSelection } from "../../work/work";
+import { ChartExcelButton, ChartExportToast, useChartExport } from "./ChartExcelButton";
 import { CompareCard } from "./CompareCard";
 import { ConfirmDialog, DedupPanel } from "./DedupPanel";
 import { ExportCard, ExportStatus, useExport } from "./ExportCard";
@@ -55,6 +56,15 @@ type Props = {
 
 export function Quality({ bridge, result, tier, query, update, refresh, mapField, onMapField }: Props) {
   const q = result.quality;
+  const chartExport = useChartExport(bridge);
+  const excel = (id: ChartExportId) => (
+    <ChartExcelButton
+      chartId={id}
+      busy={chartExport.state.busy === id}
+      disabled={chartExport.state.busy !== null}
+      onClick={() => chartExport.exportChart(id, query)}
+    />
+  );
   const [listed, setListed] = useState<string | null>(null);
   const [review, setReview] = useState(false);
   const [undo, setUndo] = useState<"ask" | "busy" | null>(null);
@@ -172,7 +182,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
         <div className="flex flex-col gap-[18px] min-[1180px]:col-span-5">
           <TransferCard result={result} open={open} />
           {tier.id !== "XA" ? (
-            <CompareCard bridge={bridge} compare={result.epi.compare} lifeCutoff={result.lifeCutoff} onSaved={refresh} />
+            <CompareCard bridge={bridge} compare={result.epi.compare} lifeCutoff={result.lifeCutoff} onSaved={refresh} excel={excel("kvpnChart")} />
           ) : null}
         </div>
       </div>
@@ -182,7 +192,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
         <span className="text-callout font-normal text-muted">ca mới sau gộp trùng, theo Bộ lọc chung</span>
       </h2>
       <div className="grid items-start gap-[18px] min-[1180px]:grid-cols-12">
-        <XnnmCard result={result} />
+        <XnnmCard result={result} excel={excel("qualityRecentChart")} />
         <RecentCard result={result} open={open} />
         <SitesCard result={result} />
       </div>
@@ -197,6 +207,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
           canFilter={tier.id !== "XA"}
           fieldId={mapField}
           onField={onMapField}
+          exporter={chartExport}
         />
         <CommunesCard
           result={result}
@@ -216,6 +227,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
       {listed && open ? (
         <RecordsPanel bridge={bridge} query={query} cutoff={result.cutoff} item={listed} onItem={setListed} onClose={() => setListed(null)} />
       ) : null}
+      <ChartExportToast state={chartExport.state} onDismiss={chartExport.dismiss} />
     </>
   );
 }
@@ -476,14 +488,23 @@ function YearPick({ years, value, onChange }: { years: number[]; value: number |
   );
 }
 
-function XnnmCard({ result }: { result: AnalysisResult }) {
+function XnnmCard({ result, excel }: { result: AnalysisResult; excel?: ReactNode }) {
   const x = result.quality.xnnm;
   const [year, setYear] = useState<number | null>(null);
   const years = x?.byYear.map((y) => y.year) ?? [];
   const shown = year !== null && years.includes(year) ? year : null;
   const steps = x ? xnnmSteps(x, shown) : [];
   return (
-    <Card title="Tình hình thực hiện XNNM" className="min-[1180px]:col-span-7" aside={<YearPick years={years} value={shown} onChange={setYear} />}>
+    <Card
+      title="Tình hình thực hiện XNNM"
+      className="min-[1180px]:col-span-7"
+      aside={
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <YearPick years={years} value={shown} onChange={setYear} />
+          {x !== null ? excel : null}
+        </div>
+      }
+    >
       {x === null ? (
         <span className="text-body text-muted">Tệp không có các cột xét nghiệm nhiễm mới.</span>
       ) : (

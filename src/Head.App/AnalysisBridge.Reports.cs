@@ -205,12 +205,29 @@ internal sealed partial class AnalysisBridge
             header = IsCommune(tier) ? null : Nd30Header.Parse(p?["header"]);
         }
 
+        // Biểu đồ Excel: tùy chọn only lọc đúng 1 biểu đồ (22 mã) hoặc 1 bản đồ (mapSvg / qmapSvg).
+        string? onlyChart = null;
+        if (method == "analysis.exportCharts" && p?["only"] is { } onlyNode)
+        {
+            onlyChart = onlyNode is JsonValue ov && ov.TryGetValue<string>(out var onlyId)
+                && EpiCharts.ValidExportIds.Contains(onlyId)
+                ? onlyId
+                : throw new BridgeException("invalid_params", "Mã biểu đồ không hợp lệ.");
+        }
+
         // Biểu đồ Excel, trình chiếu: ảnh hai bản đồ do giao diện vẽ, gửi kèm khi bản đồ có số liệu.
         MapPicture? epiPicture = null, qualityPicture = null;
         if (method is "analysis.exportCharts" or "analysis.exportSlides")
         {
             epiPicture = MapPicture.Parse(p?["maps"]?["epi"]);
             qualityPicture = MapPicture.Parse(p?["maps"]?["quality"]);
+        }
+
+        if (method == "analysis.exportCharts"
+            && ((onlyChart == EpiCharts.EpiMapId && epiPicture is null)
+                || (onlyChart == EpiCharts.QualityMapId && qualityPicture is null)))
+        {
+            throw new BridgeException("invalid_params", "Thiếu ảnh bản đồ để xuất.");
         }
 
         // Danh sách gộp trùng: các dòng đang chọn gỡ trong khung rà soát, chưa áp dụng.
@@ -261,7 +278,7 @@ internal sealed partial class AnalysisBridge
                     file = Nd30Export(data, request, phcr, word, header, today, created, folder);
                     break;
                 case "analysis.exportCharts":
-                    file = ChartsExport(data, request, phcr, epiPicture, qualityPicture, today, created, folder);
+                    file = ChartsExport(data, request, phcr, onlyChart, epiPicture, qualityPicture, today, created, folder);
                     break;
                 case "analysis.exportSlides":
                     file = SlidesExport(data, request, epiPicture, today, created, folder);
