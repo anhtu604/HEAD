@@ -4,6 +4,8 @@ import { createBridge, photinoTransport, type Bridge } from "./bridge";
 
 export type HostInfo = {
   appVersion: string;
+  copyright?: string;
+  authors?: string;
   runtime: string;
   os: string;
   webview: string;

@@ -5,6 +5,7 @@ import { BridgeRequestError, type Bridge } from "../bridge";
 import type { HostInfo } from "../host";
 import { IDLE_CHOICES, passwordChecks, recoveryGroups, sessionErrorText, type SessionStatus, type Theme } from "../session/session";
 import { Button, Card, Dialog, Field, Segmented, Switch } from "../ui/controls";
+import { COPYRIGHT_NOTICE, DEVELOPER_CREDIT, displayVersion, FULL_NAME } from "../ui/brand";
 import { NavIcon } from "../ui/icons";
 import { identifiedExportLabel, type IdentifiedExportLog } from "../work/records";
 import { formatNumber, formatStamp, type TierSelection } from "../work/work";
@@ -164,6 +165,14 @@ export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged
       </div>
 
       <UpdateCard bridge={bridge} host={host} />
+
+      <Card title="Thông tin ứng dụng" className="gap-0 pb-1.5">
+        <Row title={`HEAD ${displayVersion(host?.appVersion)}`} sub={FULL_NAME} />
+        <div className="flex flex-col gap-1.5 py-3.5 text-footnote text-muted">
+          <p className="leading-relaxed text-ink">{host?.copyright || COPYRIGHT_NOTICE}</p>
+          <p className="font-medium text-ink">{host?.authors ? `Người phát triển: ${host.authors}` : DEVELOPER_CREDIT}</p>
+        </div>
+      </Card>
 
       <section className="flex flex-col rounded-card bg-surface px-6 pt-4 pb-1.5 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-alarm)_35%,transparent)]">
         <Row title="Đặt lại ứng dụng" sub="Xóa dữ liệu đã nạp, cài đặt và tài khoản trên máy này. Không hoàn tác được.">

@@ -1,10 +1,11 @@
 // Chọn tuyến và địa bàn (concept 3, đã duyệt): thẻ 4 tuyến, địa bàn theo tuyến, tệp HIV INFO đang dùng, nút Vào phân tích.
 // Mở lần đầu sau khi tạo tài khoản, khi chưa có tệp HIV INFO, hoặc khi người dùng đổi tuyến.
-import { FULL_NAME } from "../../ui/brand";
+import { COPYRIGHT_NOTICE, DEVELOPER_CREDIT, displayVersion, FULL_NAME } from "../../ui/brand";
 import { VietnamMap } from "../../ui/VietnamMap";
 import { VN_PROVINCES } from "../../ui/vietnamMapData";
 import { useCallback, useEffect, useState } from "react";
 import { BridgeRequestError, type Bridge } from "../../bridge";
+import type { HostInfo } from "../../host";
 import { initials, type SessionStatus } from "../../session/session";
 import { Avatar, Button } from "../../ui/controls";
 import { NavIcon } from "../../ui/icons";
@@ -29,6 +30,7 @@ import {
 type Props = {
   bridge: Bridge;
   status: SessionStatus;
+  host?: HostInfo | null;
   tier: TierSelection | null;
   active: Dataset | null;
   onDataChanged: () => void;
@@ -39,7 +41,7 @@ type Props = {
 
 const BARS = [8, 13, 18, 22];
 
-export function TierPicker({ bridge, status, tier, active, onDataChanged, onEnter, onCancel }: Props) {
+export function TierPicker({ bridge, status, host, tier, active, onDataChanged, onEnter, onCancel }: Props) {
   const [draft, setDraft] = useState<Draft>(() => draftFrom(tier));
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [communes, setCommunes] = useState<{ province: string; list: Commune[] } | null>(null);
@@ -126,7 +128,9 @@ export function TierPicker({ bridge, status, tier, active, onDataChanged, onEnte
             <NavIcon name="shield" size={16} />
             Ngoại tuyến hoàn toàn · dữ liệu không rời khỏi máy
           </span>
-          <span>HEAD 2.0 · © 2026 Cục Phòng bệnh</span>
+          <span className="font-medium text-on-rail">HEAD {displayVersion(host?.appVersion)}</span>
+          <span className="leading-relaxed">{host?.copyright || COPYRIGHT_NOTICE}</span>
+          <span>{host?.authors ? `Người phát triển: ${host.authors}` : DEVELOPER_CREDIT}</span>
         </div>
       </aside>
 

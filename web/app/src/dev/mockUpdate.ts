@@ -10,7 +10,7 @@ import type { UpdateRelease, UpdateStatus } from "../work/update";
 type Fail = (code: string, message: string) => Error;
 
 const NEXT: UpdateRelease = {
-  version: "2.0.1",
+  version: "2.0.3",
   published: "2026-12-20T03:00:00Z",
   notes: ["Thêm màn Thông tư 05", "Sửa lỗi xuất báo cáo NĐ30 khi kỳ báo cáo là quý"],
   size: 36_385_587,
@@ -27,11 +27,11 @@ export function createMockUpdate(mode: string | null, current: string, emit: (ev
     download: null as { received: number; total: number } | null,
     last:
       mode === "done"
-        ? { status: "confirmed" as const, from: "2.0.0", to: current, notes: NEXT.notes }
+        ? { status: "confirmed" as const, from: "2.0.2", to: current, notes: NEXT.notes }
         : mode === "rolledback"
-          ? { status: "rolledBack" as const, from: current, to: "2.0.1", notes: NEXT.notes }
+          ? { status: "rolledBack" as const, from: current, to: "2.0.3", notes: NEXT.notes }
           : mode === "migration"
-            ? { status: "applied" as const, from: "2.0.0", to: current, notes: NEXT.notes }
+            ? { status: "applied" as const, from: "2.0.2", to: current, notes: NEXT.notes }
             : null,
     migrationPending: mode === "migration",
     cancel: null as (() => void) | null,
@@ -48,7 +48,7 @@ export function createMockUpdate(mode: string | null, current: string, emit: (ev
     latest: state.latest,
     staged: state.staged,
     download: state.download,
-    minimumRequired: mode === "outdated" && state.latest ? "2.0.1" : null,
+    minimumRequired: mode === "outdated" && state.latest ? "2.0.3" : null,
     last: state.last,
     canRollback: state.last?.status === "applied" && state.migrationPending,
   });
