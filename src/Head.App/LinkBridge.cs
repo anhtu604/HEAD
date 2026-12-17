@@ -201,6 +201,7 @@ internal sealed partial class LinkBridge
         var a6Names = includeA6 ? SourceNames(db, DatasetKinds.A6) : [];
         var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
         var created = time.GetUtcNow().ToUnixTimeMilliseconds();
+        var tierLabel = TierScope.Meta(tier, TierScope.InstituteVariant(tier, instituteBuild: false)).ShortLabel;
         return (token, () =>
         {
             var s = load();
@@ -212,9 +213,12 @@ internal sealed partial class LinkBridge
             var data = new LinkExportData(
                 s.Hiv, s.Patients, s.A6, s.Link, s.Comparisons, s.Combined, s.Deaths, s.Cutoff, s.HivFile, hmedNames, a6Names, includeA6);
             var sheets = LinkWorkbooks.Sheets(kind, data);
+            var dataRows = sheets
+                .Where(x => x.Name is not ("Ghi chu" or "Tong_hop_trang_thai"))
+                .Sum(x => Math.Max(0, x.Rows.Count - 1));
             var file = new ExportFile(
                 "link-" + kind, LinkWorkbooks.FileName(kind, created), XlsxWriter.Write(sheets), sheets.Count,
-                sheets.Sum(x => Math.Max(0, x.Rows.Count - 1)), folder);
+                dataRows, folder, Identified: true, TierId: tier?.Id, TierLabel: tierLabel);
             scope.EnsureValid(token);
             return file;
         });

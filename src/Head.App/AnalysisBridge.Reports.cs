@@ -11,10 +11,15 @@ using Head.Export.Reports;
 namespace Head.App;
 
 /// <summary>Tệp xuất đã dựng xong, chờ người dùng chọn nơi lưu.</summary>
-/// <param name="Kind">Loại tệp ghi vào nhật ký (ví dụ "report19").</param>
-/// <param name="Rows">Tổng số dòng số liệu của các bảng, ghi vào nhật ký.</param>
+/// <param name="Kind">Loại tệp ghi vào nhật ký (ví dụ "report19", "qualityList").</param>
+/// <param name="Rows">Tổng số dòng số liệu (hoặc dòng hồ sơ định danh) ghi vào nhật ký.</param>
 /// <param name="Folder">Thư mục lưu lần trước (cài đặt), để hộp thoại mở sẵn ở đó.</param>
-internal sealed record ExportFile(string Kind, string FileName, byte[] Bytes, int Sheets, int Rows, string? Folder);
+/// <param name="Identified">Tệp có dữ liệu định danh (ghi vào nhật ký xuất định danh <see cref="AuditKinds.IdentifiedExport"/>).</param>
+/// <param name="TierId">Mã tuyến của phiên lúc khởi chạy lệnh xuất.</param>
+/// <param name="TierLabel">Tên ngắn của tuyến lúc khởi chạy lệnh xuất.</param>
+internal sealed record ExportFile(
+    string Kind, string FileName, byte[] Bytes, int Sheets, int Rows, string? Folder,
+    bool Identified = false, string? TierId = null, string? TierLabel = null);
 
 /// <summary>
 /// Màn Báo cáo: <c>analysis.reports</c> trả 19 bảng (bảng 1–12 tình hình dịch, 13–19 chất lượng dữ liệu) theo bộ lọc, kỳ và
@@ -81,6 +86,7 @@ internal sealed partial class AnalysisBridge
     {
         var tier = data.Tier;
         var vien = TierScope.InstituteVariant(tier, instituteBuild: false);
+        var meta = TierScope.Meta(tier, vien);
         var (records, cutoff, period, selection, areaKeys) = Filter(data, request, today);
         var context = QualityContext.Create(records.Cutoff, records.Period, today);
         var all = data.Quality.ListItems(context, data.State);
@@ -94,7 +100,7 @@ internal sealed partial class AnalysisBridge
             return new QualityExportItem(item.Section, item.Label, rows.Count, table);
         }).ToList();
         var info = new QualityExportInfo(
-            TierScope.Meta(tier, vien),
+            meta,
             data.Info.FileName,
             records.LifeCutoff,
             cutoff,
@@ -105,18 +111,21 @@ internal sealed partial class AnalysisBridge
         var sheets = QualityWorkbook.Sheets(info, exportItems);
         return new ExportFile(
             "qualityList", QualityWorkbook.FileName(createdUtcMs), Export.Xlsx.XlsxWriter.Write(sheets), sheets.Count,
-            exportItems.Sum(i => i.Table?.Rows.Count ?? 0), folder);
+            exportItems.Sum(i => i.Table?.Rows.Count ?? 0), folder, Identified: true, TierId: tier?.Id, TierLabel: meta.ShortLabel);
     }
 
     /// <summary>Sổ "Danh sách gộp trùng" (<c>exportDedupExcel</c>): các nhóm đã gộp có hồ sơ trong phạm vi lọc. Có định danh.</summary>
     private static ExportFile DedupExport(
         LoadedAnalysis data, AnalysisRequest request, IReadOnlySet<int>? pending, DateOnly today, double createdUtcMs, string? folder)
     {
+        var tier = data.Tier;
+        var meta = TierScope.Meta(tier, TierScope.InstituteVariant(tier, instituteBuild: false));
         var records = Filter(data, request, today).Records;
         var rows = DedupList.Rows(data.Intake, records.Raw.Select(r => r.Src).ToHashSet(), pending);
         var sheets = DedupWorkbook.Sheets(rows);
         return new ExportFile(
-            "dedupList", DedupWorkbook.FileName(createdUtcMs), Export.Xlsx.XlsxWriter.Write(sheets), sheets.Count, rows.Count, folder);
+            "dedupList", DedupWorkbook.FileName(createdUtcMs), Export.Xlsx.XlsxWriter.Write(sheets), sheets.Count, rows.Count, folder,
+            Identified: true, TierId: tier?.Id, TierLabel: meta.ShortLabel);
     }
 
     private JsonObject Reports(SessionToken token, LoadedAnalysis data, AnalysisRequest request, DateOnly today)
@@ -277,8 +286,26 @@ internal sealed partial class AnalysisBridge
     {
         var db = scope.Database(token);
         var now = time.GetUtcNow();
-        var detail = new JsonObject { ["type"] = file.Kind, ["file"] = savedName, ["sheets"] = file.Sheets, ["rows"] = file.Rows };
-        db.Audit.Append(AuditKinds.Export, detail.ToJsonString(), now);
+        if (file.Identified)
+        {
+            // Đúng 1 dòng nhật ký xuất định danh (5 trường: thời điểm ở cột at; tuyến, tài khoản, loại tệp, số dòng).
+            // Không ghi nội dung hồ sơ, không ghi đường dẫn đầy đủ. Không chặn thao tác.
+            var detail = new JsonObject
+            {
+                ["tier"] = file.TierId ?? "",
+                ["tierLabel"] = file.TierLabel ?? "",
+                ["account"] = scope.UserName,
+                ["type"] = file.Kind,
+                ["rows"] = file.Rows,
+            };
+            db.Audit.Append(AuditKinds.IdentifiedExport, detail.ToJsonString(), now);
+        }
+        else
+        {
+            var detail = new JsonObject { ["type"] = file.Kind, ["file"] = savedName, ["sheets"] = file.Sheets, ["rows"] = file.Rows };
+            db.Audit.Append(AuditKinds.Export, detail.ToJsonString(), now);
+        }
+
         db.Settings.Set(ExportFolderKey, JsonValue.Create(folder).ToJsonString(), now);
     }
 

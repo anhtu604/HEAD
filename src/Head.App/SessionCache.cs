@@ -49,6 +49,9 @@ internal sealed class SessionScope
 
     public static BridgeException Locked() => new("locked", "Phiên đang khóa.");
 
+    /// <summary>Tên tài khoản hiện tại của máy (ghi vào nhật ký xuất định danh).</summary>
+    public string UserName => session.UserName ?? "";
+
     /// <summary>Bộ đếm thế hệ hiện tại (tăng mỗi lần khóa phiên hoặc bắt đầu một phiên mở mới).</summary>
     public long Generation => ReadLocked(() => generation);
 

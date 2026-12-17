@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canExportRecordItem, canListRecords, itemTitle, listParams, listSummary, pageRange, panelCaption, sectionTitle, type RecordList } from "./records";
+import { canExportRecordItem, canListRecords, identifiedExportLabel, itemTitle, listParams, listSummary, pageRange, panelCaption, sectionTitle, type RecordList } from "./records";
 
 const list = (over: Partial<RecordList> = {}): RecordList => ({
   item: { id: "missing.0", section: "A. Thiếu thông tin (còn sống)", label: "1. Thiếu cả CMND/CCCD", deduped: false, base: "alive" },
@@ -16,12 +16,23 @@ const list = (over: Partial<RecordList> = {}): RecordList => ({
 });
 
 describe("danh sách hồ sơ", () => {
-  it("chỉ tuyến xã và tỉnh xem được danh sách có định danh", () => {
+  it("tuyến xã, tỉnh và Trung ương xem được danh sách có định danh; tuyến Viện bị chặn (LECH-22)", () => {
     expect(canListRecords("XA")).toBe(true);
     expect(canListRecords("TINH")).toBe(true);
+    expect(canListRecords("TW")).toBe(true);
     expect(canListRecords("VIEN")).toBe(false);
-    expect(canListRecords("TW")).toBe(false);
     expect(canListRecords(null)).toBe(false);
+  });
+
+  it("ánh xạ nhãn tiếng Việt cho đủ 7 loại tệp xuất có định danh", () => {
+    expect(identifiedExportLabel("qualityList")).toBe("Danh sách chất lượng dữ liệu");
+    expect(identifiedExportLabel("dedupList")).toBe("Danh sách gộp trùng");
+    expect(identifiedExportLabel("dedupDecisions")).toBe("Quyết định gỡ trùng (JSON)");
+    expect(identifiedExportLabel("link-reconciliation")).toBe("Danh sách đối soát HIV INFO – HMED");
+    expect(identifiedExportLabel("link-warnings")).toBe("Ca chưa khớp và cảnh báo ghép nối");
+    expect(identifiedExportLabel("link-combined")).toBe("Bộ dữ liệu chung sau ghép");
+    expect(identifiedExportLabel("link-deaths")).toBe("Đối soát tử vong Sổ A6");
+    expect(identifiedExportLabel("khac")).toBe("khac");
   });
 
   it("bỏ số thứ tự của nhãn, rút gọn tên nhóm", () => {

@@ -159,13 +159,33 @@ export function mockTransport(): Transport {
       id === "XA" ? `${area.communeName}, ${area.provinceName}` : id === "TINH" ? String(area.provinceName) : id === "VIEN" ? (inst?.name ?? "") : "Toàn quốc (34 tỉnh/TP · 4 Viện)";
     return { id, area, label, shortLabel, areaLabel };
   };
+  const identifiedExports: { id: number; at: string; tier: string; tierLabel: string; account: string; type: string; rows: number }[] = [];
+  let nextExportAuditId = 1;
+  const recordIdentifiedExport = (type: string, rows: number, overrideTier?: { id: string; shortLabel: string }, at = new Date().toISOString()) => {
+    const t = overrideTier ?? (tier as { id?: string; shortLabel?: string } | null);
+    identifiedExports.unshift({
+      id: nextExportAuditId++,
+      at,
+      tier: t?.id ?? "",
+      tierLabel: t?.shortLabel ?? "",
+      account: account?.name ?? "Nguyễn Thị Mai",
+      type,
+      rows,
+    });
+  };
+  const allowIdentified = (t: { id?: string } | null) => t?.id === "XA" || t?.id === "TINH" || t?.id === "TW";
+
   if (params.get("data") === "1") {
     tier = tierJson("TINH", { provinceCode: "90", provinceName: "Tỉnh An Hòa", communeCode: null, communeName: null, institute: null });
     addDataset("GSCB_AnHoa_31102026.xlsx", "2026-10-31", 9071, "2026-11-03T02:10:00.000Z");
     addDataset("GSCB_AnHoa_30112026.xlsx", "2026-11-30", 9126, "2026-12-01T01:14:00.000Z");
     addHmed("HMED_AnHoa_T11.xlsx", "2026-11-28", 6412, { facilities: ["PKNT Giả định An Hòa 1", "PKNT Giả định An Hòa 2"], provinces: ["Tỉnh An Hòa"], maxVisitDate: "2026-11-27" }, "2026-12-01T01:20:00.000Z");
-    // ?tier=TW: thử tuyến không được xem danh sách hồ sơ.
+    recordIdentifiedExport("dedupList", 57, { id: "TINH", shortLabel: "Tuyến tỉnh" }, "2026-12-16T03:15:00.000Z");
+    recordIdentifiedExport("qualityList", 124, { id: "TW", shortLabel: "Tuyến Trung ương" }, "2026-12-17T02:40:00.000Z");
+    // ?tier=TW: tuyến Trung ương (xem và xuất danh sách định danh theo LECH-22).
     if (params.get("tier") === "TW") tier = tierJson("TW", { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: null });
+    // ?tier=VIEN: tuyến Viện (bị chặn danh sách định danh).
+    if (params.get("tier") === "VIEN") tier = tierJson("VIEN", { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: "IPHCM" });
     // ?tier=XA: tuyến xã, có sẵn hai tệp Sổ A6 (màn Tử vong A6).
     if (params.get("tier") === "XA") {
       tier = tierJson("XA", { provinceCode: "90", provinceName: "Tỉnh An Hòa", communeCode: "90001", communeName: "Phường An Lạc", institute: null });
@@ -298,6 +318,11 @@ export function mockTransport(): Transport {
       failed = 0;
       return null;
     },
+    "session.identifiedExports": (p) => {
+      requireOpen();
+      const limit = typeof p.limit === "number" && Number.isFinite(p.limit) ? Math.min(Math.max(1, Math.trunc(p.limit)), 500) : 200;
+      return identifiedExports.slice(0, limit);
+    },
     "prefs.get": (p) => {
       requireOpen();
       return prefs.get(String(p.key)) ?? null;
@@ -373,25 +398,26 @@ export function mockTransport(): Transport {
     },
     "analysis.dedupImport": () => {
       requireOpen();
-      if (tier?.id !== "XA" && tier?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép nạp tệp có định danh.");
+      if (!allowIdentified(tier as { id?: string } | null)) throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép nạp tệp có định danh.");
       return dedup.importFile();
     },
     "analysis.exportDedupDecisions": () => {
       requireOpen();
-      if (tier?.id !== "XA" && tier?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      if (!allowIdentified(tier as { id?: string } | null)) throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      recordIdentifiedExport("dedupDecisions", 12);
       return mockExport("HEAD_quyet_dinh_go_trung_", "json");
     },
     "analysis.records": (p) => {
       requireOpen();
       const t = tier as { id: string; area: Record<string, string | null> } | null;
-      if (t?.id !== "XA" && t?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại chỉ xem số liệu tổng hợp, không xem được danh sách hồ sơ.");
-      return mockRecords(p as Parameters<typeof mockRecords>[0], t.area.provinceName ?? "Tỉnh An Hòa");
+      if (!allowIdentified(t)) throw new SessionError("analysis.forbidden", "Tuyến hiện tại chỉ xem số liệu tổng hợp, không xem được danh sách hồ sơ.");
+      return mockRecords(p as Parameters<typeof mockRecords>[0], t?.area.provinceName ?? "Tỉnh An Hòa");
     },
     "analysis.record": (p) => {
       requireOpen();
       const t = tier as { id: string; area: Record<string, string | null> } | null;
-      if (t?.id !== "XA" && t?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại chỉ xem số liệu tổng hợp, không xem được danh sách hồ sơ.");
-      return mockRecord(p as Parameters<typeof mockRecord>[0], t.area.provinceName ?? "Tỉnh An Hòa");
+      if (!allowIdentified(t)) throw new SessionError("analysis.forbidden", "Tuyến hiện tại chỉ xem số liệu tổng hợp, không xem được danh sách hồ sơ.");
+      return mockRecord(p as Parameters<typeof mockRecord>[0], t?.area.provinceName ?? "Tỉnh An Hòa");
     },
     "analysis.issues": (p) => {
       requireOpen();
@@ -448,12 +474,14 @@ export function mockTransport(): Transport {
     },
     "analysis.exportQuality": () => {
       requireOpen();
-      if (tier?.id !== "XA" && tier?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      if (!allowIdentified(tier as { id?: string } | null)) throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      recordIdentifiedExport("qualityList", 124);
       return mockExport("Danh_sach_chat_luong_du_lieu_");
     },
     "analysis.exportDedup": () => {
       requireOpen();
-      if (tier?.id !== "XA" && tier?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      if (!allowIdentified(tier as { id?: string } | null)) throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      recordIdentifiedExport("dedupList", 57);
       return mockExport("HEAD_DS_gop_trung_");
     },
     "analysis.kvpnSet": (p) => {
@@ -519,6 +547,7 @@ export function mockTransport(): Transport {
       if (!prefix) throw new SessionError("link.invalid", "Loại tệp xuất không hợp lệ.");
       if (kind === "deaths" && t.id !== "XA") throw new SessionError("link.forbidden", "Tuyến hiện tại không sử dụng Sổ A6.");
       if (kind === "deaths" && !datasets.some((d) => d.kind === "a6" && d.active)) throw new SessionError("link.noA6Deaths", "Sổ A6 chưa có ca tử vong để xuất.");
+      recordIdentifiedExport(`link-${kind}`, kind === "deaths" ? 18 : 210);
       return { saved: true, fileName: `${prefix}_2026-12-13.xlsx`, folder: "D:\\Bao cao" };
     },
     "hmed.exportExcel": (p) => {

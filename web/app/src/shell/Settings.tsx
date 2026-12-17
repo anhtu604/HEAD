@@ -6,7 +6,8 @@ import type { HostInfo } from "../host";
 import { IDLE_CHOICES, passwordChecks, recoveryGroups, sessionErrorText, type SessionStatus, type Theme } from "../session/session";
 import { Button, Card, Dialog, Field, Segmented, Switch } from "../ui/controls";
 import { NavIcon } from "../ui/icons";
-import type { TierSelection } from "../work/work";
+import { identifiedExportLabel, type IdentifiedExportLog } from "../work/records";
+import { formatNumber, formatStamp, type TierSelection } from "../work/work";
 import { UpdateCard } from "./UpdateCard";
 
 /** Yêu cầu từ menu tài khoản trên thanh tiêu đề: mở hộp Đổi mật khẩu, hoặc cuộn tới phần Tài khoản. n tăng mỗi lần bấm. */
@@ -27,6 +28,7 @@ type Props = {
 };
 
 const KEEP_SECONDARY = "analysis.keepSecondary";
+const logCell = "border-b border-divider px-2 py-2.5";
 
 function Row({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
   return (
@@ -122,6 +124,8 @@ export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged
         />
       </Card>
 
+      <IdentifiedExportsCard bridge={bridge} />
+
       <Card title="Giao diện" className="gap-0 pb-1.5">
         <Row title="Chế độ màu" sub={theme === "auto" ? "Theo cài đặt của hệ điều hành" : undefined}>
           <Segmented<Theme>
@@ -174,6 +178,69 @@ export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged
       {dialog === "removeRecovery" ? <RemoveRecovery bridge={bridge} onClose={close} /> : null}
       {dialog === "reset" ? <ResetApp bridge={bridge} phrase={status.resetPhrase} onClose={close} /> : null}
     </div>
+  );
+}
+
+/** Nhật ký xuất tệp có định danh (5 trường: thời điểm, tuyến, tài khoản, loại tệp, số dòng; không có nội dung hay đường dẫn). */
+function IdentifiedExportsCard({ bridge }: { bridge: Bridge }) {
+  const [rows, setRows] = useState<IdentifiedExportLog[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    bridge
+      .call<IdentifiedExportLog[]>("session.identifiedExports", { limit: 200 })
+      .then((list) => {
+        if (!live) return;
+        setRows(list);
+        setError(null);
+      })
+      .catch((e: unknown) => {
+        if (live) setError(e instanceof Error ? e.message : "Không đọc được nhật ký xuất định danh.");
+      });
+    return () => {
+      live = false;
+    };
+  }, [bridge]);
+
+  return (
+    <Card title="Nhật ký xuất dữ liệu định danh">
+      <p className="text-footnote text-muted">
+        Ghi lại thời điểm, tuyến, tài khoản, loại tệp và số dòng của mỗi lần xuất có định danh trong CSDL mã hóa (không lưu nội dung hồ sơ hay đường dẫn).
+      </p>
+      {error ? (
+        <p className="text-body text-alarm">{error}</p>
+      ) : rows === null ? (
+        <p className="text-body text-muted">Đang tải nhật ký…</p>
+      ) : rows.length === 0 ? (
+        <p className="text-body text-muted">Chưa có lần xuất dữ liệu định danh nào.</p>
+      ) : (
+        <div className="max-h-[280px] overflow-y-auto">
+          <table className="w-full table-fixed border-separate border-spacing-0 text-body tabular-nums">
+            <thead className="sticky top-0 bg-surface">
+              <tr className="text-footnote text-muted">
+                <th scope="col" className={`${logCell} w-[20%] text-left font-medium`}>Thời điểm</th>
+                <th scope="col" className={`${logCell} w-[18%] text-left font-medium`}>Tuyến</th>
+                <th scope="col" className={`${logCell} w-[19%] text-left font-medium`}>Tài khoản</th>
+                <th scope="col" className={`${logCell} w-[31%] text-left font-medium`}>Loại tệp</th>
+                <th scope="col" className={`${logCell} w-[12%] text-right font-medium`}>Số dòng</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td className={`${logCell} truncate text-muted`}>{formatStamp(r.at)}</td>
+                  <td className={`${logCell} truncate`}>{r.tierLabel || r.tier || "—"}</td>
+                  <td className={`${logCell} truncate`}>{r.account || "—"}</td>
+                  <td className={`${logCell} truncate font-medium`}>{identifiedExportLabel(r.type)}</td>
+                  <td className={`${logCell} text-right font-semibold`}>{formatNumber(r.rows)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   );
 }
 

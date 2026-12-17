@@ -1070,7 +1070,7 @@
         "tt05",
         "hmed"
       ],
-      "allowIdentifiedExports": false,
+      "allowIdentifiedExports": true,
       "hideCascade959595": false,
       "hmedMode": "aggregate",
       "reports": {

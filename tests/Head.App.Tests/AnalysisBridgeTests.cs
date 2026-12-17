@@ -364,10 +364,19 @@ public sealed class AnalysisBridgeTests : IDisposable
         ImportSample();
         var p = new JsonObject { ["item"] = "missing.4" };
         Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(() => Records(p)).Code);
-        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
-        Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(() => Records(p)).Code);
+
+        // Tuyến Viện (VIEN) bị từ chối ở phía C#; kể cả tham số client tự gửi tier="TW" vẫn không vượt qua được.
+        work.Invoke("tier.set", new JsonObject { ["id"] = "VIEN", ["area"] = new JsonObject { ["institute"] = "IPHCM" } });
+        Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(() => Records(new JsonObject { ["item"] = "missing.4", ["tier"] = "TW" })).Code);
         Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(
             () => analysis.Begin("analysis.record", new JsonObject { ["item"] = "missing.4", ["src"] = 6 }, work.CurrentTier())()).Code);
+
+        // LECH-22: tuyến Trung ương (TW) xem được danh sách và chi tiết hồ sơ có định danh.
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        Assert.Equal("BN005,BN006", Codes(Records(p)));
+        var twDetail = analysis.Begin("analysis.record", new JsonObject { ["item"] = "missing.4", ["src"] = 6 }, work.CurrentTier())()!;
+        Assert.Equal("BN005", twDetail["code"]!.GetValue<string>());
+
         SetProvinceTier();
         Assert.Equal("BN005,BN006", Codes(Records(p)));
         session.Lock(LockReason.Manual);
@@ -552,8 +561,12 @@ public sealed class AnalysisBridgeTests : IDisposable
         var detail = analysis.Begin("analysis.record", new JsonObject { ["item"] = id, ["src"] = 5 }, work.CurrentTier())()!;
         Assert.Equal("BN004", detail["code"]!.GetValue<string>());
 
-        // Tuyến Trung ương thấy cảnh báo nhưng không xem được danh sách hồ sơ.
+        // LECH-22: tuyến Trung ương thấy cảnh báo và xem được danh sách hồ sơ; tuyến Viện thấy cảnh báo nhưng bị chặn danh sách.
         work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        Assert.True(Issues()["phcr"]!["byProvince"]!.GetValue<bool>());
+        Assert.Equal("BN004", Codes(Records(new JsonObject { ["item"] = id })));
+
+        work.Invoke("tier.set", new JsonObject { ["id"] = "VIEN", ["area"] = new JsonObject { ["institute"] = "IPHCM" } });
         Assert.True(Issues()["phcr"]!["byProvince"]!.GetValue<bool>());
         Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(() => Records(new JsonObject { ["item"] = id })).Code);
 
@@ -641,11 +654,24 @@ public sealed class AnalysisBridgeTests : IDisposable
             Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(() => analysis.BeginExport(method, p, work.CurrentTier())).Code);
         }
 
-        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        work.Invoke("tier.set", new JsonObject { ["id"] = "VIEN", ["area"] = new JsonObject { ["institute"] = "IPHCM" } });
         foreach (var method in methods)
         {
-            Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(() => analysis.BeginExport(method, p, work.CurrentTier())).Code);
+            Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(
+                () => analysis.BeginExport(method, new JsonObject { ["tier"] = "TW" }, work.CurrentTier())).Code);
         }
+
+        // LECH-22: tuyến Trung ương (TW) xuất được danh sách chất lượng và danh sách gộp trùng có định danh.
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        var twQuality = analysis.BeginExport("analysis.exportQuality", p, work.CurrentTier())();
+        Assert.Equal("qualityList", twQuality.Kind);
+        Assert.True(twQuality.Identified);
+        Assert.Equal("TW", twQuality.TierId);
+        Assert.Equal("Tuyến Trung ương", twQuality.TierLabel);
+        var twDedup = analysis.BeginExport("analysis.exportDedup", p, work.CurrentTier())();
+        Assert.Equal("dedupList", twDedup.Kind);
+        Assert.True(twDedup.Identified);
+        Assert.Contains("<v>BN006</v>", Sheet(twDedup, 1));
 
         SetProvinceTier();
 
@@ -1099,5 +1125,67 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Equal(2, funnel[0]!["count"]!.GetValue<int>()); // read
         Assert.Equal(2, funnel[3]!["count"]!.GetValue<int>()); // missingDx
         Assert.Equal(0, funnel[5]!["count"]!.GetValue<int>()); // counted
+    }
+
+    [Fact]
+    public void Lech22_IdentifiedExportAudit_WritesFiveFieldsWithoutContentOrPath_And_SessionBridgeListsThem()
+    {
+        ImportSample();
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        var secretFolder = Directory.CreateDirectory(Path.Combine(dir.FullName, "thu-muc-bi-mat")).FullName;
+
+        // 1. Xuất tệp KHÔNG định danh (report19): ghi AuditKinds.Export, KHÔNG ghi AuditKinds.IdentifiedExport.
+        var report = analysis.BeginExport("analysis.exportReport", new JsonObject(), work.CurrentTier())();
+        Assert.False(report.Identified);
+        var savedReport = ExportTarget.Write(secretFolder, report.FileName, report.Bytes);
+        analysis.Exported(report, secretFolder, savedReport);
+        Assert.Empty(session.Database.Audit.RecentByKind(AuditKinds.IdentifiedExport));
+        Assert.Single(session.Database.Audit.RecentByKind(AuditKinds.Export));
+
+        // 2. Xuất 2 tệp CÓ định danh ở tuyến Trung ương (qualityList, dedupList): mỗi lần xuất ghi đúng 1 dòng AuditKinds.IdentifiedExport.
+        var quality = analysis.BeginExport("analysis.exportQuality", new JsonObject { ["item"] = "missing.4" }, work.CurrentTier())();
+        var savedQuality = ExportTarget.Write(secretFolder, quality.FileName, quality.Bytes);
+        analysis.Exported(quality, secretFolder, savedQuality);
+
+        var dedup = analysis.BeginExport("analysis.exportDedup", new JsonObject(), work.CurrentTier())();
+        var savedDedup = ExportTarget.Write(secretFolder, dedup.FileName, dedup.Bytes);
+        analysis.Exported(dedup, secretFolder, savedDedup);
+
+        // Không ghi thêm dòng trùng vào AuditKinds.Export.
+        Assert.Single(session.Database.Audit.RecentByKind(AuditKinds.Export));
+
+        var rawEntries = session.Database.Audit.RecentByKind(AuditKinds.IdentifiedExport);
+        Assert.Equal(2, rawEntries.Count);
+        foreach (var entry in rawEntries)
+        {
+            Assert.NotNull(entry.Detail);
+            Assert.DoesNotContain("thu-muc-bi-mat", entry.Detail, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(savedQuality, entry.Detail, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(savedDedup, entry.Detail, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Hoàng Thị Thử", entry.Detail, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("BN005", entry.Detail, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("079195000005", entry.Detail, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // 3. SessionBridge.Invoke("session.identifiedExports") trả đủ 5 trường, mới nhất trước; từ chối khi phiên khóa.
+        var sessionBridge = new SessionBridge(session);
+        var logs = sessionBridge.Invoke("session.identifiedExports", new JsonObject())!.AsArray();
+        Assert.Equal(2, logs.Count);
+
+        var latest = logs[0]!.AsObject();
+        Assert.False(string.IsNullOrWhiteSpace(latest["at"]!.GetValue<string>()));
+        Assert.Equal("TW", latest["tier"]!.GetValue<string>());
+        Assert.Equal("Tuyến Trung ương", latest["tierLabel"]!.GetValue<string>());
+        Assert.Equal("Cán bộ thử", latest["account"]!.GetValue<string>());
+        Assert.Equal("dedupList", latest["type"]!.GetValue<string>());
+        Assert.Equal(dedup.Rows, latest["rows"]!.GetValue<int>());
+
+        var earlier = logs[1]!.AsObject();
+        Assert.Equal("TW", earlier["tier"]!.GetValue<string>());
+        Assert.Equal("qualityList", earlier["type"]!.GetValue<string>());
+        Assert.Equal(quality.Rows, earlier["rows"]!.GetValue<int>());
+
+        session.Lock(LockReason.Manual);
+        Assert.Equal("locked", Assert.Throws<BridgeException>(() => sessionBridge.Invoke("session.identifiedExports", null)).Code);
     }
 }

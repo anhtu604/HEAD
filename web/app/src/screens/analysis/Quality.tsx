@@ -1,5 +1,5 @@
 // Màn Chất lượng dữ liệu (concept đã duyệt 12/12/2026): hồ sơ không có vấn đề, gộp trùng, CCCD, thiếu thông tin, cờ lỗi
-// logic, xét nghiệm nhiễm mới, bản đồ chất lượng theo xã. Ở tuyến xã và tỉnh, bấm một mục có hồ sơ để mở danh sách hồ sơ;
+// logic, xét nghiệm nhiễm mới, bản đồ chất lượng theo xã. Ở tuyến xã, tỉnh và Trung ương, bấm một mục có hồ sơ để mở danh sách hồ sơ;
 // cuối màn có thẻ xuất danh sách chất lượng dữ liệu và danh sách gộp trùng (có định danh). Từ 15/12/2026 (concept
 // docs/concept/ChatLuongDot1.html) có thêm các mục còn lại của tab Chất lượng HEAD 1.0: cảnh báo cột ngày, nghi trùng theo cờ
 // HIV INFO, số hồ sơ có cờ, thời gian chuyển GSCB (D), B1–B4 của xét nghiệm nhiễm mới, 10 xã nhiều vấn đề nhất (C1).
@@ -164,7 +164,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <MissingCard result={result} open={open} />
         <DedupCard result={result} open={open} onReview={() => setReview(true)} />
-        {tier.id === "TW" || tier.id === "VIEN" ? <DedupStepsCard result={result} /> : null}
+        {!canListRecords(tier.id) ? <DedupStepsCard result={result} /> : null}
       </div>
       <div className="grid items-start gap-[18px] min-[1180px]:grid-cols-12">
         <LogicCard result={result} open={open} />
@@ -345,7 +345,7 @@ function DedupCard({ result, open, onReview }: { result: AnalysisResult; open: O
   );
 }
 
-/** Gộp trùng theo bước (tuyến Viện, Trung ương: bảng số luôn hiện, như chế độ che định danh của HEAD 1.0). */
+/** Gộp trùng theo bước (tuyến Viện: bảng số luôn hiện, như chế độ che định danh của HEAD 1.0). */
 function DedupStepsCard({ result }: { result: AnalysisResult }) {
   const d = result.quality.dedup;
   const rows = DEDUP_STEPS.map((s) => {

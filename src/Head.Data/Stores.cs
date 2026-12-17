@@ -61,6 +61,7 @@ public static class AuditKinds
     public const string DatasetImported = "dataset.imported";
     public const string DatasetRemoved = "dataset.removed";
     public const string Export = "export";
+    public const string IdentifiedExport = "export.identified";
     public const string NetworkBlocked = "network.blocked";
 }
 
@@ -89,6 +90,23 @@ public sealed class AuditLog(SqliteConnection connection)
     {
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT id, at, kind, detail FROM audit_log ORDER BY id DESC LIMIT $limit;";
+        command.Parameters.AddWithValue("$limit", limit);
+        using var reader = command.ExecuteReader();
+        var list = new List<AuditEntry>();
+        while (reader.Read())
+        {
+            list.Add(new AuditEntry(reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetString(3)));
+        }
+
+        return list;
+    }
+
+    /// <summary>Các sự kiện thuộc đúng một loại <paramref name="kind"/>, mới nhất trước.</summary>
+    public IReadOnlyList<AuditEntry> RecentByKind(string kind, int limit = 200)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT id, at, kind, detail FROM audit_log WHERE kind = $kind ORDER BY id DESC LIMIT $limit;";
+        command.Parameters.AddWithValue("$kind", kind);
         command.Parameters.AddWithValue("$limit", limit);
         using var reader = command.ExecuteReader();
         var list = new List<AuditEntry>();

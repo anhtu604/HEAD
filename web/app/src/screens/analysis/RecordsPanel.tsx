@@ -240,7 +240,7 @@ export function RecordsPanel({ bridge, query, cutoff, item, onItem, onClose }: P
 
         <div className="flex items-center gap-3">
           <span className="flex-1 text-footnote font-semibold text-muted">
-            Danh sách có thông tin định danh, chỉ xem trên máy được phép. Tuyến Viện và Trung ương không có danh sách này.
+            Danh sách có thông tin định danh, chỉ xem trên máy được phép. Tuyến Viện không có danh sách này.
           </span>
           {list ? <span className="flex-none text-footnote font-semibold text-muted tabular-nums">{pageRange(list)}</span> : null}
           <PageButton label="Trang trước" disabled={!list || list.page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>

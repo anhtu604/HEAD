@@ -1,5 +1,5 @@
 // Danh sách hồ sơ của màn Chất lượng dữ liệu và màn Vấn đề (analysis.records, analysis.record trong AnalysisBridge.Records.cs). Có thông
-// tin định danh: chỉ tuyến xã và tuyến tỉnh xem được (tiers.json allowIdentifiedExports); C# kiểm tra lại theo tuyến của phiên.
+// tin định danh: tuyến xã, tuyến tỉnh và tuyến Trung ương xem được (tiers.json allowIdentifiedExports, LECH-22); tuyến Viện bị chặn ở C#.
 import type { TierId } from "./work";
 import { formatNumber } from "./work";
 
@@ -39,11 +39,35 @@ export type RecordDetail = Omit<RecordRow, "note"> & {
   items: RecordItem[];
 };
 
+/** Một dòng nhật ký xuất dữ liệu định danh (session.identifiedExports): đúng 5 trường, không có nội dung hay đường dẫn. */
+export type IdentifiedExportLog = {
+  id: number;
+  at: string;
+  tier: string;
+  tierLabel: string;
+  account: string;
+  type: string;
+  rows: number;
+};
+
+const IDENTIFIED_EXPORT_LABELS: Record<string, string> = {
+  qualityList: "Danh sách chất lượng dữ liệu",
+  dedupList: "Danh sách gộp trùng",
+  dedupDecisions: "Quyết định gỡ trùng (JSON)",
+  "link-reconciliation": "Danh sách đối soát HIV INFO – HMED",
+  "link-warnings": "Ca chưa khớp và cảnh báo ghép nối",
+  "link-combined": "Bộ dữ liệu chung sau ghép",
+  "link-deaths": "Đối soát tử vong Sổ A6",
+};
+
+/** Nhãn tiếng Việt của 7 loại tệp xuất có định danh. */
+export const identifiedExportLabel = (type: string) => IDENTIFIED_EXPORT_LABELS[type] ?? type;
+
 /** Mục được mở từ màn Chất lượng. */
 export type OpenList = { id: string };
 
-/** Tuyến được xem danh sách có định danh (như tiers.json). */
-export const canListRecords = (tier: TierId | null | undefined) => tier === "XA" || tier === "TINH";
+/** Tuyến được xem danh sách có định danh (như tiers.json, LECH-22: xã, tỉnh, Trung ương; Viện bị chặn). */
+export const canListRecords = (tier: TierId | null | undefined) => tier === "XA" || tier === "TINH" || tier === "TW";
 
 /** Nhãn mục bỏ số thứ tự của HEAD 1.0 ("4. Thiếu …" → "Thiếu …"). */
 export const itemTitle = (label: string) => label.replace(/^\d+\.\s+/, "");

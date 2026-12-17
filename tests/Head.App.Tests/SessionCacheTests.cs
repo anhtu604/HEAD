@@ -410,7 +410,7 @@ public sealed class SessionCacheTests : IDisposable
         AssertAnalysisSlotsEmpty();
 
         EnsureUnlocked();
-        Assert.DoesNotContain(session.Database.Audit.Recent(), a => a.Kind == AuditKinds.Export);
+        Assert.DoesNotContain(session.Database.Audit.Recent(), a => a.Kind is AuditKinds.Export or AuditKinds.IdentifiedExport);
     }
 
     [Theory]
@@ -456,7 +456,7 @@ public sealed class SessionCacheTests : IDisposable
         AssertAnalysisSlotsEmpty();
 
         EnsureUnlocked();
-        Assert.DoesNotContain(session.Database.Audit.Recent(), a => a.Kind == AuditKinds.Export);
+        Assert.DoesNotContain(session.Database.Audit.Recent(), a => a.Kind is AuditKinds.Export or AuditKinds.IdentifiedExport);
 
         // Lần xuất sau khi mở khóa lại phải nạp lại từ CSDL và ghi tệp thành công.
         var stages = new List<string>();
@@ -467,7 +467,7 @@ public sealed class SessionCacheTests : IDisposable
         Assert.True(saved?["saved"]?.GetValue<bool>());
         Assert.Equal(["dedup", "check", "compute"], stages);
         Assert.Single(Directory.GetFiles(exportDir));
-        Assert.Single(session.Database.Audit.Recent(), a => a.Kind == AuditKinds.Export);
+        Assert.Single(session.Database.Audit.Recent(), a => a.Kind == AuditKinds.IdentifiedExport);
     }
 
     [Theory]
@@ -495,7 +495,7 @@ public sealed class SessionCacheTests : IDisposable
         Assert.Empty(Directory.GetFiles(exportDir));
 
         EnsureUnlocked();
-        Assert.DoesNotContain(session.Database.Audit.Recent(), a => a.Kind == AuditKinds.Export);
+        Assert.DoesNotContain(session.Database.Audit.Recent(), a => a.Kind is AuditKinds.Export or AuditKinds.IdentifiedExport);
     }
 
     [Theory]

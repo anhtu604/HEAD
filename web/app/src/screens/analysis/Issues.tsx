@@ -1,5 +1,5 @@
 // Màn Vấn đề (concept đã duyệt): cảnh báo Đỏ/Vàng của tab Vấn đề HEAD 1.0 theo Bộ lọc chung, kỳ và ngày chốt; PHCR theo
-// xã/phường với biểu đồ A/B/C/X; tham số PHCR chỉnh được; ngưỡng của tuyến. Ở tuyến xã và tỉnh, "Xem hồ sơ" mở danh sách
+// xã/phường với biểu đồ A/B/C/X; tham số PHCR chỉnh được; ngưỡng của tuyến. Ở tuyến xã, tỉnh và Trung ương, "Xem hồ sơ" mở danh sách
 // hồ sơ của cảnh báo. Bố cục (docs/concept/VanDeBoCuc.html, phương án A, 15/12/2026): cảnh báo trải đủ chiều rộng, rồi PHCR
 // theo tỉnh, phần tham khảo (tham số PHCR, ngưỡng) xếp chung một hàng ở cuối để chiều cao màn chỉ tùy số cảnh báo.
 import { useEffect, useRef, useState } from "react";

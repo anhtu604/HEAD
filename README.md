@@ -72,9 +72,9 @@ Ký bản phát hành để ứng dụng tự cập nhật, đưa lên nguồn p
 | Phân tích HMED | Tình trạng điều trị, bản đồ, tổng hợp và trình chiếu |
 | Ghép nối | Ghép 5 tầng HIV INFO với HMED, bộ dữ liệu chung, chuỗi 95-95-95, bốn sổ đối soát |
 | Tử vong A6 | Đối soát tử vong với Sổ A6 (tuyến xã) |
-| Cài đặt | Tuyến công tác, tài khoản, tự khóa, cập nhật khi bấm nút từ nguồn phát hành hoặc từ tệp `.headupdate` (chỉ nhận gói có chữ ký Ed25519 của HEAD) |
+| Cài đặt | Tuyến công tác, tài khoản, tự khóa, nhật ký xuất dữ liệu định danh, cập nhật khi bấm nút từ nguồn phát hành hoặc từ tệp `.headupdate` (chỉ nhận gói có chữ ký Ed25519 của HEAD) |
 
-Chưa có: TT05, biên bản V29, trợ giúp, trình cài, chữ ký số của hệ điều hành (Authenticode, Developer ID). Tệp `.xls` không được hỗ trợ (lưu lại dạng `.xlsx`). Tệp xuất có định danh chỉ được tạo ở tuyến xã và tỉnh.
+Chưa có: TT05, biên bản V29, trợ giúp, trình cài, chữ ký số của hệ điều hành (Authenticode, Developer ID). Tệp `.xls` không được hỗ trợ (lưu lại dạng `.xlsx`). Tệp xuất có định danh được tạo ở tuyến xã, tỉnh và Trung ương (ghi nhật ký xuất định danh trong CSDL mã hóa, xem ở Cài đặt); tuyến Viện chỉ xem và xuất số liệu tổng hợp.
 
 ## Phát triển
 

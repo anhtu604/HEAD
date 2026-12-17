@@ -53,7 +53,7 @@ export type DedupPending = ReadonlyMap<string, ReadonlySet<number>>;
 /** STEP_LABELS của HEAD 1.0. */
 export const stepLabel = (step: DedupStep): string => (step === "XNKĐ" ? "Ngày XNKĐ" : step);
 
-/** Khóa gộp theo bước (bảng "Gộp trùng theo bước" của tuyến Viện, Trung ương). */
+/** Khóa gộp theo bước (bảng "Gộp trùng theo bước" của tuyến Viện). */
 export const stepCriteria = (step: DedupStep): string => `Họ tên + Giới tính + Năm sinh + ${step === "XNKĐ" ? "Ngày XNKĐ" : step}`;
 
 export function dedupParams(query: AnalysisQuery, step: DedupStepFilter, search: string, page: number, reveal: boolean) {
