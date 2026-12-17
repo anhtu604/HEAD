@@ -42,9 +42,17 @@ public sealed record MapMetricContext(DateOnly Latest, DateOnly? LifeCutoff, Dat
 /// </summary>
 public sealed class MapAssignment
 {
-    internal MapAssignment(MapLayout layout, List<CaseRecord>[] rows, bool[] inFilter, int unmatched, string[][] keys, Func<CaseRecord, int> match)
+    internal MapAssignment(
+        MapLayout layout,
+        IReadOnlyList<ShapeProvince> provinces,
+        List<CaseRecord>[] rows,
+        bool[] inFilter,
+        int unmatched,
+        string[][] keys,
+        Func<CaseRecord, int> match)
     {
         Layout = layout;
+        Provinces = provinces;
         Rows = rows;
         InFilter = inFilter;
         Unmatched = unmatched;
@@ -53,6 +61,9 @@ public sealed class MapAssignment
     }
 
     public MapLayout Layout { get; }
+
+    /// <summary>Các tỉnh của bản đồ, cùng thứ tự với các xã trong <see cref="Layout"/>.</summary>
+    public IReadOnlyList<ShapeProvince> Provinces { get; }
 
     /// <summary>Hồ sơ của từng xã, theo thứ tự đầu vào.</summary>
     public IReadOnlyList<CaseRecord>[] Rows { get; }
@@ -144,6 +155,7 @@ public static partial class CommuneMap
     /// </summary>
     public static Func<CaseRecord, int> Matcher(MapLayout layout, IReadOnlyList<ShapeProvince> provinces)
     {
+        var findProvince = ProvinceMatcher(provinces);
         var byCode = new Dictionary<string, int>(StringComparer.Ordinal);
         var byName = new NameIndex();
         for (var i = 0; i < layout.Units.Count; i++)
@@ -153,22 +165,15 @@ public static partial class CommuneMap
             byName.Add(TextNormalizer.ProvinceKey(u.Province.Name), u.Commune.Name, i);
         }
 
-        var provinceByName = new Dictionary<string, ShapeProvince>(StringComparer.Ordinal);
-        var provinceByCode = new Dictionary<string, ShapeProvince>(StringComparer.Ordinal);
-        foreach (var p in provinces)
-        {
-            provinceByName[TextNormalizer.ProvinceKey(p.Name)] = p;
-            provinceByCode[p.Code.PadLeft(2, '0')] = p;
-        }
-
         return r =>
         {
-            if (!provinceByName.TryGetValue(TextNormalizer.ProvinceKey(r.Province), out var province)
-                && !provinceByCode.TryGetValue(r.ProvinceCode.PadLeft(2, '0'), out province))
+            var p = findProvince(r);
+            if (p < 0)
             {
                 return -1;
             }
 
+            var province = provinces[p];
             var index = -1;
             if (r.CommuneCode.Length > 0 && byCode.TryGetValue(r.CommuneCode.PadLeft(5, '0'), out var coded))
             {
@@ -181,6 +186,27 @@ public static partial class CommuneMap
 
             return index >= 0 && ReferenceEquals(layout.Units[index].Province, province) ? index : -1;
         };
+    }
+
+    /// <summary>
+    /// Tỉnh của một hồ sơ trong các tỉnh của bản đồ (bước đầu của <c>Ve</c>): theo tên rồi theo mã đệm hai chữ số. Trả về chỉ
+    /// số trong <paramref name="provinces"/>, −1 khi không thuộc tỉnh nào. Lớp tỉnh dùng hàm này nên tính cả hồ sơ biết tỉnh
+    /// mà không ghép được xã.
+    /// </summary>
+    public static Func<CaseRecord, int> ProvinceMatcher(IReadOnlyList<ShapeProvince> provinces)
+    {
+        var byName = new Dictionary<string, int>(StringComparer.Ordinal);
+        var byCode = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < provinces.Count; i++)
+        {
+            byName[TextNormalizer.ProvinceKey(provinces[i].Name)] = i;
+            byCode[provinces[i].Code.PadLeft(2, '0')] = i;
+        }
+
+        return r => byName.TryGetValue(TextNormalizer.ProvinceKey(r.Province), out var p)
+            || byCode.TryGetValue(r.ProvinceCode.PadLeft(2, '0'), out p)
+            ? p
+            : -1;
     }
 
     /// <summary><c>je</c>: khu vực (tỉnh cũ) của một xã trên bản đồ.</summary>
@@ -273,7 +299,7 @@ public static partial class CommuneMap
             }
         }
 
-        return new MapAssignment(layout, unitRows, inFilter, unmatched, [.. keys.Select(k => k.ToArray())], match);
+        return new MapAssignment(layout, provinces, unitRows, inFilter, unmatched, [.. keys.Select(k => k.ToArray())], match);
     }
 
     /// <summary><c>Qi</c>: giá trị của chỉ số trên hồ sơ của một xã (tỷ lệ ARV là null khi không có người còn sống).</summary>

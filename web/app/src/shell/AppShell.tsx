@@ -30,6 +30,7 @@ import { useHmed } from "../work/useHmed";
 import { linkSourceLine, type DeathScope, type PriorityTarget } from "../work/link";
 import { useCascade, useLink } from "../work/useLink";
 import { DEFAULT_MAP_CHOICE, type MapChoice } from "../work/mapPicture";
+import type { MapLayer } from "../work/communeMap";
 import { AccountMenu, type AccountAction } from "./AccountMenu";
 import { Settings, type SettingsRequest } from "./Settings";
 import { UpdateNotices } from "./UpdateCard";
@@ -220,7 +221,23 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
     if (screen !== "settings") setSettingsRequest(null);
   }, [screen]);
   // Chỉ số đang chọn của hai bản đồ: giữ khi chuyển màn để ảnh bản đồ của tệp xuất (màn Báo cáo) vẽ đúng chỉ số đang xem.
+  // Lớp của bản đồ nhiều tỉnh nhớ trên máy (prefs ui.mapLayer), lần đầu là lớp tỉnh.
   const [mapChoice, setMapChoice] = useState<MapChoice>(DEFAULT_MAP_CHOICE);
+  useEffect(() => {
+    bridge
+      .call<string | null>("prefs.get", { key: "ui.mapLayer" })
+      .then((v) => {
+        if (v === "province" || v === "commune") setMapChoice((c) => ({ ...c, layer: v }));
+      })
+      .catch(() => {});
+  }, [bridge]);
+  const setMapLayer = useCallback(
+    (layer: MapLayer) => {
+      setMapChoice((c) => ({ ...c, layer }));
+      bridge.call("prefs.set", { key: "ui.mapLayer", value: layer }).catch(() => {});
+    },
+    [bridge],
+  );
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-canvas">
@@ -468,6 +485,8 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   refresh={analysis.refresh}
                   metric={mapChoice.epi}
                   onMetric={(epi) => setMapChoice((c) => ({ ...c, epi }))}
+                  layer={mapChoice.layer}
+                  onLayer={setMapLayer}
                 />
               ) : screen === "issues" ? (
                 <Issues bridge={bridge} tier={tier} query={analysis.query} />
@@ -483,6 +502,8 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   refresh={analysis.refresh}
                   mapField={mapChoice.quality}
                   onMapField={(quality) => setMapChoice((c) => ({ ...c, quality }))}
+                  layer={mapChoice.layer}
+                  onLayer={setMapLayer}
                 />
               )
             ) : null}

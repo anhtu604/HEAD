@@ -39,6 +39,10 @@ public sealed class SessionPreferenceTests : IDisposable
         Set("ui.rail", "narrow");
         Assert.Equal("narrow", Get("ui.rail")!.GetValue<string>());
 
+        Assert.Null(Get("ui.mapLayer"));
+        Set("ui.mapLayer", "commune");
+        Assert.Equal("commune", Get("ui.mapLayer")!.GetValue<string>());
+
         Assert.Null(Get("ui.loadSeconds.hivinfo"));
         Set("ui.loadSeconds.hivinfo", "8");
         Set("ui.loadSeconds.link", "900");
@@ -48,6 +52,7 @@ public sealed class SessionPreferenceTests : IDisposable
 
     [Theory]
     [InlineData("ui.rail", "hidden")]
+    [InlineData("ui.mapLayer", "district")]
     [InlineData("ui.loadSeconds.hivinfo", "0")]
     [InlineData("ui.loadSeconds.hivinfo", "901")]
     [InlineData("ui.loadSeconds.hivinfo", "08")]

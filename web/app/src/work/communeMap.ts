@@ -31,8 +31,27 @@ type MapCommon = {
   communeKeys: string[][];
 };
 
-export type EpiMap = MapCommon & { metrics: MapMetric[] };
-export type QualityMap = MapCommon & { fields: MapQualityField[] };
+/**
+ * Lớp tỉnh của bản đồ từ 2 tỉnh (C#: MapProvinceLayer, concept docs/concept/BanDoTinh.html): số theo Tỉnh/TP của hồ sơ, kể
+ * cả hồ sơ chưa ghép được xã; mọi mảng theo thứ tự <c>provinces</c> (tên tỉnh như <c>province</c> của hình xã).
+ */
+type ProvinceLayer = {
+  provinces: string[];
+  /** Số hồ sơ không xác định được tỉnh nào của bản đồ. */
+  unknown: number;
+  inFilter: boolean[];
+  /** Giá trị Tỉnh/TP của Bộ lọc chung ứng với tỉnh: bấm tỉnh để lọc theo tỉnh. */
+  filterValues: string[][];
+};
+export type EpiProvinceLayer = ProvinceLayer & { metrics: MapMetric[] };
+export type QualityProvinceLayer = ProvinceLayer & { fields: MapQualityField[] };
+
+export type EpiMap = MapCommon & { metrics: MapMetric[]; byProvince?: EpiProvinceLayer };
+export type QualityMap = MapCommon & { fields: MapQualityField[]; byProvince?: QualityProvinceLayer };
+
+/** Lớp của bản đồ nhiều tỉnh; nhớ ở prefs ui.mapLayer, lần đầu là lớp tỉnh. */
+export type MapLayer = "province" | "commune";
+export const DEFAULT_MAP_LAYER: MapLayer = "province";
 export type MapData = { epi: EpiMap | null; quality: QualityMap | null };
 
 export type MapShapeUnit = {
@@ -73,7 +92,7 @@ export function insetNote(shapes: MapShapes | null): string | null {
  * cùng là lưới xã: bản đồ dày (trên 600 xã: nhiều tỉnh, toàn quốc) thì mảnh và nhạt để màu tô không bị viền trắng phủ mất;
  * ít xã thì rõ như trước. Trước đây mỗi xã có viền trắng 0,6 nên bản đồ toàn quốc mờ.
  */
-export function mapStrokes(shapes: MapShapes, fillOf: (i: number) => string, k = 1): MapStroke[] {
+export function mapStrokes(shapes: MapShapes, fillOf: (i: number) => string, k = 1, grid = true): MapStroke[] {
   const dense = shapes.units.length > 600;
   const out: MapStroke[] = [];
   const units = shapes.units;
@@ -90,6 +109,8 @@ export function mapStrokes(shapes: MapShapes, fillOf: (i: number) => string, k =
     }
     start = end;
   }
+  // Lớp tỉnh không có lưới xã: mọi xã của tỉnh cùng màu, chỉ còn ranh tỉnh.
+  if (!grid) return out;
   units.forEach((u, i) => {
     if (dense && isIsle(u)) return;
     out.push({ kind: "grid", i, d: u.d, fill: "none", stroke: "var(--color-surface)", width: (dense ? 0.3 : 0.8) * k, opacity: dense ? 0.5 : 1 });
@@ -182,6 +203,43 @@ export function topUnits(values: (number | null)[], n = 10): number[] {
     .sort((a, b) => b[0] - a[0])
     .slice(0, n)
     .map(([, i]) => i);
+}
+
+/** Tỉnh (chỉ số trong provinces) của từng xã của hình; −1 khi tỉnh của xã không có trong lớp tỉnh. */
+export function unitProvinces(shapes: MapShapes, provinces: string[]): number[] {
+  const at = new Map(provinces.map((p, i) => [p, i]));
+  return shapes.units.map((u) => at.get(u.province) ?? -1);
+}
+
+/** Màu từng xã của hình: lớp xã theo xã; lớp tỉnh (có groups) mọi xã của tỉnh mang màu của tỉnh. */
+export function unitFills(shapes: MapShapes, groups: number[] | null, fillOf: (i: number) => string): string[] {
+  return groups ? groups.map((p) => (p < 0 ? NO_DATA : fillOf(p))) : shapes.units.map((_, i) => fillOf(i));
+}
+
+/** Lớp đang vẽ của bản đồ dịch tễ: lớp tỉnh khi đã chọn và bản đồ có lớp tỉnh; chỉ số theo lớp đó. */
+export function epiLayer(map: EpiMap, metricId: string, layer: MapLayer) {
+  const prov = layer === "province" ? (map.byProvince ?? null) : null;
+  const metrics = prov ? prov.metrics : map.metrics;
+  return { prov, metric: metrics.find((m) => m.id === metricId) ?? metrics[0], inFilter: prov ? prov.inFilter : map.inFilter };
+}
+
+/** Lớp đang vẽ của bản đồ chất lượng; available: chỉ lấy chỉ số tệp có cột (ảnh xuất). */
+export function qualityLayer(map: QualityMap, fieldId: string, layer: MapLayer, available = false) {
+  const prov = layer === "province" ? (map.byProvince ?? null) : null;
+  const fields = prov ? prov.fields : map.fields;
+  const field = available
+    ? (fields.find((f) => f.id === fieldId && f.available) ?? fields.find((f) => f.available))
+    : (fields.find((f) => f.id === fieldId) ?? fields[0]);
+  return { prov, field, inFilter: prov ? prov.inFilter : map.inFilter };
+}
+
+/** Ghi chú của lớp tỉnh: cách tính, hồ sơ chưa ghép được xã (đã tính vào tỉnh), hồ sơ chưa rõ tỉnh. */
+export function provinceNotes(unmatched: number, prov: { unknown: number }): string[] {
+  const inProvince = Math.max(0, unmatched - prov.unknown);
+  return [
+    inProvince > 0 ? `Tính theo Tỉnh/TP của hồ sơ, gồm cả ${formatNumber(inProvince)} hồ sơ chưa ghép được vào ranh giới xã.` : "Tính theo Tỉnh/TP của hồ sơ.",
+    ...(prov.unknown > 0 ? [`${formatNumber(prov.unknown)} hồ sơ chưa xác định được Tỉnh/TP.`] : []),
+  ];
 }
 
 /** Bấm vào xã: lọc theo các khóa xã của hồ sơ trong xã; bấm lại xã đang lọc duy nhất thì bỏ lọc xã. */

@@ -21,6 +21,7 @@ import {
 import { formatDate, formatNumber, type TierSelection } from "../../work/work";
 import { CompareCard } from "./CompareCard";
 import { EpiMapCard, EpiMapTopCard } from "./MapCards";
+import type { MapLayer } from "../../work/communeMap";
 
 type Props = {
   bridge: Bridge;
@@ -33,6 +34,9 @@ type Props = {
   /** Chỉ số đang vẽ trên bản đồ (giữ ở AppShell). */
   metric: string;
   onMetric: (id: string) => void;
+  /** Lớp của bản đồ nhiều tỉnh (giữ ở AppShell, nhớ ở prefs ui.mapLayer). */
+  layer: MapLayer;
+  onLayer: (layer: MapLayer) => void;
 };
 
 const COL7 = "min-[1180px]:col-span-7";
@@ -41,7 +45,7 @@ const COL4 = "min-[1180px]:col-span-4";
 const COL6 = "min-[1180px]:col-span-6";
 const COL12 = "min-[1180px]:col-span-12";
 
-export function Epidemic({ bridge, result, tier, query, update, refresh, metric, onMetric }: Props) {
+export function Epidemic({ bridge, result, tier, query, update, refresh, metric, onMetric, layer, onLayer }: Props) {
   const e = result.epi;
   const [yearView, setYearView] = useState<"years" | "months">("years");
   const [newView, setNewView] = useState<"period" | "years">("period");
@@ -100,6 +104,8 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
           canFilter={!xa}
           metricId={metric}
           onMetric={onMetric}
+          layer={layer}
+          onLayer={onLayer}
           className={COL7}
         />
         {xa ? (
@@ -151,7 +157,7 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
             </>
           )}
         </Card>
-        <EpiMapTopCard bridge={bridge} result={result} metricId={metric} className={COL5} />
+        <EpiMapTopCard bridge={bridge} result={result} metricId={metric} layer={layer} className={COL5} />
       </div>
 
       <h2 className="mt-2.5 text-title2 font-semibold">Tình hình chung</h2>
