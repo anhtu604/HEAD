@@ -41,7 +41,7 @@
 - **T8:** thêm thẻ "Chuỗi 95-95-95" ở Tình hình dịch, cho tuyến Tỉnh, Viện, TW.
   - Nguồn là HIV INFO, theo Bộ lọc chung. Ghi chú: "Số theo HIV INFO; chính xác hơn ở màn Ghép nối khi có HMED".
   - Thanh: Ước tính → Biết tình trạng và còn sống → Đang ARV → Ức chế tải lượng, kèm vạch 95%.
-  - Số ước tính người nhiễm: nhập tay theo phạm vi địa bàn, cùng cách khóa với dân số (LECH-27). Chưa nhập thì 95 thứ nhất là "—", hai 95 sau vẫn tính.
+  - Số ước tính người nhiễm (người dùng chốt 18/12): nhập tay theo phạm vi địa bàn, cùng cách khóa với dân số (LECH-27), lưu ở khóa cài đặt riêng `plhiv.estimates`. Chưa nhập thì 95 thứ nhất là "—", hai 95 sau vẫn tính.
   - Có nút Excel. Ghi mã LECH vì HEAD 1.0 không có thẻ này.
 - **T9:** khi kỳ báo cáo nằm trong 1 năm, các biểu đồ theo năm đổi sang trục tháng của kỳ đó:
   - `riskTrend`, `riskTrend2`, `sexNew`, `ageChart`, `routeChart`, `deadAge`: biểu đồ miền chồng theo tháng (tổng các miền = số ca của tháng).
