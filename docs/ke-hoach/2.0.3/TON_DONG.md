@@ -13,6 +13,8 @@
 | T5 | Các action của CI chạy trên Node 20 đã ngừng hỗ trợ | Annotation trên GitHub: `actions/checkout@v4`, `setup-dotnet@v4`, `setup-node@v4`, `upload-artifact` đang bị ép chạy trên Node 24. | Thấp |
 | T6 | Dòng bản quyền ở màn chọn tuyến quá dài | Từ C13, `TierPicker.tsx:132-133` hiện đầy đủ `COPYRIGHT_NOTICE`, tức 4 cơ quan, kèm dòng "Người phát triển". Bản 2.0.1 chỉ ghi `HEAD 2.0 · © 2026 Cục Phòng bệnh`. Người dùng yêu cầu làm ngắn lại như 2.0.1. | Thấp |
 | T7 | Chưa dùng cột nơi sàng lọc của mẫu query | Mẫu query đã có `Noi lay mau`, `Tỉnh NLM`, `Huyện NLM` (cột AO–AQ), là cơ sở, tỉnh, huyện làm XN sàng lọc. `ColumnMap` của 2.0.2 chưa nhận các cột này. Người dùng xác nhận không cần thêm cột "Cơ sở XN sàng lọc" (đã bỏ khỏi mẫu). | Thấp |
+| T8 | Thêm biểu đồ 95-95-95 ở màn Tình hình dịch (yêu cầu mới, trừ tuyến Xã) | Hiện chuỗi 95-95-95 chỉ có ở màn Ghép nối tuyến Tỉnh (`LinkBridge.ShowsCascade`). `Cascade.Compute` tính được khi chỉ có HIV INFO: đang điều trị theo HIV INFO, TLVR trong 12 tháng. Mẫu số của 95 thứ nhất là số ước tính người nhiễm, truyền vào qua tham số `estimate`. | Trung bình |
+| T9 | Biểu đồ xu hướng xấu khi kỳ báo cáo nằm trong 1 năm (yêu cầu mới) | 9 biểu đồ theo trục năm (`EpiCharts.cs:499`: `periodCompare`, `trend`, `riskTrend`, `communeTrend`, `sexNew`, `ageChart`, `routeChart`, `riskTrend2`, `deadAge`) chỉ còn 1 cột khi năm đầu = năm cuối (ảnh người dùng gửi 18/12). | Trung bình |
 
 ## Hướng sửa đề xuất
 
@@ -35,6 +37,19 @@
 - **T5:** nâng các action lên bản chạy Node 24.
 - **T6** (người dùng đã đồng ý): ở màn chọn tuyến, ghi `HEAD <phiên bản> · © 2026 Cục Phòng bệnh` như 2.0.1. Câu bản quyền đầy đủ và tên người phát triển chỉ để ở Cài đặt (`Settings.tsx:172-173`).
 - **T7:** thêm bí danh cột cho nơi sàng lọc (cơ sở, tỉnh, huyện); thêm bộ lọc nâng cao "Nơi sàng lọc" và so sánh nơi sàng lọc với nơi XNKĐ, theo cách tách nơi sàng lọc và nơi khẳng định mà người dùng đã chọn.
+
+- **T8:** thêm thẻ "Chuỗi 95-95-95" ở Tình hình dịch, cho tuyến Tỉnh, Viện, TW.
+  - Nguồn là HIV INFO, theo Bộ lọc chung. Ghi chú: "Số theo HIV INFO; chính xác hơn ở màn Ghép nối khi có HMED".
+  - Thanh: Ước tính → Biết tình trạng và còn sống → Đang ARV → Ức chế tải lượng, kèm vạch 95%.
+  - Số ước tính người nhiễm: nhập tay theo phạm vi địa bàn, cùng cách khóa với dân số (LECH-27). Chưa nhập thì 95 thứ nhất là "—", hai 95 sau vẫn tính.
+  - Có nút Excel. Ghi mã LECH vì HEAD 1.0 không có thẻ này.
+- **T9:** khi kỳ báo cáo nằm trong 1 năm, các biểu đồ theo năm đổi sang trục tháng của kỳ đó:
+  - `riskTrend`, `riskTrend2`, `sexNew`, `ageChart`, `routeChart`, `deadAge`: biểu đồ miền chồng theo tháng (tổng các miền = số ca của tháng).
+  - `trend`: ẩn, vì trùng với `monthlyPeriod`.
+  - `communeTrend`: đổi thành cột xếp hạng xã trong năm.
+  - `periodCompare`: giữ nguyên, vẫn so với các năm trước.
+  - Excel và PowerPoint theo cùng dạng.
+  - Giữ hàm dựng cũ cho oracle (chart-probes không đổi). Ghi mã LECH mới.
 
 ## Việc đã có trong kế hoạch 2.0.2 (dời sang 2.0.3)
 
