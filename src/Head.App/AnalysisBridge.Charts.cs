@@ -1,5 +1,4 @@
 using System.Text.Json.Nodes;
-using Head.Domain.Js;
 using Head.Engine.Epi;
 using Head.Engine.Filters;
 using Head.Engine.Geo;
@@ -489,6 +488,8 @@ internal sealed partial class AnalysisBridge
         filters.Add(["So sánh theo năm", ChartText.PeriodText(ReportPeriods.ComparisonLabel(period, cutoff), input.Context.Years, cutoff)]);
         filters.Add(["Ngày chốt dữ liệu", Kvpn.DateLabel(cutoff)]);
 
+        filters.Add(["Tỷ lệ nhiễm HIV/100.000 dân", Population.RatePer100k(input.Analysis.Alive, input.Context.Population)]);
+
         var bytes = ChartWorkbook.Write(sheets, filters, Kvpn.DateLabel(records.LifeCutoff), ChartWorkbook.ExportedAt(createdUtcMs));
         return new ExportFile("charts", ChartWorkbook.FileName(meta.Id, createdUtcMs), bytes, sheets.Count + 1, sheets.Count, folder);
     }
@@ -506,9 +507,7 @@ internal sealed partial class AnalysisBridge
         var epi = input.Analysis;
         var kpi = Kpi.From(epi);
 
-        // Tỷ lệ/100.000 dân như zzPopVal: dân số của tập tỉnh trong bộ lọc (gồm dân số nhập tay), "—" khi chưa có dân số.
-        var population = PopulationFor(data, selection, request.PopulationOverrides).Estimate.Value;
-        var rate = population > 0 ? JsNumber.ToFixed(1e5 * epi.Alive / population, 1).Replace('.', ',') : "—";
+        var rate = Population.RatePer100k(epi.Alive, input.Context.Population);
         DeckMap? map = null;
         if (epiPicture is not null)
         {

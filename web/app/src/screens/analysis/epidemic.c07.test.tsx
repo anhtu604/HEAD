@@ -239,3 +239,22 @@ describe("C07: Dân số nhập tay và bảng so sánh ở màn Chất lượng
     }
   });
 });
+
+describe("C17-A1: dân số dưới cấp tỉnh", () => {
+  it.each([
+    [TIER_XA, {}],
+    [TIER_TINH, { communeKey: ["Tỉnh An Hòa|Xã Bình Minh"] }],
+    [TIER_TINH, { region: ["Bình Minh cũ"] }],
+  ])("không lấy số cấp tỉnh khi thiếu dân số địa bàn (%#)", async (tier, filter) => {
+    const { bridge } = createFakeBridge();
+    const query = { ...emptyQuery(), filter };
+    const result = mockAnalysis(query, tier, DATASET, undefined, new Set(), new Map([["Tỉnh An Hòa", 3500000]]));
+    const el = await render(
+      <Epidemic bridge={bridge} result={result} tier={tier} query={query} update={() => {}} refresh={() => {}}
+        metric="cumulative" onMetric={() => {}} />,
+    );
+    expect(el.textContent).toContain("Chưa có dân số cho phạm vi này — nhập dân số để tính tỷ lệ");
+    expect(el.textContent).not.toContain("Chưa có dân số mặc định");
+    expect(el.querySelector<HTMLInputElement>('input[aria-label="Dân số"]')!.value).toBe("");
+  });
+});

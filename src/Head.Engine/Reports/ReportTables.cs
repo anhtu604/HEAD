@@ -127,7 +127,7 @@ public static class ReportTables
                 Row("Chưa xác định ARV tại mốc báo cáo", i.ArtUnknown),
                 Row("Tỷ lệ đang điều trị ARV", i.ArtPercent),
                 Row("Dân số dùng tính tỷ lệ/100.000 (TB 2025 Cục Thống kê hoặc nhập tay)", e.Population != 0 ? e.Population : "—"),
-                Row("Tỷ lệ nhiễm HIV/100.000 dân (còn sống ÷ dân số × 100.000)", e.Population != 0 ? R(1e5 * i.Alive / e.Population) : "—"),
+                Row("Tỷ lệ nhiễm HIV/100.000 dân (còn sống ÷ dân số × 100.000)", Population.RatePer100k(i.Alive, e.Population)),
             ]));
         s.Add(new ReportTable(
             "2. HIV mới phát hiện và tử vong theo năm • " + e.ComparisonLabel,

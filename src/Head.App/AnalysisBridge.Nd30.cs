@@ -146,7 +146,7 @@ internal sealed partial class AnalysisBridge
         var summary = AnalysisSummary.Compute(
             records, data.Epi, data.Quality, data.State, intake.SecondaryRecords.Count, today, withBench: IsCommune(tier));
         var vien = TierScope.InstituteVariant(tier, instituteBuild: false);
-        var population = PopulationFor(data, selection, request.PopulationOverrides).Estimate;
+        var (population, subProvince) = PopulationFor(data, selection, request.PopulationOverrides);
         var instituteRows = tier?.Id == TierIds.Central ? InstituteComparison.Rows(summary.Epi.Provinces) : null;
         var context = EpiReportContext.Create(period, cutoff, vien, intake.Map, population.Value, instituteRows);
 
@@ -155,7 +155,7 @@ internal sealed partial class AnalysisBridge
         return new Nd30Inputs(
             records, summary, data.Quality, data.State, tier, intake.Map, context, population, kvpn,
             ReportTables.RegionsByCommune(intake.RawRecords), ReportState(intake), phcr, data.Info.FileName,
-            FilterRows(data, selection, areaKeys), today);
+            FilterRows(data, selection, areaKeys), today) { SubProvince = subProvince };
     }
 
     /// <summary>Tệp báo cáo NĐ30 (Word hoặc Excel) của tuyến hiện tại.</summary>

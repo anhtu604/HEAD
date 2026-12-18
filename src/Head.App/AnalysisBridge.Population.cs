@@ -16,8 +16,8 @@ namespace Head.App;
 internal sealed partial class AnalysisBridge
 {
     /// <summary>Khóa cài đặt lưu từ điển dân số nhập tay (<c>{ "Tỉnh A|Tỉnh B": 3500000 }</c>).</summary>
-    // LECH-27: khóa trước đây có thể đã được dùng khi lọc xã hoặc khu vực, nên cần nhập lại dân số đã lưu.
-    internal const string PopulationSettingKey = "population.overrides.v2";
+    // Cùng từ điển cho khóa tập tỉnh cũ và khóa dia-ban: của xã, khu vực.
+    internal const string PopulationSettingKey = "population.overrides";
 
     private const double MaxPopulation = 1_000_000_000_000d;
 
@@ -70,7 +70,7 @@ internal sealed partial class AnalysisBridge
         var key = o["key"] is JsonValue kv && kv.TryGetValue<string>(out var rawKey) ? rawKey : null;
         if (string.IsNullOrWhiteSpace(key) || key.Length > 500)
         {
-            throw new BridgeException("invalid_params", "Khóa tập tỉnh của dân số không hợp lệ.");
+            throw new BridgeException("invalid_params", "Khóa địa bàn của dân số không hợp lệ.");
         }
 
         var valueNode = o["value"];

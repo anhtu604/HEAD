@@ -138,9 +138,11 @@ export function mockAnalysis(
       : tier?.id === "VIEN" || tier?.id === "TW"
         ? ["Thành phố Hải Đông", "Tỉnh An Hòa", "Tỉnh Bình Sơn"]
         : [province];
-  const popKey = popProvinces.join("|");
-  const popDefault = popProvinces.length * 3_000_000;
-  const subProvince = xa || Boolean(filter.communeKey?.length) || Boolean(filter.region?.length);
+  const subProvince = xa || filter.communeKey !== undefined || filter.region !== undefined;
+  const popKey = subProvince
+    ? JSON.stringify([tier?.id, tier?.area, popProvinces, filter.region?.slice().sort(), filter.communeKey?.slice().sort()])
+    : popProvinces.join("|");
+  const popDefault = subProvince ? 0 : popProvinces.length * 3_000_000;
   const overridden = Boolean(popOverrides?.has(popKey));
   const popValue = overridden ? popOverrides!.get(popKey)! : popDefault;
   const populationInfo = { key: popKey, default: popDefault, value: popValue, overridden, missing: [] as string[], subProvince };

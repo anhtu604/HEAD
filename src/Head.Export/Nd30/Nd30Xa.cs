@@ -36,6 +36,7 @@ public static class Nd30Xa
         public required string ProvinceName { get; init; }
         public required string PeriodLabel { get; init; }
         public required string Cutoff { get; init; }
+        public required string RatePer100k { get; init; }
         public required string KpiNotes { get; init; }
         public required string SourceLine { get; init; }
         public required double SecondaryRemoved { get; init; }
@@ -188,6 +189,7 @@ public static class Nd30Xa
             ProvinceName = JsString.Trim(StrOr(Get(p, "provinceName"), "Không xác định")),
             PeriodLabel = Nd30Format.DisplayDates(StrOr(Get(p, "periodLabel"), "—")),
             Cutoff = cutoff,
+            RatePer100k = StrOr(Get(k, "ratePer100k"), ""),
             KpiNotes = Nd30Format.DisplayDates(string.Join(" · ", notes)),
             SourceLine = SourceLine(p),
             SecondaryRemoved = NumberOr0(Get(p, "secondaryRemovedInScope")),
@@ -292,6 +294,11 @@ public static class Nd30Xa
             Nd30Word.Tr(kpiHeaders.Select((h, i) => HeadCell(h, kpiWidths[i])), isHeader: true),
             Nd30Word.Tr(kpiValues.Select((v, i) => Nd30Word.Cell(Para(Nd30Word.Run(v, 26, bold: true), "center", 30, 30, 240), kpiWidths[i]))),
         ]));
+        if (m.RatePer100k.Length > 0)
+        {
+            parts.Add(Para(Nd30Word.Run($"Tỷ lệ nhiễm HIV/100.000 dân: {m.RatePer100k}", 26), "left", 120, 120, 276));
+        }
+
         if (m.New12Range.Length > 0)
         {
             parts.Add(Para(Nd30Word.Run(KpiSentence(m), 26, italic: true), "left", 120, 120, 276));
@@ -500,6 +507,11 @@ public static class Nd30Xa
         PushMerged("II. NĂM CHỈ SỐ CHÍNH");
         Push(S("Lũy tích phát hiện"), S("Số còn sống"), S("Số tử vong"), S("Mới phát hiện (12 tháng gần nhất)"), S("Còn sống đang điều trị ARV (tỷ lệ %)"));
         Push(N(m.Total), N(m.Alive), N(m.Dead), N(m.New12), S(m.ArtDisplay));
+        if (m.RatePer100k.Length > 0)
+        {
+            PushMerged($"Tỷ lệ nhiễm HIV/100.000 dân: {m.RatePer100k}");
+        }
+
         if (m.New12Range.Length > 0)
         {
             PushMerged(KpiSentence(m));

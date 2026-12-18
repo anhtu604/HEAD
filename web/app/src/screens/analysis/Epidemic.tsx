@@ -167,11 +167,11 @@ function PopulationTile({ bridge, result, xa, refresh }: { bridge: Bridge; resul
             <>
               <span className="text-[28px] leading-[1.15] font-light text-muted">—</span>
               <span className="text-footnote text-muted">
-                {meta.missing.length > 0
-                  ? `Chưa có dân số mặc định (${meta.missing.join(", ")}) — nhập dân số để tính`
-                  : xa
-                    ? "Dân số mặc định chỉ tính theo cấp Tỉnh/TP"
-                    : "Đang lọc dưới cấp tỉnh — chưa có dân số mặc định"}
+                {meta.subProvince || xa
+                  ? "Chưa có dân số cho phạm vi này — nhập dân số để tính tỷ lệ"
+                  : meta.missing.length > 0
+                    ? `Chưa có dân số mặc định (${meta.missing.join(", ")}) — nhập dân số để tính`
+                    : "Chưa có dân số mặc định — nhập dân số để tính"}
               </span>
             </>
           )}
@@ -333,7 +333,7 @@ export function Epidemic({
           </div>
         </div>
         <div className="flex flex-wrap items-stretch rounded-card bg-surface px-2 py-4 shadow-[inset_0_0_0_1px_var(--color-divider)]">
-          <PopulationTile bridge={bridge} result={result} xa={xa} refresh={refresh} />
+          <PopulationTile key={result.epi.populationInfo?.key} bridge={bridge} result={result} xa={xa} refresh={refresh} />
           <div className="flex flex-[1_1_190px] flex-col gap-1 border-l border-divider px-[22px] py-0.5">
             <span className="text-footnote text-muted">Số xã/phường</span>
             {av.places.available ? (
