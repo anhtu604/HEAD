@@ -40,6 +40,77 @@ public sealed class AnalysisBridgeTests : IDisposable
     /// BN005 nên bị gộp.
     /// </summary>
     private void ImportSample() => Adopt(false);
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void D04_MonthlyStacksMatchEventsAndExcludeUndatedDeaths(bool full)
+    {
+        var path = Path.Combine(dir.FullName, "monthly.csv");
+        var lines = new List<string> { "Tỉnh HT,Xã HT,Ngày XNKĐ,Giới tính,Năm sinh,Đối tượng,Đường lây,Ngày tử vong,Trạng thái người nhiễm" };
+        var rng = new Random(20261218);
+        string[] risks = ["MSM", "NCMT", "Tình dục khác giới", "Không rõ", "PNMT", "Khác", "Bệnh nhân lao"];
+        for (var m = 1; m <= 12; ++m)
+        {
+            for (var j = 0; j < 12 + rng.Next(12); ++j)
+            {
+                var sex = j % 3 == 0 ? "Không rõ" : j % 2 == 0 ? "Nữ" : "Nam";
+                var death = j == 1 ? $"20/{m:00}/2026" : "";
+                var status = m == 3 && j == 2 ? "Tử vong" : "";
+                lines.Add($"{province.Name},{province.Communes[j % 4].Name},15/{m:00}/2026,{sex},{1980+j},{risks[rng.Next(risks.Length)]},,{death},{status}");
+            }
+        }
+        File.WriteAllLines(path, lines, new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+        var period = new JsonObject { ["y1"] = 2026, ["y2"] = 2026, ["m1"] = 3, ["m2"] = 9, ["full"] = full };
+        var query = new JsonObject { ["period"] = period, ["cutoff"] = "2026-12-31" };
+        var charts = Run(query)["epi"]!["charts"]!.AsObject();
+        Assert.False(charts.ContainsKey("trend"));
+        Assert.NotNull(charts["periodCompare"]);
+        Assert.Equal("hbar", charts["communeTrend"]!["kind"]!.GetValue<string>());
+        Assert.Equal("1 ca tử vong không rõ ngày, không xếp được theo tháng", charts["deadAge"]!["warning"]!.GetValue<string>());
+        string[] ids = ["riskTrend", "riskTrend2", "sexNew", "ageChart", "routeChart", "deadAge"];
+        foreach (var id in ids)
+        {
+            var spec = charts[id]!;
+            Assert.Equal("area", spec["kind"]!.GetValue<string>());
+            Assert.Equal(Enumerable.Range(3, 7).Select(m => $"Tháng {m}"), spec["labels"]!.AsArray().Select(v => v!.GetValue<string>()));
+            var expected = charts["monthlyPeriod"]!["series"]![id == "deadAge" ? 1 : 0]!["data"]!.AsArray();
+            Assert.All(expected, n => Assert.True(n!.GetValue<double>() > 0));
+            for (var i = 0; i < 7; ++i)
+            {
+                Assert.Equal(expected[i]!.GetValue<double>(), spec["series"]!.AsArray().Sum(s => s!["data"]![i]!.GetValue<double>()));
+            }
+        }
+        var last = charts["sexNew"]!["series"]!.AsArray().Last()!;
+        Assert.Equal("Không rõ", last["name"]!.GetValue<string>());
+        Assert.Equal("#c3cad3", last["color"]!.GetValue<string>());
+
+        ExportFile Export(string method) => analysis.BeginExport(method, query, work.CurrentTier())();
+        query["only"] = "riskTrend2";
+        var excel = Export("analysis.exportCharts");
+        Assert.Contains("<c:areaChart><c:grouping val=\"stacked\"", Part(excel, "xl/charts/chart1.xml"));
+        query.Remove("only");
+        var book = Export("analysis.exportCharts");
+        var slides = Export("analysis.exportSlides");
+        foreach (var file in new[] { book, slides })
+        {
+            using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(file.Bytes));
+            var xml = zip.Entries.Where(e => e.FullName.Contains("/charts/chart", StringComparison.Ordinal)
+                && e.FullName.EndsWith(".xml", StringComparison.Ordinal)).Select(e => Part(file, e.FullName)).ToArray();
+            Assert.Equal(6, xml.Count(x => x.Contains("<c:areaChart><c:grouping val=\"stacked\"", StringComparison.Ordinal)));
+            var prefix = file == book ? "xl/worksheets/sheet" : "ppt/slides/slide";
+            Assert.Contains(zip.Entries.Where(e => e.FullName.StartsWith(prefix, StringComparison.Ordinal)),
+                e => Part(file, e.FullName).Contains("1 ca tử vong không rõ ngày, không xếp được theo tháng", StringComparison.Ordinal));
+            Assert.Contains(xml, x => x.Contains("<c:barDir val=\"bar\"", StringComparison.Ordinal));
+        }
+        var html = Export("analysis.exportEmbed");
+        Assert.Contains("không xếp được theo tháng", Encoding.UTF8.GetString(html.Bytes));
+        period["y1"] = 2025;
+        var annual = Run(query)["epi"]!["charts"]!;
+        Assert.NotNull(annual["trend"]);
+        Assert.All(ids, id => Assert.Null(annual[id]!["kind"]));
+    }
     [Fact]
     public void D03_HivOnlyUsesFilteredCascadeAndSeparateAreaEstimates()
     {

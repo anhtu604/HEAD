@@ -127,7 +127,9 @@ export function Epidemic({
 }: Props) {
   const e = result.epi;
   const av = e.availability;
-  const [yearView, setYearView] = useState<"years" | "months">("years");
+  const single = result.period.y1 === result.period.y2;
+  const [preferredView, setYearView] = useState<"years" | "months">("years");
+  const yearView = single ? "months" : preferredView;
   const [newView, setNewView] = useState<"period" | "years">("period");
   const localLabels = useChartLabels(bridge, showLabels === undefined);
   const labelsOn = showLabels ?? localLabels.show;
@@ -276,7 +278,7 @@ export function Epidemic({
           className={COL7}
           aside={
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <Segmented
+              {!single && <Segmented
                 label="Cách xem"
                 value={yearView}
                 options={[
@@ -284,7 +286,7 @@ export function Epidemic({
                   { value: "months", label: "Theo tháng" },
                 ]}
                 onChange={setYearView}
-              />
+              />}
               {excel(yearChartId)}
             </div>
           }
@@ -343,7 +345,7 @@ export function Epidemic({
             />
           )}
         </ChartCard>
-        <ChartCard spec={chart("riskTrend")} title="Xu hướng ca mới theo nhóm đối tượng" excel={excel("riskTrend")} className={xa ? COL12 : COL7}>
+        <ChartCard spec={chart("riskTrend")} showLabels={labelsOn} title="Xu hướng ca mới theo nhóm đối tượng" excel={excel("riskTrend")} className={xa ? COL12 : COL7}>
           {(c) => (
             <ComboChart
               width={xa ? 980 : 620}
@@ -369,7 +371,7 @@ export function Epidemic({
           value={newView}
           options={[
             { value: "period", label: "Trong kỳ" },
-            { value: "years", label: "Theo năm" },
+            { value: "years", label: single ? "Theo tháng" : "Theo năm" },
           ]}
           onChange={setNewView}
         />
@@ -428,7 +430,7 @@ export function Epidemic({
         </div>
       )}
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
-        <ChartCard spec={chart("communeTrend")} excel={excel("communeTrend")} className={COL12}>
+        <ChartCard spec={chart("communeTrend")} showLabels={labelsOn} excel={excel("communeTrend")} className={COL12}>
           {(c) => {
             const series = c.series.map((s) => ({ name: s.name, data: s.data.map((v) => v ?? 0) }));
             return c.labels.length <= 8 ? (
@@ -503,7 +505,7 @@ const hasNumbers = (c: EpiChart) => c.series.some((s) => s.data.some((v) => (v ?
 
 /** riskTrend2 (nhóm × năm) thành dạng của các biểu đồ tỷ trọng (năm × nhóm). */
 function byGroup(c: EpiChart | undefined): EpiChart | undefined {
-  if (!c) return undefined;
+  if (!c || c.kind === "area") return c;
   return {
     ...c,
     labels: c.series.map((s) => s.name),
@@ -515,9 +517,10 @@ function byGroup(c: EpiChart | undefined): EpiChart | undefined {
  * Thẻ của một biểu đồ theo đặc tả: tiêu đề theo tuyến (hoặc tiêu đề ngắn), ghi chú kỳ; không có số thì báo, kèm lời của
  * đặc tả (ví dụ tệp không có cột nguyên nhân tử vong).
  */
-function ChartCard({ spec, title, className = COL6, children, foot, excel }: {
+function ChartCard({ spec, showLabels = true, title, className = COL6, children, foot, excel }: {
   spec: EpiChart | undefined;
   title?: string;
+  showLabels?: boolean;
   className?: string;
   children: (c: EpiChart) => ReactNode;
   foot?: string;
@@ -525,10 +528,12 @@ function ChartCard({ spec, title, className = COL6, children, foot, excel }: {
 }) {
   if (!spec) return null;
   const ok = spec.labels.length > 0 && hasNumbers(spec);
-  const note = [ok ? foot : undefined, spec.note].filter(Boolean).join(" · ");
+  const note = [ok && !spec.kind ? foot : undefined, spec.note, spec.warning].filter(Boolean).join(" · ");
   return (
-    <Card title={title ?? spec.title} aside={excel} className={className}>
-      {ok ? children(spec) : <span className="text-body text-muted">{spec.empty || "Không có số liệu."}</span>}
+    <Card title={spec.kind ? spec.title : title ?? spec.title} aside={excel} className={className}>
+      {ok ? spec.kind === "area" ? <MonthlyArea spec={spec} showLabels={showLabels} />
+        : spec.kind === "hbar" ? <BarList rows={spec.labels.map((label, i) => ({ label, value: spec.series[0]?.data[i] ?? 0 }))} />
+        : children(spec) : <span className="text-body text-muted">{spec.empty || "Không có số liệu."}</span>}
       {note ? <span className="text-footnote text-muted">{note}</span> : null}
     </Card>
   );
@@ -546,7 +551,7 @@ function ShareCard({ spec, title, colors, ordered, className = COL6, foot, excel
   showLabels?: boolean;
 }) {
   return (
-    <ChartCard spec={spec} title={title} className={className} excel={excel} {...(foot ? { foot } : {})}>
+    <ChartCard spec={spec} showLabels={showLabels} title={title} className={className} excel={excel} {...(foot ? { foot } : {})}>
       {(c) => {
         const groups = c.series.map((s) => ({ name: s.name, values: s.data.map((v) => v ?? 0) }));
         const palette = colors ?? groups.map((_, i) => (ordered ? seqColor(i, groups.length) : catColor(i)));
@@ -842,6 +847,50 @@ function CascadeCard({ data, bridge, refresh, labels }: {
         </div>
       </div>
       <p className="text-footnote text-muted">Số theo HIV INFO; số đầy đủ hơn (có HMED) ở màn Ghép nối.</p>
+    </div>
+  );
+}
+
+// Chiều cao mỗi miền là số ca của nhóm trong tháng.
+function MonthlyArea({ spec, showLabels }: { spec: EpiChart; showLabels: boolean }) {
+  const { labels, series } = spec;
+  const sums = labels.map((_, i) => series.reduce((n, s) => n + (s.data[i] ?? 0), 0));
+  const step = Math.max(1, Math.ceil(Math.max(...sums) / 4));
+  const x = (i: number) => 48 + (labels.length === 1 ? 256 : 512 * i / (labels.length - 1));
+  const y = (n: number) => 218 - 46 * n / step;
+  const base = labels.map(() => 0);
+  return (
+    <div>
+      <svg role="img" aria-label={spec.title} viewBox="0 0 600 258" className="w-full text-muted" fontSize="13">
+        {[0, 1, 2, 3, 4].map(tick => (
+          <g key={tick} transform={`translate(0 ${y(tick * step)})`}>
+            <line x1={48} x2={560} stroke="currentColor" opacity={0.18} />
+            <text x={40} y={4} textAnchor="end" fill="currentColor">{formatNumber(tick * step)}</text>
+          </g>
+        ))}
+        {series.map(s => {
+          const low = [...base];
+          const top = base.map((n, i) => base[i] = n + (s.data[i] ?? 0));
+          const points = (values: number[]) => values.length === 1
+            ? [`254,${y(values[0]!)}`, `354,${y(values[0]!)}`]
+            : values.map((v, i) => `${x(i)},${y(v)}`);
+          return <polygon key={s.name} points={[...points(top), ...points(low).reverse()].join(" ")} fill={s.color} stroke="var(--color-surface)" strokeWidth={1}>
+            <title>{s.name} · {s.data.join(" / ")}</title>
+          </polygon>;
+        })}
+        {labels.map((label, i) => (
+          <g key={label} textAnchor="middle" fill="currentColor">
+            <text x={x(i)} y={241}>{label.replace("Tháng ", "T")}</text>
+            {showLabels && <text x={x(i)} y={y(sums[i]!) - 8}>{formatNumber(sums[i]!)}</text>}
+            <rect x={x(i) - 18} y={12} width={36} height={210} fill="transparent">
+              <title>{label + "\n" + series.map(s => s.name + ": " + formatNumber(s.data[i] ?? 0)).join("\n")}</title>
+            </rect>
+          </g>
+        ))}
+      </svg>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        {series.map(s => <Legend key={s.name} color={s.color ?? "var(--color-brand)"} label={s.name} />)}
+      </div>
     </div>
   );
 }

@@ -33,11 +33,13 @@ export type EpiChartId =
 
 /** Đặc tả một biểu đồ: tiêu đề theo tuyến, ghi chú kỳ, lời báo khi không có số (empty), nhãn và các dãy số. */
 export type EpiChart = {
+  kind?: "area" | "hbar";
+  warning?: string | null;
   title: string;
   note: string;
   empty: string;
   labels: string[];
-  series: { name: string; data: (number | null)[]; labels?: string[] }[];
+  series: { name: string; color?: string; data: (number | null)[]; labels?: string[] }[];
 };
 
 export type KvpnLevel = { label: string; hasData: boolean; alive: number | null; dead: number | null; date: string; stale: boolean };

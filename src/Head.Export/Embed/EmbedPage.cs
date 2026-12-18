@@ -58,6 +58,11 @@ public static class EmbedPage
     private static readonly Lazy<string> ScopedPopulationRuntime = new(() =>
         Patch(Runtime.Value, [
             (PopulationHead10, PopulationByScope),
+            // LECH-35. Giữ các ô tháng trước khi P cộng theo năm.
+            ("function P(h,annual){", Resource("monthly.js") + "\nfunction P(h,annual){"),
+            ("$.periodRisk=", "if(s.y1===s.y2)$.buckets=h;$.periodRisk="),
+            ("t.hxSpecs=L,", "if($.buckets)monthlyCharts(L,$.buckets,months,s.y1,$.periodRisk);t.hxSpecs=L,"),
+            ("${xt(L[nt])}", "${L[nt].type==='area'?monthlySvg(L[nt]):xt(L[nt])}"),
             ("Mẫu số: dân số các Tỉnh/TP đang chọn — dân số trung bình 2025 (Cục Thống kê) hoặc số đã nhập tay trong phần mềm khi xuất.",
              "Mẫu số: dân số của địa bàn đang chọn. Dưới cấp tỉnh chỉ dùng dân số nhập tay đúng địa bàn. Thiếu dân số thì hiển thị —."),
         ]));

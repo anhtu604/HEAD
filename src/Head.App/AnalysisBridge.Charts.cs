@@ -452,7 +452,7 @@ internal sealed partial class AnalysisBridge
         }
         else
         {
-            sheets = EpiCharts.ExcelSpecs(input, only).Select(s => new ChartSheet(s)).ToList();
+            sheets = EpiCharts.ExcelSpecs(input, only, monthly: true).Select(s => new ChartSheet(s)).ToList();
 
             var deduped = data.Intake.DedupedRecords;
             var epiMap = only is null or EpiCharts.EpiMapId && epiPicture is not null
@@ -535,7 +535,7 @@ internal sealed partial class AnalysisBridge
             new DeckKpi(kpi.Total, kpi.Alive, kpi.Dead, kpi.Ratio, kpi.ArtPercent, rate, kpi.Communes, kpi.Dedup.Total),
             kpi.Notes(),
             map,
-            [.. EpiCharts.Slides(input).Select(s => new DeckSlide(s.Title, s.Warn, s.Spec))]);
+            [.. EpiCharts.Slides(input, monthly: true).Select(s => new DeckSlide(s.Title, s.Warn, s.Spec))]);
         var bytes = SlideDeck.Write(deck, createdUtcMs);
         var slides = 2 + (map is null ? 0 : 1) + deck.Slides.Count;
         return new ExportFile("slides", SlideDeck.FileName(createdUtcMs), bytes, slides, deck.Slides.Count, folder);

@@ -824,7 +824,7 @@ public static partial class EpiCharts
     /// khi truyền <paramref name="only"/> chỉ dựng đúng biểu đồ đó (rỗng với <see cref="EpiMapId"/>, <see cref="QualityMapId"/>
     /// hoặc mã không tồn tại).
     /// </summary>
-    public static List<JsonObject> ExcelSpecs(ChartInputs input, string? only)
+    public static List<JsonObject> ExcelSpecs(ChartInputs input, string? only, bool monthly = false)
     {
         var years = input.Context.Years;
         var cutoff = input.Records.Cutoff;
@@ -836,7 +836,7 @@ public static partial class EpiCharts
 
         if (only != QualityChartId)
         {
-            var epi = Epidemic(input);
+            var epi = monthly ? ForReport(input) : Epidemic(input);
             foreach (var (_, ids) in Groups)
             {
                 foreach (var id in ids)
@@ -849,7 +849,7 @@ public static partial class EpiCharts
                     var title = Or(StrOrNull(source["title"]), Heading(id, input.Tier, input.Compare));
                     var note = input.Vien && id is "topHigh" or "topLow"
                         ? TopSub(input.Tier)
-                        : string.Join(" · ", new[] { ChartText.PeriodText(StrOrNull(source["periodNote"]), years, cutoff), StrOrNull(source["warnNote"]), StrOrNull(source["note"]) }
+                        : string.Join(" · ", new[] { ChartText.PeriodText(StrOrNull(source["periodNote"]), years, cutoff), Str(source["type"]) == "area" ? null : StrOrNull(source["warnNote"]), StrOrNull(source["note"]) }
                             .Where(x => !string.IsNullOrEmpty(x)));
                     specs.Add(ExcelSpec(source, EpiTab, title, note, years));
                 }
@@ -870,9 +870,9 @@ public static partial class EpiCharts
     }
 
     /// <summary>Slide biểu đồ của trình chiếu (<c>ua</c>): biểu đồ có số liệu của tab Tình hình dịch, tiêu đề kèm kỳ.</summary>
-    public static List<ChartSlide> Slides(ChartInputs input)
+    public static List<ChartSlide> Slides(ChartInputs input, bool monthly = false)
     {
-        var epi = Epidemic(input);
+        var epi = monthly ? ForReport(input) : Epidemic(input);
         var years = input.Context.Years;
         var slides = new List<ChartSlide>();
         foreach (var (_, ids) in Groups)

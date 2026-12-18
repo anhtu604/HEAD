@@ -430,7 +430,7 @@ internal sealed partial class AnalysisBridge
                 ["rates"] = new JsonArray(c.First95, c.Second95, c.Third95),
             };
         }
-        epi["charts"] = ScreenChartsJson(EpiCharts.Epidemic(charts), tier, charts.Compare);
+        epi["charts"] = ScreenChartsJson(EpiCharts.ForReport(charts), tier, charts.Compare);
         epi["compare"] = CompareJson(charts.Kvpn, summary.Epi.Alive, summary.Epi.Dead, request.Kvpn);
 
         return new JsonObject
