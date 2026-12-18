@@ -30,13 +30,13 @@ jobs:
             rid: linux-x64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -61,7 +61,7 @@ jobs:
 
       # Gói zip của Actions không giữ quyền chạy của tệp: bản Ubuntu cần chmod +x sau khi giải nén. Bản macOS là zip riêng
       # (HEAD.app) nằm trong đó, giải nén zip này thì giữ quyền.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: HEAD-${{ matrix.rid }}
           path: dist/HEAD_*
