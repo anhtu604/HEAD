@@ -4,7 +4,7 @@
 // địa bàn trọng điểm), người nhiễm còn sống, tử vong. Số của các biểu đồ theo đặc tả của C# (cùng số với tệp xuất).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
-import { BarList, Columns, Legend, Pyramid, Ring, StackBar, YearChart } from "../../ui/charts";
+import { BarList, Columns, Donut, Legend, Pyramid, Ring, YearChart } from "../../ui/charts";
 import { ChartLabelsToggle, useChartLabels } from "../../ui/chartLabels";
 import { Button, Card, Segmented } from "../../ui/controls";
 import { catColor, ComboChart, GroupedColumns, PairColumns, seqColor, ShareColumns, SplitBars, TrendRows } from "../../ui/trendCharts";
@@ -504,13 +504,31 @@ export function Epidemic({
         ) : (
           <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
             <Card title="Giới tính" className={COL6} aside={excel("newSexPeriod")}>
-              <StackBar rows={e.newSex} showLabels={labelsOn} label="Ca mới theo giới tính" format={(v) => `${formatNumber(v)} · ${percent(v, e.periodNew)}`} />
+              <Donut
+                rows={e.newSex}
+                total={e.periodNew}
+                sublabel="ca mới"
+                colors={{ Nam: "var(--color-s-a)", Nữ: "var(--color-s-c)" }}
+                showLabels={labelsOn}
+                label="Ca mới theo giới tính"
+              />
             </Card>
             <Card title="Nhóm tuổi" className={COL6} aside={excel("newAgePeriod")}>
               <Columns rows={e.newAge} showLabels={labelsOn} label="Ca mới theo nhóm tuổi" />
             </Card>
             <Card title="Đường lây" className={COL6} aside={excel("newRoutePeriod")}>
-              <StackBar rows={top(e.newRoute, 5)} showLabels={labelsOn} label="Ca mới theo đường lây" format={(v) => percent(v, e.periodNew, 0)} />
+              <Donut
+                rows={e.newRoute}
+                total={e.periodNew}
+                sublabel="ca mới"
+                colors={{
+                  "Tình dục": "var(--color-s-a)",
+                  "Đường máu": "var(--color-s-c)",
+                  "Mẹ truyền sang con": "var(--color-s-b)",
+                }}
+                showLabels={labelsOn}
+                label="Ca mới theo đường lây"
+              />
             </Card>
             <Card title="Nhóm đối tượng" className={COL6} aside={excel("riskChart")}>
               <BarList rows={top(e.newRisk, 5)} />

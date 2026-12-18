@@ -1,6 +1,6 @@
 // Biểu đồ SVG tự vẽ theo concept Tình hình dịch, Chất lượng dữ liệu (thiết kế 12.3). Chỉ dùng token màu, không thư viện.
 import type { ReactNode } from "react";
-import { niceTicks } from "../work/analysis";
+import { decimal, niceTicks } from "../work/analysis";
 import { formatNumber } from "../work/work";
 import { CHART_LABEL_HALO, denseKeyIndices, LabelPlacer, shouldDenseSample, type PlacedLabel } from "./chartLabels";
 
@@ -49,6 +49,257 @@ export function Ring({ part, whole, size = 68, stroke = 7, label, center, tone =
         </text>
       ) : null}
     </svg>
+  );
+}
+
+export const DONUT_PALETTE = [
+  "var(--color-s-a)",
+  "var(--color-s-c)",
+  "var(--color-s-b)",
+  "var(--color-s-d)",
+] as const;
+
+export const DONUT_UNKNOWN_COLOR = "var(--color-s-e)";
+
+export type DonutSlice = {
+  label: string;
+  value: number;
+  color: string;
+  isUnknown: boolean;
+};
+
+const isUnknownDonutLabel = (label: string) => label.trim().toLowerCase() === "không rõ";
+const isOtherDonutLabel = (label: string) => label.trim().toLowerCase() === "khác";
+
+/**
+ * Chuẩn bị danh sách lát cho biểu đồ vành khuyên (tối đa 5 lát): bỏ nhóm có value <= 0; "Không rõ" luôn đứng cuối
+ * với màu xám (--color-s-e); các nhóm còn lại sắp giảm dần theo value (giữ thứ tự ban đầu khi bằng nhau) và gộp
+ * nhóm dư (cùng "Khác" sẵn có nếu có) thành 1 lát "Khác" khi vượt giới hạn.
+ */
+export function prepareDonutSlices(
+  rows: readonly { label: string; value: number }[],
+  colors?: Readonly<Record<string, string>>,
+): DonutSlice[] {
+  let unknown = 0;
+  let unknownLabel = "Không rõ";
+  const known: { label: string; value: number }[] = [];
+
+  for (const r of rows) {
+    if (!Number.isFinite(r.value) || r.value <= 0) continue;
+    if (isUnknownDonutLabel(r.label)) {
+      if (unknown === 0) unknownLabel = r.label.trim() || "Không rõ";
+      unknown += r.value;
+    } else {
+      known.push({ label: r.label, value: r.value });
+    }
+  }
+
+  known.sort((a, b) => b.value - a.value);
+
+  const maxKnown = unknown > 0 ? 4 : 5;
+  let grouped: { label: string; value: number; isUnknown: boolean }[];
+  if (known.length > maxKnown) {
+    const nonOther = known.filter((r) => !isOtherDonutLabel(r.label));
+    const existingOther = known.filter((r) => isOtherDonutLabel(r.label)).reduce((s, r) => s + r.value, 0);
+    const kept = nonOther.slice(0, maxKnown - 1);
+    const rest = nonOther.slice(maxKnown - 1).reduce((s, r) => s + r.value, 0);
+    const otherSum = existingOther + rest;
+    grouped = kept.map((r) => ({ label: r.label, value: r.value, isUnknown: false }));
+    if (otherSum > 0) {
+      grouped.push({ label: "Khác", value: otherSum, isUnknown: false });
+    }
+  } else {
+    grouped = known.map((r) => ({ label: r.label, value: r.value, isUnknown: false }));
+  }
+
+  if (unknown > 0) {
+    grouped.push({ label: unknownLabel, value: unknown, isUnknown: true });
+  }
+
+  const used = new Set<string>();
+  const explicit: (string | undefined)[] = grouped.map((s) => {
+    if (s.isUnknown) return DONUT_UNKNOWN_COLOR;
+    const c = colors?.[s.label];
+    if (c) {
+      used.add(c);
+      return c;
+    }
+    return undefined;
+  });
+
+  const assigned: string[] = new Array<string>(grouped.length);
+  for (let i = 0; i < grouped.length; i++) {
+    const preset = explicit[i];
+    if (preset) {
+      assigned[i] = preset;
+      continue;
+    }
+    const unused = DONUT_PALETTE.find((c) => !used.has(c));
+    if (unused) {
+      used.add(unused);
+      assigned[i] = unused;
+    } else {
+      const prev = i > 0 ? assigned[i - 1] : undefined;
+      const first = i === grouped.length - 1 ? assigned[0] : undefined;
+      assigned[i] = DONUT_PALETTE.find((c) => c !== prev && c !== first) ?? DONUT_PALETTE[i % DONUT_PALETTE.length]!;
+    }
+  }
+
+  return grouped.map((s, i) => ({
+    label: s.label,
+    value: s.value,
+    color: assigned[i]!,
+    isUnknown: s.isUnknown,
+  }));
+}
+
+function donutSlicePath(cx: number, cy: number, outerR: number, innerR: number, startAngle: number, endAngle: number): string {
+  const sweep = endAngle - startAngle;
+  if (sweep >= Math.PI * 2 - 1e-6) {
+    return [
+      `M ${cx} ${cy - outerR}`,
+      `A ${outerR} ${outerR} 0 1 1 ${cx} ${cy + outerR}`,
+      `A ${outerR} ${outerR} 0 1 1 ${cx} ${cy - outerR}`,
+      "Z",
+      `M ${cx} ${cy - innerR}`,
+      `A ${innerR} ${innerR} 0 1 0 ${cx} ${cy + innerR}`,
+      `A ${innerR} ${innerR} 0 1 0 ${cx} ${cy - innerR}`,
+      "Z",
+    ].join(" ");
+  }
+  const large = sweep > Math.PI ? 1 : 0;
+  const f = (n: number) => n.toFixed(2);
+  const ox0 = cx + outerR * Math.cos(startAngle);
+  const oy0 = cy + outerR * Math.sin(startAngle);
+  const ox1 = cx + outerR * Math.cos(endAngle);
+  const oy1 = cy + outerR * Math.sin(endAngle);
+  const ix1 = cx + innerR * Math.cos(endAngle);
+  const iy1 = cy + innerR * Math.sin(endAngle);
+  const ix0 = cx + innerR * Math.cos(startAngle);
+  const iy0 = cy + innerR * Math.sin(startAngle);
+  return `M ${f(ox0)} ${f(oy0)} A ${outerR} ${outerR} 0 ${large} 1 ${f(ox1)} ${f(oy1)} L ${f(ix1)} ${f(iy1)} A ${innerR} ${innerR} 0 ${large} 0 ${f(ix0)} ${f(iy0)} Z`;
+}
+
+/** Biểu đồ vành khuyên SVG thuần (tối đa 5 lát, "Không rõ" luôn đứng cuối màu xám), tổng ở giữa và chú giải bên cạnh. */
+export function Donut({
+  rows,
+  label,
+  total,
+  sublabel = "ca mới",
+  colors,
+  size = 176,
+  showLabels = true,
+}: {
+  rows: readonly { label: string; value: number }[];
+  label: string;
+  total?: number;
+  sublabel?: string;
+  colors?: Readonly<Record<string, string>>;
+  size?: number;
+  showLabels?: boolean;
+}) {
+  const slices = prepareDonutSlices(rows, colors);
+  const sliceSum = slices.reduce((s, r) => s + r.value, 0);
+  const displayTotal = total ?? sliceSum;
+  const cx = size / 2;
+  const cy = size / 2;
+  const outerR = size / 2 - 6;
+  const innerR = Math.round(outerR * 0.56);
+  const midR = (outerR + innerR) / 2;
+
+  let angle = -Math.PI / 2;
+  const arcs = slices.map((s) => {
+    const startAngle = angle;
+    const sweep = sliceSum > 0 ? (s.value / sliceSum) * Math.PI * 2 : 0;
+    const endAngle = startAngle + sweep;
+    angle = endAngle;
+    const share = displayTotal > 0 ? s.value / displayTotal : 0;
+    const pctText = displayTotal > 0 ? `${decimal(share * 100, 1)}%` : "—";
+    const midAngle = startAngle + sweep / 2;
+    return {
+      ...s,
+      share,
+      pctText,
+      d: donutSlicePath(cx, cy, outerR, innerR, startAngle, endAngle),
+      lx: cx + midR * Math.cos(midAngle),
+      ly: cy + midR * Math.sin(midAngle),
+    };
+  });
+
+  const totalText = formatNumber(displayTotal);
+  const totalFontSize = totalText.length > 6 ? 16 : totalText.length > 5 ? 18 : 21;
+
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-4">
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} className="flex-none">
+        {arcs.length === 0 ? (
+          <circle cx={cx} cy={cy} r={midR} fill="none" stroke="var(--color-divider)" strokeWidth={outerR - innerR} />
+        ) : (
+          arcs.map((s) => (
+            <path
+              key={s.label}
+              data-donut-slice={s.label}
+              d={s.d}
+              fill={s.color}
+              stroke={arcs.length > 1 ? "var(--color-surface)" : "none"}
+              strokeWidth={arcs.length > 1 ? 1.5 : 0}
+              strokeLinejoin="round"
+            >
+              <title>{`${s.label}: ${formatNumber(s.value)} ca (${s.pctText})`}</title>
+            </path>
+          ))
+        )}
+        <text
+          x={cx}
+          y={cy - 6}
+          textAnchor="middle"
+          dominantBaseline="central"
+          data-donut-total=""
+          className="fill-ink font-semibold tabular-nums"
+          style={{ fontSize: totalFontSize }}
+        >
+          {totalText}
+        </text>
+        <text
+          x={cx}
+          y={cy + 13}
+          textAnchor="middle"
+          dominantBaseline="central"
+          className="fill-muted"
+          style={{ fontSize: 12 }}
+        >
+          {sublabel}
+        </text>
+        {showLabels && displayTotal > 0
+          ? arcs.map((s) =>
+              s.share >= 0.05 ? (
+                <text
+                  key={`label-${s.label}`}
+                  x={s.lx.toFixed(1)}
+                  y={s.ly.toFixed(1)}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  data-chart-label="donut"
+                  className="pointer-events-none fill-ink font-semibold"
+                  style={{ fontSize: 10.5 }}
+                  {...CHART_LABEL_HALO}
+                >
+                  {s.pctText}
+                </text>
+              ) : null,
+            )
+          : null}
+      </svg>
+      <div className="flex min-w-[210px] flex-1 flex-col gap-2">
+        {arcs.map((s) => (
+          <div key={s.label} data-donut-legend={s.label} className="flex items-baseline gap-2.5 text-body">
+            <span aria-hidden className="size-2.5 flex-none self-center rounded-[3px]" style={{ background: s.color }} />
+            <span className="min-w-0 flex-1">{s.label}</span>
+            <b className="shrink-0 font-semibold tabular-nums">{`${formatNumber(s.value)} · ${s.pctText}`}</b>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

@@ -380,12 +380,17 @@ public static partial class ChartWorkbook
     {
         var series = table.Series[index];
         var column = XlsxWriter.ColumnName(index + 1);
+        var rowStart = Finite(spec["plotStart"]) is { } ps && ps == Math.Truncate(ps)
+            ? Math.Clamp((int)Math.Clamp(ps, int.MinValue, int.MaxValue), 0, table.Rows.Count)
+            : 0;
+        var maxRows = table.Rows.Count - rowStart;
         var rowCount = Finite(spec["plotRows"]) is { } pr && pr == Math.Truncate(pr)
-            ? Math.Clamp((int)Math.Clamp(pr, int.MinValue, int.MaxValue), 0, table.Rows.Count)
-            : table.Rows.Count;
-        var rows = rowCount == table.Rows.Count ? table.Rows : [.. table.Rows.Take(rowCount)];
-        var dataEnd = Math.Max(4, rowCount + 3);
-        string Ref(string letter) => $"{sheet}!${letter}$4:${letter}${dataEnd}";
+            ? Math.Clamp((int)Math.Clamp(pr, int.MinValue, int.MaxValue), 0, maxRows)
+            : maxRows;
+        var rows = rowStart == 0 && rowCount == table.Rows.Count ? table.Rows : [.. table.Rows.Skip(rowStart).Take(rowCount)];
+        var dataStart = 4 + rowStart;
+        var dataEnd = Math.Max(dataStart, dataStart + rowCount - 1);
+        string Ref(string letter) => $"{sheet}!${letter}${dataStart}:${letter}${dataEnd}";
         var color = series.Invisible ? NoFill : Fill(series.Color);
         var marker = kind == "line"
             ? $"<c:marker>{Tag("symbol", "circle")}{Tag("size", series.Y2 ? 7 : 5)}{Shape(color + $"<a:ln>{FillHex("#ffffff")}</a:ln>")}</c:marker>"

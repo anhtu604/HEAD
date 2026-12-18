@@ -217,8 +217,129 @@ internal sealed partial class AnalysisBridge
     }
 
     /// <summary>
+    /// Gom tối đa 5 lát cho biểu đồ vành khuyên khi một nguồn có hơn 5 nhóm (cùng quy tắc với web: giữ <c>maxKnown - 1</c>
+    /// nhóm lớn nhất khác "Khác", gộp "Khác" sẵn có cùng phần dư thành 1 lát "Khác", "Không rõ" luôn đứng cuối).
+    /// </summary>
+    private static IReadOnlyList<(string Label, int Count)> DoughnutSlices(IReadOnlyList<(string Label, int Count)> groups)
+    {
+        static bool IsUnknown(string label) => string.Equals(label.Trim(), "Không rõ", StringComparison.OrdinalIgnoreCase);
+        static bool IsOther(string label) => string.Equals(label.Trim(), "Khác", StringComparison.OrdinalIgnoreCase);
+
+        var unknown = 0;
+        var unknownLabel = "Không rõ";
+        var known = new List<(string Label, int Count)>();
+        foreach (var (label, count) in groups)
+        {
+            if (count <= 0)
+            {
+                continue;
+            }
+
+            if (IsUnknown(label))
+            {
+                if (unknown == 0)
+                {
+                    unknownLabel = label.Trim();
+                }
+
+                unknown += count;
+            }
+            else
+            {
+                known.Add((label, count));
+            }
+        }
+
+        var maxKnown = unknown > 0 ? 4 : 5;
+        if (known.Count <= maxKnown)
+        {
+            if (unknown > 0)
+            {
+                known.Add((unknownLabel, unknown));
+            }
+
+            return known;
+        }
+
+        var nonOther = known.Where(g => !IsOther(g.Label)).ToList();
+        var otherSum = known.Where(g => IsOther(g.Label)).Sum(g => g.Count)
+            + nonOther.Skip(maxKnown - 1).Sum(g => g.Count);
+        var result = nonOther.Take(maxKnown - 1).ToList();
+        if (otherSum > 0)
+        {
+            result.Add(("Khác", otherSum));
+        }
+
+        if (unknown > 0)
+        {
+            result.Add((unknownLabel, unknown));
+        }
+
+        return result;
+    }
+
+    /// <summary>Bảng màu từng lát khớp giao diện sáng cho biểu đồ vành khuyên Excel (không gán màu xám cho nhóm khác "Không rõ").</summary>
+    private static JsonArray DoughnutColors(string id, IReadOnlyList<(string Label, int Count)> slices)
+    {
+        static bool IsUnknown(string label) => string.Equals(label.Trim(), "Không rõ", StringComparison.OrdinalIgnoreCase);
+        var sexFallbacks = new[] { "#bb4d00", "#29434e" };
+        var routeFallbacks = new[] { "#29434e", "#005eaa", "#88c3ea", "#bb4d00" };
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var explicitColors = new string?[slices.Count];
+
+        for (var i = 0; i < slices.Count; i++)
+        {
+            var label = slices[i].Label;
+            if (IsUnknown(label))
+            {
+                explicitColors[i] = "#c9d3dc";
+                continue;
+            }
+
+            var mapped = id == EpiCharts.NewSexPeriodId
+                ? label switch
+                {
+                    "Nam" => "#005eaa",
+                    "Nữ" => "#88c3ea",
+                    _ => null,
+                }
+                : label switch
+                {
+                    "Tình dục" => "#005eaa",
+                    "Đường máu" => "#88c3ea",
+                    "Mẹ truyền sang con" => "#bb4d00",
+                    _ => null,
+                };
+            if (mapped is not null)
+            {
+                explicitColors[i] = mapped;
+                used.Add(mapped);
+            }
+        }
+
+        var fallbacks = id == EpiCharts.NewSexPeriodId ? sexFallbacks : routeFallbacks;
+        var colors = new JsonArray();
+        var fallbackIndex = 0;
+        for (var i = 0; i < slices.Count; i++)
+        {
+            if (explicitColors[i] is { } mapped)
+            {
+                colors.Add(mapped);
+                continue;
+            }
+
+            var pick = fallbacks.FirstOrDefault(c => !used.Contains(c)) ?? fallbacks[fallbackIndex++ % fallbacks.Length];
+            used.Add(pick);
+            colors.Add(pick);
+        }
+
+        return colors;
+    }
+
+    /// <summary>
     /// Trang riêng cho 3 thẻ "Ca mới phát hiện" ở chế độ "Trong kỳ" (<c>newSexPeriod</c>, <c>newAgePeriod</c>,
-    /// <c>newRoutePeriod</c>): bảng gồm Nhóm, Số ca, Tỷ lệ % và dòng Tổng; biểu đồ vẽ phần nhóm (không vẽ dòng Tổng).
+    /// <c>newRoutePeriod</c>): bảng gồm Nhóm, Số ca, Tỷ lệ % và dòng Tổng; biểu đồ vẽ phần nhóm (không vẽ dòng Tổng),
+    /// dùng vành khuyên cho Giới tính, Đường lây và cột đứng cho Nhóm tuổi.
     /// </summary>
     private static ChartSheet PeriodCardSheet(
         string id, EpiAggregate epi, ReportPeriod period, DateOnly? cutoff, TierMeta meta,
@@ -226,9 +347,9 @@ internal sealed partial class AnalysisBridge
     {
         var (title, groups, type) = id switch
         {
-            EpiCharts.NewSexPeriodId => ("Ca mới phát hiện trong kỳ — Giới tính", epi.OrderedPeriodSex(), "bar"),
+            EpiCharts.NewSexPeriodId => ("Ca mới phát hiện trong kỳ — Giới tính", epi.OrderedPeriodSex(), "doughnut"),
             EpiCharts.NewAgePeriodId => ("Ca mới phát hiện trong kỳ — Nhóm tuổi", epi.OrderedPeriodAge(), "bar"),
-            EpiCharts.NewRoutePeriodId => ("Ca mới phát hiện trong kỳ — Đường lây", epi.OrderedPeriodRoute(), "hbar"),
+            EpiCharts.NewRoutePeriodId => ("Ca mới phát hiện trong kỳ — Đường lây", epi.OrderedPeriodRoute(), "doughnut"),
             _ => throw new BridgeException("invalid_params", "Mã biểu đồ không hợp lệ."),
         };
 
@@ -236,7 +357,9 @@ internal sealed partial class AnalysisBridge
             ? string.Join("; ", filterRows.Select(f => $"{f.Label}: {f.Value}"))
             : "Không lọc thêm";
         var note = $"Kỳ báo cáo: {ReportPeriods.PeriodLabel(period, cutoff)} · Ngày chốt: {Kvpn.DateLabel(cutoff)} · Tuyến/địa bàn: {meta.FullLabel} · Bộ lọc: {filterText}"
-            + (id == EpiCharts.NewRoutePeriodId ? " · Ghi chú: Màn hình chỉ hiện 5 nhóm đầu; bảng này xuất đủ các nhóm." : "");
+            + (id == EpiCharts.NewRoutePeriodId
+                ? " · Ghi chú: Màn hình chỉ hiện 5 nhóm đầu; bảng này xuất đủ các nhóm. Biểu đồ vành khuyên giới hạn tối đa 5 lát (từ nhóm thứ 6 gộp vào \"Khác\", \"Không rõ\" đứng cuối)."
+                : "");
 
         var rows = new JsonArray();
         foreach (var (label, count) in groups)
@@ -246,14 +369,44 @@ internal sealed partial class AnalysisBridge
 
         rows.Add(new JsonArray("Tổng", (double)epi.PeriodNew, epi.PeriodNew > 0 ? 1.0 : 0.0));
 
-        var series = groups.Count > 0
-            ? new JsonArray(new JsonObject
+        var isDoughnut = type == "doughnut";
+        var plotStart = 0;
+        var plotSlices = groups;
+        if (isDoughnut && groups.Count > 5)
+        {
+            plotSlices = DoughnutSlices(groups);
+            rows.Add(new JsonArray());
+            rows.Add(new JsonArray("Nhóm biểu đồ (tối đa 5 lát)", "Số ca", "Tỷ lệ %"));
+            plotStart = rows.Count;
+            foreach (var (label, count) in plotSlices)
+            {
+                rows.Add(new JsonArray(label, (double)count, epi.PeriodNew > 0 ? (double)count / epi.PeriodNew : 0.0));
+            }
+        }
+
+        JsonArray series;
+        if (plotSlices.Count > 0)
+        {
+            var s = new JsonObject
             {
                 ["name"] = "Số ca",
-                ["color"] = "#2a78d6",
-                ["data"] = new JsonArray([.. groups.Select(g => (JsonNode?)(double)g.Count)]),
-            })
-            : new JsonArray();
+                ["data"] = new JsonArray([.. plotSlices.Select(g => (JsonNode?)(double)g.Count)]),
+            };
+            if (isDoughnut)
+            {
+                s["colors"] = DoughnutColors(id, plotSlices);
+            }
+            else
+            {
+                s["color"] = "#005eaa";
+            }
+
+            series = new JsonArray(s);
+        }
+        else
+        {
+            series = new JsonArray();
+        }
 
         var spec = new JsonObject
         {
@@ -263,7 +416,7 @@ internal sealed partial class AnalysisBridge
             ["tab"] = EpiCharts.EpiTab,
             ["note"] = note,
             ["yTitle"] = "Số ca",
-            ["plotRows"] = groups.Count,
+            ["plotRows"] = plotSlices.Count,
             ["series"] = series,
             ["table"] = new JsonObject
             {
@@ -272,6 +425,11 @@ internal sealed partial class AnalysisBridge
                 ["percentages"] = new JsonArray(2),
             },
         };
+        if (plotStart > 0)
+        {
+            spec["plotStart"] = plotStart;
+        }
+
         return new ChartSheet(spec);
     }
 

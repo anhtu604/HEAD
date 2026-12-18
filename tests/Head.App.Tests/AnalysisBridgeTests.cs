@@ -2040,9 +2040,9 @@ public sealed class AnalysisBridgeTests : IDisposable
 
             var cases = new[]
             {
-                (Id: Head.Engine.Reports.EpiCharts.NewSexPeriodId, Field: "newSex", Title: "Ca mới phát hiện trong kỳ — Giới tính", BarDir: "col"),
-                (Id: Head.Engine.Reports.EpiCharts.NewAgePeriodId, Field: "newAge", Title: "Ca mới phát hiện trong kỳ — Nhóm tuổi", BarDir: "col"),
-                (Id: Head.Engine.Reports.EpiCharts.NewRoutePeriodId, Field: "newRoute", Title: "Ca mới phát hiện trong kỳ — Đường lây", BarDir: "bar"),
+                (Id: Head.Engine.Reports.EpiCharts.NewSexPeriodId, Field: "newSex", Title: "Ca mới phát hiện trong kỳ — Giới tính", Doughnut: true),
+                (Id: Head.Engine.Reports.EpiCharts.NewAgePeriodId, Field: "newAge", Title: "Ca mới phát hiện trong kỳ — Nhóm tuổi", Doughnut: false),
+                (Id: Head.Engine.Reports.EpiCharts.NewRoutePeriodId, Field: "newRoute", Title: "Ca mới phát hiện trong kỳ — Đường lây", Doughnut: true),
             };
 
             foreach (var c in cases)
@@ -2115,7 +2115,15 @@ public sealed class AnalysisBridgeTests : IDisposable
                         var chartXml = Part(file, "xl/charts/chart1.xml");
                         Assert.Contains($"!$A$4:$A${3 + expectedGroups.Count}</c:f>", chartXml, StringComparison.Ordinal);
                         Assert.Contains($"!$B$4:$B${3 + expectedGroups.Count}</c:f>", chartXml, StringComparison.Ordinal);
-                        Assert.Contains($"<c:barDir val=\"{c.BarDir}\"/>", chartXml, StringComparison.Ordinal);
+                        if (c.Doughnut)
+                        {
+                            Assert.Contains("<c:doughnutChart>", chartXml, StringComparison.Ordinal);
+                        }
+                        else
+                        {
+                            Assert.Contains("<c:barDir val=\"col\"/>", chartXml, StringComparison.Ordinal);
+                        }
+
                         Assert.DoesNotContain("Tổng", chartXml, StringComparison.Ordinal);
                     }
                     else
@@ -2282,5 +2290,165 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.True(expectedRows < 3321);
         Assert.Contains($"r=\"A{3 + expectedRows}\"", sheetXml, StringComparison.Ordinal);
         Assert.DoesNotContain($"r=\"A{4 + expectedRows}\"", sheetXml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void C16_PeriodCards_Excel_HasDoughnutAndBarCharts_MatchingTableWithoutTotal()
+    {
+        var c0 = province.Communes[0].Name;
+        // Cố ý cho "Không rõ" nhiều hơn Nữ (giới tính: Nam=5, Không rõ=3, Nữ=2) và nhiều hơn Đường máu / Mẹ truyền sang con
+        // (đường lây: Tình dục=4, Không rõ=3, Đường máu=2, Mẹ truyền sang con=1) để kiểm "Không rõ" luôn đứng cuối bảng và cuối lát.
+        string[] lines =
+        [
+            "Mã bệnh nhân,Họ và tên,Năm sinh,Giới tính,Tỉnh/TP hiện tại,Xã/Phường hiện tại,Ngày XNKĐ,Đường lây,Số CCCD",
+            $"C16P01,Người Thử C16-01,2015,Nam,{province.Name},{c0},10/01/2025,Mẹ truyền sang con,079215001601",
+            $"C16P02,Người Thử C16-02,2008,Nam,{province.Name},{c0},15/02/2025,Tình dục khác giới,079208001602",
+            $"C16P03,Người Thử C16-03,2003,Nam,{province.Name},{c0},20/03/2025,Tình dục đồng giới nam,079203001603",
+            $"C16P04,Người Thử C16-04,1992,Nam,{province.Name},{c0},12/04/2025,Tiêm chích ma túy,079192001604",
+            $"C16P05,Người Thử C16-05,1988,Nam,{province.Name},{c0},18/05/2025,Tình dục khác giới,079188001605",
+            $"C16P06,Người Thử C16-06,1995,Nữ,{province.Name},{c0},22/06/2025,Tình dục khác giới,079195001606",
+            $"C16P07,Người Thử C16-07,1968,Nữ,{province.Name},{c0},10/07/2025,Truyền máu,079168001607",
+            $"C16P08,Người Thử C16-08,1990,Không rõ,{province.Name},{c0},14/08/2025,Không rõ,079190001608",
+            $"C16P09,Người Thử C16-09,1985,Không rõ,{province.Name},{c0},19/09/2025,,079185001609",
+            $"C16P10,Người Thử C16-10,,Không rõ,{province.Name},{c0},25/10/2025,,079180001610",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_c16.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var tier = work.CurrentTier()!;
+        var run = Run();
+        var epi = run["epi"]!.AsObject();
+        Assert.Equal(10, epi["periodNew"]!.GetValue<int>());
+
+        // Kiểm tra EpiAggregator.OrderCounts(..., unknownLast: true) đưa "Không rõ" xuống cuối cho Giới tính và Đường lây.
+        Assert.Equal(
+            ["Nam", "Nữ", "Không rõ"],
+            epi["newSex"]!.AsArray().Select(x => x!["label"]!.GetValue<string>()));
+        Assert.Equal(
+            ["Tình dục", "Đường máu", "Mẹ truyền sang con", "Không rõ"],
+            epi["newRoute"]!.AsArray().Select(x => x!["label"]!.GetValue<string>()));
+        Assert.Equal(
+            ["<15", "15–19", "20–24", "25–49", "50+", "Không rõ"],
+            epi["newAge"]!.AsArray().Select(x => x!["label"]!.GetValue<string>()));
+
+        static Dictionary<string, string> ReadCells(string sheetXml)
+        {
+            var doc = System.Xml.Linq.XDocument.Parse(sheetXml);
+            System.Xml.Linq.XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var c in doc.Descendants(ns + "c"))
+            {
+                var r = c.Attribute("r")?.Value;
+                var v = c.Element(ns + "v")?.Value;
+                if (r is not null && v is not null)
+                {
+                    map[r] = v;
+                }
+            }
+
+            return map;
+        }
+
+        var specs = new[]
+        {
+            (
+                Id: Head.Engine.Reports.EpiCharts.NewSexPeriodId,
+                Field: "newSex",
+                IsDoughnut: true,
+                ExpectedColors: new[] { "005EAA", "88C3EA", "C9D3DC" }
+            ),
+            (
+                Id: Head.Engine.Reports.EpiCharts.NewAgePeriodId,
+                Field: "newAge",
+                IsDoughnut: false,
+                ExpectedColors: new[] { "005EAA" }
+            ),
+            (
+                Id: Head.Engine.Reports.EpiCharts.NewRoutePeriodId,
+                Field: "newRoute",
+                IsDoughnut: true,
+                ExpectedColors: new[] { "005EAA", "88C3EA", "BB4D00", "C9D3DC" }
+            ),
+        };
+
+        System.Xml.Linq.XNamespace cNs = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+        System.Xml.Linq.XNamespace aNs = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+        foreach (var s in specs)
+        {
+            var file = analysis.BeginExport("analysis.exportCharts", new JsonObject { ["only"] = s.Id }, tier)();
+            var groups = epi[s.Field]!.AsArray()
+                .Select(x => (Label: x!["label"]!.GetValue<string>(), Count: x["value"]!.GetValue<int>()))
+                .ToList();
+            var k = groups.Count;
+
+            using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(file.Bytes));
+            Assert.NotNull(zip.GetEntry("xl/drawings/drawing1.xml"));
+            Assert.NotNull(zip.GetEntry("xl/charts/chart1.xml"));
+
+            var sheetXml = Sheet(file, 2);
+            Assert.Contains("<drawing", sheetXml, StringComparison.Ordinal);
+            var cells = ReadCells(sheetXml);
+            Assert.Equal("Tổng", cells[$"A{4 + k}"]);
+            Assert.Equal(10.0, double.Parse(cells[$"B{4 + k}"], System.Globalization.CultureInfo.InvariantCulture), precision: 6);
+
+            var chartXml = Part(file, "xl/charts/chart1.xml");
+            Assert.DoesNotContain("Tổng", chartXml, StringComparison.Ordinal);
+            Assert.DoesNotContain("Người Thử C16", chartXml, StringComparison.Ordinal);
+            Assert.DoesNotContain("C16P0", sheetXml, StringComparison.Ordinal);
+
+            var doc = System.Xml.Linq.XDocument.Parse(chartXml);
+            var ser = Assert.Single(doc.Descendants(cNs + "ser"));
+
+            if (s.IsDoughnut)
+            {
+                var doughnut = Assert.Single(doc.Descendants(cNs + "doughnutChart"));
+                Assert.Empty(doc.Descendants(cNs + "barChart"));
+                Assert.Equal("50", doughnut.Element(cNs + "holeSize")?.Attribute("val")?.Value);
+                Assert.Equal("1", doughnut.Element(cNs + "varyColors")?.Attribute("val")?.Value);
+                Assert.NotNull(doc.Descendants(cNs + "legend").SingleOrDefault());
+                // Không gán color ở cấp series khi là doughnut để <c:dPt> tô từng lát rõ nét.
+                Assert.Null(ser.Element(cNs + "spPr"));
+
+                var dPts = ser.Elements(cNs + "dPt").ToList();
+                Assert.Equal(s.ExpectedColors.Length, dPts.Count);
+                for (var i = 0; i < dPts.Count; i++)
+                {
+                    Assert.Equal(i.ToString(System.Globalization.CultureInfo.InvariantCulture), dPts[i].Element(cNs + "idx")?.Attribute("val")?.Value);
+                    var hex = dPts[i].Descendants(aNs + "srgbClr").Single().Attribute("val")?.Value;
+                    Assert.Equal(s.ExpectedColors[i], hex);
+                }
+            }
+            else
+            {
+                var bar = Assert.Single(doc.Descendants(cNs + "barChart"));
+                Assert.Empty(doc.Descendants(cNs + "doughnutChart"));
+                Assert.Equal("col", bar.Element(cNs + "barDir")?.Attribute("val")?.Value);
+                var seriesHex = ser.Element(cNs + "spPr")?.Descendants(aNs + "srgbClr").Single().Attribute("val")?.Value;
+                Assert.Equal("005EAA", seriesHex);
+            }
+
+            // Dải <c:cat> và <c:val> kết thúc đúng tại dòng 3 + K (không chứa dòng Tổng).
+            var catFormula = ser.Element(cNs + "cat")!.Descendants(cNs + "f").Single().Value;
+            var valFormula = ser.Element(cNs + "val")!.Descendants(cNs + "f").Single().Value;
+            Assert.EndsWith($"!$A$4:$A${3 + k}", catFormula, StringComparison.Ordinal);
+            Assert.EndsWith($"!$B$4:$B${3 + k}", valFormula, StringComparison.Ordinal);
+
+            // Cache trong XML khớp 100% giá trị từng ô trong bảng sheet2.xml.
+            var strPts = ser.Element(cNs + "cat")!.Descendants(cNs + "strCache").Single().Elements(cNs + "pt").ToList();
+            var numPts = ser.Element(cNs + "val")!.Descendants(cNs + "numCache").Single().Elements(cNs + "pt").ToList();
+            Assert.Equal(k, strPts.Count);
+            Assert.Equal(k, numPts.Count);
+            for (var i = 0; i < k; i++)
+            {
+                var rowNum = 4 + i;
+                Assert.Equal(cells[$"A{rowNum}"], strPts[i].Element(cNs + "v")!.Value);
+                var tableVal = double.Parse(cells[$"B{rowNum}"], System.Globalization.CultureInfo.InvariantCulture);
+                var cacheVal = double.Parse(numPts[i].Element(cNs + "v")!.Value, System.Globalization.CultureInfo.InvariantCulture);
+                Assert.Equal(tableVal, cacheVal, precision: 6);
+            }
+        }
     }
 }

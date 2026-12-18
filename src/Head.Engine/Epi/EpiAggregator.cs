@@ -143,13 +143,13 @@ public sealed class EpiAggregate
     public IReadOnlyList<(string Label, int Count)> OrderedPeriodAge() =>
         EpiAggregator.OrderCounts(PeriodAge, HivClassifier.AgeGroups);
 
-    /// <summary>Ca mới trong kỳ theo giới tính, sắp giảm dần theo số ca rồi tăng dần theo tên.</summary>
+    /// <summary>Ca mới trong kỳ theo giới tính, sắp giảm dần theo số ca rồi tăng dần theo tên; "Không rõ" luôn đứng cuối.</summary>
     public IReadOnlyList<(string Label, int Count)> OrderedPeriodSex() =>
-        EpiAggregator.OrderCounts(PeriodSex, []);
+        EpiAggregator.OrderCounts(PeriodSex, [], unknownLast: true);
 
-    /// <summary>Ca mới trong kỳ theo đường lây, sắp giảm dần theo số ca rồi tăng dần theo tên.</summary>
+    /// <summary>Ca mới trong kỳ theo đường lây, sắp giảm dần theo số ca rồi tăng dần theo tên; "Không rõ" luôn đứng cuối.</summary>
     public IReadOnlyList<(string Label, int Count)> OrderedPeriodRoute() =>
-        EpiAggregator.OrderCounts(PeriodRoute, []);
+        EpiAggregator.OrderCounts(PeriodRoute, [], unknownLast: true);
 
     /// <summary>Ca mới trong kỳ theo đối tượng, sắp giảm dần theo số ca rồi tăng dần theo tên.</summary>
     public IReadOnlyList<(string Label, int Count)> OrderedPeriodRisk() =>
@@ -175,14 +175,23 @@ public sealed class EpiAggregator(IReadOnlyList<string> columns, ColumnMap map, 
     /// <summary>
     /// Sắp xếp bảng đếm theo nhóm: các nhóm thuộc <paramref name="order"/> có số ca dương đứng trước theo đúng thứ tự
     /// <paramref name="order"/>; các nhóm còn lại có số ca dương sắp giảm dần theo số ca rồi tăng dần theo tên
-    /// (<see cref="StringComparer.Ordinal"/>).
+    /// (<see cref="StringComparer.Ordinal"/>). Khi <paramref name="unknownLast"/> bật, nhóm "Không rõ" luôn đứng cuối.
     /// </summary>
-    public static IReadOnlyList<(string Label, int Count)> OrderCounts(JsObject<int> counts, IReadOnlyList<string> order)
+    public static IReadOnlyList<(string Label, int Count)> OrderCounts(
+        JsObject<int> counts, IReadOnlyList<string> order, bool unknownLast = false)
     {
+        static bool IsUnknown(string label) =>
+            string.Equals(label.Trim(), HivClassifier.Unknown, StringComparison.OrdinalIgnoreCase);
+
         var result = new List<(string Label, int Count)>();
         var known = new HashSet<string>(StringComparer.Ordinal);
         foreach (var key in order)
         {
+            if (unknownLast && IsUnknown(key))
+            {
+                continue;
+            }
+
             if (known.Add(key) && counts.TryGetValue(key, out var count) && count > 0)
             {
                 result.Add((key, count));
@@ -191,7 +200,8 @@ public sealed class EpiAggregator(IReadOnlyList<string> columns, ColumnMap map, 
 
         foreach (var (key, count) in counts
             .Where(kv => kv.Value > 0 && !known.Contains(kv.Key))
-            .OrderByDescending(kv => kv.Value)
+            .OrderBy(kv => unknownLast && IsUnknown(kv.Key) ? 1 : 0)
+            .ThenByDescending(kv => kv.Value)
             .ThenBy(kv => kv.Key, StringComparer.Ordinal))
         {
             result.Add((key, count));
