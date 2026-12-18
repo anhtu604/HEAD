@@ -324,6 +324,7 @@ internal sealed partial class AnalysisBridge
     {
         var db = scope.Database(token);
         var now = time.GetUtcNow();
+        db.Settings.Set(ExportFolderKey, JsonValue.Create(folder).ToJsonString(), now);
         if (file.Identified)
         {
             // Đúng 1 dòng nhật ký xuất định danh (5 trường: thời điểm ở cột at; tuyến, tài khoản, loại tệp, số dòng).
@@ -344,7 +345,6 @@ internal sealed partial class AnalysisBridge
             db.Audit.Append(AuditKinds.Export, detail.ToJsonString(), now);
         }
 
-        db.Settings.Set(ExportFolderKey, JsonValue.Create(folder).ToJsonString(), now);
     }
 
     internal static string? ReadFolder(string? stored)
