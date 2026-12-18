@@ -146,9 +146,7 @@ internal sealed partial class AnalysisBridge
         var summary = AnalysisSummary.Compute(
             records, data.Epi, data.Quality, data.State, intake.SecondaryRecords.Count, today, withBench: IsCommune(tier));
         var vien = TierScope.InstituteVariant(tier, instituteBuild: false);
-        var population = Population.Estimate(
-            Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped),
-            request.PopulationOverrides);
+        var population = PopulationFor(data, selection, request.PopulationOverrides).Estimate;
         var instituteRows = tier?.Id == TierIds.Central ? InstituteComparison.Rows(summary.Epi.Provinces) : null;
         var context = EpiReportContext.Create(period, cutoff, vien, intake.Map, population.Value, instituteRows);
 

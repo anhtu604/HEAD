@@ -81,9 +81,7 @@ internal sealed partial class AnalysisBridge
         var tier = data.Tier;
         var intake = data.Intake;
         var vien = TierScope.InstituteVariant(tier, instituteBuild: false);
-        var population = Population.Estimate(
-            Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped),
-            request.PopulationOverrides);
+        var population = PopulationFor(data, selection, request.PopulationOverrides).Estimate;
         var instituteRows = tier?.Id == TierIds.Central ? InstituteComparison.Rows(summary.Epi.Provinces) : null;
         var context = EpiReportContext.Create(period, cutoff, vien, intake.Map, population.Value, instituteRows);
         var compare = TierScope.Compare(tier, vien);
@@ -509,9 +507,7 @@ internal sealed partial class AnalysisBridge
         var kpi = Kpi.From(epi);
 
         // Tỷ lệ/100.000 dân như zzPopVal: dân số của tập tỉnh trong bộ lọc (gồm dân số nhập tay), "—" khi chưa có dân số.
-        var population = Population.Estimate(
-            Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped),
-            request.PopulationOverrides).Value;
+        var population = PopulationFor(data, selection, request.PopulationOverrides).Estimate.Value;
         var rate = population > 0 ? JsNumber.ToFixed(1e5 * epi.Alive / population, 1).Replace('.', ',') : "—";
         DeckMap? map = null;
         if (epiPicture is not null)

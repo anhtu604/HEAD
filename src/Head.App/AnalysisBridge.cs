@@ -729,11 +729,9 @@ internal sealed partial class AnalysisBridge
         var kpi = summary.Kpi;
         var tier = data.Tier;
 
-        // Dân số mặc định chỉ tính theo cấp Tỉnh/TP; khi người dùng nhập dân số tay (overridden) thì tính được cho mọi phạm vi.
-        var subProvince = tier?.Id == TierIds.Commune || selection.ContainsKey(FilterKeys.CommuneKey) || selection.ContainsKey(FilterKeys.Region);
-        var estimate = Population.Estimate(Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped), populationOverrides);
+        var (estimate, subProvince) = PopulationFor(data, selection, populationOverrides);
         JsonObject? population = null;
-        if (estimate.Value > 0 && (estimate.Overridden || (!subProvince && estimate.Missing.Count == 0)))
+        if (estimate.Value > 0)
         {
             population = new JsonObject
             {

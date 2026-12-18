@@ -63,6 +63,11 @@ internal sealed partial class AnalysisBridge
             version.IndexOf('+', StringComparison.Ordinal) is var plus and >= 0 ? version[..plus] : version,
             TierScope.Meta(data.Tier, vien).FullLabel, today, createdUtcMs);
         var json = EmbedData.Build(inputs, title, options, CommuneShapes.Default, CommuneLookup.Default);
+        var (population, subProvince) = PopulationFor(data, selection, request.PopulationOverrides);
+        if (subProvince && json["pop"] is JsonObject embedPopulation)
+        {
+            embedPopulation["scopeValue"] = population.Value;
+        }
         var found = EmbedData.IdentityScan(json, title, data.Intake.RawRecords, data.Quality);
         return found.Count > 0
             ? throw new BridgeException("analysis.identified", $"Đã chặn xuất: phát hiện dữ liệu định danh ({string.Join(", ", found)}).")
@@ -74,7 +79,7 @@ internal sealed partial class AnalysisBridge
     {
         var created = time.GetUtcNow().ToUnixTimeMilliseconds();
         var json = EmbedJson(data, request, title, options, today, created);
-        var code = EmbedPage.Snippet(json);
+        var code = EmbedPage.Snippet(json, enforcePopulationScope: true);
         return new JsonObject
         {
             ["code"] = code,
@@ -90,7 +95,7 @@ internal sealed partial class AnalysisBridge
         LoadedAnalysis data, AnalysisRequest request, string title, EmbedOptions options, DateOnly today, double createdUtcMs, string? folder)
     {
         var json = EmbedJson(data, request, title, options, today, createdUtcMs);
-        var html = EmbedPage.Html(json["title"]!.GetValue<string>(), EmbedPage.Snippet(json));
+        var html = EmbedPage.Html(json["title"]!.GetValue<string>(), EmbedPage.Snippet(json, enforcePopulationScope: true));
         return new ExportFile(
             "embedHtml", EmbedPage.FileName(createdUtcMs), System.Text.Encoding.UTF8.GetBytes(html), 1, json["units"]!.AsArray().Count, folder);
     }

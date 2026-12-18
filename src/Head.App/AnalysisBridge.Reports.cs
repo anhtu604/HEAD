@@ -42,9 +42,7 @@ internal sealed partial class AnalysisBridge
         var vien = TierScope.InstituteVariant(tier, instituteBuild: false);
 
         // Dân số theo tỉnh của địa bàn (zzPopVal, gồm dân số nhập tay); bảng 12b so sánh 4 Viện chỉ ở tuyến trung ương.
-        var population = Population.Estimate(
-            Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped),
-            request.PopulationOverrides);
+        var population = PopulationFor(data, selection, request.PopulationOverrides).Estimate;
         var instituteRows = tier?.Id == TierIds.Central ? InstituteComparison.Rows(summary.Epi.Provinces) : null;
         var context = EpiReportContext.Create(period, cutoff, vien, intake.Map, population.Value, instituteRows);
         var epi = ReportTables.Epidemic(summary.Epi, context);

@@ -1406,6 +1406,45 @@ public sealed class AnalysisBridgeTests : IDisposable
     }
 
     [Fact]
+    public void LECH27_PopulationDoesNotFollowAnotherCommuneOrFallBackToProvince()
+    {
+        var communes = province.Communes.Take(2).ToArray();
+        var path = Path.Combine(dir.FullName, "dan-so-gia.csv");
+        var rows = communes.Select((c, i) => $"{province.Name},{c.Name},{i + 10}/06/2026,Nam");
+        File.WriteAllLines(path, new[] { "Tinh HT,Xa HT,Ngay XNKD,Gioi tinh" }.Concat(rows), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        JsonObject Query(int index) => new()
+        {
+            ["filter"] = new JsonObject { ["communeKey"] = new JsonArray($"{province.Name}|{communes[index].Name}") },
+        };
+
+        var first = Query(0);
+        var second = Query(1);
+        var baseline = Run(first);
+        var key = baseline["epi"]!["populationInfo"]!["key"]!.GetValue<string>();
+        analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = key, ["value"] = 10000 }, work.CurrentTier())();
+
+        Assert.Equal(10, Run(first)["epi"]!["population"]!["perHundredK"]!.GetValue<double>());
+        var embed = analysis.Begin("analysis.embedCode", first, work.CurrentTier())()!;
+        var code = embed["code"]!.GetValue<string>();
+        Assert.Contains("if(o.rg.active()||o.k.active())return 0;", code, StringComparison.Ordinal);
+        const string dataMarker = "class=\"hivx-gz\">";
+        var payloadStart = code.IndexOf(dataMarker, StringComparison.Ordinal) + dataMarker.Length;
+        var payloadEnd = code.IndexOf("</script>", payloadStart, StringComparison.Ordinal);
+        var payload = Head.Export.Embed.EmbedPage.Unpack(code[payloadStart..payloadEnd]);
+        Assert.Equal(10000, payload["pop"]!["scopeValue"]!.GetValue<double>());
+        var other = Run(second);
+        Assert.NotEqual(key, other["epi"]!["populationInfo"]!["key"]!.GetValue<string>());
+        Assert.Null(other["epi"]!["population"]);
+        var report = analysis.Begin("analysis.reports", second, work.CurrentTier())()!;
+        Assert.Contains(report["tables"]![0]!["rows"]!.AsArray(), row =>
+            row![0]!.GetValue<string>().StartsWith("Dân số dùng tính tỷ lệ", StringComparison.Ordinal)
+            && row[1]!.GetValue<string>() == "—");
+    }
+
+    [Fact]
     public void C07_ManualPopulationOverride_PersistsInSettings_UpdatesKpiAndAllExports_And_ResetsToDefault()
     {
         ImportSample();
