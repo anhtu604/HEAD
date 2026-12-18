@@ -4,6 +4,7 @@ using Head.Engine.Columns;
 using Head.Engine.Dates;
 using Head.Engine.Epi;
 using Head.Engine.Filters;
+using Head.Engine.Geo;
 using Head.Engine.Records;
 using Head.Engine.Text;
 using Head.Engine.Tiers;
@@ -412,6 +413,12 @@ public static class Tt07Appendix4
     private static readonly string[] PermCommCodeNames =
         ["ID Xa TT", "Mã Xã/Phường thường trú", "Mã Phường/Xã thường trú", "Mã xã thường trú", "Mã Xã TT"];
 
+    private static readonly string[] DxCommuneNames =
+        ["Xa XNKĐ", "Xa XNKD", "Xã/Phường nơi XNKĐ", "Xã/Phường XN khẳng định"];
+
+    private static readonly string[] DxCommuneCodeNames =
+        ["ID Xa XNKĐ", "ID Xa XNKD", "Mã Xã XNKĐ", "Mã xã XN khẳng định"];
+
     private static readonly string[] DxProvCodeNames =
         ["ID Tinh XNKĐ", "ID Tinh XNKD", "Mã Tỉnh XNKĐ", "Mã tỉnh XN khẳng định"];
 
@@ -442,12 +449,16 @@ public static class Tt07Appendix4
         var permProvCodeCol = TextNormalizer.FindColumn(columns, PermProvCodeNames);
         var permCommCodeCol = TextNormalizer.FindColumn(columns, PermCommCodeNames);
         var dxProvCodeCol = TextNormalizer.FindColumn(columns, DxProvCodeNames);
+        var dxCommNameCol = TextNormalizer.FindColumn(columns, DxCommuneNames);
+        var dxCommCodeCol = TextNormalizer.FindColumn(columns, DxCommuneCodeNames);
 
         string RawColText(CaseRecord r, string colName) =>
             colName.Length > 0 && colIndex.TryGetValue(colName, out var idx) ? TextNormalizer.Clean(r.Raw.Get(idx)) : "";
 
         // 1. Kiểm tra cột bắt buộc cho phạm vi (Đ5) theo tuyến và bộ lọc địa bàn (nếu đang bật).
-        var scopeMissing = CheckScopeColumns(map, tier, filter, opt.Scope);
+        var scopeMissing = CheckScopeColumns(map, tier, filter, opt.Scope,
+            permProvCodeCol.Length > 0, permCommCodeCol.Length > 0, dxProvCodeCol.Length > 0,
+            dxCommNameCol.Length > 0 || dxCommCodeCol.Length > 0);
         if (scopeMissing.Count > 0)
         {
             var emptyI = period.Kind == Tt07PeriodKind.Quarter ? MissingPeriodSection("I", "Trong quý", scopeMissing) : null;
@@ -467,7 +478,9 @@ public static class Tt07Appendix4
         var predicate = BuildRecordPredicate(tier, filter, opt.Scope, effectiveCutoff, raw,
             r => RawColText(r, permProvCodeCol),
             r => RawColText(r, permCommCodeCol),
-            r => RawColText(r, dxProvCodeCol));
+            r => RawColText(r, dxProvCodeCol),
+            r => RawColText(r, dxCommNameCol),
+            r => RawColText(r, dxCommCodeCol));
         var scoped = dedupedRecords.Where(predicate).ToList();
 
         // 3. Kiểm tra cột bắt buộc từng nhóm chỉ tiêu (cô lập thiếu cột theo từng chỉ tiêu).
@@ -725,12 +738,18 @@ public static class Tt07Appendix4
             new Tt07Row("III.3", "3", "Tử vong", false, null, null, null, 0, missing),
         ]);
 
-    private static IReadOnlyList<string> CheckScopeColumns(ColumnMap map, Tier? tier, CaseFilter filter, Tt07Scope scope)
+    // LECH-23: bộ lọc địa bàn của Phụ lục 4 theo cùng địa chỉ với Đ5.
+    private static IReadOnlyList<string> CheckScopeColumns(
+        ColumnMap map, Tier? tier, CaseFilter filter, Tt07Scope scope,
+        bool hasPermanentProvinceCode, bool hasPermanentCommuneCode, bool hasDxProvinceCode, bool hasDxCommuneColumn)
     {
         var missing = new List<string>();
         var tierId = tier?.Id;
-        var hasProvinceFilter = filter.Selected(FilterKeys.Province) is { Count: > 0 };
-        var hasCommuneFilter = filter.Selected(FilterKeys.CommuneKey) is { Count: > 0 };
+        var needsCommune = tierId == TierIds.Commune
+            || filter.Selected(FilterKeys.CommuneKey) is { Count: > 0 }
+            || filter.Selected(FilterKeys.Region) is { Count: > 0 };
+        var needsProvince = needsCommune || tierId is TierIds.Province or TierIds.Institute
+            || filter.Selected(FilterKeys.Province) is { Count: > 0 };
 
         switch (scope)
         {
@@ -749,13 +768,12 @@ public static class Tt07Appendix4
                 break;
 
             case Tt07Scope.Permanent:
-                if ((tierId is TierIds.Province or TierIds.Institute or TierIds.Commune || hasProvinceFilter || hasCommuneFilter)
-                    && map.ProvincePermanent.Length == 0)
+                if (needsProvince && map.ProvincePermanent.Length == 0 && !hasPermanentProvinceCode)
                 {
                     missing.Add("Tỉnh/TP thường trú");
                 }
 
-                if ((tierId == TierIds.Commune || hasCommuneFilter) && map.CommunePermanent.Length == 0)
+                if (needsCommune && map.CommunePermanent.Length == 0 && !hasPermanentCommuneCode)
                 {
                     missing.Add("Xã/Phường thường trú");
                 }
@@ -763,14 +781,14 @@ public static class Tt07Appendix4
                 break;
 
             case Tt07Scope.DiagnosisPlace:
-                if (tierId == TierIds.Commune || hasCommuneFilter)
-                {
-                    // Cả mẫu chuẩn 29 cột và mẫu query 71 cột đều không có cột xã/phường nơi XNKĐ.
-                    missing.Add("Xã/Phường nơi XNKĐ");
-                }
-                else if ((tierId is TierIds.Province or TierIds.Institute || hasProvinceFilter) && map.ProvinceDx.Length == 0)
+                if (needsProvince && map.ProvinceDx.Length == 0 && !hasDxProvinceCode)
                 {
                     missing.Add("Tỉnh XN khẳng định");
+                }
+
+                if (needsCommune && !hasDxCommuneColumn)
+                {
+                    missing.Add("Xã/Phường nơi XNKĐ");
                 }
 
                 break;
@@ -787,7 +805,9 @@ public static class Tt07Appendix4
         RawFields raw,
         Func<CaseRecord, string> permProvCode,
         Func<CaseRecord, string> permCommCode,
-        Func<CaseRecord, string> dxProvCode)
+        Func<CaseRecord, string> dxProvCode,
+        Func<CaseRecord, string> dxCommName,
+        Func<CaseRecord, string> dxCommCode)
     {
         if (scope == Tt07Scope.Current)
         {
@@ -795,63 +815,66 @@ public static class Tt07Appendix4
         }
 
         var selectedProvinces = filter.Selected(FilterKeys.Province);
+        var selectedRegions = filter.Selected(FilterKeys.Region);
         var selectedCommunes = filter.Selected(FilterKeys.CommuneKey);
-        var selectedProvKeys = selectedProvinces is { Count: > 0 }
-            ? selectedProvinces
-                .Where(p => !IsUnknownPlace(p))
-                .Select(TextNormalizer.ProvinceKey)
-                .Where(k => k.Length > 0)
-                .ToHashSet(StringComparer.Ordinal)
-            : null;
-        var selectedCommunePairs = selectedCommunes is { Count: > 0 }
-            ? selectedCommunes.Select(SplitCommuneKey).ToList()
-            : null;
+        var area = AreaCatalog.Default;
+        var lookup = CommuneLookup.Default;
+        var byName = area.Provinces.ToDictionary(p => TextNormalizer.ProvinceKey(p.Name), StringComparer.Ordinal);
+        CatalogProvince? Province(string name) => byName.GetValueOrDefault(TextNormalizer.ProvinceKey(name));
+
+        bool MatchesSelectedPlace(string name, string code, string target, string? targetCode) =>
+            IsUnknownPlace(target)
+                ? name.Length == 0 && code.Length == 0
+                : TierScope.MatchProvince(name, code, target, targetCode);
+
+        var selectedProvincePairs = selectedProvinces?.Select(name => (Name: name, Code: Province(name)?.Code)).ToArray();
+        var selectedCommunePairs = selectedCommunes?.Select(key =>
+        {
+            var (province, commune) = SplitCommuneKey(key);
+            var targetProvince = Province(province);
+            var targetCode = commune.StartsWith("Mã ", StringComparison.Ordinal)
+                ? commune[3..]
+                : targetProvince?.Communes.FirstOrDefault(c => TierScope.MatchCommune(c.Name, null, commune, null))?.Code;
+            return (Province: province, ProvinceCode: targetProvince?.Code, Commune: commune, CommuneCode: targetCode);
+        }).ToArray();
 
         bool ScopeCheck(CaseRecord r)
         {
-            if (scope == Tt07Scope.Permanent)
-            {
-                var pName = CleanKnownPlace(raw.Text(r, "provincePermanent"));
-                var pCode = CleanKnownPlace(permProvCode(r));
-                var cName = CleanKnownPlace(raw.Text(r, "communePermanent"));
-                var cCode = CleanKnownPlace(permCommCode(r));
+            var permanent = scope == Tt07Scope.Permanent;
+            var pName = CleanKnownPlace(raw.Text(r, permanent ? "provincePermanent" : "provinceDx"));
+            var pCode = CleanKnownPlace(permanent ? permProvCode(r) : dxProvCode(r));
+            var cName = CleanKnownPlace(permanent ? raw.Text(r, "communePermanent") : dxCommName(r));
+            var cCode = CleanKnownPlace(permanent ? permCommCode(r) : dxCommCode(r));
 
-                if (!MatchesTierArea(tier, pName, pCode, cName, cCode, requireCommune: true))
-                {
-                    return false;
-                }
-
-                if (selectedProvKeys is not null && (pName.Length == 0 || !selectedProvKeys.Contains(TextNormalizer.ProvinceKey(pName))))
-                {
-                    return false;
-                }
-
-                if (selectedCommunePairs is not null
+            if (!MatchesTierArea(tier, pName, pCode, cName, cCode, requireCommune: true)
+                || (selectedProvincePairs is not null
+                    && !selectedProvincePairs.Any(p => MatchesSelectedPlace(pName, pCode, p.Name, p.Code)))
+                || (selectedCommunePairs is not null
                     && !selectedCommunePairs.Any(pair =>
-                        TierScope.MatchProvince(pName, pCode, pair.Province, null)
-                        && TierScope.MatchCommune(cName, cCode, pair.Commune, null)))
-                {
-                    return false;
-                }
+                        MatchesSelectedPlace(pName, pCode, pair.Province, pair.ProvinceCode)
+                        && (IsUnknownPlace(pair.Commune)
+                            ? cName.Length == 0 && cCode.Length == 0
+                            : TierScope.MatchCommune(cName, cCode, pair.Commune, pair.CommuneCode)))))
+            {
+                return false;
+            }
 
+            if (selectedRegions is null)
+            {
                 return true;
             }
 
-            // Tt07Scope.DiagnosisPlace
-            var dxName = CleanKnownPlace(raw.Text(r, "provinceDx"));
-            var dxCode = CleanKnownPlace(dxProvCode(r));
-
-            if (!MatchesTierArea(tier, dxName, dxCode, "", "", requireCommune: false))
+            var province = pName.Length > 0 ? Province(pName) : area.FindProvince(Pad2(pCode));
+            var region = cName.Length > 0
+                ? lookup.Find(TextNormalizer.ProvinceKey(province?.Name ?? pName), cName)
+                : null;
+            var provinceCode = pCode.Length > 0 ? Pad2(pCode) : province?.Code;
+            if (region is null && provinceCode is not null && cCode.Length > 0)
             {
-                return false;
+                region = lookup.FindByCode(provinceCode + "|" + cCode.PadLeft(5, '0'));
             }
 
-            if (selectedProvKeys is not null && (dxName.Length == 0 || !selectedProvKeys.Contains(TextNormalizer.ProvinceKey(dxName))))
-            {
-                return false;
-            }
-
-            return true;
+            return selectedRegions.Contains(region ?? RecordNormalizer.Unmapped);
         }
 
         return filter.Predicate(bench: true, lifeCutoff: effectiveCutoff, scope: ScopeCheck);

@@ -527,6 +527,11 @@ function Tt07Card({ bridge, query, exporting }: { bridge: Bridge; query: Analysi
           ) : (
             <p className="text-footnote text-muted">Báo cáo tổng hợp giám sát ca bệnh HIV/AIDS theo quý hoặc năm.</p>
           )}
+          {result && result.filters.length > 0 ? (
+            <p className="text-footnote text-muted">
+              {result.filters.map(({ label, value }) => <span key={label} className="mr-3">{label} · <strong className="font-medium text-ink">{value}</strong></span>)}
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled={!result || exporting.state.busy !== null} onClick={() => setHeaderOpen(true)}>
