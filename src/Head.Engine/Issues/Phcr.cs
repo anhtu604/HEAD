@@ -207,6 +207,9 @@ public static partial class Phcr
     /// <summary><c>formatDecVi</c>: hai chữ số thập phân, dấu phẩy.</summary>
     public static string Dec(double x) => double.IsFinite(x) ? JsNumber.ToFixed(x, 2).Replace('.', ',') : "–";
 
+    /// <summary>Định dạng hệ số k giữ nguyên độ chính xác đã lưu với dấu phẩy thập phân tiếng Việt (không làm tròn).</summary>
+    public static string FormatExcess(double x) => double.IsFinite(x) ? ReplaceFirst(JsNumber.ToString(x), ".", ",") : "–";
+
     /// <summary><c>evaluatePhcrCounts</c>: tiêu chí chính (Đỏ) và bổ sung (Vàng) trên số ca của các cửa sổ.</summary>
     public static PhcrCounts EvaluateCounts(
         int a, int b, int c, int x, int monthT, bool hasSufficientBaseline, string requiredFromVi, double excessOverMean,
@@ -479,7 +482,7 @@ public static partial class Phcr
             return $"{label}: {k.InsufficientBaselineMessage}{supp}. {SignalDisclaimer}";
         }
 
-        var kText = ReplaceFirst(JsNumber.ToString(k.ExcessOverMean), ".", ",");
+        var kText = FormatExcess(k.ExcessOverMean);
         return $"{label}: 12 tháng gần nhất ({w?.XStart.Vi ?? ""}–{w?.XEnd.Vi ?? ""}) {k.X} ca; nền A/B/C = {k.A}/{k.B}/{k.C}; "
             + $"TB {Dec(k.Mean)}; SD {Dec(k.Sd)}; ngưỡng TB+2SD {Dec(k.Threshold)}; vượt TB {Dec(k.Excess)} ca (X > TB + {kText}){supp}. "
             + SignalDisclaimer;

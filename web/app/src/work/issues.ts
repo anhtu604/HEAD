@@ -1,7 +1,7 @@
 // Màn Vấn đề (analysis.issues, analysis.phcrSet trong AnalysisBridge.Issues.cs): cảnh báo Đỏ/Vàng của tab Vấn đề HEAD 1.0,
 // PHCR theo xã/phường (dự thảo HD PHCR 01/12/2026, chưa ban hành), ngưỡng của tuyến, tham số PHCR của người dùng.
 import type { PeriodQuery } from "./analysis";
-import { decimal } from "./analysis";
+import { formatPhcrParam } from "./communeMap";
 import { formatNumber } from "./work";
 
 export type Level = "red" | "yellow";
@@ -148,13 +148,13 @@ export function phcrBars(c: PhcrCommune, windows: IssuesResult["phcr"]["windows"
   };
 }
 
-/** Số có phần thập phân viết kiểu Việt ("2,5"); số nguyên giữ nguyên. */
-export const plain = (n: number) => (Number.isInteger(n) ? String(n) : decimal(n, 2).replace(/,?0+$/, ""));
+/** Số có phần thập phân viết kiểu Việt ("2,5", "2,125"); số nguyên giữ nguyên. */
+export const plain = (n: number) => formatPhcrParam(n);
 
 /** Các dòng của thẻ Tham số PHCR. */
 export function phcrRows(r: IssuesResult): { k: string; v: string }[] {
   const p = r.phcr;
-  const k = plain(p.params.minExcess);
+  const k = formatPhcrParam(p.params.minExcess);
   const tiers = p.provinces.map((x) => x.minMonthly).filter((m): m is number => m !== null);
   const yellow =
     p.provinces.length === 1
@@ -195,7 +195,7 @@ export function draftOf(r: IssuesResult): PhcrDraft {
   for (const x of r.phcr.provinces) {
     if (x.key in p.minMonthlyByProvince) provinces[x.key] = String(p.minMonthlyByProvince[x.key] ?? 0);
   }
-  return { k: plain(p.minExcess), sdMode: p.sdMode, byCutoff: !p.evalMonth, month: p.evalMonth ? monthLabel(p.evalMonth) : "", provinces };
+  return { k: formatPhcrParam(p.minExcess), sdMode: p.sdMode, byCutoff: !p.evalMonth, month: p.evalMonth ? monthLabel(p.evalMonth) : "", provinces };
 }
 
 /** Lỗi của bản nháp, theo ô; rỗng là hợp lệ. */

@@ -215,7 +215,7 @@ internal sealed partial class AnalysisBridge
             if (code == IssueCatalog.Phcr)
             {
                 return red
-                    ? $"X > μ + 2σ và X > μ + {Phcr.Dec(p.ExcessOverMean).Replace(",00", "", StringComparison.Ordinal)} (đủ 48 tháng nền)"
+                    ? $"X > μ + 2σ và X > μ + {Phcr.FormatExcess(p.ExcessOverMean)} (đủ 48 tháng nền)"
                     : "Ca tháng T ≥ ngưỡng tháng của tỉnh (nếu có)";
             }
 

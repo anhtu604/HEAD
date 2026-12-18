@@ -272,9 +272,17 @@ export function phcrFill(phcr: EpiMapPhcr, i: number, inFilter: boolean): string
   return u ? ALERT_COLORS[u.level] : NO_DATA;
 }
 
+/** Định dạng giữ nguyên độ chính xác của hệ số k đã lưu (dấu phẩy thập phân tiếng Việt, không làm tròn). */
+export function formatPhcrParam(n: number): string {
+  if (!Number.isFinite(n)) return "–";
+  if (Number.isInteger(n)) return String(n);
+  const raw = Math.abs(n) < 1e-6 ? n.toFixed(10).replace(/\.?0+$/, "") : String(n);
+  return raw.replace(".", ",");
+}
+
 /** Chú giải chế độ Cảnh báo dịch (PHCR) trên bản đồ dịch tễ. */
 export function phcrLegend(phcr: EpiMapPhcr, inFilter: readonly boolean[]): LegendItem[] {
-  const k = Number.isInteger(phcr.excessOverMean) ? String(phcr.excessOverMean) : decimal(phcr.excessOverMean).replace(/,?0+$/, "");
+  const k = formatPhcrParam(phcr.excessOverMean);
   const items: LegendItem[] = [
     { fill: ALERT_COLORS.red, label: `Đỏ: X > μ+2σ & X > μ+${k}` },
     { fill: ALERT_COLORS.yellow, label: "Vàng: tháng T ≥ ngưỡng tỉnh" },

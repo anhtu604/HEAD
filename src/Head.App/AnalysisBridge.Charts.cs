@@ -220,7 +220,7 @@ internal sealed partial class AnalysisBridge
             var provinces = units.Select(u => u.Province.Name).Distinct(StringComparer.Ordinal).Count();
             var inFilter = a.InFilter.Count(f => f);
             note = $"Tính tại {Kvpn.DateLabel(date)}. Đang hiển thị {provinces} Tỉnh/TP, {EpiCharts.W(inFilter)}/{EpiCharts.W(units.Count)} xã/phường trong bộ lọc."
-                + $" Cảnh báo PHCR ({Phcr.ProvinceSuggestionLabel}, tháng T = {phcrResult.Windows.T.Vi}, {phcrResult.SdLabel}, X > μ + {phcrResult.ExcessOverMean}): "
+                + $" Cảnh báo PHCR ({Phcr.ProvinceSuggestionLabel}, tháng T = {phcrResult.Windows.T.Vi}, {phcrResult.SdLabel}, X > μ + {Phcr.FormatExcess(phcrResult.ExcessOverMean)}): "
                 + $"{EpiCharts.W(phcrResult.Red)} xã Đỏ, {EpiCharts.W(phcrResult.Yellow)} xã Vàng."
                 + (!phcrResult.HasSufficientBaseline ? $" {phcrResult.InsufficientBaselineMessage}." : "")
                 + (a.Unmatched > 0 ? $" {EpiCharts.W(a.Unmatched)} hồ sơ chưa ghép được vào ranh giới xã (chưa xác định/khác tên)." : "");

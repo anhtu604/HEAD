@@ -7,12 +7,13 @@ import type { Bridge } from "../../bridge";
 import { loadMapShapes, MapLegend, MapView, useMapShapes } from "../../ui/CommuneMap";
 import { Card, Segmented } from "../../ui/controls";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
-import { decimal, setFilter, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
+import { setFilter, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
 import {
   DEFAULT_MAP_LAYER,
   PHCR_METRIC_ID,
   epiLayer,
   formatMapValue,
+  formatPhcrParam,
   insetNote,
   mapPaint,
   metricFill,
@@ -67,8 +68,6 @@ type Props = {
 
 /** Tầng của bản đồ giữ ở khung chính (mapDrill.ts): tên gốc và ngăn xếp các lần bấm xuống. */
 export type MapDrill = { root: string; steps: DrillStep[]; setSteps: (steps: DrillStep[]) => void };
-
-const plain = (n: number) => (Number.isInteger(n) ? String(n) : decimal(n, 2).replace(/,?0+$/, ""));
 
 type ProvinceView = { provinces: string[]; inFilter: boolean[]; filterValues: string[][] };
 
@@ -412,7 +411,7 @@ export function EpiMapCard({
         <MapNotes
           notes={[
             isPhcr && phcr
-              ? `Cảnh báo PHCR (Theo dự thảo HD PHCR 01/12/2026 – chưa ban hành · tháng T = ${phcr.evalMonth} · ${phcr.sdLabel} · X > μ + ${plain(phcr.excessOverMean)}): ${formatNumber(phcr.red)} xã Đỏ, ${formatNumber(phcr.yellow)} xã Vàng${!phcr.hasSufficientBaseline ? ` · ${phcr.baselineMessage}` : ""}.`
+              ? `Cảnh báo PHCR (Theo dự thảo HD PHCR 01/12/2026 – chưa ban hành · tháng T = ${phcr.evalMonth} · ${phcr.sdLabel} · X > μ + ${formatPhcrParam(phcr.excessOverMean)}): ${formatNumber(phcr.red)} xã Đỏ, ${formatNumber(phcr.yellow)} xã Vàng${!phcr.hasSufficientBaseline ? ` · ${phcr.baselineMessage}` : ""}.`
               : `Dữ liệu đã lọc trùng, theo Bộ lọc chung · tháng đánh giá ${monthLabel(map.latest)}${metric.id === "period" ? ` · kỳ ${result.period.label}` : ""}`,
             ...(prov
               ? provinceNotes(map.unmatched, prov)

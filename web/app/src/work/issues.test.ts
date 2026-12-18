@@ -11,6 +11,7 @@ import {
   phcrBars,
   phcrRows,
   placeName,
+  plain,
   visibleIssues,
   type Issue,
   type IssuesResult,
@@ -124,5 +125,22 @@ describe("màn Vấn đề", () => {
     expect(draftErrors(d)).toEqual({});
     const p = paramsOf({ k: "2,5", sdMode: "population", byCutoff: false, month: "6/2026", provinces: { "an hoa": "2,6", "ha noi": "0", "hue": "" } }, { hue: 4, "ca mau": 1 });
     expect(p).toEqual({ minExcess: 2.5, sdMode: "population", evalMonth: "2026-06", minMonthlyByProvince: { "an hoa": 3, "ha noi": null, "ca mau": 1 } });
+  });
+
+  it("D09 (A7): thẻ tham số và hộp thoại giữ nguyên độ chính xác k (2,99, 3, 2,125)", () => {
+    expect(plain(2.99)).toBe("2,99");
+    expect(plain(3)).toBe("3");
+    expect(plain(2.125)).toBe("2,125");
+
+    const withK = (minExcess: number) =>
+      result({ params: { minExcess, sdMode: "sample", evalMonth: "", minMonthlyByProvince: {} } });
+
+    expect(phcrRows(withK(2.99)).find((r) => r.k === "Đỏ")!.v).toBe("X > TB + 2 SD và X > TB + 2,99");
+    expect(phcrRows(withK(3)).find((r) => r.k === "Đỏ")!.v).toBe("X > TB + 2 SD và X > TB + 3");
+    expect(phcrRows(withK(2.125)).find((r) => r.k === "Đỏ")!.v).toBe("X > TB + 2 SD và X > TB + 2,125");
+
+    expect(draftOf(withK(2.99)).k).toBe("2,99");
+    expect(draftOf(withK(3)).k).toBe("3");
+    expect(draftOf(withK(2.125)).k).toBe("2,125");
   });
 });
