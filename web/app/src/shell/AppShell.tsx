@@ -3,6 +3,7 @@
 // Tình hình dịch, Chất lượng và Vấn đề dùng chung một truy vấn phân tích (bộ lọc, kỳ, ngày chốt); các màn chưa dựng hiện trạng thái trống.
 import { FULL_NAME } from "../ui/brand";
 import { FeedbackButton } from "./Feedback";
+import { HelpPanel } from "../help/HelpPanel";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Bridge } from "../bridge";
 import type { HostInfo } from "../host";
@@ -129,9 +130,15 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   const lock = useCallback(() => void bridge.call("session.lock").catch(() => {}), [bridge]);
   const toggleRail = rail.toggle;
 
-  // Ctrl+B thu gọn hoặc mở thanh điều hướng; Ctrl+L khóa phiên.
+  // F1 mở Hướng dẫn sử dụng ở mục của màn đang xem (D14). Ctrl+B thu gọn hoặc mở thanh điều hướng; Ctrl+L khóa phiên.
+  const [helpOpen, setHelpOpen] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F1" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        setHelpOpen(true);
+        return;
+      }
       if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
       const key = e.key.toLowerCase();
       if (key === "b") {
@@ -373,7 +380,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
         </nav>
         {/* Chân thanh điều hướng: nút Góp ý, và tên đầy đủ khi mở rộng (chữ HEAD và biểu tượng đã ở thanh tiêu đề). */}
         <div className={`mt-auto flex flex-col pt-6 ${rail.wide ? "" : "items-center"}`}>
-          <FeedbackButton bridge={bridge} wide={rail.wide} />
+          <FeedbackButton bridge={bridge} wide={rail.wide} onHelp={() => setHelpOpen(true)} />
         </div>
         {rail.wide ? (
           <div className="px-3 pt-3 text-caption leading-snug whitespace-nowrap text-on-rail-dim">
@@ -572,6 +579,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
         />
       ) : null}
       <UpdateNotices bridge={bridge} />
+      {helpOpen ? <HelpPanel tier={tier.id} screen={screen} onClose={() => setHelpOpen(false)} /> : null}
     </div>
   );
 }

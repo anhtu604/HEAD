@@ -561,7 +561,7 @@ Canvas thiết kế (số liệu minh họa của "Tỉnh An Hòa" giả): bản
 | Phân tích đại diện | Tình hình dịch, Chất lượng dữ liệu | Đã duyệt 12/12/2026 |
 | Các màn còn lại | Vấn đề, Báo cáo, Nguồn dữ liệu, Cài đặt | Đã duyệt 12/12/2026 |
 | Đối chiếu, TT05 | TT05, Ghép nối HMED, Tử vong A6 (vẽ ở tuyến xã), Phân tích HMED, khung trượt danh sách hồ sơ | Đã duyệt 12/12/2026 |
-| Chưa vẽ | Giới thiệu và trợ giúp | Theo khung các màn trên |
+| Trợ giúp | Hướng dẫn sử dụng (khung bên phải, mở từ nút Góp ý hoặc F1) | Dựng ở 2.0.3 (D14, §12.19), theo khung các màn trên |
 
 Quyết định đi kèm:
 
@@ -806,6 +806,27 @@ Nút "⧉ Chép ảnh" nằm ngay sau nút "⤓ Excel" của bản đồ dịch 
 | Giao diện | `ChartExcelButton.tsx` (`ChartCopyButton`, `copyPicture`), `MapCards.tsx` | Dùng chung khóa nút và thanh báo với xuất Excel; xong báo "Đã chép ảnh bản đồ. Dán (Ctrl+V) vào Word, PowerPoint hay tin nhắn.", lỗi báo "Không chép được ảnh: …" |
 
 HEAD 1.0 không có nút này; số liệu và ảnh không đổi nên không có mã LECH. Kiểm thử: `ClipboardImageTests` (giải PNG qua cả năm bộ lọc, RGB và RGBA; từ chối PNG không giải được; CF_DIB dòng dưới lên, BGR, trộn nền trắng; từ chối tệp không phải PNG, quá lớn; ghi thật qua `xclip` rồi đọc lại đúng từng byte khi máy có X11 và `xclip`), `web/app/src/screens/analysis/copyImage.d12.test.tsx`. Đã thử trên Ubuntu X11 (Xvfb, `xclip`); Windows, macOS chưa thử trên máy thật.
+
+### 12.19. Hướng dẫn sử dụng và phiên bản 2.0.3 (D14, 18/12/2026)
+
+Hộp thoại của nút Góp ý có thêm nút "Hướng dẫn sử dụng". Phím F1 ở mọi màn sau khi mở khóa cũng mở hướng dẫn. Hướng dẫn mở dạng khung bên phải, cùng kiểu khung trượt danh sách hồ sơ, và nhảy tới mục của màn đang xem. Nội dung là chữ tĩnh trong gói giao diện: không gọi cầu nối, không cần mạng, không có dữ liệu thật hay ảnh có định danh.
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Nội dung | `web/app/src/help/helpContent.ts` | Khung mục lấy từ HEAD 1.0 (`legacy/src/modules/help/help.js`, `tips.js`; không sửa `legacy/`), viết lại cho 2.0.3. Có 15 mục: Giới thiệu, Bắt đầu nhanh, Chuẩn bị dữ liệu, Bộ lọc chung và kỳ báo cáo, Tình hình dịch, Bản đồ và PHCR, Chất lượng dữ liệu, Báo cáo, Ghép nối, Phân tích HMED, Thông tư 05, Tử vong A6, An toàn dữ liệu, Xử lý sự cố, Phiên bản. Các mục nói về: định danh ở tuyến Trung ương (`LECH-22`); mẫu query HIV INFO; Phụ lục 4 TT07; PHCR (đỏ, vàng, xám, không đổi màu được); dân số và số ước tính theo địa bàn (`LECH-27`, `LECH-34`); 95-95-95; biểu đồ khi kỳ nằm trong một năm (`LECH-35`); ghép nối ở tuyến Trung ương (`LECH-33`); tầng, màu, chép ảnh của bản đồ (D10–D12); xử lý lỗi (nạp lại bộ dữ liệu nạp bằng bản trước 2.0.2, cửa sổ chậm khi dữ liệu lớn theo §17.2) |
+| Ẩn theo tuyến | `helpFor(tier)` | Mục hoặc đoạn có `tiers` chỉ hiện ở các tuyến đó, như `data-help-tiers` của HEAD 1.0. Ví dụ: Thông tư 05 ẩn ở tuyến Xã; Tử vong A6 chỉ có ở tuyến Xã; Ghép nối ẩn ở tuyến Viện; thẻ 95-95-95 ẩn ở tuyến Xã; tầng bản đồ chỉ có ở tuyến Viện và Trung ương |
+| Khung | `web/app/src/help/HelpPanel.tsx`, `shell/Feedback.tsx`, `shell/AppShell.tsx` | Mục lục bên trái. Ô tìm không phân biệt dấu. Esc hoặc bấm ra ngoài để đóng |
+| Phiên bản | `Directory.Build.props`, `web/app/package.json`, `ui/brand.ts` | 2.0.3. README bỏ "trợ giúp" khỏi mục "Chưa có" |
+
+Ảnh: `docs/ke-hoach/2.0.3/anh/D14_huong_dan.png` (tuyến Trung ương, dữ liệu giả).
+
+Kiểm thử: `web/app/src/help/help.d14.test.tsx` kiểm năm điều:
+
+- mục và đoạn ẩn đúng theo từng tuyến;
+- có đủ các chủ đề của 2.0.3;
+- nội dung không có dãy số dài (mã ca, CCCD, số điện thoại) và không có địa chỉ thư;
+- khung mở đúng mục của màn, tìm không phân biệt dấu, Esc đóng khung;
+- nút Góp ý mở được hướng dẫn mà không gọi cầu nối.
 ---
 
 ## 13. Xuất tệp (Head.Export)

@@ -1,0 +1,341 @@
+// Nội dung Hướng dẫn sử dụng HEAD 2.0.3 (D14). Khung mục lấy từ HEAD 1.0 (legacy/src/modules/help/help.js, tips.js), viết lại
+// cho đúng bản này. Mục hoặc đoạn có `tiers` chỉ hiện ở các tuyến đó, như thuộc tính data-help-tiers của HEAD 1.0.
+// Không chứa dữ liệu thật: ví dụ dùng số giả, không có họ tên, mã ca hay số giấy tờ.
+import type { TierId } from "../work/work";
+
+export type HelpBlock = {
+  /** Tiêu đề nhỏ trong mục. */
+  h?: string;
+  p?: string;
+  list?: string[];
+  /** Bảng hai cột trở lên; dòng đầu là tiêu đề. */
+  table?: string[][];
+  tiers?: TierId[];
+};
+
+export type HelpSection = {
+  id: string;
+  title: string;
+  tiers?: TierId[];
+  /** Màn liên quan: mở hướng dẫn từ màn này thì nhảy tới mục. */
+  screens?: string[];
+  blocks: HelpBlock[];
+};
+
+export const HELP_SECTIONS: HelpSection[] = [
+  {
+    id: "gioi-thieu",
+    title: "Giới thiệu",
+    blocks: [
+      {
+        p: "HEAD 2.0 là ứng dụng máy tính phân tích số liệu giám sát HIV/AIDS: tình hình dịch và chất lượng dữ liệu từ HIV INFO, điều trị ARV từ HMED, ghép nối HIV INFO với HMED, số liệu Thông tư 05 và đối soát tử vong Sổ A6.",
+      },
+      {
+        p: "Dữ liệu chỉ nằm trên máy này. Mỗi tài khoản có một cơ sở dữ liệu mã hóa riêng, mở bằng mật khẩu. HEAD không gửi dữ liệu ca bệnh lên mạng; chỉ kiểm tra bản cập nhật và mở biểu mẫu góp ý khi người dùng bấm.",
+      },
+      {
+        h: "Bốn tuyến công tác",
+        table: [
+          ["Tuyến", "Phạm vi", "Xem và xuất danh sách có định danh"],
+          ["Xã/Phường", "Một xã, so với toàn tỉnh", "Có, kèm xác nhận"],
+          ["Tỉnh/TP", "Một tỉnh, so với khu vực và cả nước", "Có, kèm xác nhận"],
+          ["Viện khu vực", "Các tỉnh Viện phụ trách", "Không (che định danh)"],
+          ["Trung ương", "Toàn quốc, xem theo tỉnh và xã", "Có, kèm xác nhận và ghi nhật ký"],
+        ],
+      },
+      {
+        tiers: ["TW"],
+        p: "Từ bản 2.0.2, tuyến Trung ương được xem danh sách hồ sơ có định danh và xuất tệp có định danh (sau khi xác nhận, có ghi nhật ký); từ 2.0.3 có thêm màn Ghép nối HMED. HEAD 1.0 không cho tuyến này.",
+      },
+    ],
+  },
+  {
+    id: "bat-dau",
+    title: "Bắt đầu nhanh",
+    blocks: [
+      {
+        list: [
+          "Tạo tài khoản lần đầu: đặt mật khẩu và cất mã khôi phục ở nơi an toàn. Mỗi lần mở HEAD, nhập mật khẩu để mở khóa.",
+          "Chọn tuyến và địa bàn. Muốn đổi, bấm tên tuyến trên thanh tiêu đề.",
+          "Vào Nguồn dữ liệu, bấm Nạp tệp HIV INFO và chọn tệp .xlsx hoặc .csv. HEAD đọc, gộp trùng, kiểm tra rồi lưu mã hóa trên máy; lần sau mở lại không phải nạp lại.",
+          "Xem Tình hình dịch, Chất lượng dữ liệu, Vấn đề. Bộ lọc chung ở đầu màn áp dụng ngay khi chọn.",
+          "Vào Báo cáo để xuất Word, Excel, trình chiếu, Phụ lục 4 TT07. Mỗi biểu đồ và bản đồ có nút ⤓ Excel riêng.",
+        ],
+      },
+      { p: "Nhấn F1 ở bất kỳ màn nào để mở hướng dẫn đúng mục của màn đó." },
+    ],
+  },
+  {
+    id: "du-lieu",
+    title: "Chuẩn bị dữ liệu",
+    screens: ["sources"],
+    blocks: [
+      { h: "Tệp HIV INFO" },
+      {
+        list: [
+          "Nhận tệp danh sách ca xuất từ HIV INFO theo mẫu chuẩn và theo mẫu query HIV INFO (tên cột không dấu, rút gọn như Tinh HT, Xa TT, Ngay XNKD, Trang Thai NN).",
+          "Định dạng .xlsx hoặc .csv. Cột được nhận theo tên, không phân biệt hoa thường, dấu hay khoảng trắng. Bắt buộc có cột Tỉnh/TP hiện tại và tên hoặc mã Xã/Phường hiện tại.",
+          "Ngày ghi dd/mm/yyyy (cũng nhận d/m/yyyy, yyyy-mm-dd và ô ngày của Excel). Ô ngày không đọc được hoặc có thể ghi tháng trước ngày được báo khi nạp và ở màn Chất lượng dữ liệu, không tự đoán.",
+          "Dòng Ca phụ (cột Phân loại ca hoặc Ca phụ có mã ca chính) bị loại trước khi gộp trùng.",
+          "Thiếu cột nào thì chỉ số dùng cột đó ghi “Không có trường dữ liệu”, không tính bằng 0.",
+        ],
+      },
+      { h: "Tệp HMED" },
+      {
+        list: [
+          "Tệp .xlsx xuất từ HMED, phải có sheet THONG_TIN_BENH_NHAN_. Chọn được nhiều tệp một lần (nhiều cơ sở, nhiều tỉnh sau sáp nhập); tệp trùng tự bỏ qua, tệp sai cấu trúc bị từ chối riêng.",
+        ],
+      },
+      { h: "Tệp Thông tư 05", tiers: ["TINH", "VIEN", "TW"] },
+      {
+        tiers: ["TINH", "VIEN", "TW"],
+        list: ["Tệp báo cáo quý (Bảng 1 – Bảng 9), theo 34 tỉnh mới hoặc 63 tỉnh cũ. Tệp lũy kế 6, 9, 12 tháng bị từ chối để không cộng trùng."],
+      },
+      { h: "Sổ A6", tiers: ["XA"] },
+      {
+        tiers: ["XA"],
+        list: ["Sổ theo dõi tử vong A6 dạng .xlsx; nạp được nhiều tháng, nhiều trạm. Dòng lặp cùng họ tên, ngày sinh và ngày tử vong được gộp."],
+      },
+      { h: "Lần nạp trước" },
+      {
+        p: "Mục Lần nạp trước ở Nguồn dữ liệu ghi tên tệp, ngày xuất, số dòng của các lần nạp. Gỡ một bộ dữ liệu thì dòng dữ liệu bị xóa khỏi máy, chỉ còn thông tin tệp.",
+      },
+    ],
+  },
+  {
+    id: "bo-loc",
+    title: "Bộ lọc chung và kỳ báo cáo",
+    blocks: [
+      {
+        list: [
+          "Bộ lọc dạng viên ở đầu màn phân tích, áp dụng ngay khi chọn (không còn nút Áp dụng lọc như HEAD 1.0). Viên đã khác mặc định được tô màu; Đặt lại đưa mọi viên về Tất cả.",
+          "Bỏ chọn hết một viên thì không còn hồ sơ nào khớp (tập rỗng), không phải Tất cả.",
+          "Kỳ báo cáo chọn theo năm và tháng phát hiện (Ngày XNKĐ). Chế độ Cùng kỳ so mỗi năm đúng dải tháng đã chọn; chế độ Cả năm tính đủ 12 tháng cho các năm trước.",
+          "Mốc T là ngày cuối tháng kết thúc kỳ, không vượt ngày chốt dữ liệu. Còn sống, tử vong, đang điều trị tính tại mốc T.",
+        ],
+      },
+      { h: "Kỳ nằm trong một năm" },
+      {
+        p: "Khi kỳ báo cáo nằm gọn trong một năm, biểu đồ ca mới và tử vong theo tuổi chuyển sang miền chồng theo tháng, xếp hạng xã vẽ bằng cột ngang, và biểu đồ xu hướng năm trùng biểu đồ tháng được ẩn. Màn hình, Excel, trình chiếu và HTML nhúng đều theo cách này. Ca tử vong thiếu ngày được ghi chú riêng.",
+      },
+    ],
+  },
+  {
+    id: "tinh-hinh-dich",
+    title: "Tình hình dịch",
+    screens: ["epi"],
+    blocks: [
+      {
+        p: "Thẻ chỉ số (lũy tích, còn sống, tử vong, ca mới, đang điều trị ARV, tải lượng virus), xu hướng theo năm hoặc tháng, cơ cấu theo giới, tuổi, đối tượng, đường lây, dân tộc, và bản đồ.",
+      },
+      { h: "Dân số theo địa bàn" },
+      {
+        list: [
+          "Tỷ lệ trên 100.000 dân dùng dân số của phạm vi đang xem. Ô Dân số nhập tay được lưu riêng cho từng phạm vi (tỉnh, xã, khu vực, bộ lọc xã); nút ↺ Mặc định trả về số có sẵn.",
+          "Phạm vi chưa có dân số thì ô tỷ lệ ghi “—”, không tính.",
+        ],
+      },
+      { h: "Chuỗi 95-95-95", tiers: ["TINH", "VIEN", "TW"] },
+      {
+        tiers: ["TINH", "VIEN", "TW"],
+        list: [
+          "Thẻ Chuỗi 95-95-95 tính từ HIV INFO sau gộp trùng, theo bộ lọc chung và tính đến ngày chốt (không theo kỳ): biết tình trạng, đang điều trị ARV, tải lượng virus dưới ngưỡng trong 12 tháng.",
+          "95 thứ nhất cần số ước tính người nhiễm HIV. Số ước tính nhập tay được lưu riêng cho từng địa bàn; Bỏ ước tính thì thẻ chỉ còn hai 95 sau.",
+          "Tệp Excel của thẻ chỉ có số tổng hợp, không có định danh.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "ban-do",
+    title: "Bản đồ và Cảnh báo dịch PHCR",
+    screens: ["epi", "quality"],
+    blocks: [
+      {
+        list: [
+          "Bản đồ có lớp Tỉnh và lớp Xã. Bấm một tỉnh hoặc xã để lọc theo đơn vị đó; bấm lại để bỏ.",
+          "Nút ⤓ Excel xuất ảnh bản đồ và bảng số theo đúng chỉ số, lớp, màu đang xem.",
+          "Nút ⧉ Chép ảnh chép ảnh bản đồ để dán vào Word, PowerPoint hay tin nhắn. Trên Ubuntu, nút chỉ hiện khi máy có wl-copy (Wayland) hoặc xclip (X11).",
+          "Viên Màu, thang chọn bảng màu, cách chia thang (chia đều, phân vị, tự nhập ngưỡng) và số mức 4–7; lưu theo tài khoản, nút Mặc định trả về như cũ. Ngưỡng tự nhập phải tăng dần.",
+        ],
+      },
+      { h: "Tầng bản đồ", tiers: ["VIEN", "TW"] },
+      {
+        tiers: ["VIEN", "TW"],
+        p: "Thanh đường dẫn trên bản đồ (ví dụ Toàn quốc › Tỉnh A) cho biết tầng đang xem; bấm một mức để quay lên, hoặc bấm ↑ Lên một tầng. Tầng được giữ khi chuyển màn. Ảnh và tệp Excel ghi đúng tầng đang xem.",
+      },
+      { h: "Cảnh báo dịch (PHCR)" },
+      {
+        list: [
+          "Bật nút ⚠ Cảnh báo dịch trên bản đồ dịch tễ. Tiêu chí theo dự thảo hướng dẫn PHCR (chưa ban hành): kết quả là tín hiệu cần xác minh thực địa, không phải kết luận có dịch.",
+          "So số ca 12 tháng gần nhất với ba giai đoạn 12 tháng trước đó (cần đủ 48 tháng dữ liệu nền).",
+          "Đỏ: đạt tiêu chí chính (vượt trung bình nền cộng 2 độ lệch chuẩn và vượt trung bình nền hơn k ca). Vàng: đạt tiêu chí bổ sung (số ca tháng T từ ngưỡng nhập theo tỉnh). Xám: không đủ 48 tháng nền.",
+          "Màu của chế độ này mang nghĩa nghiệp vụ nên không đổi được bằng viên Màu, thang.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "chat-luong",
+    title: "Chất lượng dữ liệu và gộp trùng",
+    screens: ["quality", "issues"],
+    blocks: [
+      {
+        list: [
+          "Gộp trùng 3 bước: họ tên, giới, năm sinh kèm CCCD, rồi CMND, rồi Ngày XNKĐ. Ca chính là hồ sơ có Ngày XNKĐ sớm nhất; ô trống được bổ sung từ hồ sơ đã gộp.",
+          "Nghi trùng (cùng CCCD khác người, cùng họ tên – năm sinh – giới, cờ nghi trùng của HIV INFO) chỉ được báo, không tự gộp.",
+          "15 cờ lỗi logic và các mục thiếu, sai; màn Vấn đề gom các mục cần xử lý theo mức ưu tiên.",
+        ],
+      },
+      {
+        tiers: ["XA", "TINH", "TW"],
+        list: [
+          "Bấm một mục để mở danh sách hồ sơ ở khung bên phải: tìm theo mã hoặc họ tên, chép mã hồ sơ, xuất danh sách có định danh (sau khi xác nhận).",
+          "Rà soát gộp trùng: bỏ gộp từng dòng hoặc cả nhóm rồi áp dụng; quyết định được lưu cùng bộ dữ liệu trên máy.",
+        ],
+      },
+      {
+        tiers: ["VIEN"],
+        p: "Ở tuyến Viện, định danh luôn được che và không xuất được danh sách có định danh; số liệu tổng hợp vẫn đầy đủ.",
+      },
+    ],
+  },
+  {
+    id: "bao-cao",
+    title: "Báo cáo và tệp xuất",
+    screens: ["reports"],
+    blocks: [
+      {
+        list: [
+          "Báo cáo Word, Excel theo thể thức Nghị định 30/2020, Excel các bảng, biểu đồ ra Excel, trình chiếu PowerPoint, HTML nhúng web (chỉ số tổng hợp; lưu ý ô 1–2 ca ở xã nhỏ).",
+          "Chép bảng: chép một bảng để dán vào Excel hoặc Word.",
+          "Mọi tệp xuất có trang Bộ lọc ghi tuyến, nguồn, bộ lọc và kỳ đã dùng.",
+        ],
+      },
+      { h: "Phụ lục 4 Thông tư 07/2023/TT-BYT" },
+      {
+        list: [
+          "Thẻ Phụ lục 4 – TT07 ở màn Báo cáo: chọn quý hoặc năm báo cáo, xem trước rồi xuất. Phần Khu vực theo địa chỉ chọn ở tùy chọn Đ5.",
+          "Mục thiếu cột cần thiết (ví dụ Ngày nhập liệu, Tỉnh XNKĐ) ghi “Không đủ dữ liệu”, không tính bằng 0. Kỳ bắt đầu sau ngày chốt bị từ chối.",
+          "Chỉ xuất hoặc chép khi bản xem trước khớp với lựa chọn hiện tại.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "ghep-noi",
+    title: "Ghép nối HIV INFO – HMED",
+    tiers: ["XA", "TINH", "TW"],
+    screens: ["link"],
+    blocks: [
+      {
+        list: [
+          "Ghép hồ sơ HIV INFO với bệnh nhân HMED theo 5 tầng; tầng 2–5 là nghi trùng, cần xem lại. Việc cần làm ưu tiên: đối soát tử vong, khớp nhiều, lệch trạng thái, CCCD OPC, chưa ghép được.",
+          "Bốn sổ đối soát (Excel có định danh, cần xác nhận trước khi lưu).",
+        ],
+      },
+      { tiers: ["TINH", "TW"], p: "Chuỗi 95-95-95 sau ghép nối: tính trên dữ liệu đã ghép HIV INFO với HMED." },
+      {
+        tiers: ["TW"],
+        list: [
+          "Ở tuyến Trung ương: chọn Toàn quốc hoặc một tỉnh làm phạm vi tham chiếu. Mặc định là Toàn quốc, không tự lấy tỉnh của tệp HMED.",
+          "Xuất danh sách có định danh được ghi vào nhật ký của tài khoản.",
+          "Dữ liệu cả nước lớn: lần ghép đầu có thể mất vài chục giây; cửa sổ vẫn dùng được trong lúc chờ.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "hmed",
+    title: "Phân tích HMED",
+    screens: ["hmed"],
+    blocks: [{ p: "Số liệu điều trị ARV từ các tệp HMED đã nạp: đang điều trị, mới điều trị, bỏ trị, chuyển đi, tải lượng virus, điều trị lao; có bộ lọc riêng và xuất Excel, trình chiếu." }],
+  },
+  {
+    id: "tt05",
+    title: "Thông tư 05",
+    tiers: ["TINH", "VIEN", "TW"],
+    screens: ["tt05"],
+    blocks: [
+      {
+        p: "Tổng hợp các bảng của báo cáo quý Thông tư 05 từ các tệp đã nạp. Phần Kiểm tra, đối chiếu so số đang điều trị ARV ở Bảng 4 với số đang quản lý sau ghép HIV INFO – HMED, và báo quý thiếu số (tỷ lệ để trống, không tính bằng 0).",
+      },
+    ],
+  },
+  {
+    id: "a6",
+    title: "Tử vong A6",
+    tiers: ["XA"],
+    screens: ["a6"],
+    blocks: [{ p: "Đối soát tử vong giữa Sổ A6, HIV INFO và HMED của xã: ca có trong sổ mà chưa ghi tử vong ở nguồn khác, và ngược lại. Tệp đối soát có định danh, cần xác nhận trước khi lưu." }],
+  },
+  {
+    id: "an-toan",
+    title: "An toàn dữ liệu",
+    screens: ["settings"],
+    blocks: [
+      {
+        list: [
+          "Dữ liệu lưu mã hóa theo tài khoản. HEAD tự khóa sau thời gian không dùng (chỉnh ở Cài đặt); quên mật khẩu thì mở bằng mã khôi phục.",
+          "Tệp tổng hợp (báo cáo, biểu đồ, trình chiếu, HTML nhúng, ảnh bản đồ) không có định danh.",
+          "Tệp có định danh (danh sách hồ sơ, gộp trùng, sổ đối soát) chỉ xuất sau khi xác nhận, chỉ lưu trên máy công vụ, xóa khi rà soát xong. Không gửi qua ứng dụng nhắn tin công cộng hay tải lên công cụ AI trực tuyến.",
+          "Góp ý gửi qua biểu mẫu trên trình duyệt: không ghi họ tên, mã bệnh nhân, số giấy tờ.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "su-co",
+    title: "Xử lý sự cố",
+    blocks: [
+      {
+        table: [
+          ["Tình huống", "Cách xử lý"],
+          [
+            "Số liệu ngày sai (năm phát hiện lệch, nhiều ô “không đọc được ngày”) với bộ dữ liệu nạp từ bản cũ",
+            "Bộ nạp bằng bản trước 2.0.2 giữ ngày đã đọc sai. Vào Nguồn dữ liệu, gỡ bộ HIV INFO đang dùng rồi nạp lại tệp gốc bằng bản này.",
+          ],
+          [
+            "Cửa sổ chậm hoặc như bị treo khi mở dữ liệu lớn",
+            "Từ 2.0.3, dữ liệu đã lưu được đọc ở luồng nền: khoảng 250.000 ca mất 15–20 giây, cần khoảng 2 GB RAM; cửa sổ vẫn phản hồi trong lúc chờ. Đóng bớt ứng dụng khác; đợi thanh tiến độ chạy xong, không tắt HEAD giữa chừng.",
+          ],
+          [
+            "Nạp tệp báo “Không nhận diện được Tỉnh/TP hiện tại” hoặc Xã/Phường",
+            "Tệp thiếu cột hoặc đổi tên cột. Xuất lại đúng mẫu từ HIV INFO, hoặc sửa tên cột trong tệp cho đúng tên chuẩn.",
+          ],
+          [
+            "Số liệu khác HIV INFO",
+            "HEAD loại Ca phụ, gộp trùng, áp bộ lọc chung và tính tại mốc T. Kiểm tra dòng Dữ liệu thô → sau gộp trùng và các viên lọc đang bật.",
+          ],
+          ["Không thấy nút ⧉ Chép ảnh trên Ubuntu", "Cài wl-clipboard (Wayland) hoặc xclip (X11) rồi mở lại HEAD."],
+          ["Quên mật khẩu", "Mở bằng mã khôi phục rồi đặt mật khẩu mới. Không có mã khôi phục thì chỉ còn cách đặt lại ứng dụng và nạp lại dữ liệu."],
+        ],
+      },
+    ],
+  },
+  {
+    id: "phien-ban",
+    title: "Phiên bản",
+    blocks: [
+      {
+        p: "HEAD 2.0.3: bản đồ theo tầng ở tuyến Trung ương và Viện, tự chỉnh màu và thang đo bản đồ, chép ảnh bản đồ, chuỗi 95-95-95 ở Tình hình dịch, biểu đồ theo tháng khi kỳ nằm trong một năm, ghép nối HMED ở tuyến Trung ương, đọc dữ liệu ở luồng nền, và hướng dẫn này. Bản đầy đủ ghi ở mục Giới thiệu của Cài đặt.",
+      },
+    ],
+  },
+];
+
+/** Các mục áp dụng cho tuyến: bỏ mục và đoạn có `tiers` không gồm tuyến này (không có tuyến thì giữ đoạn chung). */
+export function helpFor(tier: TierId | null): HelpSection[] {
+  const fits = (tiers?: TierId[]) => !tiers || (tier !== null && tiers.includes(tier));
+  return HELP_SECTIONS.filter((s) => fits(s.tiers)).map((s) => ({ ...s, blocks: s.blocks.filter((b) => fits(b.tiers)) }));
+}
+
+/** Mục mở đầu khi bấm F1 trên một màn. */
+export function sectionForScreen(sections: HelpSection[], screen: string | null): string {
+  return sections.find((s) => screen !== null && s.screens?.includes(screen))?.id ?? sections[0]!.id;
+}
+
+/** Toàn bộ chữ của một mục (để tìm). */
+export function sectionText(s: HelpSection): string {
+  return [s.title, ...s.blocks.flatMap((b) => [b.h ?? "", b.p ?? "", ...(b.list ?? []), ...(b.table ?? []).flat()])].join(" ");
+}

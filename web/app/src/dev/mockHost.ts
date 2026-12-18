@@ -250,7 +250,7 @@ export function mockTransport(): Transport {
 
   const methods: Record<string, (p: Record<string, unknown>) => unknown> = {
     "host.info": () => ({
-      appVersion: "2.0.2",
+      appVersion: "2.0.3",
       copyright: COPYRIGHT_NOTICE,
       authors: "Vương Đình Anh Tú",
       runtime: "trình duyệt (máy chủ giả)",

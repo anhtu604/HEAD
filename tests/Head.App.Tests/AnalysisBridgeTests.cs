@@ -2296,9 +2296,9 @@ public sealed class AnalysisBridgeTests : IDisposable
     }
 
     [Fact]
-    public void C13_AppVersionAndCopyright_MatchRelease202Spec()
+    public void C13_AppVersionAndCopyright_MatchRelease203Spec()
     {
-        Assert.Equal("2.0.2", BridgeHost.AppVersion.Split('+')[0]);
+        Assert.Equal("2.0.3", BridgeHost.AppVersion.Split('+')[0]);
         Assert.Equal(
             "© 2026 · Bản quyền thuộc Cục Phòng bệnh, với sự tham gia đóng góp của Viện Pasteur Thành phố Hồ Chí Minh, Viện Vệ sinh dịch tễ Trung ương, U.S. CDC tại Việt Nam.",
             BridgeHost.AppCopyright);
