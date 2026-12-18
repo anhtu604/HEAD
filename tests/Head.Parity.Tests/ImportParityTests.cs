@@ -298,7 +298,160 @@ public sealed class ImportParityTests
         }
     }
 
-    [Fact] public void CsvFiles() => Files("csv", ".csv", 30);
+    // LECH-38: 5 ca probe CSV trong import.oracle.json có ô ngày nên đổi sang dd/mm/yyyy (hoặc giữ chuỗi ngày sai
+    // lịch kiểu Việt Nam thay vì để V8 xoay sang m/d/yy). Mọi tệp khác (30/35) khớp 100% với SpreadsheetImport.Read.
+    private static readonly HashSet<string> DateCsvProbeFiles = new(StringComparer.Ordinal)
+    {
+        "semicolon-crlf",
+        "numbers",
+        "dates",
+        "utf16le",
+        "hivinfo-synth-600-7-utf16",
+    };
+
+    [Fact]
+    public void CsvFiles()
+    {
+        // LECH-38: giữ kiểm khớp 100% cả 35/35 tệp với import.oracle.json ở chế độ SheetJS nền (normalizeDates: false).
+        Files("csv", ".csv", 30, (data, _) => CsvReader.Read(data, normalizeDates: false));
+
+        // Đồng thời kiểm đường mặc định SpreadsheetImport.Read (LECH-38 bật): khớp 100% trên 30 tệp không chứa ngày
+        // và chuẩn hóa đúng sang dd/mm/yyyy (giữ d/m/y tiếng Việt) trên 5 tệp probe CSV chứa ngày.
+        var dir = Path.Combine(Oracle.OutDirectory(), "import");
+        var miss = new Mismatches("csv.lech38");
+        var dateChecked = 0;
+        foreach (var file in Root.GetProperty("csv").EnumerateArray())
+        {
+            var name = file[0].GetString()!;
+            var expected = file[1];
+            var data = File.ReadAllBytes(Path.Combine(dir, name + ".csv"));
+            if (!DateCsvProbeFiles.Contains(name))
+            {
+                string got;
+                try
+                {
+                    got = Show(SpreadsheetImport.Read(data, name + ".csv"));
+                }
+                catch (SpreadsheetReadException ex)
+                {
+                    got = "<lỗi " + ex.Message + ">";
+                }
+
+                if (expected.TryGetProperty("lech", out var lech))
+                {
+                    miss.Check(got.StartsWith("<lỗi ", StringComparison.Ordinal), () => $"  {name} ({lech.GetString()}): C# {got}");
+                }
+                else if (expected.TryGetProperty("error", out var error))
+                {
+                    miss.Check(got.StartsWith("<lỗi ", StringComparison.Ordinal), () => $"  {name}: C# {got}, JS lỗi {error.GetString()}");
+                }
+                else
+                {
+                    var want = Show(expected);
+                    miss.Check(got == want, () => $"  {name}:\n    C#  {got}\n    JS  {want}");
+                }
+
+                continue;
+            }
+
+            dateChecked++;
+            var table = SpreadsheetImport.Read(data, name + ".csv");
+            AssertCsvDateProbe(name, table);
+        }
+
+        miss.AssertNone();
+        Assert.Equal(DateCsvProbeFiles.Count, dateChecked);
+    }
+
+    // LECH-38: kiểm cụ thể kết quả dd/mm/yyyy (và giữ nguyên chuỗi ngày sai lịch) trên 5 ca probe CSV chứa ngày.
+    private static void AssertCsvDateProbe(string name, ImportedTable table)
+    {
+        string? Cell(int rowIndex, string column)
+        {
+            var colIndex = table.Columns.ToList().IndexOf(column);
+            Assert.True(colIndex >= 0, $"{name}: thiếu cột {column}");
+            return table.Rows[rowIndex].Values[colIndex];
+        }
+
+        switch (name)
+        {
+            case "semicolon-crlf":
+                Assert.Equal(2, table.Rows.Count);
+                Assert.Equal("An", Cell(0, "Tên"));
+                Assert.Equal("03/04/2026", Cell(0, "Ngày XN"));
+                Assert.Equal("x", Cell(0, "Ghi chú"));
+                Assert.Equal("Bình", Cell(1, "Tên"));
+                Assert.Equal("03/04/2026", Cell(1, "Ngày XN"));
+                Assert.Equal("có ; trong", Cell(1, "Ghi chú"));
+                break;
+            case "numbers":
+                Assert.Equal(2, table.Rows.Count);
+                Assert.Equal("001", Cell(0, "a"));
+                Assert.Equal("1,234", Cell(0, "b"));
+                Assert.Equal("$5", Cell(0, "c"));
+                Assert.Equal("12%", Cell(0, "d"));
+                Assert.Equal("(12)", Cell(0, "e"));
+                Assert.Equal("1e5", Cell(0, "f"));
+                Assert.Equal("Infinity", Cell(0, "g"));
+                Assert.Equal("-0", Cell(0, "h"));
+                Assert.Equal("0x1F", Cell(0, "i"));
+                Assert.Equal(".5", Cell(0, "j"));
+                Assert.Equal(" 7 ", Cell(1, "a"));
+                Assert.Equal("1.50", Cell(1, "b"));
+                Assert.Equal("+3", Cell(1, "c"));
+                Assert.Equal("1 234", Cell(1, "d"));
+                Assert.Equal("(1,000)", Cell(1, "e"));
+                Assert.Equal("5%%", Cell(1, "f"));
+                Assert.Equal("1_0", Cell(1, "g"));
+                Assert.Equal("١", Cell(1, "h"));
+                Assert.Equal("12abc", Cell(1, "i"));
+                Assert.Equal("02/01/2003", Cell(1, "j"));
+                break;
+            case "dates":
+                Assert.Equal(2, table.Rows.Count);
+                Assert.Equal("03/04/2026", Cell(0, "a"));
+                Assert.Equal("13/04/2026", Cell(0, "b"));
+                Assert.Equal("03/04/2026", Cell(0, "c"));
+                Assert.Equal("03/04/2026", Cell(0, "d"));
+                Assert.Equal("03/04/2026", Cell(0, "e"));
+                Assert.Equal("03/04/2026", Cell(0, "f"));
+                Assert.Equal("31/12/2026", Cell(0, "g"));
+                Assert.Equal("02/01/2001", Cell(0, "h"));
+                Assert.Equal("2/30/2026", Cell(1, "a"));
+                Assert.Equal("1899-12-31", Cell(1, "b"));
+                Assert.Equal("15/03/1945", Cell(1, "c"));
+                Assert.Equal("13/06/1975", Cell(1, "d"));
+                Assert.Equal("10:20", Cell(1, "e"));
+                Assert.Equal("2026", Cell(1, "f"));
+                Assert.Equal("04/2026", Cell(1, "g"));
+                Assert.Equal("Thg 4", Cell(1, "h"));
+                break;
+            case "utf16le":
+                Assert.Equal(2, table.Rows.Count);
+                Assert.Equal("An", Cell(0, "Tên"));
+                Assert.Equal("1990", Cell(0, "Năm"));
+                Assert.Equal("Bình", Cell(1, "Tên"));
+                Assert.Equal("03/04/2026", Cell(1, "Năm"));
+                break;
+            case "hivinfo-synth-600-7-utf16":
+                Assert.Equal(647, table.Rows.Count);
+                Assert.Equal("GIA-000001", Cell(0, "Mã bệnh nhân"));
+                Assert.Equal("07/06/2013", Cell(0, "Ngày XN khẳng định đầu tiên"));
+                Assert.Equal("08/08/2013", Cell(0, "Ngày điều trị ARV lần đầu"));
+                Assert.Equal("12/08/2013", Cell(0, "Ngày chuyển giám sát ca bệnh"));
+                Assert.Equal("02/05/2018", Cell(1, "Ngày XN khẳng định đầu tiên"));
+                Assert.Equal("08/12/2020", Cell(2, "Ngày XN khẳng định đầu tiên"));
+                Assert.Equal("26/10/2021", Cell(2, "Ngày điều trị ARV lần đầu"));
+                Assert.Equal("05/06/2014", Cell(3, "Ngày XN khẳng định đầu tiên"));
+                Assert.Equal("42730", Cell(13, "Ngày XN khẳng định đầu tiên"));
+                Assert.Equal("09/11/2017", Cell(13, "Ngày điều trị ARV lần đầu"));
+                Assert.Equal("31/02/2024", Cell(18, "Ngày XN khẳng định đầu tiên"));
+                break;
+            default:
+                Assert.Fail($"Ca probe CSV có ngày chưa khai báo: {name}");
+                break;
+        }
+    }
 
     private static void Dates(string name, Func<string, double> port)
     {

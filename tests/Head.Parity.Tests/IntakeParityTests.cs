@@ -4,11 +4,13 @@ using System.Text.Json.Nodes;
 using Head.Domain.Js;
 using Head.Domain.Tables;
 using Head.Engine.Columns;
+using Head.Engine.Dates;
 using Head.Engine.Geo;
 using Head.Engine.Intake;
 using Head.Engine.Quality;
 using Head.Engine.Records;
 using Head.Import;
+using Head.Import.Csv;
 
 namespace Head.Parity.Tests;
 
@@ -311,7 +313,8 @@ public sealed partial class IntakeParityTests
         miss.AssertNone();
     }
 
-    private static void CompareIntake(Mismatches miss, string where, Func<IntakeResult> run, JsonElement want)
+    private static void CompareIntake(
+        Mismatches miss, string where, Func<IntakeResult> run, JsonElement want, bool compareDedupRows = true)
     {
         IntakeResult got;
         try
@@ -339,14 +342,59 @@ public sealed partial class IntakeParityTests
         var wantDedup = want.GetProperty("dedup");
         Check(miss, where, "audit", Text(ShowAudit(got.Dedup.Audit)), Text(wantDedup.GetProperty("audit")));
         Check(miss, where, "srcs", Text(Ints(got.Dedup.Srcs)), Text(wantDedup.GetProperty("srcs")));
-        Check(miss, where, "rows",
-            Text(ShowRows(got.Columns, got.Dedup.Rows)), Text(ShowRows(got.Columns, wantDedup.GetProperty("rows"))));
+        if (compareDedupRows)
+        {
+            Check(miss, where, "rows",
+                Text(ShowRows(got.Columns, got.Dedup.Rows)), Text(ShowRows(got.Columns, wantDedup.GetProperty("rows"))));
+        }
+        else
+        {
+            CompareCsvNormalizedRows(miss, where, got, wantDedup.GetProperty("rows"));
+        }
+
         Check(miss, where, "suspect", Text(ShowSuspect(got.Suspect)), Text(want.GetProperty("suspect")));
         Check(miss, where, "cccd", Text(ShowCccd(got.Cccd)), Text(want.GetProperty("cccd")));
         CompareRecords(miss, where + " · thô", got.RawRecords, want.GetProperty("records").GetProperty("raw"));
         CompareRecords(miss, where + " · đã gộp", got.DedupedRecords, want.GetProperty("records").GetProperty("deduped"));
         Check(miss, where, "ngày chốt mặc định", Text(Day(got.DefaultCutoff)), Text(DatesToDays(JsonNode.Parse(want.GetProperty("cutoff").GetRawText()))));
         CompareQuality(miss, where, got.Columns, got.Map, got.RawRecords, DuplicateState.From(got), want.GetProperty("quality"));
+    }
+
+    private static void CompareCsvNormalizedRows(Mismatches miss, string where, IntakeResult got, JsonElement wantRows)
+    {
+        var expected = wantRows.EnumerateArray().ToArray();
+        Check(miss, where, "số dòng sau gộp trùng", got.Dedup.Rows.Count.ToString(), expected.Length.ToString());
+        var dateCols = new HashSet<string>(
+            new[] { got.Map.Dx, got.Map.Arv, got.Map.Death, got.Map.AidsDate, got.Map.TransferSurveillanceDate, got.Map.VlDate }
+                .Concat(got.Map.ArvEnd)
+                .Where(c => c.Length > 0),
+            StringComparer.Ordinal);
+        for (var r = 0; r < Math.Min(got.Dedup.Rows.Count, expected.Length); r++)
+        {
+            var row = got.Dedup.Rows[r];
+            var wantRow = expected[r];
+            for (var c = 0; c < got.Columns.Count; c++)
+            {
+                var col = got.Columns[c];
+                var gotVal = row.Has(c) ? row.Values[c] : MissingMark;
+                var wantVal = wantRow.TryGetProperty(col, out var wv) ? wv.GetString() : MissingMark;
+                if (dateCols.Contains(col))
+                {
+                    var gotDate = gotVal == MissingMark ? null : ViDateParser.Parse(gotVal);
+                    var wantDate = wantVal == MissingMark ? null : ViDateParser.Parse(wantVal);
+                    miss.Check(gotDate == wantDate, () => $"  {where} · dòng {r} cột {col}: ngày C# {gotVal} ({gotDate}) != JS {wantVal} ({wantDate})");
+                    if (gotDate is not null && gotVal is not null && gotVal.Contains('/'))
+                    {
+                        miss.Check(gotVal.Length == 10 && gotVal[2] == '/' && gotVal[5] == '/',
+                            () => $"  {where} · dòng {r} cột {col}: LECH-38 chưa về dd/mm/yyyy ({gotVal})");
+                    }
+                }
+                else
+                {
+                    miss.Check(gotVal == wantVal, () => $"  {where} · dòng {r} cột {col}: C# {gotVal} != JS {wantVal}");
+                }
+            }
+        }
     }
 
     [Fact]
@@ -404,9 +452,25 @@ public sealed partial class IntakeParityTests
         {
             var file = pair[0].GetProperty("file").GetString()!;
             var keep = pair[0].GetProperty("keepSecondary").GetBoolean();
-            var path = Path.Combine(Oracle.OutDirectory(), "pipeline", file);
-            var table = SpreadsheetImport.Read(File.ReadAllBytes(path), file);
-            CompareIntake(miss, file + (keep ? " (giữ ca phụ)" : ""), () => CaseIntake.Prepare(table, Options(keep)), pair[1]);
+            var where = file + (keep ? " (giữ ca phụ)" : "");
+            var bytes = File.ReadAllBytes(Path.Combine(Oracle.OutDirectory(), "pipeline", file));
+            if (file.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+            {
+                // LECH-38: giữ kiểm khớp 100% với pipeline.oracle.json ở chế độ SheetJS nền (normalizeDates: false).
+                var rawTable = CsvReader.Read(bytes, normalizeDates: false);
+                CompareIntake(miss, where + " (SheetJS)", () => CaseIntake.Prepare(rawTable, Options(keep)), pair[1]);
+
+                // Đường mặc định SpreadsheetImport.Read (LECH-38 bật): giữ nguyên mọi đầu ra phân tích/tổng hợp/quality,
+                // chỉ chuẩn hóa chuỗi ô ngày trong dedup.rows sang dd/mm/yyyy thay vì m/d/yy.
+                var table = SpreadsheetImport.Read(bytes, file);
+                CompareIntake(miss, where + " (LECH-38)", () => CaseIntake.Prepare(table, Options(keep)), pair[1], compareDedupRows: false);
+            }
+            else
+            {
+                var table = SpreadsheetImport.Read(bytes, file);
+                CompareIntake(miss, where, () => CaseIntake.Prepare(table, Options(keep)), pair[1]);
+            }
+
             count++;
         }
 
