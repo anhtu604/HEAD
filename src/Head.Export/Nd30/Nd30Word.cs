@@ -154,14 +154,17 @@ public static partial class Nd30Word
     public static string SubHeading(string text) => P(Run(text, 26, bold: true), new ParaStyle("left", 120, 80, 276, KeepNext: true));
 
     /// <param name="width">Bề rộng (dxa); null là <c>undefined</c> của JS (ô ngoài mảng bề rộng), ghi nguyên chữ "undefined".</param>
-    public static string Cell(IEnumerable<string> paragraphs, int? width, string? fill = null, string vAlign = "center") =>
+    /// <param name="colSpan">Số cột gộp (&gt; 1 mới phát <c>w:gridSpan</c>; mặc định 1 giữ nguyên XML NĐ30 cũ từng byte).</param>
+    public static string Cell(IEnumerable<string> paragraphs, int? width, string? fill = null, string vAlign = "center", int colSpan = 1) =>
         "<w:tc><w:tcPr>"
         + $"<w:tcW w:w=\"{(width is { } w ? w.ToString(System.Globalization.CultureInfo.InvariantCulture) : "undefined")}\" w:type=\"dxa\"/>"
+        + (colSpan > 1 ? $"<w:gridSpan w:val=\"{colSpan}\"/>" : "")
         + (fill is not null ? $"<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{fill}\"/>" : "")
         + $"<w:vAlign w:val=\"{vAlign}\"/>"
         + "</w:tcPr>" + string.Concat(paragraphs) + "</w:tc>";
 
-    public static string Cell(string paragraph, int? width, string? fill = null, string vAlign = "center") => Cell([paragraph], width, fill, vAlign);
+    public static string Cell(string paragraph, int? width, string? fill = null, string vAlign = "center", int colSpan = 1) =>
+        Cell([paragraph], width, fill, vAlign, colSpan);
 
     private static readonly string[] Sides = ["top", "left", "bottom", "right", "insideH", "insideV"];
 

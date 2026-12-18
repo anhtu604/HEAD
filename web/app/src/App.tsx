@@ -121,6 +121,7 @@ function Workspace(props: WorkspaceProps) {
       <TierPicker
         bridge={bridge}
         status={status}
+        host={props.host}
         tier={ws.tier}
         active={ws.active}
         onDataChanged={() => void ws.refresh()}

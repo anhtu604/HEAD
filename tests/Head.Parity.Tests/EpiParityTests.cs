@@ -203,7 +203,9 @@ public sealed partial class IntakeParityTests
             Check(miss, at, "bảng 13–19", Text(ShowReports(ReportTables.Quality(summary, map, ReportTables.RegionsByCommune(raw), reportState))),
                 Text(reports.GetProperty("q")));
             CompareMap(miss, at, run, records, deduped, quality, state, today);
-            CompareLists(miss, at, run, records, quality, summary.Context, state, details, tier?.Config?.AllowIdentified ?? true);
+            // LECH-22: epi.oracle.json ghi mã băm bảng HEAD 1.0 (TW không có cột Mã BN); so khớp oracle bằng cờ legacy và kiểm riêng LECH-22 ở dưới.
+            var legacyIdentified = tier?.Id != TierIds.Central && (tier?.Config?.AllowIdentified ?? true);
+            CompareLists(miss, at, run, records, quality, summary.Context, state, details, legacyIdentified);
             CompareIssues(miss, at, run, records, summary.Quality, quality, state, tier?.Config?.Thresholds);
 
             // Số liệu báo cáo NĐ30 (sau tab Vấn đề, như oracle).
@@ -219,6 +221,44 @@ public sealed partial class IntakeParityTests
             // Số liệu trang HTML nhúng và phần kiểm tra định danh (các lượt có trường embed).
             CompareEmbed(miss, at, run, records, raw, epi, quality, state, summary.Context, map, tier, vien, kvpn, today);
         }
+    }
+
+    [Fact]
+    public void Lech22_CentralTierQualityTablesIncludePatientCode()
+    {
+        // LECH-22: bảng xuất chất lượng ở tuyến Trung ương (TW) có cột "Mã BN", trong khi tuyến Viện (VIEN) không có.
+        var table = new Head.Domain.Tables.ImportedTable(
+            "Sheet1",
+            ["Mã bệnh nhân", "Họ và tên", "Năm sinh", "Giới tính", "Tỉnh/TP hiện tại", "Xã/Phường hiện tại", "Ngày XNKĐ", "Số CCCD"],
+            [
+                new Head.Domain.Tables.ImportedRow(["BN001", "Nguyễn Văn Một", "1990", "Nam", "Thành phố Hồ Chí Minh", "Phường Sài Gòn", "05/03/2024", "123"], null),
+                new Head.Domain.Tables.ImportedRow(["BN002", "Trần Thị Hai", "1992", "Nữ", "Thành phố Hồ Chí Minh", "Phường Sài Gòn", "10/06/2024", "079192000002"], null),
+                new Head.Domain.Tables.ImportedRow(["BN003", "Trần Thị Hai", "1992", "Nữ", "Thành phố Hồ Chí Minh", "Phường Sài Gòn", "10/06/2024", "079192000002"], null),
+            ]);
+        var exportDate = new DateOnly(2026, 12, 17);
+        var intake = CaseIntake.Prepare(table, new IntakeOptions(exportDate, 2026));
+        var state = DuplicateState.From(intake);
+        var details = DuplicateDetails.From(intake);
+        var flags = new LogicFlags(intake.Columns, intake.Map, exportDate, 2026);
+        var quality = new QualityAggregator(intake.Columns, intake.Map, flags);
+        var period = new ReportPeriod(2024, 2026, 1, 12, PeriodComparison.Full);
+        var records = new FilteredRecords(
+            intake.DedupedRecords, intake.RawRecords, intake.SecondaryRecords,
+            new CaseFilter(new Dictionary<string, IReadOnlySet<string>>()), period, exportDate);
+        var ctx = QualityContext.Create(records.Cutoff, records.Period, exportDate);
+        var dupItem = quality.ListItems(ctx, state).First(i => i.Id == "dup");
+        var dupRows = QualityAggregator.Select(dupItem, records, ctx, state);
+        Assert.NotEmpty(dupRows);
+
+        var tw = new Tier(TierIds.Central, new TierArea());
+        var vien = new Tier(TierIds.Institute, new TierArea(Institute: "IPHCM"));
+        var twTable = quality.Table(dupItem, dupRows, state, details, identified: tw.Config!.AllowIdentified);
+        var vienTable = quality.Table(dupItem, dupRows, state, details, identified: vien.Config!.AllowIdentified);
+
+        Assert.True(twTable.PatientCode);
+        Assert.Contains("Mã BN", twTable.Headers);
+        Assert.False(vienTable.PatientCode);
+        Assert.DoesNotContain("Mã BN", vienTable.Headers);
     }
 
     [Fact]

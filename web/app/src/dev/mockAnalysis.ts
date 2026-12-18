@@ -1,7 +1,21 @@
 // Kết quả analysis.run bịa cho máy chủ giả khi phát triển (không có trong bản dựng). Số liệu theo concept, co giãn theo
 // bộ lọc để thấy giao diện đổi; tên xã, tỉnh đều bịa.
-import type { AnalysisQuery, AnalysisResult, CompareBlock, Count, EpiChart, EpiChartId, FilterKey, FilterOption, KvpnInputs } from "../work/analysis";
+import type {
+  AnalysisQuery,
+  AnalysisResult,
+  CompareBlock,
+  Count,
+  EpiChart,
+  EpiChartId,
+  FilterKey,
+  FilterOption,
+  FunnelStep,
+  KpiAvailability,
+  KpiFieldAvailability,
+  KvpnInputs,
+} from "../work/analysis";
 import type { MapData, MapScale, MapShapes } from "../work/communeMap";
+import type { PhcrParams } from "../work/issues";
 
 const COMMUNES = ["Phường An Lạc", "Phường Tân Phú", "Xã Bình Minh", "Phường Hòa Bình", "Xã Long Thạnh", "Xã Phước Hòa", "Phường Phú Lợi", "Xã Thạnh Mỹ", "Xã Đông Hưng", "Phường Bến Gỗ", "Xã Mỹ Lộc"];
 const ALIVE = [612, 548, 497, 431, 388, 352, 309, 287, 244, 198, 121];
@@ -23,17 +37,43 @@ function mockXnnm(period: { y1: number; y2: number }, k: number) {
   return { years: `${period.y1}–${period.y2}`, steps: counts(XNNM_STEPS, k), byYear };
 }
 
+function mockAvailability(missingCols: Set<string>): KpiAvailability {
+  const hasDx = !missingCols.has("dx");
+  const hasDeath = !missingCols.has("death");
+  const hasLife = hasDeath || !missingCols.has("status");
+  const hasArv = !missingCols.has("arv");
+  const hasCommune = !missingCols.has("commune");
+  const check = (...reqs: [boolean, string][]): KpiFieldAvailability => {
+    const missing = reqs.filter(([ok]) => !ok).map(([, label]) => label);
+    return { available: missing.length === 0, missing };
+  };
+  return {
+    total: check([hasDx, "Ngày XNKĐ"]),
+    alive: check([hasDx, "Ngày XNKĐ"], [hasLife, "Ngày tử vong hoặc Trạng thái người nhiễm"]),
+    dead: check([hasDx, "Ngày XNKĐ"], [hasDeath, "Ngày tử vong"]),
+    ratio: check([hasDx, "Ngày XNKĐ"], [hasDeath, "Ngày tử vong"]),
+    periodNew: check([hasDx, "Ngày XNKĐ"]),
+    periodDeaths: check([hasDx, "Ngày XNKĐ"], [hasDeath, "Ngày tử vong"]),
+    onArt: check([hasDx, "Ngày XNKĐ"], [hasArv, "Ngày điều trị ARV"], [hasLife, "Ngày tử vong hoặc Trạng thái người nhiễm"]),
+    population: check([hasDx, "Ngày XNKĐ"], [hasLife, "Ngày tử vong hoặc Trạng thái người nhiễm"]),
+    places: check([hasDx, "Ngày XNKĐ"], [hasCommune, "Xã/Phường hiện tại"]),
+  };
+}
+
 export function mockAnalysis(
   q: Partial<AnalysisQuery>,
   tier: { id: string; area: Record<string, string | null> } | null,
   dataset: { fileName: string; exportDate: string; rowCount: number },
   kvpn?: KvpnInputs,
+  missingCols: Set<string> = new Set(),
+  popOverrides?: ReadonlyMap<string, number>,
+  phcr?: PhcrParams,
 ): AnalysisResult {
   const filter = q.filter ?? {};
   const province = tier?.area.provinceName ?? "Tỉnh An Hòa";
   const keys = Object.keys(filter) as FilterKey[];
   // Mỗi bộ lọc đang dùng giảm số liệu một nửa; ngày chốt sớm hơn giảm thêm.
-  let k = keys.reduce((s, key) => s * (key === "communeKey" ? (filter.communeKey?.length ?? 1) * 0.1 : 0.5), 1);
+  let k = keys.reduce((s, key) => s * (filter[key]?.length === 0 ? 0 : key === "communeKey" ? (filter.communeKey?.length ?? 1) * 0.1 : 0.5), 1);
   if (tier?.id === "XA") k *= 0.08;
   const cutoff = q.cutoff ?? "2026-11-30";
   if (cutoff < "2026-01-01") k *= 0.85;
@@ -51,7 +91,24 @@ export function mockAnalysis(
   const periodNew = yearRows.reduce((s, y) => s + y.newCases, 0);
   const alive = scale(6035, k);
   const dead = scale(2179, k);
+  const total = alive + dead;
   const xa = tier?.id === "XA";
+  const availability = mockAvailability(missingCols);
+  const secondaryCount = scale(37, k);
+  const dedupTotal = scale(312, k);
+  const missingDx = scale(9, k);
+  const outOfCutoff = scale(18, k);
+  const readCount = total + missingDx + outOfCutoff + dedupTotal + secondaryCount;
+  const funnel: FunnelStep[] = [
+    { id: "funnel.read", label: "Dòng trong phạm vi", title: "Số dòng trong phạm vi", count: readCount, kind: "read" },
+    { id: "funnel.secondary", label: "Bỏ ca phụ", title: "Ca phụ đã loại", count: secondaryCount, kind: "drop" },
+    { id: "funnel.dedup", label: "Gộp trùng", title: "Bản ghi trùng đã gộp", count: dedupTotal, kind: "drop" },
+    { id: "funnel.missingDx", label: "Thiếu/sai ngày XNKĐ", title: "Thiếu/sai ngày XNKĐ", count: missingDx, kind: "drop" },
+    { id: "funnel.outOfCutoff", label: "Ngoài kỳ, ngày chốt", title: "Ngoài kỳ, sau ngày chốt", count: outOfCutoff, kind: "drop" },
+    { id: "funnel.counted", label: "Số tính", title: "Số hồ sơ tính (lũy tích)", count: total, kind: "result" },
+  ];
+  const communeCount = k === 0 ? 0 : (filter.communeKey?.length ?? (xa ? 1 : COMMUNES.length));
+  const unmapped = xa ? 0 : scale(37, k);
 
   const options: AnalysisResult["filters"]["options"] = {};
   if (!xa) {
@@ -63,10 +120,36 @@ export function mockAnalysis(
   options.sex = opts(["Nam", "Nữ"]);
   options.age = opts(["<15", "15–19", "20–24", "25–49", "50+"]);
   options.risk = opts(["Nghiện chích ma túy", "Phụ nữ bán dâm", "MSM", "Vợ/chồng/bạn tình của người nhiễm", "Khác", "Không rõ"]);
+  if (!missingCols.has("route")) options.route = opts(["Tình dục", "Đường máu", "Mẹ truyền sang con", "Không rõ"]);
+  if (!missingCols.has("ethnicity")) options.ethnicity = opts(["Kinh", "Dân tộc thiểu số", "Ba Na", "Chăm", "Hoa", "Khmer", "Tày", "Không rõ"]);
+  if (!missingCols.has("status") || !missingCols.has("death")) options.lifeStatus = opts(["Còn sống", "Tử vong", "Tử vong không rõ ngày"]);
+  if (!missingCols.has("artStatus")) options.artStatus = opts(["Đang điều trị", "Bỏ trị", "Chưa điều trị", "Chuyển đi", "Tử vong"]);
+  if (!missingCols.has("aids")) options.aids = opts(["Có AIDS", "Không ghi nhận AIDS"]);
+  if (!missingCols.has("diagnosisFacility")) {
+    options.diagnosisFacility = opts(["CDC tỉnh An Hòa", "Bệnh viện Đa khoa tỉnh", "Bệnh viện Nhiệt đới", "TTYT Long Thạnh", "Không rõ"]);
+  }
+  if (!missingCols.has("treatmentFacility")) {
+    options.treatmentFacility = opts(["OPC An Lạc", "OPC Bình Minh", "OPC Hòa Bình", "OPC Long Thạnh", "Không rõ"]);
+  }
+
+  const popProvinces =
+    filter.province && filter.province.length > 0
+      ? [...filter.province].sort()
+      : tier?.id === "VIEN" || tier?.id === "TW"
+        ? ["Thành phố Hải Đông", "Tỉnh An Hòa", "Tỉnh Bình Sơn"]
+        : [province];
+  const subProvince = xa || filter.communeKey !== undefined || filter.region !== undefined;
+  const popKey = subProvince
+    ? JSON.stringify([tier?.id, tier?.area, popProvinces, filter.region?.slice().sort(), filter.communeKey?.slice().sort()])
+    : popProvinces.join("|");
+  const popDefault = subProvince ? 0 : popProvinces.length * 3_000_000;
+  const overridden = Boolean(popOverrides?.has(popKey));
+  const popValue = overridden ? popOverrides!.get(popKey)! : popDefault;
+  const populationInfo = { key: popKey, default: popDefault, value: popValue, overridden, missing: [] as string[], subProvince };
 
   return {
     dataset,
-    inScope: scale(8214, k),
+    inScope: scale(8214, xa ? 0.08 : 1),
     cutoff,
     defaultCutoff: "2026-11-30",
     lifeCutoff: cutoff,
@@ -78,20 +161,35 @@ export function mockAnalysis(
     dataYears: Array.from({ length: 34 }, (_, i) => 1993 + i),
     filters: { options, applied: filter },
     epi: {
-      total: alive + dead,
+      total,
       alive,
-      dead,
+      dead: availability.dead.available ? dead : 0,
       unknownDeath: 0,
-      ratio: dead ? (alive / dead).toFixed(2).replace(".", ",") : "–",
-      onArt: scale(5275, k),
+      ratio: availability.ratio.available && dead ? (alive / dead).toFixed(2).replace(".", ",") : "–",
+      onArt: availability.onArt.available ? scale(5275, k) : 0,
+      communeCount,
+      unmapped,
+      availability,
+      funnel,
       notes: scale(37, k) > 0 ? `${scale(37, k)} ca chưa xác định ARV tại mốc báo cáo` : "",
       firstYear: 1993,
-      population: xa || filter.communeKey ? null : { value: 3_000_000, perHundredK: (alive / 3_000_000) * 100_000 },
+      population:
+        overridden || !subProvince
+          ? {
+              value: popValue,
+              perHundredK: (alive / popValue) * 100_000,
+              key: popKey,
+              default: popDefault,
+              overridden,
+              missing: [],
+            }
+          : null,
+      populationInfo,
       periodNew,
-      periodDeaths: yearRows.reduce((s, y) => s + y.deaths, 0),
-      change: yearRows.length >= 2 ? { year: yearRows.at(-1)!.year, previous: yearRows.at(-2)!.year, percent: (yearRows.at(-1)!.newCases / Math.max(1, yearRows.at(-2)!.newCases) - 1) * 100 } : null,
+      periodDeaths: availability.periodDeaths.available ? yearRows.reduce((s, y) => s + y.deaths, 0) : 0,
+      change: yearRows.length >= 2 && k > 0 ? { year: yearRows.at(-1)!.year, previous: yearRows.at(-2)!.year, percent: (yearRows.at(-1)!.newCases / Math.max(1, yearRows.at(-2)!.newCases) - 1) * 100 } : null,
       years: yearRows,
-      communes: xa ? [] : COMMUNES.map((c, i) => ({ key: `${province}|${c}`, name: c, province, total: scale(ALIVE[i]! * 1.36, k), alive: scale(ALIVE[i]!, k), dead: scale(ALIVE[i]! * 0.36, k) })),
+      communes: xa || k === 0 ? [] : COMMUNES.map((c, i) => ({ key: `${province}|${c}`, name: c, province, total: scale(ALIVE[i]! * 1.36, k), alive: scale(ALIVE[i]!, k), dead: scale(ALIVE[i]! * 0.36, k) })),
       bench: xa ? { label: province, total: 8214, alive: 6035, dead: 2179 } : null,
       newAge: counts([["<15", 8], ["15–19", 21], ["20–24", 61], ["25–49", 264], ["50+", 58]], (k * periodNew) / 412),
       newSex: counts([["Nam", 294], ["Nữ", 118]], (k * periodNew) / 412),
@@ -100,7 +198,7 @@ export function mockAnalysis(
       pyramid: [["<18", 21, 14], ["18–29", 402, 141], ["30–44", 1810, 688], ["45–59", 1688, 771], ["60–74", 284, 164], ["75+", 31, 21]].map(([label, m, f]) => ({ label: String(label), male: scale(Number(m), k), female: scale(Number(f), k), unknown: 0 })),
       ethnicity: counts([["Kinh", 5402], ["Khmer", 318], ["Hoa", 164], ["Chăm", 41], ["Không rõ", 72], ["Tày", 38], ["Nùng", 21], ["Mường", 17], ["Thái", 12], ["Ê Đê", 9], ["Gia Rai", 6], ["Ba Na", 4], ["Xơ Đăng", 2]], k),
       provinces:
-        tier?.id === "VIEN" || tier?.id === "TW"
+        (tier?.id === "VIEN" || tier?.id === "TW") && k > 0
           ? PROVINCES.map((name, i) => ({ key: name, name, province: "", total: scale(PROV_ALIVE[i]! * 1.4, k), alive: scale(PROV_ALIVE[i]!, k), dead: scale(PROV_ALIVE[i]! * 0.4, k) }))
           : [],
       charts: mockCharts(yearRows, k, tier?.id ?? "TINH", period),
@@ -182,7 +280,7 @@ export function mockAnalysis(
         .sort((a, b) => b.flagged - a.flagged || b.alive - a.alive)
         .slice(0, 10),
     },
-    map: mockMap(mapProvinces(tier?.id, filter.province, province), k, filter.communeKey, cutoff),
+    map: mockMap(mapProvinces(tier?.id, filter.province, province), k, filter.communeKey, cutoff, phcr),
   };
 }
 
@@ -390,14 +488,15 @@ const QUALITY_FIELDS: [string, string, number][] = [
   ["flag", "Có cờ lỗi logic hoặc trùng", 0.14],
 ];
 
-/** Số liệu bản đồ bịa theo xã (11 xã mỗi tỉnh); bản đồ từ 2 tỉnh có lớp tỉnh: tổng các xã cộng hồ sơ chưa ghép được xã. */
-function mockMap(places: { key: string; names: string[] }, k: number, communeKeys: string[] | undefined, cutoff: string): MapData {
+/** Số liệu bản đồ bịa theo xã (11 xã mỗi tỉnh); bản đồ từ 2 tỉnh có lớp tỉnh: tổng các xã cộng hồ sơ chưa ghép được xã. PHCR tính trên toàn bộ xã. */
+function mockMap(places: { key: string; names: string[] }, k: number, communeKeys: string[] | undefined, cutoff: string, phcr?: PhcrParams): MapData {
   const { key, names } = places;
   const weight = names.map((n) => (PROV_ALIVE[Math.max(0, PROVINCES.indexOf(n))] ?? 1) / PROV_ALIVE[0]!);
-  const units = names.flatMap((prov, p) => COMMUNES.map((c, n) => ({ p, n, key: `${prov}|${c}`, alive: ALIVE[n]! * weight[p]! })));
+  const units = names.flatMap((prov, p) => COMMUNES.map((c, n) => ({ prov, p, n, key: `${prov}|${c}`, alive: ALIVE[n]! * weight[p]! })));
   const keys = units.map((u) => [u.key]);
-  const inFilter = units.map((u) => !communeKeys || communeKeys.length === 0 || communeKeys.includes(u.key));
-  const per = (f: number) => units.map((u, i) => (inFilter[i] ? Math.round(u.alive * f * Math.max(k, 0.05)) : null));
+  const inFilter = units.map((u) => !communeKeys || communeKeys.includes(u.key));
+  const sampleFactor = k === 0 ? 0 : Math.max(k, 0.05);
+  const per = (f: number) => units.map((u, i) => (inFilter[i] ? Math.round(u.alive * f * sampleFactor) : null));
   const counts = (id: string, label: string, values: (number | null)[]) => ({
     id,
     label,
@@ -408,17 +507,78 @@ function mockMap(places: { key: string; names: string[] }, k: number, communeKey
   const arv = (n: number) => 62 + ((n * 7) % 35);
   const metrics = EPI_METRICS.map(([id, label, f]) =>
     id === "arvPct"
-      ? { id, label, kind: "percent" as const, values: units.map((u, i) => (inFilter[i] ? arv(u.n) : null)) }
+      ? { id, label, kind: "percent" as const, values: units.map((u, i) => (inFilter[i] && sampleFactor > 0 ? arv(u.n) : null)) }
       : counts(id, label, per(f)),
   );
   const fields = QUALITY_FIELDS.map(([id, label, f]) => {
-    const den = units.map((u, i) => (inFilter[i] ? Math.round(u.alive * Math.max(k, 0.05)) : 0));
+    const den = units.map((u, i) => (inFilter[i] ? Math.round(u.alive * sampleFactor) : 0));
     const bad = den.map((d, i) => Math.round(d * f * (0.3 + (((units[i]!.n + units[i]!.p * 5) * 37) % 17) / 10)));
     return { id, label, available: true, values: den.map((d, i) => (inFilter[i] && d > 0 ? (100 * bad[i]!) / d : null)), denominators: den, bad };
   });
   const unmatched = Math.round(37 * k * names.length);
   const common = { key, provinces: names, unmatched, latest: cutoff, inFilter, communeKeys: keys };
-  if (names.length < 2) return { epi: { ...common, metrics }, quality: { ...common, fields } };
+
+  const evalYm = phcr?.evalMonth || cutoff.slice(0, 7);
+  const [yy, mm] = evalYm.split("-").map(Number);
+  const evalMonth = `${String(mm).padStart(2, "0")}/${yy}`;
+  const aStart = new Date(Date.UTC(yy!, (mm ?? 1) - 1 - 47, 1));
+  const windowAStart = `${String(aStart.getUTCMonth() + 1).padStart(2, "0")}/${aStart.getUTCFullYear()}`;
+  const excessOverMean = phcr?.minExcess ?? 2;
+  const sdLabel = phcr?.sdMode === "population" ? "SD tổng thể (n)" : "SD mẫu (n−1)";
+  const hasSufficientBaseline = cutoff >= "2024-01-01";
+  const phcrNoBaseDemo = typeof location !== "undefined" && new URLSearchParams(location.search).get("phcrNoBase") === "1";
+
+  const phcrUnits = units.map((u) => {
+    const provKey = u.prov.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/^(?:tinh|thanh pho|tp\.?)\s+/, "").trim();
+    const minMonthly = phcr?.minMonthlyByProvince && provKey in phcr.minMonthlyByProvince ? (phcr.minMonthlyByProvince[provKey] ?? null) : 3;
+    const isRed = hasSufficientBaseline && u.n === 0;
+    const isYellow = !isRed && minMonthly !== null && u.n === 2;
+    const isNoBase = !hasSufficientBaseline || (phcrNoBaseDemo && (u.n === 4 || u.n === 9));
+    const a = isRed ? 5 : isYellow ? 3 : Math.max(1, Math.round(u.alive * 0.03 * k));
+    const b = isRed ? 6 : isYellow ? 4 : Math.max(1, Math.round(u.alive * 0.032 * k));
+    const c = isRed ? 8 : isYellow ? 3 : Math.max(1, Math.round(u.alive * 0.034 * k));
+    const mean = (a + b + c) / 3;
+    const varSum = (a - mean) ** 2 + (b - mean) ** 2 + (c - mean) ** 2;
+    const sd = Math.sqrt(varSum / (phcr?.sdMode === "population" ? 3 : 2));
+    const threshold = mean + 2 * sd;
+    const meanPlusK = mean + excessOverMean;
+    const x = isRed ? 14 : isYellow ? 5 : Math.round(mean);
+    const monthT = isRed ? 2 : isYellow ? Math.max(3, minMonthly ?? 3) : 1;
+    const level: "red" | "yellow" | "ok" | "noBase" = isRed ? "red" : isYellow ? "yellow" : isNoBase ? "noBase" : "ok";
+    const criteriaStatus = isRed ? "Chính" : isYellow ? "Bổ sung" : isNoBase ? "Không đủ nền" : "Không";
+    return {
+      level,
+      a,
+      b,
+      c,
+      x,
+      mean,
+      sd,
+      threshold,
+      meanPlusK,
+      excess: x - mean,
+      monthT,
+      minMonthly,
+      primaryMet: isRed,
+      supplementMet: isYellow || (isRed && minMonthly !== null && monthT >= minMonthly),
+      criteriaStatus,
+    };
+  });
+
+  const phcrBlock = {
+    evalMonth,
+    evalYm,
+    windowAStart,
+    sdLabel,
+    excessOverMean,
+    hasSufficientBaseline,
+    baselineMessage: hasSufficientBaseline ? "" : `Không đủ 48 tháng dữ liệu nền (cần từ ${windowAStart})`,
+    red: phcrUnits.filter((u, i) => inFilter[i] && u.level === "red").length,
+    yellow: phcrUnits.filter((u, i) => inFilter[i] && u.level === "yellow").length,
+    units: phcrUnits,
+  };
+
+  if (names.length < 2) return { epi: { ...common, metrics, phcr: phcrBlock }, quality: { ...common, fields } };
 
   // Lớp tỉnh: tổng các xã của tỉnh, cộng 3% hồ sơ chưa ghép được xã; 12 hồ sơ (theo k) chưa rõ tỉnh.
   const provIn = names.map((_, p) => units.some((u, i) => u.p === p && inFilter[i]));
@@ -436,7 +596,7 @@ function mockMap(places: { key: string; names: string[] }, k: number, communeKey
     return { ...f, values: den.map((d, p) => (provIn[p] && d > 0 ? (100 * bad[p]!) / d : null)), denominators: den, bad };
   });
   return {
-    epi: { ...common, metrics, byProvince: { ...layer, metrics: provMetrics } },
+    epi: { ...common, metrics, phcr: phcrBlock, byProvince: { ...layer, metrics: provMetrics } },
     quality: { ...common, fields, byProvince: { ...layer, fields: provFields } },
   };
 }

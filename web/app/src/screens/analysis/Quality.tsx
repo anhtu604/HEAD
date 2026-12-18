@@ -1,5 +1,5 @@
 // Màn Chất lượng dữ liệu (concept đã duyệt 12/12/2026): hồ sơ không có vấn đề, gộp trùng, CCCD, thiếu thông tin, cờ lỗi
-// logic, xét nghiệm nhiễm mới, bản đồ chất lượng theo xã. Ở tuyến xã và tỉnh, bấm một mục có hồ sơ để mở danh sách hồ sơ;
+// logic, xét nghiệm nhiễm mới, bản đồ chất lượng theo xã. Ở tuyến xã, tỉnh và Trung ương, bấm một mục có hồ sơ để mở danh sách hồ sơ;
 // cuối màn có thẻ xuất danh sách chất lượng dữ liệu và danh sách gộp trùng (có định danh). Từ 15/12/2026 (concept
 // docs/concept/ChatLuongDot1.html) có thêm các mục còn lại của tab Chất lượng HEAD 1.0: cảnh báo cột ngày, nghi trùng theo cờ
 // HIV INFO, số hồ sơ có cờ, thời gian chuyển GSCB (D), B1–B4 của xét nghiệm nhiễm mới, 10 xã nhiều vấn đề nhất (C1).
@@ -10,15 +10,16 @@ import { Meter, Ring } from "../../ui/charts";
 import { Card, Segmented } from "../../ui/controls";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
 import { percent, setFilter, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
-import { toggleCommune } from "../../work/communeMap";
+import { DEFAULT_MAP_LAYER, toggleCommune, type MapLayer } from "../../work/communeMap";
 import { qualityTint, sitePivot, xnnmSteps } from "../../work/quality";
 import { canListRecords } from "../../work/records";
-import { datedFileName } from "../../work/reports";
+import { datedFileName, type ChartExportId } from "../../work/reports";
 import { formatNumber, type TierSelection } from "../../work/work";
+import { ChartExcelButton, ChartExportToast, useChartExport } from "./ChartExcelButton";
+import { CompareCard } from "./CompareCard";
 import { ConfirmDialog, DedupPanel } from "./DedupPanel";
 import { ExportCard, ExportStatus, useExport } from "./ExportCard";
 import { QualityMapCards } from "./MapCards";
-import type { MapLayer } from "../../work/communeMap";
 import { RecordsPanel } from "./RecordsPanel";
 
 /** Mở danh sách hồ sơ của một mục; null khi tuyến không được xem danh sách. */
@@ -52,12 +53,21 @@ type Props = {
   mapField: string;
   onMapField: (id: string) => void;
   /** Lớp của bản đồ nhiều tỉnh (giữ ở AppShell, nhớ ở prefs ui.mapLayer). */
-  layer: MapLayer;
-  onLayer: (layer: MapLayer) => void;
+  layer?: MapLayer;
+  onLayer?: (layer: MapLayer) => void;
 };
 
-export function Quality({ bridge, result, tier, query, update, refresh, mapField, onMapField, layer, onLayer }: Props) {
+export function Quality({ bridge, result, tier, query, update, refresh, mapField, onMapField, layer = DEFAULT_MAP_LAYER, onLayer = () => {} }: Props) {
   const q = result.quality;
+  const chartExport = useChartExport(bridge);
+  const excel = (id: ChartExportId) => (
+    <ChartExcelButton
+      chartId={id}
+      busy={chartExport.state.busy === id}
+      disabled={chartExport.state.busy !== null}
+      onClick={() => chartExport.exportChart(id, query)}
+    />
+  );
   const [listed, setListed] = useState<string | null>(null);
   const [review, setReview] = useState(false);
   const [undo, setUndo] = useState<"ask" | "busy" | null>(null);
@@ -168,11 +178,16 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <MissingCard result={result} open={open} />
         <DedupCard result={result} open={open} onReview={() => setReview(true)} />
-        {tier.id === "TW" || tier.id === "VIEN" ? <DedupStepsCard result={result} /> : null}
+        {!canListRecords(tier.id) ? <DedupStepsCard result={result} /> : null}
       </div>
       <div className="grid items-start gap-[18px] min-[1180px]:grid-cols-12">
         <LogicCard result={result} open={open} />
-        <TransferCard result={result} open={open} />
+        <div className="flex flex-col gap-[18px] min-[1180px]:col-span-5">
+          <TransferCard result={result} open={open} />
+          {tier.id !== "XA" ? (
+            <CompareCard bridge={bridge} compare={result.epi.compare} lifeCutoff={result.lifeCutoff} onSaved={refresh} excel={excel("kvpnChart")} />
+          ) : null}
+        </div>
       </div>
 
       <h2 className="mt-2.5 flex flex-wrap items-baseline gap-x-2.5 text-title2 font-semibold">
@@ -180,7 +195,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
         <span className="text-callout font-normal text-muted">ca mới sau gộp trùng, theo Bộ lọc chung</span>
       </h2>
       <div className="grid items-start gap-[18px] min-[1180px]:grid-cols-12">
-        <XnnmCard result={result} />
+        <XnnmCard result={result} excel={excel("qualityRecentChart")} />
         <RecentCard result={result} open={open} />
         <SitesCard result={result} />
       </div>
@@ -195,6 +210,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
           canFilter={tier.id !== "XA"}
           fieldId={mapField}
           onField={onMapField}
+          exporter={chartExport}
           layer={layer}
           onLayer={onLayer}
         />
@@ -216,6 +232,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
       {listed && open ? (
         <RecordsPanel bridge={bridge} query={query} cutoff={result.cutoff} item={listed} onItem={setListed} onClose={() => setListed(null)} />
       ) : null}
+      <ChartExportToast state={chartExport.state} onDismiss={chartExport.dismiss} />
     </>
   );
 }
@@ -351,7 +368,7 @@ function DedupCard({ result, open, onReview }: { result: AnalysisResult; open: O
   );
 }
 
-/** Gộp trùng theo bước (tuyến Viện, Trung ương: bảng số luôn hiện, như chế độ che định danh của HEAD 1.0). */
+/** Gộp trùng theo bước (tuyến Viện: bảng số luôn hiện, như chế độ che định danh của HEAD 1.0). */
 function DedupStepsCard({ result }: { result: AnalysisResult }) {
   const d = result.quality.dedup;
   const rows = DEDUP_STEPS.map((s) => {
@@ -476,14 +493,23 @@ function YearPick({ years, value, onChange }: { years: number[]; value: number |
   );
 }
 
-function XnnmCard({ result }: { result: AnalysisResult }) {
+function XnnmCard({ result, excel }: { result: AnalysisResult; excel?: ReactNode }) {
   const x = result.quality.xnnm;
   const [year, setYear] = useState<number | null>(null);
   const years = x?.byYear.map((y) => y.year) ?? [];
   const shown = year !== null && years.includes(year) ? year : null;
   const steps = x ? xnnmSteps(x, shown) : [];
   return (
-    <Card title="Tình hình thực hiện XNNM" className="min-[1180px]:col-span-7" aside={<YearPick years={years} value={shown} onChange={setYear} />}>
+    <Card
+      title="Tình hình thực hiện XNNM"
+      className="min-[1180px]:col-span-7"
+      aside={
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <YearPick years={years} value={shown} onChange={setYear} />
+          {x !== null ? excel : null}
+        </div>
+      }
+    >
       {x === null ? (
         <span className="text-body text-muted">Tệp không có các cột xét nghiệm nhiễm mới.</span>
       ) : (
@@ -520,7 +546,7 @@ function TransferCard({ result, open }: { result: AnalysisResult; open: Open }) 
   const colors = ["var(--color-s-a)", "var(--color-s-c)", "var(--color-r3)", "var(--color-r5)"];
   const known = t ? t.counts.reduce((a, b) => a + b, 0) : 0;
   return (
-    <Card title="Thời gian chuyển GSCB" className="min-[1180px]:col-span-5">
+    <Card title="Thời gian chuyển GSCB">
       {t === null ? (
         <span className="text-body text-muted">Tệp không có cột Ngày chuyển GSCB hoặc Ngày XNKĐ.</span>
       ) : (

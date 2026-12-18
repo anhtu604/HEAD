@@ -9,6 +9,7 @@ using Head.Engine.Epi;
 using Head.Engine.Filters;
 using Head.Engine.Geo;
 using Head.Engine.Intake;
+using Head.Engine.Issues;
 using Head.Engine.Quality;
 using Head.Engine.Records;
 using Head.Engine.Reports;
@@ -26,7 +27,11 @@ internal sealed record LoadedAnalysis(
     long DatasetId, int Year, DatasetInfo Info, Tier? Tier, IntakeResult Intake, DuplicateState State, DuplicateDetails Details,
     QualityAggregator Quality,
     EpiAggregator Epi, IReadOnlyList<CaseRecord> Scoped, IReadOnlyList<int> DataYears,
-    Func<CaseRecord, bool> InScope, Func<CaseRecord, bool> InBench, string Stamp);
+    Func<CaseRecord, bool> InScope, Func<CaseRecord, bool> InBench,
+    IReadOnlyDictionary<string, AdvancedFilterOptions> AdvancedFilters, string Stamp);
+
+/// <summary>Kết quả nạp vừa tính lúc nhập tệp, giữ trong bộ nhớ đệm của phiên cho lần phân tích đầu.</summary>
+internal sealed record AdoptedIntake(long DatasetId, int Year, IntakeResult Intake);
 
 /// <summary>
 /// <c>analysis.run</c>: phân tích bộ HIV INFO đang dùng theo tuyến, bộ lọc chung, kỳ báo cáo và ngày chốt, cho màn Tình
@@ -49,77 +54,84 @@ internal sealed partial class AnalysisBridge
     private static readonly string[] CascadeLabels =
         ["Ca mới có ngày XNKĐ", "Đồng ý làm XN nhiễm mới", "Có kết quả XN nhanh", "XN nhanh: nhiễm mới", "Kết luận nhiễm mới"];
 
-    private readonly SessionManager session;
+    private readonly SessionScope scope;
     private readonly TimeProvider time;
-    private readonly object gate = new();
-    private LoadedAnalysis? loaded;
+    private readonly SessionCache<LoadedAnalysis> loaded;
 
     // Kết quả nạp vừa tính khi nhập tệp (cùng bảng với dòng gốc đã lưu): lần phân tích đầu dùng luôn, khỏi đọc lại CSDL
     // và chạy lại các bước nạp.
-    private (long DatasetId, int Year, IntakeResult Intake)? adopted;
+    private readonly SessionCache<AdoptedIntake> adopted;
 
     public AnalysisBridge(SessionManager session, TimeProvider? clock = null)
     {
-        this.session = session;
+        scope = SessionScope.For(session);
         time = clock ?? TimeProvider.System;
-        session.Locked += _ =>
-        {
-            Forget();
-            ForgetHeaders();
-        };
+        loaded = new SessionCache<LoadedAnalysis>(scope);
+        adopted = new SessionCache<AdoptedIntake>(scope);
+        nd30Headers = new SessionCache<IReadOnlyDictionary<string, Nd30Header>>(scope);
     }
+
+    internal SessionScope Scope => scope;
 
     public static bool Handles(string method) => method.StartsWith("analysis.", StringComparison.Ordinal);
 
-    /// <summary>Bỏ bộ dữ liệu đang giữ trong bộ nhớ (khóa phiên, nạp hoặc gỡ tệp).</summary>
+    /// <summary>Bỏ bộ dữ liệu đang giữ trong bộ nhớ (nạp hoặc gỡ tệp, đổi quyết định gỡ trùng). Không xóa thể thức NĐ30 của phiên.</summary>
     public void Forget()
     {
-        lock (gate)
+        scope.RunLocked(() =>
         {
-            loaded = null;
-            adopted = null;
-        }
+            loaded.SetLocked(null);
+            adopted.SetLocked(null);
+        });
     }
 
     /// <summary>
     /// Nhận kết quả nạp của tệp vừa lưu thành bộ <paramref name="datasetId"/>. Bảng của lần nhập và bảng đọc lại từ CSDL
     /// giống hệt nhau, ngày xuất cũng là ngày đã lưu, nên kết quả nạp dùng được cho bộ này khi năm hiện tại chưa đổi.
     /// </summary>
-    public void Adopt(long datasetId, int year, IntakeResult intake)
+    public void Adopt(long datasetId, int year, IntakeResult intake) =>
+        Adopt(scope.Capture(), datasetId, year, intake);
+
+    /// <summary>Nhận kết quả nạp gắn với <paramref name="token"/> của phiên đã bắt đầu thao tác nhập; lệch thế hệ thì ném <c>locked</c>.</summary>
+    public void Adopt(SessionToken token, long datasetId, int year, IntakeResult intake)
     {
-        lock (gate)
+        if (!scope.TryRunLocked(token, () =>
         {
-            loaded = null;
-            adopted = (datasetId, year, intake);
+            loaded.SetLocked(null);
+            adopted.SetLocked(new AdoptedIntake(datasetId, year, intake));
+        }))
+        {
+            throw SessionScope.Locked();
         }
     }
 
     /// <summary>Bước 1, trên luồng giao diện: kiểm tra tham số, đọc tuyến và (khi cần) dòng gốc từ CSDL.</summary>
     /// <returns>Phần tính toán, chạy được ở luồng nền.</returns>
-    public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier)
+    public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier) =>
+        BeginScoped(method, p, tier).Compute;
+
+    /// <summary>Như <see cref="Begin"/>, trả thêm <see cref="SessionToken"/> để cầu nối kiểm tra lại khi chốt trên luồng giao diện.</summary>
+    internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p, Tier? tier)
     {
         if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record" or "analysis.issues"
-            or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.reports" or "analysis.embedCode" or "analysis.dedupGroups"
-            or "analysis.dedupUndo"))
+            or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.populationSet" or "analysis.reports" or "analysis.embedCode"
+            or "analysis.dedupGroups" or "analysis.dedupUndo" or "analysis.tt07" or "analysis.tt07Set"))
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
         }
 
-        HeadDatabase db;
-        try
-        {
-            db = session.Database;
-        }
-        catch (SessionException ex)
-        {
-            throw new BridgeException(ex.Code, ex.Message);
-        }
+        var token = scope.Capture();
+        var db = scope.Database(token);
 
         if (method == "analysis.mapShapes")
         {
             // Địa giới không phải dữ liệu hồ sơ, nhưng vẫn chỉ trả khi phiên đang mở (đã qua bước lấy CSDL ở trên).
             var key = p?["key"] is JsonValue v && v.TryGetValue<string>(out var k) ? k : "";
-            return () => MapShapesJson(key);
+            return (token, () =>
+            {
+                scope.EnsureValid(token);
+                return MapShapesJson(key);
+            });
         }
 
         if (method == "analysis.phcrSet")
@@ -127,21 +139,55 @@ internal sealed partial class AnalysisBridge
             // Tham số PHCR là cài đặt của người dùng, không phải dữ liệu hồ sơ: lưu ngay trên luồng giao diện.
             var settings = ParsePhcr(p);
             db.Settings.Set(PhcrSettingKey, PhcrJson(settings).ToJsonString(), time.GetUtcNow());
-            return () => PhcrJson(settings);
+            return (token, () =>
+            {
+                scope.EnsureValid(token);
+                return PhcrJson(settings);
+            });
         }
 
         if (method == "analysis.dedupUndo")
         {
             // Hoàn tác tất cả: xóa mọi quyết định gỡ trùng ngay; lần chạy sau nạp lại.
             var undone = DedupUndo(db);
-            return () => undone;
+            return (token, () =>
+            {
+                scope.EnsureValid(token);
+                return undone;
+            });
         }
 
         if (method == "analysis.kvpnSet")
         {
             // Số khu vực, cả nước là cài đặt của người dùng như tham số PHCR: lưu ngay, theo cách so sánh của tuyến trong phiên.
             var saved = SaveKvpn(db, tier, p);
-            return () => saved;
+            return (token, () =>
+            {
+                scope.EnsureValid(token);
+                return saved;
+            });
+        }
+
+        if (method == "analysis.populationSet")
+        {
+            // Dân số nhập tay theo khóa tập tỉnh là cài đặt của người dùng: lưu hoặc xóa ngay trên luồng giao diện.
+            var saved = SavePopulation(db, p);
+            return (token, () =>
+            {
+                scope.EnsureValid(token);
+                return saved;
+            });
+        }
+
+        if (method == "analysis.tt07Set")
+        {
+            // 6 tùy chọn công thức Phụ lục 4 lưu theo tuyến ngay trên luồng giao diện.
+            var saved = SaveTt07Options(db, tier, p);
+            return (token, () =>
+            {
+                scope.EnsureValid(token);
+                return saved;
+            });
         }
 
         // Danh sách hồ sơ có định danh: chỉ tuyến được phép (tiers.json allowIdentifiedExports); tuyến lấy từ phiên, không
@@ -159,24 +205,40 @@ internal sealed partial class AnalysisBridge
 
         var embed = method == "analysis.embedCode" ? ParseEmbed(p) : default;
         var dedupAsk = method == "analysis.dedupGroups" ? DedupGroupsRequest.Parse(p) : null;
-        var request = AnalysisRequest.Parse(p) with { Kvpn = ReadKvpn(db, tier) };
+        Tt07Period? tt07Period = null;
+        Tt07Options tt07Options = Tt07Options.Default;
+        if (method == "analysis.tt07")
+        {
+            tt07Period = ParseTt07Period(p?["tt07Period"]);
+            var savedTt07 = ReadTt07Options(db, tier);
+            tt07Options = p?["options"] is { } optNode ? ParseTt07OptionsStrict(optNode, savedTt07) : savedTt07;
+        }
+
+        var request = AnalysisRequest.Parse(p) with
+        {
+            Kvpn = ReadKvpn(db, tier),
+            PopulationOverrides = ReadPopulationOverrides(db),
+        };
         var phcr = ReadPhcr(db);
         var today = Today();
-        var load = Loader(db, tier, today, stage => Progress?.Invoke("hivinfo", stage));
-        return () =>
+        var load = Loader(db, token, tier, today, stage => Progress?.Invoke("hivinfo", stage));
+        return (token, () =>
         {
             var data = load();
-            return method switch
+            var result = method switch
             {
                 "analysis.records" => Records(data, request, list!, phcr, today),
                 "analysis.record" => Record(data, request, list!, phcr, today),
                 "analysis.issues" => Issues(data, request, phcr, today),
-                "analysis.reports" => Reports(data, request, today),
+                "analysis.reports" => Reports(token, data, request, today),
                 "analysis.embedCode" => EmbedCode(data, request, embed.Title, embed.Options, today),
                 "analysis.dedupGroups" => DedupGroups(data, request, dedupAsk!, today),
-                _ => Run(data, request, today),
+                "analysis.tt07" => Tt07(token, data, request, tt07Period, tt07Options, today),
+                _ => Run(data, request, phcr, today),
             };
-        };
+            scope.EnsureValid(token);
+            return result;
+        });
     }
 
     private DateOnly Today() => DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
@@ -191,59 +253,81 @@ internal sealed partial class AnalysisBridge
 
     /// <summary>
     /// Bộ HIV INFO đang dùng cho màn Ghép nối (<c>getHivRecords</c> của HEAD 1.0: hồ sơ đã gộp trùng): như
-    /// <see cref="Loader"/>, phải gọi trên luồng giao diện, hàm trả về chạy ở luồng nền.
+    /// <see cref="Loader"/>, phải gọi trên luồng giao diện, hàm trả về chạy ở luồng nền với cùng <paramref name="token"/>.
     /// </summary>
-    internal Func<LoadedAnalysis> HivLoader(HeadDatabase db, Tier? tier, DateOnly today, Action<string>? stage = null) =>
-        Loader(db, tier, today, stage);
+    internal Func<LoadedAnalysis> HivLoader(HeadDatabase db, SessionToken token, Tier? tier, DateOnly today, Action<string>? stage = null) =>
+        Loader(db, token, tier, today, stage);
 
     /// <summary>
     /// Trên luồng giao diện: tìm bộ HIV INFO đang dùng và (khi chưa có trong bộ nhớ) đọc dòng gốc từ CSDL. Hàm trả về chạy ở
     /// luồng nền: dùng lại bộ đã nạp cùng tuyến, hoặc kết quả nạp cùng tệp khác tuyến, hoặc chạy các bước nạp. Quyết định gỡ
-    /// trùng hoặc thiết lập giữ ca phụ đổi thì nạp lại (so dấu <see cref="DedupSettings.Stamp"/>).
+    /// trùng hoặc thiết lập giữ ca phụ đổi thì nạp lại (so dấu <see cref="DedupSettings.Stamp"/>). Mọi nhánh kiểm tra
+    /// <paramref name="token"/> trước khi dùng cache hoặc lưu kết quả mới.
     /// </summary>
-    private Func<LoadedAnalysis> Loader(HeadDatabase db, Tier? tier, DateOnly today, Action<string>? stage = null)
+    private Func<LoadedAnalysis> Loader(HeadDatabase db, SessionToken token, Tier? tier, DateOnly today, Action<string>? stage = null)
     {
         var info = db.Datasets.Active(DatasetKinds.HivInfo) ?? throw new BridgeException("analysis.noData", "Chưa có tệp HIV INFO.");
         var dedup = DedupSettings.Read(db);
-        LoadedAnalysis? cached;
+        LoadedAnalysis? cached = null;
         IntakeResult? reuse = null;
-        lock (gate)
+        if (!scope.TryRunLocked(token, () =>
         {
-            cached = loaded is { } l && l.DatasetId == info.Id && l.Year == today.Year && TierScope.Key(l.Tier) == TierScope.Key(tier)
+            var current = loaded.ValueLocked;
+            cached = current is { } l && l.DatasetId == info.Id && l.Year == today.Year && TierScope.Key(l.Tier) == TierScope.Key(tier)
                 && l.Stamp == dedup.Stamp ? l : null;
             if (cached is null)
             {
                 // Cùng bộ dữ liệu, khác tuyến: giữ kết quả nạp, chỉ tính lại phần theo tuyến. Kết quả nạp lúc nhập tệp không có
                 // quyết định gỡ trùng và không giữ ca phụ.
-                reuse = loaded is { } same && same.DatasetId == info.Id && same.Year == today.Year && same.Stamp == dedup.Stamp ? same.Intake
-                    : adopted is { } a && a.DatasetId == info.Id && a.Year == today.Year && dedup.Stamp.Length == 0 ? a.Intake
+                var a = adopted.ValueLocked;
+                reuse = current is { } same && same.DatasetId == info.Id && same.Year == today.Year && same.Stamp == dedup.Stamp ? same.Intake
+                    : a is { } ad && ad.DatasetId == info.Id && ad.Year == today.Year && dedup.Stamp.Length == 0 ? ad.Intake
                     : null;
             }
+        }))
+        {
+            throw SessionScope.Locked();
         }
 
-        var decisions = dedup.Decisions(info.Id, session.DedupGroupKey);
+        var decisions = dedup.Decisions(info.Id, key => scope.DedupGroupKey(token, key));
 
         var table = cached is null && reuse is null ? db.Datasets.Load(info) : null;
+        Action<string>? safeStage = stage is null ? null : s =>
+        {
+            if (scope.IsValid(token))
+            {
+                stage(s);
+            }
+        };
         return () =>
         {
-            var data = cached;
-            if (data is null)
+            if (cached is not null)
             {
-                var intake = reuse;
-                if (intake is null)
-                {
-                    stage?.Invoke("dedup");
-                    intake = Intake(info, table!, today, stage, dedup.KeepSecondary, decisions);
-                }
-
-                stage?.Invoke("compute");
-                data = Prepare(info, tier, intake, today, dedup.Stamp);
+                scope.EnsureValid(token);
+                return cached;
             }
 
-            lock (gate)
+            scope.EnsureValid(token);
+            var intake = reuse;
+            if (intake is null)
             {
-                loaded = data;
-                adopted = null;
+                safeStage?.Invoke("dedup");
+                scope.EnsureValid(token);
+                intake = Intake(info, table!, today, safeStage, dedup.KeepSecondary, decisions);
+                scope.EnsureValid(token);
+            }
+
+            safeStage?.Invoke("compute");
+            scope.EnsureValid(token);
+            var data = Prepare(info, tier, intake, today, dedup.Stamp);
+
+            if (!scope.TryRunLocked(token, () =>
+            {
+                loaded.SetLocked(data);
+                adopted.SetLocked(null);
+            }))
+            {
+                throw SessionScope.Locked();
             }
 
             return data;
@@ -290,14 +374,16 @@ internal sealed partial class AnalysisBridge
         }
 
         var scoped = intake.DedupedRecords.Where(inScope.Contains).ToList();
+        var scopedRaw = intake.RawRecords.Where(inScope.Contains).ToList();
+        var advancedFilters = FilterOptions.Advanced(scoped, scopedRaw, intake.Map);
         return new LoadedAnalysis(
             info.Id, today.Year, info, tier, intake, DuplicateState.From(intake), DuplicateDetails.From(intake),
             new QualityAggregator(intake.Columns, intake.Map, flags),
             new EpiAggregator(intake.Columns, intake.Map, TierScope.InstituteVariant(tier, instituteBuild: false)),
-            scoped, ReportPeriods.DataYears(scoped), inScope.Contains, inBench.Contains, stamp);
+            scoped, ReportPeriods.DataYears(scoped), inScope.Contains, inBench.Contains, advancedFilters, stamp);
     }
 
-    /// <summary>Bộ lọc chung, kỳ báo cáo và ngày chốt của yêu cầu áp vào bộ dữ liệu (bộ lọc địa bàn theo tuyến).</summary>
+    /// <summary>Bộ lọc chung và nâng cao, kỳ báo cáo và ngày chốt của yêu cầu áp vào bộ dữ liệu (bộ lọc địa bàn theo tuyến).</summary>
     private static (FilteredRecords Records, DateOnly? Cutoff, ReportPeriod Period, Dictionary<string, IReadOnlySet<string>> Selection,
         IReadOnlyList<string> AreaKeys) Filter(LoadedAnalysis data, AnalysisRequest request, DateOnly today)
     {
@@ -307,6 +393,8 @@ internal sealed partial class AnalysisBridge
         var areaKeys = AreaFilterKeys(data.Tier);
         var selection = request.Filter
             .Where(e => !FilterKeys.Area.Contains(e.Key) || areaKeys.Contains(e.Key))
+            .Where(e => !FilterKeys.Advanced.Contains(e.Key)
+                || (data.AdvancedFilters.TryGetValue(e.Key, out var adv) && adv.Available && adv.Values.Count > 0))
             .ToDictionary(e => e.Key, e => e.Value, StringComparer.Ordinal);
         var records = new FilteredRecords(
             intake.DedupedRecords, intake.RawRecords, intake.SecondaryRecords, new CaseFilter(selection), period, cutoff, data.InScope,
@@ -314,7 +402,7 @@ internal sealed partial class AnalysisBridge
         return (records, cutoff, period, selection, areaKeys);
     }
 
-    private static JsonObject Run(LoadedAnalysis data, AnalysisRequest request, DateOnly today)
+    private static JsonObject Run(LoadedAnalysis data, AnalysisRequest request, PhcrSettings phcr, DateOnly today)
     {
         var tier = data.Tier;
         var intake = data.Intake;
@@ -322,7 +410,7 @@ internal sealed partial class AnalysisBridge
         var summary = AnalysisSummary.Compute(
             records, data.Epi, data.Quality, data.State, intake.SecondaryRecords.Count, today, withBench: tier?.Id == TierIds.Commune);
         var charts = ChartInputsFor(data, request, records, cutoff, period, selection, summary);
-        var epi = EpiJson(data, records, summary, selection, period, cutoff);
+        var epi = EpiJson(data, records, summary, selection, period, cutoff, request.PopulationOverrides);
         epi["charts"] = ScreenChartsJson(EpiCharts.Epidemic(charts), tier, charts.Compare);
         epi["compare"] = CompareJson(charts.Kvpn, summary.Epi.Alive, summary.Epi.Dead, request.Kvpn);
 
@@ -343,18 +431,20 @@ internal sealed partial class AnalysisBridge
             ["filters"] = FiltersJson(data, selection, areaKeys),
             ["epi"] = epi,
             ["quality"] = QualityJson(intake, records, summary, period, cutoff),
-            ["map"] = MapJson(data, records, selection, today),
+            ["map"] = MapJson(data, records, selection, phcr, today),
         };
     }
 
     /// <summary>
     /// Số liệu bản đồ theo xã của màn Tình hình dịch và Chất lượng dữ liệu, theo thứ tự xã của <c>analysis.mapShapes</c>
-    /// cùng khóa: xã trong bộ lọc địa bàn, khóa "Tỉnh|Xã" của hồ sơ trong xã (bấm xã để lọc), giá trị từng chỉ số và thang
-    /// màu của chỉ số đếm ca. Null khi không ghép được tỉnh nào vào địa giới. Bản đồ từ 2 tỉnh có thêm <c>byProvince</c>:
-    /// lớp tỉnh theo thứ tự <c>provinces</c> (tỉnh trong bộ lọc, giá trị Tỉnh/TP để lọc, số hồ sơ chưa rõ tỉnh, số liệu).
+    /// cùng khóa: xã trong bộ lọc địa bàn, khóa "Tỉnh|Xã" của hồ sơ trong xã (bấm xã để lọc), giá trị từng chỉ số, thang
+    /// màu của chỉ số đếm ca và trạng thái cảnh báo dịch PHCR. Null khi không ghép được tỉnh nào vào địa giới. Bản đồ từ
+    /// 2 tỉnh có thêm <c>byProvince</c>: lớp tỉnh theo thứ tự <c>provinces</c> (tỉnh trong bộ lọc, giá trị Tỉnh/TP để lọc,
+    /// số hồ sơ chưa rõ tỉnh, số liệu).
     /// </summary>
     private static JsonObject MapJson(
-        LoadedAnalysis data, FilteredRecords records, IReadOnlyDictionary<string, IReadOnlySet<string>> selection, DateOnly today)
+        LoadedAnalysis data, FilteredRecords records, IReadOnlyDictionary<string, IReadOnlySet<string>> selection,
+        PhcrSettings phcr, DateOnly today)
     {
         var deduped = data.Intake.DedupedRecords;
         var all = DrawsAllProvinces(data.Tier);
@@ -448,6 +538,45 @@ internal sealed partial class AnalysisBridge
                 o["metrics"] = MetricsJson(byProvince);
                 epiJson["byProvince"] = o;
             }
+
+            var phcrCutoff = records.Cutoff ?? epi!.Latest ?? today;
+            var phcrResult = Phcr.EvaluateMap(
+                epi!.Assignment, records.Analysis, phcrCutoff, phcr, Phcr.DefaultEvalMonth(phcrCutoff, records.Deduped, today));
+            epiJson["phcr"] = new JsonObject
+            {
+                ["evalMonth"] = phcrResult.Windows.T.Vi,
+                ["evalYm"] = phcrResult.Windows.T.Ym,
+                ["windowAStart"] = phcrResult.Windows.AStart.Vi,
+                ["sdLabel"] = phcrResult.SdLabel,
+                ["excessOverMean"] = phcrResult.ExcessOverMean,
+                ["hasSufficientBaseline"] = phcrResult.HasSufficientBaseline,
+                ["baselineMessage"] = phcrResult.InsufficientBaselineMessage,
+                ["red"] = phcrResult.Red,
+                ["yellow"] = phcrResult.Yellow,
+                ["units"] = Array(phcrResult.Communes.Select(item =>
+                {
+                    var c = item.Counts;
+                    var level = c.Level ?? (c.HasSufficientBaseline ? "ok" : "noBase");
+                    return (JsonNode?)new JsonObject
+                    {
+                        ["level"] = level,
+                        ["a"] = c.A,
+                        ["b"] = c.B,
+                        ["c"] = c.C,
+                        ["x"] = c.X,
+                        ["mean"] = c.Mean,
+                        ["sd"] = c.Sd,
+                        ["threshold"] = c.Threshold,
+                        ["meanPlusK"] = c.MeanPlusK,
+                        ["excess"] = c.Excess,
+                        ["monthT"] = c.MonthT,
+                        ["minMonthly"] = c.MinMonthly,
+                        ["primaryMet"] = c.PrimaryMet,
+                        ["supplementMet"] = c.SupplementMet,
+                        ["criteriaStatus"] = c.CriteriaStatus,
+                    };
+                })),
+            };
         }
 
         var qualityJson = Common(quality);
@@ -562,6 +691,14 @@ internal sealed partial class AnalysisBridge
         lists.Add((FilterKeys.Sex, Plain(FilterOptions.Sexes(rows))));
         lists.Add((FilterKeys.Age, Plain(FilterOptions.Ages(rows))));
         lists.Add((FilterKeys.Risk, Plain(FilterOptions.Risks(rows))));
+        foreach (var key in FilterKeys.Advanced)
+        {
+            if (data.AdvancedFilters.TryGetValue(key, out var adv) && adv.Available && adv.Values.Count > 0)
+            {
+                lists.Add((key, Plain(adv.Values)));
+            }
+        }
+
         return lists;
     }
 
@@ -586,22 +723,27 @@ internal sealed partial class AnalysisBridge
 
     private static JsonObject EpiJson(
         LoadedAnalysis data, FilteredRecords records, AnalysisSummary summary, IReadOnlyDictionary<string, IReadOnlySet<string>> selection,
-        ReportPeriod period, DateOnly? cutoff)
+        ReportPeriod period, DateOnly? cutoff, IReadOnlyDictionary<string, double>? populationOverrides)
     {
         var a = summary.Epi;
         var kpi = summary.Kpi;
         var tier = data.Tier;
 
-        // Dân số chỉ có theo tỉnh: không tính tỷ lệ trên dân số khi địa bàn nhỏ hơn tỉnh.
+        var (estimate, subProvince) = PopulationFor(data, selection, populationOverrides);
         JsonObject? population = null;
-        if (tier?.Id != TierIds.Commune && !selection.ContainsKey(FilterKeys.CommuneKey) && !selection.ContainsKey(FilterKeys.Region))
+        if (estimate.Value > 0)
         {
-            var estimate = Population.Estimate(Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped));
-            if (estimate.Value > 0 && estimate.Missing.Count == 0)
+            population = new JsonObject
             {
-                population = new JsonObject { ["value"] = estimate.Value, ["perHundredK"] = a.Alive * 100000.0 / estimate.Value };
-            }
+                ["value"] = estimate.Value,
+                ["perHundredK"] = a.Alive * 100000.0 / estimate.Value,
+                ["key"] = estimate.Key,
+                ["default"] = estimate.Default,
+                ["overridden"] = estimate.Overridden,
+                ["missing"] = Array(estimate.Missing.Select(m => (JsonNode?)m)),
+            };
         }
+        var populationInfo = PopulationMetaJson(estimate, subProvince);
 
         var years = ReportPeriods.Years(period, cutoff);
         var yearRows = years.Select(y => (JsonNode?)new JsonObject
@@ -660,7 +802,6 @@ internal sealed partial class AnalysisBridge
             };
         }
 
-        var periodNew = records.PeriodNew;
         var pyramid = Order(AliveAgeGroups, a.AlivePyramid.Select(e => e.Key.Split('|')[0]).Distinct())
             .Select(g => (JsonNode?)new JsonObject
             {
@@ -670,6 +811,9 @@ internal sealed partial class AnalysisBridge
                 ["unknown"] = a.AlivePyramid.Get(g + "|U"),
             });
 
+        var availability = KpiAvailability.From(data.Intake.Map);
+        var funnel = DataFunnel.Compute(records, data.State, a, summary.Context.LifeCutoff);
+
         return new JsonObject
         {
             ["total"] = a.Total,
@@ -678,24 +822,61 @@ internal sealed partial class AnalysisBridge
             ["unknownDeath"] = a.UnknownDeath,
             ["ratio"] = kpi.Ratio,
             ["onArt"] = a.OnArt,
+            ["communeCount"] = kpi.Communes,
+            ["unmapped"] = kpi.Unmapped,
+            ["availability"] = AvailabilityJson(availability),
+            ["funnel"] = FunnelJson(funnel),
             ["notes"] = kpi.Notes(),
             ["firstYear"] = data.DataYears.Count > 0 ? data.DataYears[0] : null,
             ["population"] = population,
-            ["periodNew"] = periodNew.Count,
+            ["populationInfo"] = populationInfo,
+            ["periodNew"] = a.PeriodNew,
             ["periodDeaths"] = records.PeriodDeaths.Count,
             ["change"] = change,
             ["years"] = Array(yearRows),
             ["communes"] = Array(communes),
             ["provinces"] = Array(provinces),
             ["bench"] = bench,
-            ["newAge"] = Counts(periodNew, r => r.Age, HivClassifier.AgeGroups),
-            ["newSex"] = Counts(periodNew, r => r.Sex, []),
-            ["newRoute"] = Counts(periodNew, r => r.Route, []),
-            ["newRisk"] = Counts(periodNew, r => r.Risk, []),
+            ["newAge"] = CountPairs(a.OrderedPeriodAge()),
+            ["newSex"] = CountPairs(a.OrderedPeriodSex()),
+            ["newRoute"] = CountPairs(a.OrderedPeriodRoute()),
+            ["newRisk"] = CountPairs(a.OrderedPeriodRisk()),
             ["pyramid"] = Array(pyramid),
             ["ethnicity"] = Array(a.AliveEthnicity.OrderByDescending(e => e.Value).Select(e => (JsonNode?)Pair(e.Key, e.Value))),
         };
     }
+
+    private static JsonObject AvailabilityJson(KpiAvailability a)
+    {
+        static JsonObject Field(KpiFieldAvailability f) => new()
+        {
+            ["available"] = f.Available,
+            ["missing"] = Array(f.Missing.Select(m => (JsonNode?)m)),
+        };
+
+        return new JsonObject
+        {
+            ["total"] = Field(a.Total),
+            ["alive"] = Field(a.Alive),
+            ["dead"] = Field(a.Dead),
+            ["ratio"] = Field(a.Ratio),
+            ["periodNew"] = Field(a.PeriodNew),
+            ["periodDeaths"] = Field(a.PeriodDeaths),
+            ["onArt"] = Field(a.OnArt),
+            ["population"] = Field(a.Population),
+            ["places"] = Field(a.Places),
+        };
+    }
+
+    private static JsonArray FunnelJson(IReadOnlyList<FunnelStep> steps) =>
+        Array(steps.Select(s => (JsonNode?)new JsonObject
+        {
+            ["id"] = s.Id,
+            ["label"] = s.Label,
+            ["title"] = s.Title,
+            ["count"] = s.Count,
+            ["kind"] = s.Kind,
+        }));
 
     private static JsonObject QualityJson(IntakeResult intake, FilteredRecords records, AnalysisSummary summary, ReportPeriod period, DateOnly? cutoff)
     {
@@ -755,7 +936,7 @@ internal sealed partial class AnalysisBridge
                 ["xnkd"] = q.Dedup[2],
                 ["groups"] = DedupGroupCounts(intake, records.Raw),
             },
-            ["cccdChecked"] = Has(map.Cccd),
+            ["cccdChecked"] = map.HasDedicatedCccd, // KB-08
             ["cccdInvalid"] = q.CccdInvalid,
             ["cccdPresent"] = q.CccdPresent,
             ["cccdConflict"] = q.CccdConflict,
@@ -793,14 +974,8 @@ internal sealed partial class AnalysisBridge
         ["comparisonLabel"] = ReportPeriods.ComparisonLabel(period, cutoff),
     };
 
-    /// <summary>Đếm theo nhóm; nhóm có thứ tự cố định đứng trước theo thứ tự đó, còn lại theo số giảm dần.</summary>
-    private static JsonArray Counts(IEnumerable<CaseRecord> rows, Func<CaseRecord, string> key, IReadOnlyList<string> order)
-    {
-        var counts = rows.GroupBy(key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
-        var known = order.Where(counts.ContainsKey);
-        var rest = counts.Keys.Where(k => !order.Contains(k)).OrderByDescending(k => counts[k]).ThenBy(k => k, StringComparer.Ordinal);
-        return Array(known.Concat(rest).Select(k => (JsonNode?)Pair(k, counts[k])));
-    }
+    private static JsonArray CountPairs(IReadOnlyList<(string Label, int Count)> counts) =>
+        Array(counts.Select(c => (JsonNode?)Pair(c.Label, c.Count)));
 
     private static IEnumerable<string> Order(IReadOnlyList<string> order, IEnumerable<string> present)
     {
@@ -824,6 +999,9 @@ internal sealed record AnalysisRequest(
     /// <summary>Số khu vực, cả nước đã lưu của tuyến (C# đọc từ cài đặt, không lấy từ giao diện).</summary>
     public KvpnInputs Kvpn { get; init; } = new();
 
+    /// <summary>Dân số nhập tay theo khóa tập tỉnh (<c>zzPopOv</c>, C# đọc từ cài đặt).</summary>
+    public IReadOnlyDictionary<string, double>? PopulationOverrides { get; init; }
+
     public static AnalysisRequest Parse(JsonNode? p)
     {
         var filter = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
@@ -831,12 +1009,13 @@ internal sealed record AnalysisRequest(
         {
             foreach (var (key, value) in f)
             {
-                if (!FilterKeys.General.Contains(key))
+                if (!FilterKeys.General.Contains(key) && !FilterKeys.Advanced.Contains(key))
                 {
                     throw new BridgeException("invalid_params", "Bộ lọc không hỗ trợ: " + key);
                 }
 
-                if (value is JsonArray values && values.Count > 0)
+                // LECH-24: khóa vắng nghĩa là tất cả, mảng rỗng nghĩa là không chọn mục nào.
+                if (value is JsonArray values)
                 {
                     filter[key] = values.Select(v => v?.GetValue<string>() ?? "").ToHashSet(StringComparer.Ordinal);
                 }

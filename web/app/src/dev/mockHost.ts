@@ -12,11 +12,13 @@ import type { HmedQuery } from "../work/hmed";
 import { mockIssues } from "./mockIssues";
 import { mockCascade, mockLink, mockLinkRows } from "./mockLink";
 import { LINK_EXPORTS, type LinkExportKind } from "../work/link";
-import { checkMapPictures, mockExport, mockReports } from "./mockReports";
+import { checkMapPictures, mockExport, mockReports, mockTt07 } from "./mockReports";
+import { CHART_EXPORT_ID_SET, DEFAULT_TT07_OPTIONS, type Nd30Header, type Tt07Options, type Tt07Period } from "../work/reports";
 import { mockRecord, mockRecords } from "./mockRecords";
 import type { PhcrParams } from "../work/issues";
 import type { Transport } from "../bridge";
 import { createMockUpdate } from "./mockUpdate";
+import { COPYRIGHT_NOTICE } from "../ui/brand";
 
 type Account = { name: string; password: string; recovery: string | null };
 
@@ -96,6 +98,9 @@ export function mockTransport(): Transport {
   let tier: Record<string, unknown> | null = null;
   // Số khu vực, cả nước theo tuyến (C# lưu theo cách so sánh của tuyến).
   const kvpnStore: Record<string, KvpnInputs> = {};
+  const tt07Store: Record<string, Tt07Options> = {};
+  const tt07HeaderStore: Record<string, Nd30Header> = {};
+  const popOverrides = new Map<string, number>();
   let phcr: PhcrParams = { minExcess: 2, sdMode: "sample", evalMonth: "", minMonthlyByProvince: {} };
   const datasets: MockDataset[] = [];
   let nextDataset = 1;
@@ -159,13 +164,33 @@ export function mockTransport(): Transport {
       id === "XA" ? `${area.communeName}, ${area.provinceName}` : id === "TINH" ? String(area.provinceName) : id === "VIEN" ? (inst?.name ?? "") : "Toàn quốc (34 tỉnh/TP · 4 Viện)";
     return { id, area, label, shortLabel, areaLabel };
   };
+  const identifiedExports: { id: number; at: string; tier: string; tierLabel: string; account: string; type: string; rows: number }[] = [];
+  let nextExportAuditId = 1;
+  const recordIdentifiedExport = (type: string, rows: number, overrideTier?: { id: string; shortLabel: string }, at = new Date().toISOString()) => {
+    const t = overrideTier ?? (tier as { id?: string; shortLabel?: string } | null);
+    identifiedExports.unshift({
+      id: nextExportAuditId++,
+      at,
+      tier: t?.id ?? "",
+      tierLabel: t?.shortLabel ?? "",
+      account: account?.name ?? "Nguyễn Thị Mai",
+      type,
+      rows,
+    });
+  };
+  const allowIdentified = (t: { id?: string } | null) => t?.id === "XA" || t?.id === "TINH" || t?.id === "TW";
+
   if (params.get("data") === "1") {
     tier = tierJson("TINH", { provinceCode: "90", provinceName: "Tỉnh An Hòa", communeCode: null, communeName: null, institute: null });
     addDataset("GSCB_AnHoa_31102026.xlsx", "2026-10-31", 9071, "2026-11-03T02:10:00.000Z");
     addDataset("GSCB_AnHoa_30112026.xlsx", "2026-11-30", 9126, "2026-12-01T01:14:00.000Z");
     addHmed("HMED_AnHoa_T11.xlsx", "2026-11-28", 6412, { facilities: ["PKNT Giả định An Hòa 1", "PKNT Giả định An Hòa 2"], provinces: ["Tỉnh An Hòa"], maxVisitDate: "2026-11-27" }, "2026-12-01T01:20:00.000Z");
-    // ?tier=TW: thử tuyến không được xem danh sách hồ sơ.
+    recordIdentifiedExport("dedupList", 57, { id: "TINH", shortLabel: "Tuyến tỉnh" }, "2026-12-16T03:15:00.000Z");
+    recordIdentifiedExport("qualityList", 124, { id: "TW", shortLabel: "Tuyến Trung ương" }, "2026-12-17T02:40:00.000Z");
+    // ?tier=TW: tuyến Trung ương (xem và xuất danh sách định danh theo LECH-22).
     if (params.get("tier") === "TW") tier = tierJson("TW", { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: null });
+    // ?tier=VIEN: tuyến Viện (bị chặn danh sách định danh).
+    if (params.get("tier") === "VIEN") tier = tierJson("VIEN", { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: "IPHCM" });
     // ?tier=XA: tuyến xã, có sẵn hai tệp Sổ A6 (màn Tử vong A6).
     if (params.get("tier") === "XA") {
       tier = tierJson("XA", { provinceCode: "90", provinceName: "Tỉnh An Hòa", communeCode: "90001", communeName: "Phường An Lạc", institute: null });
@@ -179,7 +204,7 @@ export function mockTransport(): Transport {
     [...s.toUpperCase()].map((c) => (c === "O" ? "0" : c === "I" || c === "L" ? "1" : c)).filter((c) => ALPHABET.includes(c)).join("");
   const emit = (event: string, payload: unknown) => setTimeout(() => handler(JSON.stringify({ event, payload })), 0);
   const updateMode = params.get("update");
-  const update = createMockUpdate(updateMode, updateMode === "done" || updateMode === "migration" ? "2.0.1" : "2.0.0", emit, (code, message) => new SessionError(code, message));
+  const update = createMockUpdate(updateMode, updateMode === "done" || updateMode === "migration" ? "2.0.3" : "2.0.2", emit, (code, message) => new SessionError(code, message));
   const lock = (reason: string) => {
     if (!unlocked) return;
     unlocked = false;
@@ -218,7 +243,18 @@ export function mockTransport(): Transport {
   };
 
   const methods: Record<string, (p: Record<string, unknown>) => unknown> = {
-    "host.info": () => ({ appVersion: "2.0.0-dev", runtime: "trình duyệt (máy chủ giả)", os: navigator.platform, webview: "dev", tempPath: "", escapeProbe: null, selfCheck: false, frame: "custom" }),
+    "host.info": () => ({
+      appVersion: "2.0.2",
+      copyright: COPYRIGHT_NOTICE,
+      authors: "Vương Đình Anh Tú",
+      runtime: "trình duyệt (máy chủ giả)",
+      os: navigator.platform,
+      webview: "dev",
+      tempPath: "",
+      escapeProbe: null,
+      selfCheck: false,
+      frame: "custom",
+    }),
     // Cửa sổ giả: trình duyệt không thu nhỏ, kéo được; chỉ đổi trạng thái phóng to để xem nút.
     "window.state": () => ({ frame: "custom", maximized, active: true }),
     "window.minimize": () => ({ frame: "custom", maximized, active: true }),
@@ -298,13 +334,22 @@ export function mockTransport(): Transport {
       failed = 0;
       return null;
     },
+    "session.identifiedExports": (p) => {
+      requireOpen();
+      const limit = typeof p.limit === "number" && Number.isFinite(p.limit) ? Math.min(Math.max(1, Math.trunc(p.limit)), 500) : 200;
+      return identifiedExports.slice(0, limit);
+    },
     "prefs.get": (p) => {
       requireOpen();
       return prefs.get(String(p.key)) ?? null;
     },
     "prefs.set": (p) => {
       requireOpen();
-      prefs.set(String(p.key), p.value);
+      const key = String(p.key);
+      if (key === "ui.chartLabels" && p.value !== "on" && p.value !== "off") {
+        throw new SessionError("invalid_params", `Giá trị không hợp lệ cho ${key}.`);
+      }
+      prefs.set(key, p.value);
       return null;
     },
     "tier.catalog": () => {
@@ -354,7 +399,9 @@ export function mockTransport(): Transport {
       const d = datasets.find((x) => x.kind === "hivinfo" && x.active);
       if (!d) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
       const t = tier as { id: string; area: Record<string, string | null> } | null;
-      const r = mockAnalysis(p as Partial<AnalysisQuery>, t, d, kvpnStore[t?.id ?? ""]);
+      const missingParam = params.get("missing") ?? "";
+      const missingCols = new Set(missingParam.split(",").map((s) => s.trim()).filter(Boolean));
+      const r = mockAnalysis(p as Partial<AnalysisQuery>, t, d, kvpnStore[t?.id ?? ""], missingCols, popOverrides, phcr);
       return { ...r, quality: dedup.quality(r.quality, prefs.get("analysis.keepSecondary") === "on") };
     },
     "analysis.dedupGroups": (p) => {
@@ -371,25 +418,26 @@ export function mockTransport(): Transport {
     },
     "analysis.dedupImport": () => {
       requireOpen();
-      if (tier?.id !== "XA" && tier?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép nạp tệp có định danh.");
+      if (!allowIdentified(tier as { id?: string } | null)) throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép nạp tệp có định danh.");
       return dedup.importFile();
     },
     "analysis.exportDedupDecisions": () => {
       requireOpen();
-      if (tier?.id !== "XA" && tier?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      if (!allowIdentified(tier as { id?: string } | null)) throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      recordIdentifiedExport("dedupDecisions", 12);
       return mockExport("HEAD_quyet_dinh_go_trung_", "json");
     },
     "analysis.records": (p) => {
       requireOpen();
       const t = tier as { id: string; area: Record<string, string | null> } | null;
-      if (t?.id !== "XA" && t?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại chỉ xem số liệu tổng hợp, không xem được danh sách hồ sơ.");
-      return mockRecords(p as Parameters<typeof mockRecords>[0], t.area.provinceName ?? "Tỉnh An Hòa");
+      if (!allowIdentified(t)) throw new SessionError("analysis.forbidden", "Tuyến hiện tại chỉ xem số liệu tổng hợp, không xem được danh sách hồ sơ.");
+      return mockRecords(p as Parameters<typeof mockRecords>[0], t?.area.provinceName ?? "Tỉnh An Hòa");
     },
     "analysis.record": (p) => {
       requireOpen();
       const t = tier as { id: string; area: Record<string, string | null> } | null;
-      if (t?.id !== "XA" && t?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại chỉ xem số liệu tổng hợp, không xem được danh sách hồ sơ.");
-      return mockRecord(p as Parameters<typeof mockRecord>[0], t.area.provinceName ?? "Tỉnh An Hòa");
+      if (!allowIdentified(t)) throw new SessionError("analysis.forbidden", "Tuyến hiện tại chỉ xem số liệu tổng hợp, không xem được danh sách hồ sơ.");
+      return mockRecord(p as Parameters<typeof mockRecord>[0], t?.area.provinceName ?? "Tỉnh An Hòa");
     },
     "analysis.issues": (p) => {
       requireOpen();
@@ -420,9 +468,49 @@ export function mockTransport(): Transport {
       const prefix = tier?.id === "XA" ? "Bao_cao_HIV_tuyen_xa_" : tier?.id === "TW" ? "Bao_cao_HIV_toan_quoc_" : "Bao_cao_HIV_tuyen_tinh_";
       return mockExport(prefix, p.format === "xlsx" ? "xlsx" : "docx");
     },
+    "analysis.tt07": (p) => {
+      requireOpen();
+      if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
+      const t = tier as { id?: string; area?: Record<string, string | null> } | null;
+      const tKey = t?.id ?? "TINH";
+      const opts = { ...DEFAULT_TT07_OPTIONS, ...(tt07Store[tKey] ?? {}), ...((p.options as Partial<Tt07Options> | undefined) ?? {}) };
+      const period = (p.tt07Period as Tt07Period | undefined) ?? null;
+      return mockTt07((p.cutoff as string | null | undefined) ?? null, t, period, opts, tt07HeaderStore[tKey] ?? null);
+    },
+    "analysis.tt07Set": (p) => {
+      requireOpen();
+      const t = tier as { id?: string } | null;
+      const tKey = t?.id ?? "TINH";
+      const next: Tt07Options = { ...DEFAULT_TT07_OPTIONS, ...(tt07Store[tKey] ?? {}), ...(p as Partial<Tt07Options>) };
+      tt07Store[tKey] = next;
+      return next;
+    },
+    "analysis.exportTt07": (p) => {
+      requireOpen();
+      if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
+      const fmt = p.format === "xlsx" ? "xlsx" : p.format === "docx" ? "docx" : null;
+      if (!fmt) throw new SessionError("invalid_params", "Định dạng tệp không hợp lệ.");
+      const t = tier as { id?: string } | null;
+      const tKey = t?.id ?? "TINH";
+      if (p.header && typeof p.header === "object") {
+        tt07HeaderStore[tKey] = p.header as Nd30Header;
+      }
+      const period = p.tt07Period as Tt07Period | undefined;
+      const token = period?.kind === "year" ? String(period.year) : period?.kind === "quarter" ? `Q${period.quarter}_${period.year}` : "Q3_2026";
+      return mockExport(`Phu_luc_4_TT07_${token}_`, fmt);
+    },
     "analysis.exportCharts": (p) => {
       requireOpen();
       if (!datasets.some((x) => x.kind === "hivinfo" && x.active)) throw new SessionError("analysis.noData", "Chưa có tệp HIV INFO.");
+      if (p.only !== undefined && p.only !== null) {
+        if (typeof p.only !== "string" || !CHART_EXPORT_ID_SET.has(p.only)) {
+          throw new SessionError("invalid_params", "Mã biểu đồ không hợp lệ.");
+        }
+        const maps = p.maps as { epi?: unknown; quality?: unknown } | undefined;
+        if ((p.only === "mapSvg" && !maps?.epi) || (p.only === "qmapSvg" && !maps?.quality)) {
+          throw new SessionError("invalid_params", "Thiếu ảnh bản đồ để xuất.");
+        }
+      }
       checkMapPictures(p.maps);
       return mockExport(`HEAD_BieuDo_${tier?.id ?? "TINH"}_`);
     },
@@ -446,12 +534,14 @@ export function mockTransport(): Transport {
     },
     "analysis.exportQuality": () => {
       requireOpen();
-      if (tier?.id !== "XA" && tier?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      if (!allowIdentified(tier as { id?: string } | null)) throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      recordIdentifiedExport("qualityList", 124);
       return mockExport("Danh_sach_chat_luong_du_lieu_");
     },
     "analysis.exportDedup": () => {
       requireOpen();
-      if (tier?.id !== "XA" && tier?.id !== "TINH") throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      if (!allowIdentified(tier as { id?: string } | null)) throw new SessionError("analysis.forbidden", "Tuyến hiện tại không cho phép xuất danh sách có định danh.");
+      recordIdentifiedExport("dedupList", 57);
       return mockExport("HEAD_DS_gop_trung_");
     },
     "analysis.kvpnSet": (p) => {
@@ -465,6 +555,22 @@ export function mockTransport(): Transport {
       }
       kvpnStore[t.id] = values;
       return values;
+    },
+    "analysis.populationSet": (p) => {
+      requireOpen();
+      const key = typeof p.key === "string" ? p.key : "";
+      if (!key.trim()) throw new SessionError("invalid_params", "Khóa tập tỉnh của dân số không hợp lệ.");
+      if (p.value === null || p.value === "") {
+        popOverrides.delete(key);
+        return { key, value: null };
+      }
+      const raw = typeof p.value === "string" ? Number(p.value.replace(/[.\s]/g, "")) : Number(p.value);
+      if (!Number.isFinite(raw) || raw <= 0 || raw > 1_000_000_000_000) {
+        throw new SessionError("invalid_params", "Dân số phải là số nguyên dương.");
+      }
+      const value = Math.round(raw);
+      popOverrides.set(key, value);
+      return { key, value };
     },
     "analysis.phcrSet": (p) => {
       requireOpen();
@@ -517,6 +623,7 @@ export function mockTransport(): Transport {
       if (!prefix) throw new SessionError("link.invalid", "Loại tệp xuất không hợp lệ.");
       if (kind === "deaths" && t.id !== "XA") throw new SessionError("link.forbidden", "Tuyến hiện tại không sử dụng Sổ A6.");
       if (kind === "deaths" && !datasets.some((d) => d.kind === "a6" && d.active)) throw new SessionError("link.noA6Deaths", "Sổ A6 chưa có ca tử vong để xuất.");
+      recordIdentifiedExport(`link-${kind}`, kind === "deaths" ? 18 : 210);
       return { saved: true, fileName: `${prefix}_2026-12-13.xlsx`, folder: "D:\\Bao cao" };
     },
     "hmed.exportExcel": (p) => {

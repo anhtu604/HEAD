@@ -1,6 +1,18 @@
 // Bảng báo cáo bịa cho máy chủ giả khi phát triển (không có trong bản dựng): số liệu, xã, tỉnh đều bịa, đủ dạng bảng của
 // tab Báo cáo HEAD 1.0 để xem màn Báo cáo.
-import type { ExportResult, Nd30Info, ReportsResult, ReportTable } from "../work/reports";
+import {
+  DEFAULT_TT07_OPTIONS,
+  type ExportResult,
+  type Nd30Header,
+  type Nd30Info,
+  type ReportsResult,
+  type ReportTable,
+  type Tt07Options,
+  type Tt07Period,
+  type Tt07Result,
+  type Tt07Row,
+  type Tt07Section,
+} from "../work/reports";
 
 const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%` : "—");
 const years = [2022, 2023, 2024, 2025, 2026];
@@ -127,3 +139,220 @@ function mockNd30(tierId: string | null): Nd30Info {
   const stem = central ? "Bao_cao_HIV_toan_quoc_20261213" : "Bao_cao_HIV_tuyen_tinh_20261213";
   return { kind: "tier", title: central ? "Báo cáo toàn quốc" : "Báo cáo tuyến tỉnh", docx: `${stem}.docx`, xlsx: `${stem}.xlsx`, header: defaults, defaults };
 }
+
+/** Số liệu giả cho Phụ lục 4 – TT07 trong máy chủ phát triển (phản ánh đầy đủ quý/năm, Đ1–Đ6 và 4 tuyến). */
+export function mockTt07(
+  cutoff: string | null,
+  tier: { id?: string; area?: Record<string, string | null> } | null,
+  periodInput?: Tt07Period | null,
+  optionsInput?: Tt07Options | null,
+  savedHeader?: Nd30Header | null,
+): Tt07Result {
+  const options: Tt07Options = { ...DEFAULT_TT07_OPTIONS, ...(optionsInput ?? {}) };
+  const dataCutoff = cutoff ?? "2026-11-30";
+  const period: Tt07Period = periodInput ?? { kind: "quarter", year: 2026, quarter: 3 };
+  const pStart = period.kind === "quarter" ? `${period.year}-${String((period.quarter - 1) * 3 + 1).padStart(2, "0")}-01` : `${period.year}-01-01`;
+  const endMonth = period.kind === "quarter" ? period.quarter * 3 : 12;
+  const endDay = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][endMonth - 1]!;
+  const pEnd = `${period.year}-${String(endMonth).padStart(2, "0")}-${String(endDay).padStart(2, "0")}`;
+  const effectiveCutoff = dataCutoff < pEnd ? dataCutoff : pEnd;
+  const cutoffDisplay = effectiveCutoff.split("-").reverse().join("/");
+  const label = period.kind === "quarter" ? `Quý ${period.quarter}/${period.year}` : `Năm ${period.year}`;
+  const token = period.kind === "quarter" ? `Q${period.quarter}_${period.year}` : `${period.year}`;
+
+  const tierId = tier?.id ?? "TINH";
+  const provName = tier?.area?.provinceName ?? "Tỉnh An Hòa";
+  const commName = tier?.area?.communeName ?? "Phường An Lạc";
+  const recipient =
+    tierId === "XA"
+      ? `Trung tâm Kiểm soát bệnh tật ${provName}`
+      : tierId === "VIEN"
+        ? "Cục Phòng bệnh – Bộ Y tế"
+        : tierId === "TW"
+          ? "Bộ Y tế"
+          : "Cục Phòng bệnh – Bộ Y tế; Viện Pasteur TP. Hồ Chí Minh";
+
+  const headerDefaults: Nd30Header =
+    tierId === "XA"
+      ? { parentAgency: `ỦY BAN NHÂN DÂN ${commName.toUpperCase()}`, issuingAgency: `TRẠM Y TẾ ${commName.toUpperCase()}`, signerTitle: "TRƯỞNG TRẠM" }
+      : tierId === "VIEN"
+        ? { parentAgency: "BỘ Y TẾ", issuingAgency: "VIỆN PASTEUR TP. HỒ CHÍ MINH", signerTitle: "VIỆN TRƯỞNG" }
+        : tierId === "TW"
+          ? { parentAgency: "BỘ Y TẾ", issuingAgency: "CỤC PHÒNG BỆNH", signerTitle: "CỤC TRƯỞNG" }
+          : { parentAgency: `SỞ Y TẾ ${provName.toUpperCase()}`, issuingAgency: "TRUNG TÂM KIỂM SOÁT BỆNH TẬT", signerTitle: "GIÁM ĐỐC" };
+  const header: Nd30Header = {
+    parentAgency: savedHeader?.parentAgency || headerDefaults.parentAgency,
+    issuingAgency: savedHeader?.issuingAgency || headerDefaults.issuingAgency,
+    signerTitle: savedHeader?.signerTitle || headerDefaults.signerTitle,
+  };
+
+  const formulaDescriptions = [
+    `Đ1. Ngày phát hiện mới: ${options.d1 === "entry" ? "Ngày nhập liệu" : options.d1 === "transfer" ? "Ngày chuyển GSCB" : "Ngày XNKĐ"}`,
+    `Đ2. Ngoại tỉnh: ${options.d2 === "currentVsPerm" ? "Tỉnh hiện tại khác tỉnh thường trú" : options.d2 === "htct" ? "Theo hiện trạng cư trú hiện tại (HTCT)" : "Tỉnh XNKĐ khác tỉnh thường trú"}`,
+    `Đ3. Nhiễm mới theo phương cách (RITA = "Nhiễm mới"): ${options.d3 === "recentTestDate" ? "Theo ngày XNNM" : "Theo ngày XNKĐ"}`,
+    `Đ4. Tử vong không rõ ngày: ${options.d4 === "exclude" ? "Không tính" : "Không tính mục I–II, tính mục III"}`,
+    `Đ5. Phạm vi địa bàn: ${options.d5 === "permanent" ? "Thường trú" : options.d5 === "dxPlace" ? "Nơi XNKĐ" : "Địa bàn hiện tại"}`,
+    `Đ6. Giới tính không rõ: ${options.d6 === "exclude" ? "Bỏ khỏi Tổng" : "Tính vào Tổng, ghi chú số ca"}`,
+  ];
+
+  const missingRow = (id: string, order: string, rowLabel: string, isSubRow: boolean, missing: string[]): Tt07Row => ({
+    id,
+    order,
+    label: rowLabel,
+    isSubRow,
+    male: null,
+    female: null,
+    total: null,
+    unknownSex: 0,
+    available: false,
+    allMissing: true,
+    missingColumns: missing,
+  });
+
+  // Tuyến xã + Nơi XNKĐ: luôn thiếu cột Xã/Phường nơi XNKĐ -> toàn bảng "Không đủ dữ liệu".
+  if (tierId === "XA" && options.d5 === "dxPlace") {
+    const miss = ["Xã/Phường nơi XNKĐ"];
+    const mkP = (roman: string, title: string): Tt07Section => ({
+      id: roman,
+      roman,
+      title,
+      rows: [
+        missingRow(`${roman}.1`, "1", "Phát hiện mới", false, miss),
+        missingRow(`${roman}.1a`, "", "Trong đó: ngoại tỉnh", true, miss),
+        missingRow(`${roman}.2`, "2", "Nhiễm mới theo phương cách", false, miss),
+        missingRow(`${roman}.3`, "3", "Tử vong", false, miss),
+      ],
+    });
+    const s3: Tt07Section = {
+      id: "III",
+      roman: "III",
+      title: "Đến cuối kỳ",
+      rows: [
+        missingRow("III.1", "1", "Lũy tích", false, miss),
+        missingRow("III.2", "2", "Còn sống", false, miss),
+        missingRow("III.3", "3", "Tử vong", false, miss),
+      ],
+    };
+    return {
+      period: { kind: period.kind, year: period.year, quarter: period.kind === "quarter" ? period.quarter : null, label, start: pStart, end: pEnd },
+      dataCutoff,
+      effectiveCutoff,
+      cutoffDisplay,
+      recipient,
+      docx: `Phu_luc_4_TT07_${token}_20261213.docx`,
+      xlsx: `Phu_luc_4_TT07_${token}_20261213.xlsx`,
+      header,
+      headerDefaults,
+      options,
+      defaults: DEFAULT_TT07_OPTIONS,
+      formulaDescriptions,
+      scopeAvailable: false,
+      scopeMissingColumns: miss,
+      unknownDeathCount: 0,
+      availableYears: [2026, 2025, 2024, 2023, 2022],
+      filters: [],
+      sections: period.kind === "quarter" ? [mkP("I", "Trong quý"), mkP("II", "Từ 01/01 đến cuối kỳ"), s3] : [mkP("II", "Từ 01/01 đến cuối kỳ"), s3],
+      notes: ['Không đủ dữ liệu cho phạm vi "Nơi XNKĐ": thiếu cột Xã/Phường nơi XNKĐ.'],
+    };
+  }
+
+  const d1Shift = options.d1 === "entry" ? -3 : options.d1 === "transfer" ? -1 : 0;
+  const d2Shift = options.d2 === "currentVsPerm" ? -4 : options.d2 === "htct" ? -6 : 0;
+  const d3Shift = options.d3 === "recentTestDate" ? 2 : 0;
+  const d5Shift = options.d5 === "permanent" ? 18 : options.d5 === "dxPlace" ? -24 : 0;
+  const unknownDeath = 19;
+  const incSex = options.d6 === "includeInTotal";
+
+  const mkRow = (id: string, order: string, rowLabel: string, isSubRow: boolean, m: number, f: number, u: number): Tt07Row => ({
+    id,
+    order,
+    label: rowLabel,
+    isSubRow,
+    male: m,
+    female: f,
+    total: incSex ? m + f + u : m + f,
+    unknownSex: u,
+    available: true,
+    allMissing: false,
+    missingColumns: [],
+  });
+
+  const qScale = period.kind === "quarter" ? period.quarter : 4;
+  const sI: Tt07Section = {
+    id: "I",
+    roman: "I",
+    title: "Trong quý",
+    rows: [
+      mkRow("I.1", "1", "Phát hiện mới", false, 38 + d1Shift, 19, 2),
+      mkRow("I.1a", "", "Trong đó: ngoại tỉnh", true, 12 + d2Shift, 6, 1),
+      mkRow("I.2", "2", "Nhiễm mới theo phương cách", false, 8 + d3Shift, 4, 0),
+      mkRow("I.3", "3", "Tử vong", false, 9, 4, 1),
+    ],
+  };
+  const sII: Tt07Section = {
+    id: "II",
+    roman: "II",
+    title: "Từ 01/01 đến cuối kỳ",
+    rows: [
+      mkRow("II.1", "1", "Phát hiện mới", false, 38 * qScale + d1Shift * 2, 19 * qScale, 3),
+      mkRow("II.1a", "", "Trong đó: ngoại tỉnh", true, 12 * qScale + d2Shift * 2, 6 * qScale, 1),
+      mkRow("II.2", "2", "Nhiễm mới theo phương cách", false, 7 * qScale + d3Shift, 4 * qScale, 0),
+      mkRow("II.3", "3", "Tử vong", false, 9 * qScale, 4 * qScale, 1),
+    ],
+  };
+
+  const aliveM = 2810 + d5Shift;
+  const aliveF = 1314;
+  const aliveU = 4;
+  const deadKnownM = 915;
+  const deadKnownF = 430;
+  const deadKnownU = 1;
+  const deadUnkM = 12;
+  const deadUnkF = 7;
+  const s3DeadM = options.d4 === "includeSection3" ? deadKnownM + deadUnkM : deadKnownM;
+  const s3DeadF = options.d4 === "includeSection3" ? deadKnownF + deadUnkF : deadKnownF;
+  const s3TotalM = aliveM + deadKnownM + deadUnkM;
+  const s3TotalF = aliveF + deadKnownF + deadUnkF;
+  const s3TotalU = aliveU + deadKnownU;
+
+  const sIII: Tt07Section = {
+    id: "III",
+    roman: "III",
+    title: "Đến cuối kỳ",
+    rows: [
+      mkRow("III.1", "1", "Lũy tích", false, s3TotalM, s3TotalF, s3TotalU),
+      mkRow("III.2", "2", "Còn sống", false, aliveM, aliveF, aliveU),
+      mkRow("III.3", "3", "Tử vong", false, s3DeadM, s3DeadF, deadKnownU),
+    ],
+  };
+
+  const notes = [
+    `Giới tính không rõ (${incSex ? "đã tính vào Tổng" : "đã bỏ khỏi Tổng"}): III.1 Lũy tích: ${s3TotalU} ca (Còn sống: ${aliveU}, Tử vong: ${deadKnownU}).`,
+    options.d4 === "includeSection3"
+      ? `Có ${unknownDeath} ca tử vong không rõ ngày: không tính vào Mục I–II, đã tính vào Mục III (Tử vong đến cuối kỳ).`
+      : `Có ${unknownDeath} ca tử vong không rõ ngày: không tính vào Mục I–II và không tính vào Tử vong Mục III (vẫn nằm trong Lũy tích Mục III).`,
+  ];
+
+  return {
+    period: { kind: period.kind, year: period.year, quarter: period.kind === "quarter" ? period.quarter : null, label, start: pStart, end: pEnd },
+    dataCutoff,
+    effectiveCutoff,
+    cutoffDisplay,
+    recipient,
+    docx: `Phu_luc_4_TT07_${token}_20261213.docx`,
+    xlsx: `Phu_luc_4_TT07_${token}_20261213.xlsx`,
+    header,
+    headerDefaults,
+    options,
+    defaults: DEFAULT_TT07_OPTIONS,
+    formulaDescriptions,
+    scopeAvailable: true,
+    scopeMissingColumns: [],
+    unknownDeathCount: unknownDeath,
+    availableYears: [2026, 2025, 2024, 2023, 2022],
+    filters: [],
+    sections: period.kind === "quarter" ? [sI, sII, sIII] : [sII, sIII],
+    notes,
+  };
+}
+

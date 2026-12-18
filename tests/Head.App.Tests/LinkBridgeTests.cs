@@ -567,4 +567,72 @@ public sealed class LinkBridgeTests : IDisposable
         Call("link.run");
         Assert.Empty(stages);
     }
+
+    [Fact]
+    public void Lech22_LinkExport_ExcludesSummarySheets_MarksIdentified_And_StillBlocksCentralAndInstitute()
+    {
+        // LECH-22: mở định danh cho TW ở màn Chất lượng/Vấn đề, nhưng Ghép nối HMED / Sổ A6 vẫn chỉ cho XA và TINH.
+        SetTier("XA");
+        ImportHiv();
+        ImportHmed();
+        ImportA6(true, "A6_Xa_gon.xlsx");
+
+        // Đếm dòng của link-combined, link-deaths, link-reconciliation phải loại trừ sheet "Ghi chu" và "Tong_hop_trang_thai".
+        var combined = Export("combined");
+        Assert.True(combined.Identified);
+        Assert.Equal("XA", combined.TierId);
+        Assert.Equal("Tuyến xã", combined.TierLabel);
+        Assert.True(combined.Rows > 0);
+        Assert.Equal(DataSheetRows(combined.Bytes, skipFirstSheet: true), combined.Rows);
+        Assert.True(combined.Rows < DataSheetRows(combined.Bytes, skipFirstSheet: false));
+
+        var deaths = Export("deaths");
+        Assert.True(deaths.Identified);
+        Assert.Equal(DataSheetRows(deaths.Bytes, skipFirstSheet: true), deaths.Rows);
+        Assert.True(deaths.Rows < DataSheetRows(deaths.Bytes, skipFirstSheet: false));
+
+        var recon = Export("reconciliation");
+        Assert.True(recon.Identified);
+        Assert.Equal(DataSheetRows(recon.Bytes, skipFirstSheet: true), recon.Rows);
+        Assert.True(recon.Rows < DataSheetRows(recon.Bytes, skipFirstSheet: false));
+
+        // Ghi nhật ký xuất định danh đúng 1 dòng cho mỗi lần xuất link.export.
+        var exportFolder = Directory.CreateDirectory(Path.Combine(dir.FullName, "xuat-link")).FullName;
+        var saved = ExportTarget.Write(exportFolder, combined.FileName, combined.Bytes);
+        analysis.Exported(combined, exportFolder, saved);
+        var audit = Assert.Single(session.Database.Audit.RecentByKind(AuditKinds.IdentifiedExport));
+        Assert.Contains("\"tier\":\"XA\"", audit.Detail);
+        Assert.Contains("\"type\":\"link-combined\"", audit.Detail);
+        Assert.Contains($"\"rows\":{combined.Rows}", audit.Detail);
+        Assert.DoesNotContain("xuat-link", audit.Detail);
+
+        // TW và VIEN vẫn bị từ chối mọi thao tác ghép nối.
+        SetTier("TW");
+        Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Call("link.run")).Code);
+        Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Export("combined")).Code);
+        work.Invoke("tier.set", new JsonObject { ["id"] = "VIEN", ["area"] = new JsonObject { ["institute"] = "IPHCM" } });
+        Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Call("link.run")).Code);
+        Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Export("combined")).Code);
+    }
+
+    private static int DataSheetRows(byte[] xlsx, bool skipFirstSheet)
+    {
+        using var zip = new ZipArchive(new MemoryStream(xlsx), ZipArchiveMode.Read);
+        var total = 0;
+        for (var i = skipFirstSheet ? 2 : 1; ; i++)
+        {
+            var entry = zip.GetEntry($"xl/worksheets/sheet{i}.xml");
+            if (entry is null)
+            {
+                break;
+            }
+
+            using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
+            var xml = reader.ReadToEnd();
+            var rows = System.Text.RegularExpressions.Regex.Matches(xml, "<row ").Count;
+            total += Math.Max(0, rows - 1);
+        }
+
+        return total;
+    }
 }

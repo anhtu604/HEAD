@@ -107,20 +107,28 @@ public sealed class DedupReviewBridgeTests : IDisposable
         Assert.Equal("Hoàng Thị Thử | Nữ | 1995 | 079195000005", revealed["groups"]![0]!["key"]!.GetValue<string>());
         Assert.Equal(0, Call("analysis.dedupGroups", new JsonObject { ["step"] = "CMND" })["filtered"]!.GetValue<int>());
 
-        // Tuyến trung ương: luôn che, không tìm theo mã, không xuất hay nạp tệp quyết định.
-        SetTier("TW");
-        var tw = Call("analysis.dedupGroups", new JsonObject { ["reveal"] = true });
-        Assert.False(tw["identified"]!.GetValue<bool>());
-        Assert.False(tw["reveal"]!.GetValue<bool>());
-        var twGroup = tw["groups"]![0]!;
-        Assert.DoesNotContain("Hoàng", twGroup["key"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.All(twGroup["members"]!.AsArray(), m => Assert.DoesNotContain("BN00", m!["code"]!.GetValue<string>(), StringComparison.Ordinal));
+        // Tuyến Viện (VIEN): luôn che, không tìm theo mã, không xuất hay nạp tệp quyết định.
+        work.Invoke("tier.set", new JsonObject { ["id"] = "VIEN", ["area"] = new JsonObject { ["institute"] = "IPHCM" } });
+        var vien = Call("analysis.dedupGroups", new JsonObject { ["reveal"] = true });
+        Assert.False(vien["identified"]!.GetValue<bool>());
+        Assert.False(vien["reveal"]!.GetValue<bool>());
+        var vienGroup = vien["groups"]![0]!;
+        Assert.DoesNotContain("Hoàng", vienGroup["key"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.All(vienGroup["members"]!.AsArray(), m => Assert.DoesNotContain("BN00", m!["code"]!.GetValue<string>(), StringComparison.Ordinal));
         Assert.Equal(0, Call("analysis.dedupGroups", new JsonObject { ["search"] = "bn006" })["filtered"]!.GetValue<int>());
         Assert.Equal(1, Call("analysis.dedupGroups", new JsonObject { ["search"] = "7" })["filtered"]!.GetValue<int>());
         Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(
             () => analysis.BeginExport("analysis.exportDedupDecisions", null, work.CurrentTier())).Code);
         Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(
             () => analysis.BeginDedupChange("analysis.dedupImport", null, work.CurrentTier(), () => "{}")).Code);
+
+        // LECH-22: tuyến Trung ương (TW) xem được định danh, hiện đầy đủ khóa gộp và tìm theo mã bệnh nhân.
+        SetTier("TW");
+        var tw = Call("analysis.dedupGroups", new JsonObject { ["reveal"] = true, ["search"] = "bn006" });
+        Assert.True(tw["identified"]!.GetValue<bool>());
+        Assert.True(tw["reveal"]!.GetValue<bool>());
+        Assert.Equal(1, tw["filtered"]!.GetValue<int>());
+        Assert.Equal("Hoàng Thị Thử | Nữ | 1995 | 079195000005", tw["groups"]![0]!["key"]!.GetValue<string>());
     }
 
     [Fact]

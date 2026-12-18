@@ -1,5 +1,5 @@
 // Thẻ "So với khu vực và cả nước" của màn Tình hình dịch (concept TinhHinhDichDayDu.html) và hộp thoại nhập số khu vực, cả nước.
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
 import { Meter } from "../../ui/charts";
 import { Button, Card, Dialog } from "../../ui/controls";
@@ -14,12 +14,13 @@ function titleOf(mode: CompareBlock["mode"]): string {
   return mode === "TINH" ? "So với khu vực và cả nước" : "So với cả nước";
 }
 
-export function CompareCard({ bridge, compare, lifeCutoff, className = "", onSaved }: {
+export function CompareCard({ bridge, compare, lifeCutoff, className = "", onSaved, excel }: {
   bridge: Bridge;
   compare: CompareBlock;
   lifeCutoff: string;
   className?: string;
   onSaved: () => void;
+  excel?: ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const levels = [compare.region, compare.national].filter((l): l is KvpnLevel => !!l && l.hasData);
@@ -28,9 +29,12 @@ export function CompareCard({ bridge, compare, lifeCutoff, className = "", onSav
       title={titleOf(compare.mode)}
       className={className}
       aside={
-        <Button kind="link" onClick={() => setEditing(true)}>
-          {compare.missing ? "Nhập số" : "Sửa số"}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button kind="link" onClick={() => setEditing(true)}>
+            {compare.missing ? "Nhập số" : "Sửa số"}
+          </Button>
+          {excel}
+        </div>
       }
     >
       <table className="w-full border-separate border-spacing-0 text-body">

@@ -25,6 +25,8 @@ internal sealed class SessionBridge(SessionManager session)
     {
         ["ui.theme"] = ["light", "dark", "auto"],
         ["ui.rail"] = ["wide", "narrow"],
+        // Hiện/ẩn nhãn số liệu trên biểu đồ (C10); mặc định bật khi chưa lưu.
+        ["ui.chartLabels"] = ["on", "off"],
         // Lớp của bản đồ nhiều tỉnh (concept docs/concept/BanDoTinh.html): chung cho Tình hình dịch, Chất lượng dữ liệu, ảnh xuất.
         ["ui.mapLayer"] = ["province", "commune"],
         // Giữ ca phụ khi phân tích (Cài đặt › Dữ liệu, concept docs/concept/ChatLuongDot2.html); mặc định tắt như HEAD 1.0.
@@ -67,6 +69,7 @@ internal sealed class SessionBridge(SessionManager session)
                 "session.touch" => Done(session.Touch),
                 "session.lock" => Done(() => session.Lock(LockReason.Manual)),
                 "session.reset" => Done(() => session.Reset(Required(p, "confirmation"))),
+                "session.identifiedExports" => IdentifiedExports(p),
                 "prefs.get" => GetPreference(Required(p, "key")),
                 "prefs.set" => Done(() => SetPreference(Required(p, "key"), Required(p, "value"))),
                 _ => throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}"),
@@ -105,6 +108,45 @@ internal sealed class SessionBridge(SessionManager session)
         ["lastLockReason"] = session.LastLockReason?.ToString(),
         ["lastLockedAt"] = session.LastLockedAt?.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
     };
+
+    /// <summary>
+    /// <c>session.identifiedExports</c>: nhật ký xuất tệp có định danh từ bảng <c>audit_log</c> (chỉ đọc khi phiên mở).
+    /// Mỗi mục chỉ có 5 trường: thời điểm (<c>at</c>), tuyến (<c>tier</c>/<c>tierLabel</c>), tài khoản (<c>account</c>),
+    /// loại tệp (<c>type</c>), số dòng (<c>rows</c>); không có nội dung hồ sơ hay đường dẫn tệp.
+    /// </summary>
+    private JsonArray IdentifiedExports(JsonNode? p)
+    {
+        var limit = p?["limit"] is JsonValue lv && lv.TryGetValue<int>(out var n) ? Math.Clamp(n, 1, 500) : 200;
+        var entries = session.Database.Audit.RecentByKind(Head.Data.AuditKinds.IdentifiedExport, limit);
+        var list = new JsonArray();
+        foreach (var e in entries)
+        {
+            JsonObject? detail = null;
+            if (!string.IsNullOrEmpty(e.Detail))
+            {
+                try
+                {
+                    detail = JsonNode.Parse(e.Detail) as JsonObject;
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                }
+            }
+
+            list.Add(new JsonObject
+            {
+                ["id"] = e.Id,
+                ["at"] = e.At,
+                ["tier"] = detail?["tier"]?.GetValue<string>() ?? "",
+                ["tierLabel"] = detail?["tierLabel"]?.GetValue<string>() ?? "",
+                ["account"] = detail?["account"]?.GetValue<string>() ?? "",
+                ["type"] = detail?["type"]?.GetValue<string>() ?? "",
+                ["rows"] = detail?["rows"]?.GetValue<int>() ?? 0,
+            });
+        }
+
+        return list;
+    }
 
     private JsonNode? GetPreference(string key)
     {

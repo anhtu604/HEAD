@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { activeFilterCount, filterValue, niceTicks, percent, periodPill, setFilter, signedPercent } from "./analysis";
+import {
+  ADVANCED_FILTERS,
+  ETHNICITY_GROUP,
+  FILTERS,
+  activeAdvancedFilterCount,
+  activeFilterCount,
+  cleanPopulationInput,
+  filterValue,
+  missingColumnsNote,
+  niceTicks,
+  NO_DATA_LABEL,
+  percent,
+  periodPill,
+  setFilter,
+  signedPercent,
+} from "./analysis";
 
 describe("bộ lọc", () => {
   const options = [
@@ -19,6 +34,35 @@ describe("bộ lọc", () => {
     expect(f).toEqual({ province: ["Tỉnh A"], sex: ["Nam"] });
     expect(setFilter(f, "sex", [])).toEqual({ province: ["Tỉnh A"] });
     expect(activeFilterCount({ sex: [], age: ["50+"] })).toBe(1);
+  });
+
+  it("C06: nhãn HTCT, 7 bộ lọc nâng cao (2 cơ sở có ô tìm) và nhóm Dân tộc thiểu số", () => {
+    const res = FILTERS.find((f) => f.key === "residence");
+    expect(res?.label).toBe("HTCT");
+    expect(res?.title).toBe("Hiện trạng cư trú theo tỉnh hiện tại");
+
+    expect(ADVANCED_FILTERS.map((f) => f.key)).toEqual([
+      "route",
+      "ethnicity",
+      "lifeStatus",
+      "artStatus",
+      "aids",
+      "diagnosisFacility",
+      "treatmentFacility",
+    ]);
+    expect(ADVANCED_FILTERS.find((f) => f.key === "diagnosisFacility")?.searchAlways).toBe(true);
+    expect(ADVANCED_FILTERS.find((f) => f.key === "treatmentFacility")?.searchAlways).toBe(true);
+    expect(activeAdvancedFilterCount({ sex: ["Nam"], route: ["Tình dục"], ethnicity: ["Kinh"] })).toBe(2);
+
+    const ethOpts = [
+      { value: "Kinh", label: "Kinh" },
+      { value: "Dân tộc thiểu số", label: "Dân tộc thiểu số" },
+      { value: "Hoa", label: "Hoa" },
+      { value: "Khmer", label: "Khmer" },
+      { value: "Không rõ", label: "Không rõ" },
+    ];
+    expect(filterValue(["Dân tộc thiểu số", "Hoa", "Khmer"], ethOpts, ETHNICITY_GROUP)).toBe("Dân tộc thiểu số");
+    expect(filterValue(["Kinh", "Dân tộc thiểu số", "Hoa", "Khmer"], ethOpts, ETHNICITY_GROUP)).toBe("2 mục");
   });
 });
 
@@ -44,5 +88,22 @@ describe("định dạng số", () => {
     expect(niceTicks(7)).toEqual([0, 2.5, 5, 7.5]);
     expect(niceTicks(0)).toEqual([0, 1]);
     for (const max of [1, 9, 99, 1234, 98410]) expect(niceTicks(max).at(-1)!).toBeGreaterThanOrEqual(max);
+  });
+
+  it("ghi chú thiếu cột KPI hiện tên cột tiếng Việt khi thiếu", () => {
+    expect(NO_DATA_LABEL).toBe("Không có dữ liệu");
+    expect(missingColumnsNote({ available: true, missing: [] })).toBe("");
+    expect(missingColumnsNote({ available: false, missing: ["Ngày tử vong"] })).toBe("Thiếu cột: Ngày tử vong");
+    expect(missingColumnsNote({ available: false, missing: ["Ngày XNKĐ", "Ngày điều trị ARV"] })).toBe("Thiếu cột: Ngày XNKĐ, Ngày điều trị ARV");
+  });
+
+  it("chuẩn hóa dân số nhập tay (chấm/khoảng trắng, từ chối 0 và chữ)", () => {
+    expect(cleanPopulationInput("2.500.000")).toBe(2500000);
+    expect(cleanPopulationInput("2 500 000")).toBe(2500000);
+    expect(cleanPopulationInput("2500000")).toBe(2500000);
+    expect(cleanPopulationInput("")).toBeNull();
+    expect(cleanPopulationInput("0")).toBeNull();
+    expect(cleanPopulationInput("-100")).toBeNull();
+    expect(cleanPopulationInput("abc")).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Head.Engine.Epi;
 using Head.Engine.Filters;
 using Head.Engine.Issues;
 using Head.Engine.Quality;
@@ -49,26 +50,34 @@ internal sealed partial class AnalysisBridge
     /// <summary>Mục tổng hợp, không nêu lại trong "các mục khác của hồ sơ" (đã có các mục chi tiết).</summary>
     private static readonly HashSet<string> SummaryItems = ["dup", "anyIssue", "aliveAnyIssue", "logicAny"];
 
-    private static (QualityListItem Item, FilteredRecords Records, QualityContext Context) ListOf(
+    private static (QualityListItem Item, IReadOnlyList<CaseRecord>? FunnelRows, FilteredRecords Records, QualityContext Context) ListOf(
         LoadedAnalysis data, AnalysisRequest request, RecordsRequest list, PhcrSettings phcr, DateOnly today)
     {
         var records = Filter(data, request, today).Records;
         var context = QualityContext.Create(records.Cutoff, records.Period, today);
+        if (DataFunnel.IsFunnelId(list.Item))
+        {
+            var found = DataFunnel.Select(list.Item, records, data.State, context.LifeCutoff)
+                ?? throw new BridgeException("analysis.noItem", "Tệp không có mục này.");
+            return (found.Item, found.Rows, records, context);
+        }
+
         var item = list.Item.StartsWith(IssuePrefix, StringComparison.Ordinal)
             ? IssueItem(data, request, list.Item, phcr, today)
             : data.Quality.ListItems(context, data.State).FirstOrDefault(i => i.Id == list.Item)
                 ?? throw new BridgeException("analysis.noItem", "Tệp không có mục này.");
-        return (item, records, context);
+        return (item, null, records, context);
     }
 
     /// <summary>
-    /// <c>analysis.records</c>: một trang hồ sơ của một mục chất lượng (<c>zzQItems</c>), lọc theo xã và chuỗi tìm (mã hồ
-    /// sơ hoặc họ tên, không dấu). Có thông tin định danh: chỉ gọi được ở tuyến được phép (kiểm tra ở <see cref="Begin"/>).
+    /// <c>analysis.records</c>: một trang hồ sơ của một mục chất lượng (<c>zzQItems</c>), cảnh báo (<c>issue.*</c>) hoặc
+    /// bước phễu dữ liệu (<c>funnel.*</c>), lọc theo xã và chuỗi tìm (mã hồ sơ hoặc họ tên, không dấu). Có thông tin định
+    /// danh: chỉ gọi được ở tuyến được phép (kiểm tra ở <see cref="Begin"/>).
     /// </summary>
     private static JsonObject Records(LoadedAnalysis data, AnalysisRequest request, RecordsRequest list, PhcrSettings phcr, DateOnly today)
     {
-        var (item, records, context) = ListOf(data, request, list, phcr, today);
-        var all = QualityAggregator.Select(item, records, context, data.State);
+        var (item, funnelRows, records, context) = ListOf(data, request, list, phcr, today);
+        var all = funnelRows ?? QualityAggregator.Select(item, records, context, data.State);
         var map = data.Intake.Map;
         var q = data.Quality;
         var communes = all
@@ -102,20 +111,24 @@ internal sealed partial class AnalysisBridge
                 ["label"] = c.Name,
                 ["count"] = c.Count,
             })),
-            ["rows"] = Array(rows.Skip(page * PageSize).Take(PageSize).Select(r => (JsonNode?)RowJson(data, item, r))),
+            ["rows"] = Array(rows.Skip(page * PageSize).Take(PageSize).Select(r => (JsonNode?)RowJson(data, item, r, context.LifeCutoff))),
         };
     }
 
     /// <summary>
-    /// <c>analysis.record</c>: chi tiết một hồ sơ trong dữ liệu sau lọc: thông tin chính, nội dung cần rà soát của từng cờ
-    /// lỗi logic, lý do trùng lặp, các mục chất lượng khác mà hồ sơ thuộc về.
+    /// <c>analysis.record</c>: chi tiết một hồ sơ trong dữ liệu sau lọc (gồm cả <see cref="FilteredRecords.Secondary"/> cho
+    /// mục phễu dữ liệu): thông tin chính, nội dung cần rà soát của từng cờ lỗi logic, lý do trùng lặp, các mục chất lượng
+    /// khác mà hồ sơ thuộc về.
     /// </summary>
     private static JsonObject Record(LoadedAnalysis data, AnalysisRequest request, RecordsRequest list, PhcrSettings phcr, DateOnly today)
     {
-        var (item, records, context) = ListOf(data, request, list, phcr, today);
+        var (item, _, records, context) = ListOf(data, request, list, phcr, today);
         var raw = records.Raw.FirstOrDefault(r => r.Src == list.Src);
         var analysis = records.Analysis.FirstOrDefault(r => r.Src == list.Src);
-        var row = (item.Base == QualityListBase.Analysis ? analysis : raw) ?? raw ?? analysis
+        var secondary = records.Secondary.FirstOrDefault(r => r.Src == list.Src);
+        var row = (item.Id == DataFunnel.SecondaryId
+            ? secondary
+            : item.Base == QualityListBase.Analysis ? analysis : raw) ?? raw ?? analysis ?? secondary
             ?? throw new BridgeException("analysis.notFound", "Không tìm thấy hồ sơ trong dữ liệu đang xem.");
         var q = data.Quality;
         var map = data.Intake.Map;
@@ -150,7 +163,7 @@ internal sealed partial class AnalysisBridge
         var others = data.Quality.ListItems(context, data.State)
             .Where(i => i.Id != item.Id && !SummaryItems.Contains(i.Id) && QualityAggregator.Contains(i, raw, analysis, context))
             .Select(i => (JsonNode?)ItemJson(i));
-        var json = RowJson(data, item, row);
+        var json = RowJson(data, item, row, context.LifeCutoff);
         json.Remove("note");
         json["province"] = row.Province;
         json["fields"] = fields;
@@ -170,10 +183,10 @@ internal sealed partial class AnalysisBridge
     };
 
     /// <summary>
-    /// Một dòng của danh sách. <c>note</c>: nội dung cần rà soát của cờ lỗi logic (mục cờ lỗi) hoặc lý do trùng lặp (mục
-    /// trùng lặp), như cột "Nội dung cần rà soát" của HEAD 1.0.
+    /// Một dòng của danh sách. <c>note</c>: nội dung cần rà soát của cờ lỗi logic (mục cờ lỗi), lý do trùng lặp (mục
+    /// trùng lặp / phễu gộp trùng) hoặc lý do loại của bước phễu dữ liệu.
     /// </summary>
-    private static JsonObject RowJson(LoadedAnalysis data, QualityListItem item, CaseRecord r)
+    private static JsonObject RowJson(LoadedAnalysis data, QualityListItem item, CaseRecord r, DateOnly lifeCutoff)
     {
         var q = data.Quality;
         var map = data.Intake.Map;
@@ -182,9 +195,21 @@ internal sealed partial class AnalysisBridge
         {
             note = q.LogicDetail(r, flag);
         }
-        else if (item.Id is "dup" or "dup.cccd" or "dup.cmnd" or "dup.xnkd" or "cccdConflict" or "suspect")
+        else if (item.Id is "dup" or "dup.cccd" or "dup.cmnd" or "dup.xnkd" or "cccdConflict" or "suspect" or DataFunnel.DedupId)
         {
             note = string.Join("; ", q.DuplicateReasons(r, data.State, data.Details, withCodes: true));
+        }
+        else if (item.Id == DataFunnel.SecondaryId && map.CaseType.Length > 0)
+        {
+            var caseType = q.Value(r, map.CaseType);
+            if (caseType.Length > 0)
+            {
+                note = map.IsPrimaryIdCaseType ? $"Ca phụ của mã {caseType}" : caseType;
+            }
+        }
+        else if (item.Id == DataFunnel.OutOfCutoffId)
+        {
+            note = $"Ngày XNKĐ sau ngày chốt {lifeCutoff.ToString("dd'/'MM'/'yyyy", CultureInfo.InvariantCulture)}";
         }
 
         var dxText = q.Value(r, map.Dx);

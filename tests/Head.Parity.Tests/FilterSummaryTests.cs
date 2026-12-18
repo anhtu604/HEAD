@@ -45,4 +45,52 @@ public sealed class FilterSummaryTests
         };
         Assert.Equal([("Giới tính", "Nữ"), ("Đối tượng", "NCMT")], FilterSummary.Rows(options, selection));
     }
+
+    [Fact]
+    public void Labels_keep_CuTru_for_residence_and_include_seven_advanced_filters()
+    {
+        Assert.Contains(FilterSummary.Labels, x => x.Key == FilterKeys.Residence && x.Label == "Cư trú");
+        var advanced = FilterSummary.Labels.Where(x => FilterKeys.Advanced.Contains(x.Key)).Select(x => x.Key).ToArray();
+        Assert.Equal(FilterKeys.Advanced.ToArray(), advanced);
+    }
+
+    [Fact]
+    public void Rows_include_advanced_filters_and_collapse_ethnicity_minority_group()
+    {
+        var options = new Dictionary<string, IReadOnlyList<FilterChoice>>
+        {
+            [FilterKeys.Residence] = Options("Đang cư trú", "Mất dấu"),
+            [FilterKeys.Route] = Options("Tình dục", "Đường máu"),
+            [FilterKeys.Ethnicity] =
+            [
+                new("Kinh", "Kinh"),
+                new(FilterKeys.MinorityOption, FilterKeys.MinorityOption),
+                new("Ba Na", "Ba Na"),
+                new("Hoa", "Hoa"),
+                new("Không rõ", "Không rõ"),
+            ],
+            [FilterKeys.TreatmentFacility] = Options("OPC An Lạc", "OPC Bình Minh"),
+        };
+        var selection = new Dictionary<string, IReadOnlySet<string>>
+        {
+            [FilterKeys.Residence] = Pick("Đang cư trú"),
+            [FilterKeys.Route] = Pick("Đường máu"),
+            [FilterKeys.Ethnicity] = new HashSet<string>([FilterKeys.MinorityOption, "Ba Na", "Hoa"], StringComparer.Ordinal),
+            [FilterKeys.TreatmentFacility] = Pick("OPC An Lạc"),
+        };
+
+        var rows = FilterSummary.Rows(options, selection);
+        Assert.Equal(
+            [
+                ("Cư trú", "Đang cư trú"),
+                ("Đường lây", "Đường máu"),
+                ("Dân tộc", FilterKeys.MinorityOption),
+                ("Cơ sở điều trị hiện tại", "OPC An Lạc"),
+            ],
+            rows);
+
+        // Bỏ chọn Hoa (còn Kinh, Ba Na, Không rõ) → "Loại ca Hoa" (bỏ qua mục gộp Dân tộc thiểu số).
+        selection[FilterKeys.Ethnicity] = new HashSet<string>(["Kinh", "Ba Na", "Không rõ"], StringComparer.Ordinal);
+        Assert.Equal(("Dân tộc", "Loại ca Hoa"), FilterSummary.Rows(options, selection).Single(r => r.Label == "Dân tộc"));
+    }
 }

@@ -1194,6 +1194,246 @@ internal static class Ssf
         return false;
     }
 
+    // LECH-21: chọn phân đoạn định dạng theo giá trị serial (giống ChooseFmt trong FormatResolved).
+    internal static string? ResolveSection(string fmt, double serial)
+    {
+        if (string.IsNullOrEmpty(fmt) || IsGeneral(fmt, 0))
+        {
+            return null;
+        }
+
+        try
+        {
+            var (_, section) = ChooseFmt(fmt, serial);
+            return string.IsNullOrEmpty(section) || IsGeneral(section) ? null : section;
+        }
+        catch (SsfException)
+        {
+            return null;
+        }
+    }
+
+    // LECH-21: nhận biết định dạng ngày đặt tháng trước ngày (14, m/d/yy, mm-dd-yy, m/d/yyyy h:mm, mmm d yyyy…)
+    // bằng máy trạng thái 2 lượt khớp EvalFmt; loại trừ định dạng chỉ giờ, chỉ tháng-năm, ngày-trước-tháng và ISO yyyy-mm-dd.
+    internal static bool IsMonthFirstDate(string fmt, double serial) =>
+        ResolveSection(fmt, serial) is { } section && IsMonthFirstDateSection(section);
+
+    // LECH-21: quét token 2 lượt trên một phân đoạn định dạng đã tách ';' và chọn theo serial.
+    internal static bool IsMonthFirstDateSection(string section)
+    {
+        if (string.IsNullOrEmpty(section) || IsGeneral(section, 0))
+        {
+            return false;
+        }
+
+        var tokens = new List<(char Kind, int Len)>(8);
+        var s = 0;
+        var lst = 't';
+        var hasDate = false;
+        while (s < section.Length)
+        {
+            var c = section[s];
+            switch (c)
+            {
+                case 'G':
+                    if (!IsGeneral(section, s))
+                    {
+                        return false;
+                    }
+
+                    s += 7;
+                    break;
+                case '"':
+                    ++s;
+                    while (s < section.Length && section[s] != '"')
+                    {
+                        ++s;
+                    }
+
+                    if (s >= section.Length)
+                    {
+                        return false;
+                    }
+
+                    ++s;
+                    break;
+                case '\\':
+                case '_':
+                case '*':
+                    s += 2;
+                    break;
+                case '@':
+                    ++s;
+                    break;
+                case 'B' or 'b' when s + 1 < section.Length && section[s + 1] is '1' or '2':
+                    hasDate = true;
+                    lst = 'b';
+                    s += 2;
+                    break;
+                case 'B' or 'b' or 'M' or 'D' or 'Y' or 'H' or 'S' or 'E' or 'm' or 'd' or 'y' or 'h' or 's' or 'e' or 'g':
+                    {
+                        var kind = char.ToLowerInvariant(c);
+                        var start = s;
+                        while (++s < section.Length && char.ToLowerInvariant(section[s]) == kind)
+                        {
+                        }
+
+                        var len = s - start;
+                        hasDate = true;
+                        if (kind == 'm' && lst == 'h')
+                        {
+                            kind = 'M';
+                        }
+
+                        tokens.Add((kind, len));
+                        lst = kind;
+                        break;
+                    }
+
+                case 'A' or 'a' or '上':
+                    if (Substr(section, s, 5).Equals("AM/PM", StringComparison.OrdinalIgnoreCase)
+                        || Substr(section, s, 5) == "上午/下午")
+                    {
+                        hasDate = true;
+                        s += 5;
+                    }
+                    else if (Substr(section, s, 3).Equals("A/P", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasDate = true;
+                        s += 3;
+                    }
+                    else
+                    {
+                        ++s;
+                    }
+
+                    lst = 'a';
+                    break;
+                case '[':
+                    {
+                        var close = section.IndexOf(']', s + 1);
+                        if (close < 0)
+                        {
+                            return false;
+                        }
+
+                        var block = section[s..(close + 1)];
+                        if (block.Length > 2 && AbsTime.IsMatch(block))
+                        {
+                            hasDate = true;
+                            tokens.Add(('Z', block.Length - 2));
+                            lst = char.ToLowerInvariant(block[1]);
+                        }
+
+                        s = close + 1;
+                        break;
+                    }
+
+                case '.' when hasDate && s + 1 < section.Length && section[s + 1] == '0':
+                    {
+                        var start = s;
+                        while (++s < section.Length && section[s] == '0')
+                        {
+                        }
+
+                        tokens.Add(('s', s - start));
+                        break;
+                    }
+
+                case '.' or '0' or '#':
+                    while (++s < section.Length && "0#?.,E+-%".Contains(section[s]))
+                    {
+                    }
+
+                    break;
+                case '?':
+                    while (++s < section.Length && section[s] == '?')
+                    {
+                    }
+
+                    lst = '?';
+                    break;
+                case >= '1' and <= '9':
+                    while (++s < section.Length && section[s] is >= '0' and <= '9')
+                    {
+                    }
+
+                    break;
+                default:
+                    ++s;
+                    break;
+            }
+        }
+
+        // Lượt ngược (phải → trái, khớp EvalFmt): 'm' đứng ngay trước 's' là phút (ví dụ mm:ss).
+        var backLst = 't';
+        for (var i = tokens.Count - 1; i >= 0; --i)
+        {
+            var (kind, len) = tokens[i];
+            switch (kind)
+            {
+                case 'h' or 's' or 'd' or 'y' or 'b' or 'M' or 'e':
+                    backLst = kind;
+                    break;
+                case 'm':
+                    if (backLst == 's')
+                    {
+                        tokens[i] = ('M', len);
+                    }
+
+                    break;
+            }
+        }
+
+        var firstMonth = -1;
+        var firstDay = -1;
+        var firstYear4 = -1;
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            var (kind, len) = tokens[i];
+            if (firstMonth < 0 && kind == 'm')
+            {
+                firstMonth = i;
+            }
+
+            if (firstDay < 0 && kind == 'd' && len is 1 or 2)
+            {
+                firstDay = i;
+            }
+
+            if (firstYear4 < 0 && (kind == 'e' || (kind is 'y' or 'b' && len >= 3)))
+            {
+                firstYear4 = i;
+            }
+        }
+
+        if (firstMonth < 0 || firstDay < 0 || firstMonth > firstDay)
+        {
+            return false;
+        }
+
+        // Thứ tự Năm(4 số)–Tháng–Ngày (yyyy-mm-dd, e-mm-dd): ViDateParser.IsoLike đã đọc đúng, giữ nguyên chữ gốc.
+        return firstYear4 < 0 || firstYear4 > firstMonth;
+    }
+
+    // LECH-21: chuyển số serial ngày Excel thành chuỗi dd/MM/yyyy (bỏ phần giờ), thuần số học lịch qua ParseDateCode.
+    internal static string? FormatDdMmYyyy(double serial, bool date1904)
+    {
+        if (!double.IsFinite(serial))
+        {
+            return null;
+        }
+
+        var dc = ParseDateCode(serial, date1904);
+        if (dc is null || dc.Da < 1 || dc.Mo is < 1 or > 12 || dc.Y is < 1900 or > 9999)
+        {
+            return null;
+        }
+
+        return string.Create(CultureInfo.InvariantCulture, $"{(int)dc.Da:00}/{(int)dc.Mo:00}/{(int)dc.Y:0000}");
+    }
+
+
     private sealed class Tok(string t, string v, bool rawNumber = false)
     {
         public string T = t;

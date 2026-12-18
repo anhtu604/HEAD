@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.0.1-blue" alt="Phiên bản 2.0.1">
+  <img src="https://img.shields.io/badge/version-2.0.2-blue" alt="Phiên bản 2.0.2">
   <img src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" alt=".NET 10">
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19">
   <img src="https://img.shields.io/badge/SQLite-SQLCipher%204-003B57?logo=sqlite&logoColor=white" alt="SQLite mã hóa">
@@ -65,16 +65,16 @@ Ký bản phát hành để ứng dụng tự cập nhật, đưa lên nguồn p
 
 | Màn hình | Nội dung |
 |---|---|
-| Tình hình dịch | KPI, biểu đồ theo kỳ báo cáo, bản đồ theo xã |
-| Chất lượng dữ liệu | Gộp trùng 3 bước, 15 cờ lỗi logic, danh sách hồ sơ cần rà soát |
-| Vấn đề | Cảnh báo và PHCR theo ngưỡng cấu hình |
-| Báo cáo | Báo cáo 19 bảng, báo cáo theo NĐ30, biểu đồ ra Excel, trình chiếu, trang HTML nhúng web |
+| Tình hình dịch | KPI (trả "Không có dữ liệu" khi thiếu cột), Phễu dữ liệu, Thẻ dân số (hỗ trợ dân số nhập tay), bộ lọc chung và 7 bộ lọc nâng cao, 20 biểu đồ (có nhãn số liệu chống chồng, nút xuất Excel từng biểu đồ), bản đồ theo xã và chế độ cảnh báo dịch PHCR |
+| Chất lượng dữ liệu | Nhận cả mẫu HIV INFO chuẩn và mẫu query 71 cột, gộp trùng 3 bước, 15 cờ lỗi logic, bảng so sánh khu vực và cả nước, bản đồ chất lượng, danh sách hồ sơ cần rà soát |
+| Vấn đề | Cảnh báo Đỏ/Vàng và bảng cảnh báo dịch PHCR theo xã/tỉnh với ngưỡng cấu hình |
+| Báo cáo | Báo cáo 19 bảng, Phụ lục 4 Thông tư 07/2023/TT-BYT (Word và Excel, 6 tùy chọn công thức Đ1–Đ6 theo quý/năm), báo cáo theo NĐ30, biểu đồ ra Excel, trình chiếu, trang HTML nhúng web |
 | Phân tích HMED | Tình trạng điều trị, bản đồ, tổng hợp và trình chiếu |
 | Ghép nối | Ghép 5 tầng HIV INFO với HMED, bộ dữ liệu chung, chuỗi 95-95-95, bốn sổ đối soát |
 | Tử vong A6 | Đối soát tử vong với Sổ A6 (tuyến xã) |
-| Cài đặt | Tuyến công tác, tài khoản, tự khóa, cập nhật khi bấm nút từ nguồn phát hành hoặc từ tệp `.headupdate` (chỉ nhận gói có chữ ký Ed25519 của HEAD) |
+| Cài đặt | Tuyến công tác, tài khoản, tự khóa, nhật ký xuất dữ liệu định danh (5 trường), cập nhật khi bấm nút từ nguồn phát hành hoặc từ tệp `.headupdate` (chỉ nhận gói có chữ ký Ed25519 của HEAD), thông tin phiên bản và bản quyền |
 
-Chưa có: TT05, biên bản V29, trợ giúp, trình cài, chữ ký số của hệ điều hành (Authenticode, Developer ID). Tệp `.xls` không được hỗ trợ (lưu lại dạng `.xlsx`). Tệp xuất có định danh chỉ được tạo ở tuyến xã và tỉnh.
+Chưa có: TT05, biên bản V29, trợ giúp, trình cài, chữ ký số của hệ điều hành (Authenticode, Developer ID). Tệp `.xls` không được hỗ trợ (lưu lại dạng `.xlsx`). Tệp xuất có định danh được tạo ở tuyến xã, tỉnh và Trung ương (ghi nhật ký xuất định danh 5 trường trong CSDL mã hóa, xem ở Cài đặt); tuyến Viện chỉ xem và xuất số liệu tổng hợp.
 
 ## Phát triển
 
@@ -94,3 +94,5 @@ Repo chỉ có nhánh `master` (HEAD 2.0); mỗi bản phát hành có tag `v<ph
 ## Bản quyền
 
 © 2026 · Bản quyền thuộc Cục Phòng bệnh, với sự tham gia đóng góp của Viện Pasteur Thành phố Hồ Chí Minh, Viện Vệ sinh dịch tễ Trung ương, U.S. CDC tại Việt Nam.
+
+Người phát triển: Vương Đình Anh Tú

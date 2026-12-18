@@ -19,6 +19,12 @@ internal sealed record HmedRequest(string? Cutoff, HmedFilters Filters, string? 
         var filter = p?["filter"] as JsonObject;
         IReadOnlySet<string>? Set(string key)
         {
+            // LECH-24: false mang nghĩa chọn 0 mục; mảng rỗng vẫn là tất cả theo hợp đồng cũ.
+            if (filter?[key] is JsonValue value && value.TryGetValue<bool>(out var enabled) && !enabled)
+            {
+                return new HashSet<string>(StringComparer.Ordinal);
+            }
+
             if (filter?[key] is not JsonArray a)
             {
                 return null;
@@ -30,7 +36,6 @@ internal sealed record HmedRequest(string? Cutoff, HmedFilters Filters, string? 
                 values.Add(item is JsonValue v && v.TryGetValue<string>(out var s) ? s : throw Invalid("Bộ lọc không hợp lệ."));
             }
 
-            // Không chọn mục nào nghĩa là tất cả, như viên lọc của HEAD 1.0.
             return values.Count > 0 ? values : null;
         }
 
@@ -66,6 +71,12 @@ internal sealed record HmedRequest(string? Cutoff, HmedFilters Filters, string? 
     private static BridgeException Invalid(string message) => new("hmed.invalid", message);
 }
 
+/// <summary>Kết quả gộp HMED giữ trong bộ nhớ đệm của phiên.</summary>
+internal sealed record CachedHmedMerged(string Key, HmedMerged Merged, int Files);
+
+/// <summary>Bản ghi HMED đã chuẩn bị tại ngày chốt giữ trong bộ nhớ đệm của phiên.</summary>
+internal sealed record CachedHmedPrepared(string Key, string Cutoff, HmedPrepared Prepared);
+
 /// <summary>
 /// <c>hmed.run</c>: phân tích các tệp HMED đang dùng cho màn Phân tích HMED. Trên luồng giao diện đọc danh sách tệp và (khi
 /// chưa có trong bộ nhớ) kết quả đọc tệp đã lưu; ở luồng nền gộp (<c>mergeHmed</c>), chuẩn bị bản ghi tại ngày chốt
@@ -77,17 +88,17 @@ internal sealed class HmedBridge
 {
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
 
-    private readonly SessionManager session;
+    private readonly SessionScope scope;
     private readonly TimeProvider time;
-    private readonly object gate = new();
-    private (string Key, HmedMerged Merged, int Files)? merged;
-    private (string Key, string Cutoff, HmedPrepared Prepared)? prepared;
+    private readonly SessionCache<CachedHmedMerged> merged;
+    private readonly SessionCache<CachedHmedPrepared> prepared;
 
     public HmedBridge(SessionManager session, TimeProvider? clock = null)
     {
-        this.session = session;
+        scope = SessionScope.For(session);
         time = clock ?? TimeProvider.System;
-        session.Locked += _ => Forget();
+        merged = new SessionCache<CachedHmedMerged>(scope);
+        prepared = new SessionCache<CachedHmedPrepared>(scope);
     }
 
     public static bool Handles(string method) => method.StartsWith("hmed.", StringComparison.Ordinal);
@@ -96,34 +107,41 @@ internal sealed class HmedBridge
     internal static readonly IReadOnlySet<string> ExportMethods =
         new HashSet<string>(StringComparer.Ordinal) { "hmed.exportExcel", "hmed.exportSlides" };
 
-    /// <summary>Bỏ kết quả đang giữ (khóa phiên). Đổi tệp HMED thì khóa của tập tệp đổi, không cần gọi.</summary>
+    /// <summary>Bỏ kết quả đang giữ. Đổi tệp HMED thì khóa của tập tệp đổi, không cần gọi.</summary>
     public void Forget()
     {
-        lock (gate)
+        scope.RunLocked(() =>
         {
-            merged = null;
-            prepared = null;
-        }
+            merged.SetLocked(null);
+            prepared.SetLocked(null);
+        });
     }
 
     /// <summary>Bước 1, trên luồng giao diện: kiểm tra tham số, đọc tệp HMED đang dùng khi cần.</summary>
     /// <returns>Phần tính toán, chạy được ở luồng nền.</returns>
-    public Func<JsonNode?> Begin(string method, JsonNode? p)
+    public Func<JsonNode?> Begin(string method, JsonNode? p) =>
+        BeginScoped(method, p).Compute;
+
+    /// <summary>Như <see cref="Begin"/>, trả thêm <see cref="SessionToken"/> để cầu nối kiểm tra lại trước khi trả kết quả.</summary>
+    internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p)
     {
         if (method != "hmed.run")
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
         }
 
-        var db = Database();
+        var token = scope.Capture();
+        var db = scope.Database(token);
         var request = HmedRequest.Parse(p);
         var today = Today();
-        var source = Source(db, today, stage => Progress?.Invoke("hmed", stage));
-        return () =>
+        var source = Source(db, token, today, stage => Progress?.Invoke("hmed", stage));
+        return (token, () =>
         {
-            var (key, data, files) = source();
-            return Run(key, data, files, request, today);
-        };
+            var item = source();
+            var result = Run(token, item.Key, item.Merged, item.Files, request, today);
+            scope.EnsureValid(token);
+            return result;
+        });
     }
 
     /// <summary>
@@ -132,14 +150,19 @@ internal sealed class HmedBridge
     /// đồ xu hướng), đọc tệp khi cần và thư mục lưu lần trước. Hàm trả về chạy ở luồng nền, dựng tệp theo đúng bộ lọc màn hình
     /// đang hiện. Tệp chỉ có số tổng hợp và tên địa bàn, mọi tuyến đều xuất được.
     /// </summary>
-    public Func<ExportFile> BeginExport(string method, JsonNode? p, Tier? tier)
+    public Func<ExportFile> BeginExport(string method, JsonNode? p, Tier? tier) =>
+        BeginExportScoped(method, p, tier).Build;
+
+    /// <summary>Như <see cref="BeginExport"/>, trả thêm <see cref="SessionToken"/> để kiểm tra trước khi chọn thư mục và ghi tệp.</summary>
+    internal (SessionToken Token, Func<ExportFile> Build) BeginExportScoped(string method, JsonNode? p, Tier? tier)
     {
         if (!ExportMethods.Contains(method))
         {
             throw new BridgeException("unknown_method", "Lệnh không hợp lệ.");
         }
 
-        var db = Database();
+        var token = scope.Capture();
+        var db = scope.Database(token);
         var request = HmedRequest.Parse(p);
         var images = ChartPictures.Parse(p?["images"]);
         var trendMode = p?["trendMode"] switch
@@ -149,22 +172,22 @@ internal sealed class HmedBridge
             _ => throw new BridgeException("hmed.invalid", "Chế độ biểu đồ xu hướng không hợp lệ."),
         };
         var today = Today();
-        var source = Source(db, today);
+        var source = Source(db, token, today, stage => Progress?.Invoke("hmed", stage));
         var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
         var created = time.GetUtcNow().ToUnixTimeMilliseconds();
         var tierLabel = TierScope.Meta(tier, TierScope.InstituteVariant(tier, instituteBuild: false)).FullLabel;
         var version = BridgeHost.AppVersion;
         version = version.IndexOf('+', StringComparison.Ordinal) is var plus and >= 0 ? version[..plus] : version;
-        return () =>
+        return (token, () =>
         {
-            var (key, data, _) = source();
-            var ready = Ready(key, data, request.Cutoff, today);
+            var item = source();
+            var ready = Ready(token, item.Key, item.Merged, request.Cutoff, today);
             var report = HmedReporter.Compute(ready, request.Filters);
             var options = HmedView.Options(ready, request.Filters.Provinces);
             var info = new HmedExportInfo(
                 report,
-                data.Meta,
-                HmedExportText.FilterRows(options, request.Filters),
+                item.Merged.Meta,
+                HmedExportText.FilterRows(options, request.Filters, emptyMeansNone: true),
                 version,
                 "HEAD",
                 tierLabel.Length > 0 ? tierLabel : "HEAD",
@@ -174,48 +197,38 @@ internal sealed class HmedBridge
                 TrendMode = trendMode,
                 MapStatus = HmedExportText.MapStatus(HmedView.Map(report, request.MapProvince, CommuneShapes.Default), report.Kpi.Managed),
             };
+            ExportFile file;
             if (method == "hmed.exportSlides")
             {
                 var count = HmedDeck.SlideCount(info);
-                return new ExportFile("hmedSlides", HmedDeck.FileName(report.CutoffDate), HmedDeck.Write(info), count, count - 3, folder);
+                file = new ExportFile("hmedSlides", HmedDeck.FileName(report.CutoffDate), HmedDeck.Write(info), count, count - 3, folder);
+            }
+            else
+            {
+                var sheets = HmedWorkbook.Sheets(info);
+                file = new ExportFile(
+                    "hmedSummary", HmedWorkbook.FileName(report.CutoffDate), HmedWorkbook.Write(info), sheets.Count, sheets.Sum(s => s.Rows.Count), folder);
             }
 
-            var sheets = HmedWorkbook.Sheets(info);
-            return new ExportFile(
-                "hmedSummary", HmedWorkbook.FileName(report.CutoffDate), HmedWorkbook.Write(info), sheets.Count, sheets.Sum(s => s.Rows.Count), folder);
-        };
-    }
-
-    private HeadDatabase Database()
-    {
-        try
-        {
-            return session.Database;
-        }
-        catch (SessionException ex)
-        {
-            throw new BridgeException(ex.Code, ex.Message);
-        }
+            scope.EnsureValid(token);
+            return file;
+        });
     }
 
     private DateOnly Today() => DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
 
-    /// <summary>
-    /// Trên luồng giao diện: danh sách tệp HMED đang dùng và (khi chưa có kết quả gộp trong bộ nhớ) nội dung đã lưu của chúng.
-    /// Hàm trả về chạy ở luồng nền và cho kết quả gộp.
-    /// </summary>
     /// <summary>
     /// Báo bước đang chạy khi gộp các tệp HMED (việc <c>hmed</c>, bước <c>merge</c> rồi <c>compute</c>) cho chỉ báo của giao diện
     /// (như <see cref="AnalysisBridge.Progress"/>). Dùng lại kết quả gộp đang giữ thì không báo.
     /// </summary>
     internal Action<string, string>? Progress { get; set; }
 
-    private Func<(string Key, HmedMerged Merged, int Files)> Source(HeadDatabase db, DateOnly today, Action<string>? stage = null) =>
-        SourceOrNull(db, today, stage) ?? throw new BridgeException("hmed.noData", "Chưa có tệp HMED.");
+    private Func<CachedHmedMerged> Source(HeadDatabase db, SessionToken token, DateOnly today, Action<string>? stage = null) =>
+        SourceOrNull(db, token, today, stage) ?? throw new BridgeException("hmed.noData", "Chưa có tệp HMED.");
 
     /// <summary>Như <see cref="Source"/>, nhưng chưa có tệp HMED thì null (màn Ghép nối vẫn chạy được với Sổ A6).</summary>
     /// <param name="stage">Báo <c>merge</c> trước khi gộp, <c>compute</c> sau khi gộp; không gộp (dùng lại) thì không báo.</param>
-    internal Func<(string Key, HmedMerged Merged, int Files)>? SourceOrNull(HeadDatabase db, DateOnly today, Action<string>? stage = null)
+    internal Func<CachedHmedMerged>? SourceOrNull(HeadDatabase db, SessionToken token, DateOnly today, Action<string>? stage = null)
     {
         var infos = db.Datasets.List(DatasetKinds.Hmed).Where(d => d.Active).OrderBy(d => d.Id).ToList();
         if (infos.Count == 0)
@@ -225,44 +238,61 @@ internal sealed class HmedBridge
 
         // Năm hiện tại là mốc kiểm tra năm sinh khi gộp: đổi năm thì gộp lại.
         var key = string.Join(",", infos.Select(i => i.Id)) + "@" + today.Year;
-        (string Key, HmedMerged Merged, int Files)? cached;
-        lock (gate)
+        CachedHmedMerged? cached = null;
+        if (!scope.TryRunLocked(token, () =>
         {
-            cached = merged is { } m && m.Key == key ? m : null;
+            cached = merged.ValueLocked is { } m && m.Key == key ? m : null;
+        }))
+        {
+            throw SessionScope.Locked();
         }
 
         var documents = cached is null ? infos.Select(i => (i.FileName, Docs: db.Datasets.LoadDocuments(i.Id))).ToList() : null;
+        Action<string>? safeStage = stage is null ? null : s =>
+        {
+            if (scope.IsValid(token))
+            {
+                stage(s);
+            }
+        };
         return () =>
         {
-            if (cached is { } c)
+            if (cached is not null)
             {
-                return c;
+                scope.EnsureValid(token);
+                return cached;
             }
 
-            stage?.Invoke("merge");
-            var result = Merge(key, documents!, today.Year);
-            stage?.Invoke("compute");
+            scope.EnsureValid(token);
+            safeStage?.Invoke("merge");
+            scope.EnsureValid(token);
+            var result = Merge(token, key, documents!, today.Year);
+            safeStage?.Invoke("compute");
+            scope.EnsureValid(token);
             return result;
         };
     }
 
-    private (string Key, HmedMerged Merged, int Files) Merge(string key, List<(string FileName, IReadOnlyList<StoredDocument> Docs)> documents, int year)
+    private CachedHmedMerged Merge(SessionToken token, string key, List<(string FileName, IReadOnlyList<StoredDocument> Docs)> documents, int year)
     {
         var sources = documents.Select(d => WorkBridge.HmedSourceOf(d.FileName, d.Docs)).ToList();
-        var result = (key, HmedMerge.Merge(sources, year), sources.Count);
-        lock (gate)
+        var result = new CachedHmedMerged(key, HmedMerge.Merge(sources, year), sources.Count);
+        if (!scope.TryRunLocked(token, () =>
         {
-            merged = result;
-            prepared = null;
+            merged.SetLocked(result);
+            prepared.SetLocked(null);
+        }))
+        {
+            throw SessionScope.Locked();
         }
 
         return result;
     }
 
-    private JsonNode Run(string key, HmedMerged data, int files, HmedRequest request, DateOnly today)
+    private JsonNode Run(SessionToken token, string key, HmedMerged data, int files, HmedRequest request, DateOnly today)
     {
         var defaultCutoff = HmedStatus.ResolveCutoff(data.Patients, null, data.MaxVisitDate);
-        var ready = Ready(key, data, request.Cutoff, today);
+        var ready = Ready(token, key, data, request.Cutoff, today);
         var report = HmedReporter.Compute(ready, request.Filters);
         var map = HmedView.Map(report, request.MapProvince, CommuneShapes.Default);
         return new JsonObject
@@ -283,22 +313,25 @@ internal sealed class HmedBridge
     }
 
     /// <summary>Bản ghi đã chuẩn bị tại ngày chốt (giữ trong bộ nhớ theo tập tệp và ngày chốt).</summary>
-    private HmedPrepared Ready(string key, HmedMerged data, string? requestCutoff, DateOnly today)
+    private HmedPrepared Ready(SessionToken token, string key, HmedMerged data, string? requestCutoff, DateOnly today)
     {
         // Ngày chốt mặc định: ngày khám mới nhất của kết quả gộp (resolveCutoffDate).
         var cutoff = requestCutoff ?? HmedStatus.ResolveCutoff(data.Patients, null, data.MaxVisitDate);
-        HmedPrepared? ready;
-        lock (gate)
+        HmedPrepared? ready = null;
+        if (!scope.TryRunLocked(token, () =>
         {
-            ready = prepared is { } p && p.Key == key && p.Cutoff == cutoff ? p.Prepared : null;
+            ready = prepared.ValueLocked is { } p && p.Key == key && p.Cutoff == cutoff ? p.Prepared : null;
+        }))
+        {
+            throw SessionScope.Locked();
         }
 
         if (ready is null)
         {
             ready = HmedReporter.Prepare(data.Patients, cutoff, today);
-            lock (gate)
+            if (!prepared.TrySet(token, new CachedHmedPrepared(key, cutoff, ready)))
             {
-                prepared = (key, cutoff, ready);
+                throw SessionScope.Locked();
             }
         }
 

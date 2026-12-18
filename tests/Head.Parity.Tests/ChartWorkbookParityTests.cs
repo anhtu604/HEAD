@@ -92,4 +92,143 @@ public sealed class ChartWorkbookParityTests
         Assert.Equal("00:30:05 13/12/2026", ChartWorkbook.ExportedAt(utc));
         Assert.Equal("09:03:07 5/1/2026", ChartWorkbook.ExportedAt(new DateTimeOffset(2026, 1, 5, 2, 3, 7, TimeSpan.Zero).ToUnixTimeMilliseconds()));
     }
+
+    [Fact]
+    public void OnlySingleChartAndMapPartsMatchOracle()
+    {
+        // Đối chiếu từng biểu đồ đơn lẻ và từng bản đồ (thường, PHCR 12 cột, chất lượng) tách từ chart.oracle.json:
+        // Mục lục còn đúng 1 dòng (STT = 1), sheet2/drawing1/chart1 hoặc image1 khớp chính xác từng byte với phần tương ứng trong oracle.
+        var testedChartIds = new HashSet<string>(StringComparer.Ordinal);
+        var testedNormalEpiMap = false;
+        var testedPhcrEpiMap = false;
+        var testedQualityMap = false;
+
+        foreach (var c in Root.GetProperty("cases").EnumerateArray())
+        {
+            if (c.GetProperty("name").GetString() == "naming")
+            {
+                continue;
+            }
+
+            var input = c.GetProperty("input");
+            var chartSpecs = input.GetProperty("charts").EnumerateArray().ToList();
+            var filters = input.GetProperty("filters").EnumerateArray()
+                .Select(r => (IReadOnlyList<string>)[.. r.EnumerateArray().Select(x => x.GetString()!)]).ToList();
+            var cutoff = input.GetProperty("cutoff").GetString()!;
+            var exportedAt = input.GetProperty("exportedAt").GetString()!;
+            var oracleParts = c.GetProperty("parts").EnumerateArray().ToDictionary(
+                p => p.GetProperty("path").GetString()!,
+                p => p.TryGetProperty("base64", out var b) ? "base64:" + b.GetString() : p.GetProperty("content").GetString()!,
+                StringComparer.Ordinal);
+            var fullWorkbookXml = oracleParts["xl/workbook.xml"];
+
+            for (var idx = 0; idx < chartSpecs.Count; idx++)
+            {
+                var spec = Decode(JsonNode.Parse(chartSpecs[idx].GetRawText()))!.AsObject();
+                var id = spec["id"]?.GetValue<string>();
+                var title = spec["title"]?.GetValue<string>() ?? "";
+                var isMap = spec["png"] is JsonValue;
+                var isPhcrMap = isMap && title.Contains("Cảnh báo dịch", StringComparison.Ordinal);
+                var isQualityMap = isMap && title.Contains("chất lượng dữ liệu", StringComparison.Ordinal);
+
+                var pick = false;
+                if (!isMap && id is not null && !testedChartIds.Contains(id))
+                {
+                    pick = true;
+                }
+                else if (isPhcrMap && !testedPhcrEpiMap)
+                {
+                    pick = true;
+                }
+                else if (isQualityMap && !testedQualityMap)
+                {
+                    pick = true;
+                }
+                else if (isMap && !isPhcrMap && !isQualityMap && !testedNormalEpiMap)
+                {
+                    pick = true;
+                }
+
+                if (!pick)
+                {
+                    continue;
+                }
+
+                var image = spec["png"] is JsonValue png
+                    ? new ChartImage(Convert.FromBase64String(png.GetValue<string>()), spec["ratio"]!.GetValue<double>())
+                    : null;
+                var single = ChartWorkbook.Parts([new ChartSheet(spec, image)], filters, cutoff, exportedAt)
+                    .ToDictionary(p => p.Path, p => p.Data, StringComparer.Ordinal);
+
+                // Luôn có đúng 2 sheet (Mục lục + 1 trang đích).
+                var wbXml = Encoding.UTF8.GetString(single["xl/workbook.xml"]);
+                Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(wbXml, "<sheet ").Count);
+                Assert.Contains("name=\"Mục lục\"", wbXml);
+
+                // Trang Mục lục có đúng 1 dòng STT = 1 và không có dòng STT = 2.
+                var indexXml = Encoding.UTF8.GetString(single["xl/worksheets/sheet1.xml"]);
+                var fullIndexXml = oracleParts["xl/worksheets/sheet1.xml"];
+                Assert.Contains("<v>1</v>", indexXml);
+                Assert.Single(System.Text.RegularExpressions.Regex.Matches(indexXml, "<hyperlink "));
+                Assert.True(fullIndexXml.Length >= indexXml.Length);
+
+                // Nội dung sheet2 và drawing1 khớp đúng sheet/drawing tương ứng trong chart.oracle.json.
+                var targetNum = idx + 1;
+                var targetSheetKey = $"xl/worksheets/sheet{targetNum + 1}.xml";
+                var targetDrawingKey = $"xl/drawings/drawing{targetNum}.xml";
+                Assert.Equal(oracleParts[targetSheetKey], Encoding.UTF8.GetString(single["xl/worksheets/sheet2.xml"]));
+                Assert.Equal(oracleParts[targetDrawingKey], Encoding.UTF8.GetString(single["xl/drawings/drawing1.xml"]));
+
+                var typesXml = Encoding.UTF8.GetString(single["[Content_Types].xml"]);
+                if (isMap)
+                {
+                    var targetImageKey = $"xl/media/image{targetNum}.png";
+                    Assert.Equal(oracleParts[targetImageKey], "base64:" + Convert.ToBase64String(single["xl/media/image1.png"]));
+                    Assert.Contains("Extension=\"png\"", typesXml);
+                    Assert.DoesNotContain("drawingml.chart", typesXml);
+                    if (isPhcrMap)
+                    {
+                        testedPhcrEpiMap = true;
+                        Assert.Contains("Tiêu chí đạt", Encoding.UTF8.GetString(single["xl/worksheets/sheet2.xml"]));
+                    }
+                    else if (isQualityMap)
+                    {
+                        testedQualityMap = true;
+                    }
+                    else
+                    {
+                        testedNormalEpiMap = true;
+                    }
+                }
+                else
+                {
+                    var targetChartKey = $"xl/charts/chart{targetNum}.xml";
+                    var singleChartXml = Encoding.UTF8.GetString(single["xl/charts/chart1.xml"]);
+                    var oracleChartXml = oracleParts[targetChartKey];
+                    // Nếu trong sổ đầy đủ tên sheet không bị trùng hậu tố _2 thì chart XML khớp nguyên vẹn từng byte.
+                    var singleName = System.Text.RegularExpressions.Regex.Matches(wbXml, "name=\"([^\"]+)\"")[1].Groups[1].Value;
+                    var fullName = System.Text.RegularExpressions.Regex.Matches(fullWorkbookXml, "name=\"([^\"]+)\"")[targetNum].Groups[1].Value;
+                    if (singleName == fullName)
+                    {
+                        Assert.Equal(oracleChartXml, singleChartXml);
+                    }
+                    else
+                    {
+                        Assert.Equal(
+                            oracleChartXml.Replace($"&apos;{fullName}&apos;!", $"&apos;{singleName}&apos;!", StringComparison.Ordinal),
+                            singleChartXml);
+                    }
+
+                    Assert.Contains("drawingml.chart", typesXml);
+                    Assert.False(single.ContainsKey("xl/media/image1.png"));
+                    testedChartIds.Add(id!);
+                }
+            }
+        }
+
+        Assert.Equal(22, testedChartIds.Count);
+        Assert.True(testedNormalEpiMap, "Cần kiểm chứng xuất đơn lẻ bản đồ dịch tễ thường từ chart.oracle.json.");
+        Assert.True(testedPhcrEpiMap, "Cần kiểm chứng xuất đơn lẻ bản đồ PHCR 12 cột từ chart.oracle.json.");
+        Assert.True(testedQualityMap, "Cần kiểm chứng xuất đơn lẻ bản đồ chất lượng từ chart.oracle.json.");
+    }
 }

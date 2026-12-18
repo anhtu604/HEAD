@@ -6,9 +6,12 @@ import {
   DEFAULT_MAP_LAYER,
   epiLayer,
   HATCH,
+  PHCR_METRIC_ID,
   mapStrokes,
   metricFill,
   metricLegend,
+  phcrFill,
+  phcrLegend,
   qualityFill,
   qualityLayer,
   qualityLegend,
@@ -41,6 +44,10 @@ export const LIGHT_COLORS: Readonly<Record<string, string>> = {
   "--color-r3": "#ffd27a",
   "--color-r4": "#f59e5b",
   "--color-r5": "#d9534f",
+  "--color-map-alert-red": "#c62828",
+  "--color-map-alert-yellow": "#e6a100",
+  "--color-map-alert-ok": "#e8f3ec",
+  "--color-map-alert-nobase": "#dfe5ec",
   "--color-map-empty": "#f3f6f9",
   "--color-map-nodata": "#e3e8ee",
   "--color-map-hatch": "#eef1f4",
@@ -180,7 +187,7 @@ export async function svgToPng(svg: string, width: number, height: number, pixel
   return { png: url.slice(url.indexOf(",") + 1), ratio: h / pixels };
 }
 
-/** Ảnh bản đồ dịch tễ theo chỉ số và lớp đã chọn; null khi không có bản đồ. */
+/** Ảnh bản đồ dịch tễ theo chỉ số và lớp đã chọn (hoặc chế độ Cảnh báo dịch PHCR theo xã); null khi không có bản đồ. */
 export async function epiMapPicture(
   map: EpiMap | null,
   shapes: MapShapes | null,
@@ -188,6 +195,11 @@ export async function epiMapPicture(
   layer: MapLayer = "commune",
 ): Promise<MapPicture | null> {
   if (!map || !shapes) return null;
+  if (metricId === PHCR_METRIC_ID && map.phcr) {
+    const fills = map.inFilter.map((f, i) => phcrFill(map.phcr!, i, f));
+    const { svg, width, height } = mapSvg(shapes, fills, phcrLegend(map.phcr, map.inFilter), true);
+    return { metric: PHCR_METRIC_ID, ...(await svgToPng(svg, width, height)) };
+  }
   const { prov, metric, inFilter } = epiLayer(map, metricId, layer);
   if (!metric) return null;
   const groups = prov ? unitProvinces(shapes, prov.provinces) : null;

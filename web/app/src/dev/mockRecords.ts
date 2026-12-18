@@ -9,12 +9,19 @@ const MIDDLE = ["Văn", "Thị", "Hoàng", "Minh", "Đức"];
 const GIVEN = ["Phúc", "Hạnh", "Long", "Thu", "Quân", "Mai", "Toàn", "Yến", "Anh", "Lợi"];
 
 const SECTIONS: [RegExp, string][] = [
+  [/^funnel\./, "Phễu dữ liệu"],
   [/^missing|^cccdInvalid/, "A. Thiếu thông tin (còn sống)"],
   [/^logic/, "C. Lỗi logic"],
   [/^xnnm/, "B. Xét nghiệm nhiễm mới"],
   [/^transfer/, "D. Thời gian chuyển GSCB (12 tháng)"],
 ];
 const LABELS: Record<string, string> = {
+  "funnel.read": "Số dòng trong phạm vi",
+  "funnel.secondary": "Ca phụ đã loại",
+  "funnel.dedup": "Bản ghi trùng đã gộp",
+  "funnel.missingDx": "Thiếu/sai ngày XNKĐ",
+  "funnel.outOfCutoff": "Ngoài kỳ, sau ngày chốt",
+  "funnel.counted": "Số hồ sơ tính (lũy tích)",
   dup: "Tổng số bản ghi trùng đã loại",
   suspect: "Nghi trùng Họ tên + Năm sinh + Giới (chỉ báo, không gộp)",
   cccdConflict: "Trùng CCCD nhưng khác Họ tên/Giới tính/Năm sinh",
@@ -27,6 +34,10 @@ const LABELS: Record<string, string> = {
 
 function item(id: string): RecordItem {
   if (id.startsWith("issue.")) return { id, section: "Vấn đề", label: mockIssueLabels[id] ?? id, deduped: !/LOI_LOGIC|XA_HTCT/.test(id), base: /LOI_LOGIC|XA_HTCT/.test(id) ? "alive" : "analysis" };
+  if (id.startsWith("funnel.")) {
+    const deduped = id === "funnel.missingDx" || id === "funnel.outOfCutoff" || id === "funnel.counted";
+    return { id, section: "Phễu dữ liệu", label: LABELS[id] ?? id, deduped, base: deduped ? "analysis" : "raw" };
+  }
   const section = SECTIONS.find(([re]) => re.test(id))?.[1] ?? "Gộp trùng và cờ";
   const raw = /^(dup|suspect|cccdConflict|logic\.(5|12|13|14))$/.test(id);
   return { id, section, label: LABELS[id] ?? id, deduped: id === "suspect", base: raw ? "raw" : "alive" };
@@ -35,10 +46,36 @@ function item(id: string): RecordItem {
 function rows(id: string): RecordRow[] {
   let seed = [...id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) >>> 0;
   const next = (n: number) => ((seed = (seed * 1103515245 + 12345) >>> 0), seed % n);
-  const count = 23 + next(110);
+  const count =
+    id === "funnel.missingDx"
+      ? 9
+      : id === "funnel.outOfCutoff"
+        ? 18
+        : id === "funnel.secondary"
+          ? 37
+          : id === "funnel.dedup"
+            ? 312
+            : 23 + next(110);
   return Array.from({ length: count }, (_, i) => {
-    const year = 2012 + next(14);
+    const year = id === "funnel.outOfCutoff" ? 2026 : 2012 + next(14);
     const female = next(2) === 1;
+    const dx =
+      id === "funnel.missingDx"
+        ? i % 2 === 0
+          ? null
+          : "13/14/2024"
+        : id === "funnel.outOfCutoff"
+          ? `${String(1 + (i % 15)).padStart(2, "0")}/12/2026`
+          : `${String(1 + next(28)).padStart(2, "0")}/${String(1 + next(12)).padStart(2, "0")}/${year}`;
+    const note = id.startsWith("logic.")
+      ? "Đối tượng: Nghiện chích ma túy – Đường lây: Tình dục khác giới"
+      : id === "dup" || id === "funnel.dedup"
+        ? `Gộp trùng bước CCCD với dòng ${10 + i}`
+        : id === "funnel.secondary"
+          ? `Ca phụ của mã AH-${year}-${String(100 + i).padStart(5, "0")}`
+          : id === "funnel.outOfCutoff"
+            ? "Ngày XNKĐ sau ngày chốt 30/11/2026"
+            : null;
     return {
       src: 2 + i * 7 + next(6),
       code: `AH-${year}-${String(next(1500)).padStart(5, "0")}`,
@@ -46,9 +83,9 @@ function rows(id: string): RecordRow[] {
       birth: String(1960 + next(45)),
       sex: female ? "Nữ" : "Nam",
       commune: COMMUNES[next(5)]!,
-      dx: `${String(1 + next(28)).padStart(2, "0")}/${String(1 + next(12)).padStart(2, "0")}/${year}`,
-      dxValid: true,
-      note: id.startsWith("logic.") ? "Đối tượng: Nghiện chích ma túy – Đường lây: Tình dục khác giới" : id === "dup" ? `Gộp trùng bước CCCD với dòng ${10 + i}` : null,
+      dx,
+      dxValid: id !== "funnel.missingDx",
+      note,
     };
   });
 }

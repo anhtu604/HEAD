@@ -9,12 +9,13 @@ namespace Head.Engine.Columns;
 public sealed class ColumnMap
 {
     /// <summary>Tên chấp nhận của từng trường, theo thứ tự khai báo của <c>Ti</c> (trừ <c>arvEnd</c>).</summary>
+    // KB-06: tên cột mẫu query HIV INFO 71 cột được thêm vào cuối mỗi danh sách chấp nhận (KB-07, KB-08 đánh dấu riêng).
     internal static readonly (string Key, string[] Names)[] Fields =
     [
         ("province", ["Tỉnh HT", "Tỉnh/TP hiện tại", "Tỉnh hiện tại"]),
-        ("provinceCode", ["Mã Tỉnh/TP hiện tại", "Mã tỉnh hiện tại", "Mã Tỉnh HT"]),
+        ("provinceCode", ["Mã Tỉnh/TP hiện tại", "Mã tỉnh hiện tại", "Mã Tỉnh HT", "ID Tinh HT"]),
         ("commune", ["Xã HT", "Xã/Phường hiện tại", "Phường/Xã hiện tại", "Xã hiện tại", "Phường xã hiện tại"]),
-        ("communeCode", ["Mã Phường/Xã hiện tại", "Mã Xã/Phường hiện tại", "Mã xã hiện tại", "Mã Xã HT"]),
+        ("communeCode", ["Mã Phường/Xã hiện tại", "Mã Xã/Phường hiện tại", "Mã xã hiện tại", "Mã Xã HT", "ID Xa HT"]),
         ("dx", ["Ngày XNKĐ", "Ngày XN khẳng định đầu tiên"]),
         ("sex", ["Giới", "Giới tính"]),
         ("birth", ["Năm sinh"]),
@@ -24,59 +25,73 @@ public sealed class ColumnMap
         ("diagnosisFacility", ["Cơ sở khẳng định đầu tiên", "Cơ sở xét nghiệm khẳng định", "Cơ sở xét nghiệm khẳng định đầu tiên", "Cơ sở khẳng định", "Nơi XNKĐ", "Nơi xét nghiệm khẳng định", "Nơi khẳng định HIV"]),
         ("detectionSite", ["Nơi phát hiện", "Cơ sở phát hiện", "Cơ sở phát hiện HIV", "Tỉnh/TP phát hiện", "Tỉnh phát hiện"]),
         ("treatmentFacility", ["Cơ sở điều trị hiện tại", "Cơ sở điều trị", "Nơi điều trị hiện tại"]),
-        ("resCurrent", ["Hiện trạng cư trú theo Tỉnh hiện tại", "Hiện trạng cư trú - Tỉnh Hiện tại", "Hiện trạng cư trú"]),
+        ("resCurrent", ["Hiện trạng cư trú theo Tỉnh hiện tại", "Hiện trạng cư trú - Tỉnh Hiện tại", "Hiện trạng cư trú", "Hiện trạng cư trú hiện tại"]),
         ("death", ["Ngày tử vong"]),
         ("name", ["Họ và tên", "Họ tên"]),
-        ("patientCode", ["Mã bệnh nhân", "Mã BN", "Mã HIV Info 3.1", "Mã người nhiễm"]),
+        ("patientCode", ["Mã bệnh nhân", "Mã BN", "Mã HIV Info 3.1", "Mã người nhiễm", "IDQL"]),
         ("updatedAt", ["Ngày cập nhật", "Ngày cập nhật gần nhất", "Ngày sửa đổi", "Ngày cập nhật hồ sơ"]),
-        ("cccd", ["Số CCCD", "CCCD"]),
+        ("cccd", ["Số CCCD", "CCCD", "Số giấy tờ"]), // KB-08
         ("cmnd", ["Số CMND", "CMND"]),
         ("bhyt", ["Số thẻ BHYT"]),
-        ("status", ["Trạng thái người nhiễm", "Trạng thái 2"]),
-        ("arv", ["Ngày ARV", "Ngày điều trị ARV lần đầu"]),
-        ("vlDate", ["Ngày XN TLVR", "Ngày TLVR gần nhất", "Ngày xét nghiệm tải lượng virus", "Ngày xét nghiệm tải lượng virut", "Ngày xét nghiệm tải lượng virus gần nhất"]),
+        ("status", ["Trạng thái người nhiễm", "Trạng thái 2", "Trang Thai NN"]),
+        ("arv", ["Ngày ARV", "Ngày điều trị ARV lần đầu", "Ngày ARV đầu tiên"]),
+        ("vlDate", ["Ngày XN TLVR", "Ngày TLVR gần nhất", "Ngày xét nghiệm tải lượng virus", "Ngày xét nghiệm tải lượng virut", "Ngày xét nghiệm tải lượng virus gần nhất", "Ngay lam XN TLVR"]),
         ("artStatus", ["Trạng thái điều trị hiện tại", "Trạng thái điều trị"]),
         ("deathCause", ["Nguyên nhân tử vong", "Nguyên nhân TV", "Lý do tử vong"]),
         ("screen", ["Kết quả sàng lọc nhiễm mới", "Kết quả sàng lọc nhiễm mới (RTRI)"]),
-        ("vl", ["TLVR gần nhất", "Tải lượng virus", "Kết quả tải lượng virut", "Kết quả tải lượng virus"]),
-        ("recentConclusion", ["Kết luận nhiễm mới", "Nhiễm mới", "Kết luận"]),
+        ("vl", ["TLVR gần nhất", "Tải lượng virus", "Kết quả tải lượng virut", "Kết quả tải lượng virus", "KQXN TLVR"]),
+        ("recentConclusion", ["Kết luận nhiễm mới", "Nhiễm mới", "Kết luận", "RITA"]),
         ("aidsStatus", ["Tình trạng AIDS", "Trạng thái AIDS", "AIDS"]),
         ("aidsDate", ["Ngày chẩn đoán AIDS", "Ngày CĐ AIDS"]),
-        ("recent", ["Kết luận chẩn đoán nhiễm mới", "Kết luận nhiễm mới", "Nhiễm mới", "Kết luận"]),
-        ("resPermanent", ["Hiện trạng cư trú theo Tỉnh thường trú", "Hiện trạng cư trú - Tỉnh thường trú", "Hiện trạng cư trú Tỉnh thường trú"]),
-        ("provincePermanent", ["Tỉnh/TP thường trú", "Tỉnh thường trú"]),
-        ("communePermanent", ["Xã/Phường thường trú", "Xã thường trú", "Phường/Xã thường trú"]),
+        ("recent", ["Kết luận chẩn đoán nhiễm mới", "Kết luận nhiễm mới", "Nhiễm mới", "Kết luận", "RITA"]),
+        ("resPermanent", ["Hiện trạng cư trú theo Tỉnh thường trú", "Hiện trạng cư trú - Tỉnh thường trú", "Hiện trạng cư trú Tỉnh thường trú", "Hiện trạng cư trú thường trú"]),
+        ("provincePermanent", ["Tỉnh/TP thường trú", "Tỉnh thường trú", "Tinh TT"]),
+        ("communePermanent", ["Xã/Phường thường trú", "Xã thường trú", "Phường/Xã thường trú", "Xa TT"]),
         ("bloodSite", ["Nơi lấy máu", "Cơ sở lấy máu"]),
         ("consentRecent", ["Đồng ý làm XNNM", "Đồng ý làm xét nghiệm nhiễm mới", "Tư vấn và đồng ý XNNM"]),
-        ("rapidRecent", ["Kết quả XN bằng sinh phẩm nhanh", "Kết quả xét nghiệm bằng sinh phẩm nhanh", "Kết quả XN sinh phẩm nhanh"]),
-        ("recentDone", ["Kết quả XN bằng sinh phẩm nhanh", "Kết quả xét nghiệm bằng sinh phẩm nhanh", "Được làm xét nghiệm nhiễm mới", "Đã làm xét nghiệm nhiễm mới"]),
-        ("transferSurveillanceDate", ["Ngày chuyển giám sát ca bệnh", "Ngày chuyển GSCB"]),
+        ("rapidRecent", ["Kết quả XN bằng sinh phẩm nhanh", "Kết quả xét nghiệm bằng sinh phẩm nhanh", "Kết quả XN sinh phẩm nhanh", "Ket qua nhiem moi bang sinh pham nhanh"]),
+        ("recentDone", ["Kết quả XN bằng sinh phẩm nhanh", "Kết quả xét nghiệm bằng sinh phẩm nhanh", "Được làm xét nghiệm nhiễm mới", "Đã làm xét nghiệm nhiễm mới", "Ket qua nhiem moi bang sinh pham nhanh"]),
+        ("transferSurveillanceDate", ["Ngày chuyển giám sát ca bệnh", "Ngày chuyển GSCB", "Ngay chuyen quan ly"]),
         ("suspectedDuplicate", ["Nghi trùng", "Nghi trùng HIV INFO", "Cờ nghi trùng"]),
-        ("caseType", ["Phân loại ca (Ca chính/phụ)", "Phân loại ca (Ca chính / phụ)", "Phân loại ca", "Loại ca (Ca chính/phụ)", "Loại ca"]),
+        ("caseType", ["Phân loại ca (Ca chính/phụ)", "Phân loại ca (Ca chính / phụ)", "Phân loại ca", "Loại ca (Ca chính/phụ)", "Loại ca", "Ca phụ"]), // KB-07
     ];
 
     /// <summary><c>arvEndColumns</c>: mỗi tên được tìm riêng, giữ các cột tìm thấy.</summary>
     internal static readonly string[] ArvEndNames = ["Ngày kết thúc điều trị", "Ngày kết thúc điều trị ARV", "Ngày bỏ trị", "Ngày chuyển đi", "Ngày ngừng điều trị"];
 
-    private readonly Dictionary<string, string> values;
+    // KB-06: các cột mới của mẫu query (chỉ phát vào Entries() khi tệp có cột để giữ oracle mẫu chuẩn không đổi).
+    internal static readonly string[] ProvinceDxNames = ["Tỉnh XN khẳng định", "Tinh XNKĐ"];
+    internal static readonly string[] DataEntryDateNames = ["Ngày nhập liệu", "Ngay nhap lieu"];
+    internal static readonly string[] RecentTestDateNames =
+        ["Ngày XNNM", "Ngay XNNM", "Ngày làm XNNM", "Ngay lam XNNM", "Ngày xét nghiệm nhiễm mới", "Ngay xet nghiem nhiem moi"];
 
-    private ColumnMap(Dictionary<string, string> values, IReadOnlyList<string> arvEnd)
+    private readonly Dictionary<string, string> values;
+    private readonly string rawDataEntryDate;
+
+    private ColumnMap(Dictionary<string, string> values, IReadOnlyList<string> arvEnd, string rawDataEntryDate)
     {
         this.values = values;
         ArvEnd = arvEnd;
+        this.rawDataEntryDate = rawDataEntryDate;
     }
 
     /// <summary><c>Ti</c>: nhận diện cột từ tiêu đề.</summary>
     public static ColumnMap Detect(IReadOnlyList<string> headers)
     {
-        var values = new Dictionary<string, string>(Fields.Length);
+        var values = new Dictionary<string, string>(Fields.Length + 3);
         foreach (var (key, names) in Fields)
         {
             values[key] = TextNormalizer.FindColumn(headers, names);
         }
 
+        // KB-06: nhận diện thêm Tỉnh XNKĐ, Ngày nhập liệu riêng và Ngày XNNM.
+        values["provinceDx"] = TextNormalizer.FindColumn(headers, ProvinceDxNames);
+        var rawDataEntryDate = TextNormalizer.FindColumn(headers, DataEntryDateNames);
+        values["dataEntryDate"] = rawDataEntryDate.Length > 0 ? rawDataEntryDate : values["transferSurveillanceDate"];
+        values["recentTestDate"] = TextNormalizer.FindColumn(headers, RecentTestDateNames);
+
         var arvEnd = ArvEndNames.Select(n => TextNormalizer.FindColumn(headers, [n])).Where(c => c.Length > 0).ToArray();
-        return new ColumnMap(values, arvEnd);
+        return new ColumnMap(values, arvEnd, rawDataEntryDate);
     }
 
     /// <summary>Tên cột của trường <paramref name="key"/> (tên trường như HEAD 1.0), "" khi không có.</summary>
@@ -98,7 +113,12 @@ public sealed class ColumnMap
 
         yield return ("provinceCurrent", Province);
         yield return ("communeCurrent", Commune);
-        yield return ("dataEntryDate", TransferSurveillanceDate);
+        // KB-06: giữ nguyên bí danh dataEntryDate khi tệp không có cột "Ngày nhập liệu", dùng cột riêng khi có.
+        yield return ("dataEntryDate", DataEntryDate);
+        if (ProvinceDx.Length > 0)
+        {
+            yield return ("provinceDx", ProvinceDx);
+        }
     }
 
     /// <summary>Các cột kết thúc điều trị ARV tìm thấy.</summary>
@@ -236,6 +256,21 @@ public sealed class ColumnMap
     /// <summary><c>communeCurrent</c>: bí danh của <see cref="Commune"/>.</summary>
     public string CommuneCurrent => Commune;
 
-    /// <summary><c>dataEntryDate</c>: bí danh của <see cref="TransferSurveillanceDate"/>.</summary>
-    public string DataEntryDate => TransferSurveillanceDate;
+    /// <summary><c>dataEntryDate</c>: cột Ngày nhập liệu riêng (KB-06) nếu có, không thì bí danh của <see cref="TransferSurveillanceDate"/>.</summary>
+    public string DataEntryDate => rawDataEntryDate.Length > 0 ? rawDataEntryDate : TransferSurveillanceDate;
+
+    /// <summary>KB-06: tệp có cột Ngày nhập liệu riêng (không dùng bí danh ngày chuyển GSCB).</summary>
+    public bool HasOwnDataEntryDate => rawDataEntryDate.Length > 0;
+
+    /// <summary>KB-06: <c>provinceDx</c>: Tỉnh XN khẳng định, Tinh XNKĐ.</summary>
+    public string ProvinceDx => values["provinceDx"];
+
+    /// <summary>KB-06: <c>recentTestDate</c>: Ngày XNNM, Ngay XNNM.</summary>
+    public string RecentTestDate => values["recentTestDate"];
+
+    /// <summary>KB-07: cột <see cref="CaseType"/> là cột "Ca phụ" ghi mã HIV INFO của ca chính (ô khác rỗng là ca phụ).</summary>
+    public bool IsPrimaryIdCaseType => CaseType.Length > 0 && TextNormalizer.HeaderKey(CaseType) == "caphu";
+
+    /// <summary>KB-08: có cột CCCD riêng (khác cột giấy tờ dùng chung "Số giấy tờ" chứa lẫn CCCD và CMND 9/12 số).</summary>
+    public bool HasDedicatedCccd => Cccd.Length > 0 && TextNormalizer.HeaderKey(Cccd) != "sogiayto";
 }
