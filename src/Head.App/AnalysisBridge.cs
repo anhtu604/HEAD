@@ -438,16 +438,19 @@ internal sealed partial class AnalysisBridge
     /// <summary>
     /// Số liệu bản đồ theo xã của màn Tình hình dịch và Chất lượng dữ liệu, theo thứ tự xã của <c>analysis.mapShapes</c>
     /// cùng khóa: xã trong bộ lọc địa bàn, khóa "Tỉnh|Xã" của hồ sơ trong xã (bấm xã để lọc), giá trị từng chỉ số, thang
-    /// màu của chỉ số đếm ca và trạng thái cảnh báo dịch PHCR. Null khi không ghép được tỉnh nào vào địa giới.
+    /// màu của chỉ số đếm ca và trạng thái cảnh báo dịch PHCR. Null khi không ghép được tỉnh nào vào địa giới. Bản đồ từ
+    /// 2 tỉnh có thêm <c>byProvince</c>: lớp tỉnh theo thứ tự <c>provinces</c> (tỉnh trong bộ lọc, giá trị Tỉnh/TP để lọc,
+    /// số hồ sơ chưa rõ tỉnh, số liệu).
     /// </summary>
     private static JsonObject MapJson(
         LoadedAnalysis data, FilteredRecords records, IReadOnlyDictionary<string, IReadOnlySet<string>> selection,
         PhcrSettings phcr, DateOnly today)
     {
         var deduped = data.Intake.DedupedRecords;
-        var epi = CommuneMap.Epidemic(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, today);
+        var all = DrawsAllProvinces(data.Tier);
+        var epi = CommuneMap.Epidemic(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, today, all);
         var quality = CommuneMap.Quality(
-            records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, data.Quality, data.State);
+            records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, data.Quality, data.State, all);
 
         JsonObject? Common(MapResult? m)
         {
@@ -470,41 +473,71 @@ internal sealed partial class AnalysisBridge
 
         static JsonNode? Num(double? v) => v is { } x && double.IsFinite(x) ? x : null;
 
+        static JsonArray MetricsJson(IReadOnlyDictionary<string, double?[]> byId) => Array(CommuneMap.Metrics.Select(metric =>
+        {
+            var values = byId[metric.Id];
+            var o = new JsonObject
+            {
+                ["id"] = metric.Id,
+                ["label"] = metric.Label,
+                ["kind"] = metric.Kind == MapValueKind.Count ? "count" : "percent",
+                ["values"] = Array(values.Select(Num)),
+            };
+            if (metric.Kind == MapValueKind.Count)
+            {
+                var max = 0.0;
+                foreach (var v in values)
+                {
+                    if (v is { } x && double.IsFinite(x) && x > max)
+                    {
+                        max = x;
+                    }
+                }
+
+                var scale = MapScale.ForMax(max);
+                o["scale"] = new JsonObject
+                {
+                    ["step"] = scale.Step,
+                    ["labels"] = Array(scale.Labels.Select(l => (JsonNode?)l)),
+                    ["palette"] = Array(scale.Palette.Select(i => (JsonNode?)i)),
+                };
+            }
+
+            return (JsonNode?)o;
+        }));
+
+        JsonArray FieldsJson(IReadOnlyDictionary<string, MapQualityValue?[]> byId) => Array(CommuneMap.QualityFields.Select(field =>
+        {
+            var values = byId[field.Id];
+            return (JsonNode?)new JsonObject
+            {
+                ["id"] = field.Id,
+                ["label"] = field.Label,
+                ["available"] = data.Quality.MapFieldAvailable(field.Id),
+                ["values"] = Array(values.Select(v => Num(v?.Percent))),
+                ["denominators"] = Array(values.Select(v => (JsonNode?)(v?.Denominator ?? 0))),
+                ["bad"] = Array(values.Select(v => (JsonNode?)(v?.Bad ?? 0))),
+            };
+        }));
+
+        static JsonObject LayerJson(MapProvinceLayer layer) => new()
+        {
+            ["provinces"] = Array(layer.Provinces.Select(p => (JsonNode?)p.Name)),
+            ["unknown"] = layer.Unknown,
+            ["inFilter"] = Array(layer.InFilter.Select(x => (JsonNode?)x)),
+            ["filterValues"] = Array(layer.FilterValues.Select(k => (JsonNode?)Array(k.Select(x => (JsonNode?)x)))),
+        };
+
         var epiJson = Common(epi);
         if (epiJson is not null)
         {
-            epiJson["metrics"] = Array(CommuneMap.Metrics.Select(metric =>
+            epiJson["metrics"] = MetricsJson(epi!.Metrics!);
+            if (epi.ProvinceLayer is { Metrics: { } byProvince } layer)
             {
-                var values = epi!.Metrics![metric.Id];
-                var o = new JsonObject
-                {
-                    ["id"] = metric.Id,
-                    ["label"] = metric.Label,
-                    ["kind"] = metric.Kind == MapValueKind.Count ? "count" : "percent",
-                    ["values"] = Array(values.Select(Num)),
-                };
-                if (metric.Kind == MapValueKind.Count)
-                {
-                    var max = 0.0;
-                    foreach (var v in values)
-                    {
-                        if (v is { } x && double.IsFinite(x) && x > max)
-                        {
-                            max = x;
-                        }
-                    }
-
-                    var scale = MapScale.ForMax(max);
-                    o["scale"] = new JsonObject
-                    {
-                        ["step"] = scale.Step,
-                        ["labels"] = Array(scale.Labels.Select(l => (JsonNode?)l)),
-                        ["palette"] = Array(scale.Palette.Select(i => (JsonNode?)i)),
-                    };
-                }
-
-                return (JsonNode?)o;
-            }));
+                var o = LayerJson(layer);
+                o["metrics"] = MetricsJson(byProvince);
+                epiJson["byProvince"] = o;
+            }
 
             var phcrCutoff = records.Cutoff ?? epi!.Latest ?? today;
             var phcrResult = Phcr.EvaluateMap(
@@ -549,19 +582,13 @@ internal sealed partial class AnalysisBridge
         var qualityJson = Common(quality);
         if (qualityJson is not null)
         {
-            qualityJson["fields"] = Array(CommuneMap.QualityFields.Select(field =>
+            qualityJson["fields"] = FieldsJson(quality!.Quality!);
+            if (quality.ProvinceLayer is { Quality: { } byProvince } layer)
             {
-                var values = quality!.Quality![field.Id];
-                return (JsonNode?)new JsonObject
-                {
-                    ["id"] = field.Id,
-                    ["label"] = field.Label,
-                    ["available"] = data.Quality.MapFieldAvailable(field.Id),
-                    ["values"] = Array(values.Select(v => Num(v?.Percent))),
-                    ["denominators"] = Array(values.Select(v => (JsonNode?)(v?.Denominator ?? 0))),
-                    ["bad"] = Array(values.Select(v => (JsonNode?)(v?.Bad ?? 0))),
-                };
-            }));
+                var o = LayerJson(layer);
+                o["fields"] = FieldsJson(byProvince);
+                qualityJson["byProvince"] = o;
+            }
         }
 
         return new JsonObject { ["epi"] = epiJson, ["quality"] = qualityJson };
@@ -617,6 +644,12 @@ internal sealed partial class AnalysisBridge
             })),
         };
     }
+
+    /// <summary>
+    /// Tuyến Trung ương, Viện: bản đồ chưa lọc tỉnh vẽ đủ 34 tỉnh (duyệt 17/12/2026), cả trên màn lẫn ảnh xuất. Tệp Excel biểu
+    /// đồ và báo cáo HTML nhúng vẫn tính như HEAD 1.0 (chỉ tỉnh có hồ sơ).
+    /// </summary>
+    internal static bool DrawsAllProvinces(Tier? tier) => tier?.Id is TierIds.Central or TierIds.Institute;
 
     /// <summary>Bộ lọc địa bàn dùng được theo tuyến: tuyến xã đã cố định địa bàn, tuyến tỉnh không lọc theo tỉnh.</summary>
     private static IReadOnlyList<string> AreaFilterKeys(Tier? tier) => tier?.Id switch

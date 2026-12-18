@@ -92,7 +92,7 @@ describe("C12: Thẻ Phụ lục 4 – TT07 trên màn Báo cáo", () => {
     const { bridge } = createReportsBridge(TIER_TINH);
     const analysis = mockAnalysis({}, TIER_TINH, DATASET);
 
-    const el = await render(<Reports bridge={bridge} result={analysis} query={emptyQuery()} mapChoice={{ epi: "cumulative", quality: "flag" }} />);
+    const el = await render(<Reports bridge={bridge} result={analysis} query={emptyQuery()} mapChoice={{ epi: "cumulative", quality: "flag", layer: "province" }} />);
     await flushUi();
 
     const card = el.querySelector('[aria-label="Phụ lục 4 – TT07"]') as HTMLElement | null;
@@ -125,7 +125,7 @@ describe("C12: Thẻ Phụ lục 4 – TT07 trên màn Báo cáo", () => {
     const { bridge, calls } = createReportsBridge(TIER_XA);
     const analysis = mockAnalysis({}, TIER_XA, DATASET);
 
-    const el = await render(<Reports bridge={bridge} result={analysis} query={emptyQuery()} mapChoice={{ epi: "cumulative", quality: "flag" }} />);
+    const el = await render(<Reports bridge={bridge} result={analysis} query={emptyQuery()} mapChoice={{ epi: "cumulative", quality: "flag", layer: "province" }} />);
     await flushUi();
 
     const formulaBox = el.querySelector('section[aria-label="Công thức"]') as HTMLElement | null;
@@ -165,7 +165,7 @@ describe("C12: Thẻ Phụ lục 4 – TT07 trên màn Báo cáo", () => {
     const { bridge, calls } = createReportsBridge(TIER_TINH);
     const analysis = mockAnalysis({}, TIER_TINH, DATASET);
 
-    const el = await render(<Reports bridge={bridge} result={analysis} query={emptyQuery()} mapChoice={{ epi: "cumulative", quality: "flag" }} />);
+    const el = await render(<Reports bridge={bridge} result={analysis} query={emptyQuery()} mapChoice={{ epi: "cumulative", quality: "flag", layer: "province" }} />);
     await flushUi();
 
     const card = el.querySelector('[aria-label="Phụ lục 4 – TT07"]') as HTMLElement;

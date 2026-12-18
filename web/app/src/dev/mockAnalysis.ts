@@ -278,7 +278,7 @@ export function mockAnalysis(
         .sort((a, b) => b.flagged - a.flagged || b.alive - a.alive)
         .slice(0, 10),
     },
-    map: mockMap(province, k, filter.communeKey, cutoff, phcr),
+    map: mockMap(mapProvinces(tier?.id, filter.province, province), k, filter.communeKey, cutoff, phcr),
   };
 }
 
@@ -421,17 +421,41 @@ function mockCompare(tierId: string, province: string, alive: number, dead: numb
 const jit = (a: number, b: number) => (Math.sin(a * 12.9898 + b * 78.233) * 43758.5453) % 1;
 const corner = (i: number, j: number) => [130 + i * 95 + jit(i, j) * 22, 150 + j * 210 + jit(j + 3, i + 7) * 30];
 
-export function mockMapShapes(province = "Tỉnh An Hòa"): MapShapes {
-  const units = COMMUNES.map((name, n) => {
-    const i = n % 6;
-    const j = Math.floor(n / 6);
-    const pts = [corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)].map(([x, y]) => [Math.round(x!), Math.round(y!)]);
-    const d = `M${pts[0]![0]} ${pts[0]![1]}` + pts.slice(1).map((p, k) => `l${p[0]! - pts[k]![0]!} ${p[1]! - pts[k]![1]!}`).join("") + "z";
-    const xs = pts.map((p) => p[0]!);
-    const ys = pts.map((p) => p[1]!);
-    return { code: String(10000 + n), name, province, region: "Khu vực bịa", island: false, d, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
-  });
-  return { key: "00", island: false, insets: [], labels: [], units };
+/**
+ * Hình xã bịa. Khóa "00": một tỉnh (tên của tuyến). Tuyến Trung ương, Viện: khóa là mã tỉnh bịa ("01".."04", thứ tự trong
+ * PROVINCES) nối bằng dấu phẩy; một mã thì một tỉnh, nhiều mã thì mỗi tỉnh một góc 2 × 2 (bản đồ nhiều tỉnh, có lớp tỉnh).
+ */
+export function mockMapShapes(province = "Tỉnh An Hòa", key = "00"): MapShapes {
+  const codes = key === "00" ? [] : key.split(",");
+  const many = codes.length > 1;
+  const places = codes.length === 0 ? [{ name: province, at: 0 }] : codes.map((c, at) => ({ name: PROVINCES[Number(c) - 1] ?? province, at }));
+  const units = places.flatMap(({ name: prov, at }) =>
+    COMMUNES.map((name, n) => {
+      const i = n % 6;
+      const j = Math.floor(n / 6);
+      // Nhiều tỉnh: thu nhỏ một nửa, đặt vào góc của tỉnh.
+      const place = ([x, y]: number[]) =>
+        many ? [Math.round(40 + (at % 2) * 350 + (x! - 130) * 0.55), Math.round(90 + Math.floor(at / 2) * 290 + (y! - 150) * 0.55)] : [Math.round(x!), Math.round(y!)];
+      const pts = [corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)].map(place);
+      const d = `M${pts[0]![0]} ${pts[0]![1]}` + pts.slice(1).map((p, k) => `l${p[0]! - pts[k]![0]!} ${p[1]! - pts[k]![1]!}`).join("") + "z";
+      const xs = pts.map((p) => p[0]!);
+      const ys = pts.map((p) => p[1]!);
+      return { code: String(10000 + at * 100 + n), name, province: prov, region: "Khu vực bịa", island: false, d, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+    }),
+  );
+  return { key, island: false, insets: [], labels: [], units };
+}
+
+/**
+ * Tỉnh của bản đồ bịa: tuyến tỉnh, xã một tỉnh (khóa "00"); tuyến Trung ương, Viện theo bộ lọc Tỉnh/TP trong 4 tỉnh bịa đầu
+ * (không lọc thì cả 4, có lớp tỉnh).
+ */
+function mapProvinces(tierId: string | undefined, picked: string[] | undefined, own: string): { key: string; names: string[] } {
+  if (tierId !== "TW" && tierId !== "VIEN") return { key: "00", names: [own] };
+  const four = PROVINCES.slice(0, 4);
+  const chosen = picked && picked.length > 0 ? four.filter((p) => picked.includes(p)) : four;
+  const names = chosen.length > 0 ? chosen : [picked?.[0] ?? four[0]!];
+  return { key: names.map((n) => String(Math.max(1, PROVINCES.indexOf(n) + 1)).padStart(2, "0")).join(","), names };
 }
 
 function mockScale(max: number): MapScale {
@@ -441,15 +465,55 @@ function mockScale(max: number): MapScale {
   return { step, labels, palette: labels.map((_, r) => (n === 1 ? 2 : Math.round((r * 4) / (n - 1)))) };
 }
 
-function mockMap(province: string, k: number, communeKeys: string[] | undefined, cutoff: string, phcr?: PhcrParams): MapData {
-  const keys = COMMUNES.map((c) => [`${province}|${c}`]);
-  const inFilter = keys.map((key) => !communeKeys || communeKeys.length === 0 || communeKeys.includes(key[0]!));
-  const per = (f: number) => ALIVE.map((v, i) => (inFilter[i] ? Math.round(v * f * Math.max(k, 0.05)) : null));
-  const count = (id: string, label: string, f: number) => {
-    const values = per(f);
-    return { id, label, kind: "count" as const, values, scale: mockScale(Math.max(0, ...values.map((v) => v ?? 0))) };
-  };
-  const common = { key: "00", provinces: [province], unmatched: Math.round(37 * k), latest: cutoff, inFilter, communeKeys: keys };
+const EPI_METRICS: [string, string, number][] = [
+  ["cumulative", "Lũy tích", 1.36],
+  ["alive", "Còn sống", 1],
+  ["dead", "Tử vong", 0.36],
+  ["period", "Ca mới trong kỳ báo cáo (Bộ lọc chung)", 0.07],
+  ["new12", "Ca mới 12 tháng gần nhất", 0.05],
+  ["ytd", "Ca mới từ đầu năm", 0.045],
+  ["prevYtd", "Ca mới cùng kỳ năm trước", 0.04],
+  ["aliveArt", "Còn sống đang điều trị ARV", 0.87],
+  ["arvPct", "Tỷ lệ điều trị ARV trên người còn sống", 0],
+  ["vlSuppressed", "Có tải lượng virus dưới 1.000", 0.8],
+  ["late12", "Chẩn đoán muộn trong 12 tháng gần nhất", 0.012],
+];
+
+const QUALITY_FIELDS: [string, string, number][] = [
+  ["missId", "Thiếu cả CCCD/CMND", 0.04],
+  ["missRoute", "Thiếu/không rõ hoặc không hợp lý đường lây", 0.09],
+  ["resReview", "HTCT cần rà soát", 0.02],
+  ["flag", "Có cờ lỗi logic hoặc trùng", 0.14],
+];
+
+/** Số liệu bản đồ bịa theo xã (11 xã mỗi tỉnh); bản đồ từ 2 tỉnh có lớp tỉnh: tổng các xã cộng hồ sơ chưa ghép được xã. PHCR tính trên toàn bộ xã. */
+function mockMap(places: { key: string; names: string[] }, k: number, communeKeys: string[] | undefined, cutoff: string, phcr?: PhcrParams): MapData {
+  const { key, names } = places;
+  const weight = names.map((n) => (PROV_ALIVE[Math.max(0, PROVINCES.indexOf(n))] ?? 1) / PROV_ALIVE[0]!);
+  const units = names.flatMap((prov, p) => COMMUNES.map((c, n) => ({ prov, p, n, key: `${prov}|${c}`, alive: ALIVE[n]! * weight[p]! })));
+  const keys = units.map((u) => [u.key]);
+  const inFilter = units.map((u) => !communeKeys || communeKeys.length === 0 || communeKeys.includes(u.key));
+  const per = (f: number) => units.map((u, i) => (inFilter[i] ? Math.round(u.alive * f * Math.max(k, 0.05)) : null));
+  const counts = (id: string, label: string, values: (number | null)[]) => ({
+    id,
+    label,
+    kind: "count" as const,
+    values,
+    scale: mockScale(Math.max(0, ...values.map((v) => v ?? 0))),
+  });
+  const arv = (n: number) => 62 + ((n * 7) % 35);
+  const metrics = EPI_METRICS.map(([id, label, f]) =>
+    id === "arvPct"
+      ? { id, label, kind: "percent" as const, values: units.map((u, i) => (inFilter[i] ? arv(u.n) : null)) }
+      : counts(id, label, per(f)),
+  );
+  const fields = QUALITY_FIELDS.map(([id, label, f]) => {
+    const den = units.map((u, i) => (inFilter[i] ? Math.round(u.alive * Math.max(k, 0.05)) : 0));
+    const bad = den.map((d, i) => Math.round(d * f * (0.3 + (((units[i]!.n + units[i]!.p * 5) * 37) % 17) / 10)));
+    return { id, label, available: true, values: den.map((d, i) => (inFilter[i] && d > 0 ? (100 * bad[i]!) / d : null)), denominators: den, bad };
+  });
+  const unmatched = Math.round(37 * k * names.length);
+  const common = { key, provinces: names, unmatched, latest: cutoff, inFilter, communeKeys: keys };
 
   const evalYm = phcr?.evalMonth || cutoff.slice(0, 7);
   const [yy, mm] = evalYm.split("-").map(Number);
@@ -460,16 +524,16 @@ function mockMap(province: string, k: number, communeKeys: string[] | undefined,
   const sdLabel = phcr?.sdMode === "population" ? "SD tổng thể (n)" : "SD mẫu (n−1)";
   const hasSufficientBaseline = cutoff >= "2024-01-01";
   const phcrNoBaseDemo = typeof location !== "undefined" && new URLSearchParams(location.search).get("phcrNoBase") === "1";
-  const provKey = province.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/^(?:tinh|thanh pho|tp\.?)\s+/, "").trim();
-  const minMonthly = phcr?.minMonthlyByProvince && provKey in phcr.minMonthlyByProvince ? (phcr.minMonthlyByProvince[provKey] ?? null) : 3;
 
-  const units = COMMUNES.map((_, idx) => {
-    const isRed = hasSufficientBaseline && idx === 0;
-    const isYellow = !isRed && minMonthly !== null && idx === 2;
-    const isNoBase = !hasSufficientBaseline || (phcrNoBaseDemo && (idx === 4 || idx === 9));
-    const a = isRed ? 5 : isYellow ? 3 : Math.max(1, Math.round(ALIVE[idx]! * 0.03 * k));
-    const b = isRed ? 6 : isYellow ? 4 : Math.max(1, Math.round(ALIVE[idx]! * 0.032 * k));
-    const c = isRed ? 8 : isYellow ? 3 : Math.max(1, Math.round(ALIVE[idx]! * 0.034 * k));
+  const phcrUnits = units.map((u) => {
+    const provKey = u.prov.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/^(?:tinh|thanh pho|tp\.?)\s+/, "").trim();
+    const minMonthly = phcr?.minMonthlyByProvince && provKey in phcr.minMonthlyByProvince ? (phcr.minMonthlyByProvince[provKey] ?? null) : 3;
+    const isRed = hasSufficientBaseline && u.n === 0;
+    const isYellow = !isRed && minMonthly !== null && u.n === 2;
+    const isNoBase = !hasSufficientBaseline || (phcrNoBaseDemo && (u.n === 4 || u.n === 9));
+    const a = isRed ? 5 : isYellow ? 3 : Math.max(1, Math.round(u.alive * 0.03 * k));
+    const b = isRed ? 6 : isYellow ? 4 : Math.max(1, Math.round(u.alive * 0.032 * k));
+    const c = isRed ? 8 : isYellow ? 3 : Math.max(1, Math.round(u.alive * 0.034 * k));
     const mean = (a + b + c) / 3;
     const varSum = (a - mean) ** 2 + (b - mean) ** 2 + (c - mean) ** 2;
     const sd = Math.sqrt(varSum / (phcr?.sdMode === "population" ? 3 : 2));
@@ -478,13 +542,7 @@ function mockMap(province: string, k: number, communeKeys: string[] | undefined,
     const x = isRed ? 14 : isYellow ? 5 : Math.round(mean);
     const monthT = isRed ? 2 : isYellow ? Math.max(3, minMonthly ?? 3) : 1;
     const level: "red" | "yellow" | "ok" | "noBase" = isRed ? "red" : isYellow ? "yellow" : isNoBase ? "noBase" : "ok";
-    const criteriaStatus = isRed
-      ? `Chính`
-      : isYellow
-        ? `Bổ sung`
-        : isNoBase
-          ? `Không đủ nền`
-          : "Không";
+    const criteriaStatus = isRed ? "Chính" : isYellow ? "Bổ sung" : isNoBase ? "Không đủ nền" : "Không";
     return {
       level,
       a,
@@ -504,57 +562,38 @@ function mockMap(province: string, k: number, communeKeys: string[] | undefined,
     };
   });
 
-  const red = units.filter((u, i) => inFilter[i] && u.level === "red").length;
-  const yellow = units.filter((u, i) => inFilter[i] && u.level === "yellow").length;
+  const phcrBlock = {
+    evalMonth,
+    evalYm,
+    windowAStart,
+    sdLabel,
+    excessOverMean,
+    hasSufficientBaseline,
+    baselineMessage: hasSufficientBaseline ? "" : `Không đủ 48 tháng dữ liệu nền (cần từ ${windowAStart})`,
+    red: phcrUnits.filter((u, i) => inFilter[i] && u.level === "red").length,
+    yellow: phcrUnits.filter((u, i) => inFilter[i] && u.level === "yellow").length,
+    units: phcrUnits,
+  };
 
+  if (names.length < 2) return { epi: { ...common, metrics, phcr: phcrBlock }, quality: { ...common, fields } };
+
+  // Lớp tỉnh: tổng các xã của tỉnh, cộng 3% hồ sơ chưa ghép được xã; 12 hồ sơ (theo k) chưa rõ tỉnh.
+  const provIn = names.map((_, p) => units.some((u, i) => u.p === p && inFilter[i]));
+  const sum = (values: (number | null)[], p: number) => units.reduce((s, u, i) => s + (u.p === p ? (values[i] ?? 0) : 0), 0);
+  const plus = (v: number) => v + Math.round(v * 0.03);
+  const layer = { provinces: names, unknown: Math.round(12 * k), inFilter: provIn, filterValues: names.map((n) => [n]) };
+  const provMetrics = metrics.map((m) =>
+    m.kind === "percent"
+      ? { ...m, values: names.map((_, p) => (provIn[p] ? 64 + p * 6.5 : null)) }
+      : counts(m.id, m.label, names.map((_, p) => (provIn[p] ? plus(sum(m.values, p)) : null))),
+  );
+  const provFields = fields.map((f) => {
+    const den = names.map((_, p) => (provIn[p] ? plus(sum(f.denominators, p)) : 0));
+    const bad = names.map((_, p) => (provIn[p] ? sum(f.bad, p) : 0));
+    return { ...f, values: den.map((d, p) => (provIn[p] && d > 0 ? (100 * bad[p]!) / d : null)), denominators: den, bad };
+  });
   return {
-    epi: {
-      ...common,
-      metrics: [
-        count("cumulative", "Lũy tích", 1.36),
-        count("alive", "Còn sống", 1),
-        count("dead", "Tử vong", 0.36),
-        count("period", "Ca mới trong kỳ báo cáo (Bộ lọc chung)", 0.07),
-        count("new12", "Ca mới 12 tháng gần nhất", 0.05),
-        count("ytd", "Ca mới từ đầu năm", 0.045),
-        count("prevYtd", "Ca mới cùng kỳ năm trước", 0.04),
-        count("aliveArt", "Còn sống đang điều trị ARV", 0.87),
-        { id: "arvPct", label: "Tỷ lệ điều trị ARV trên người còn sống", kind: "percent", values: ALIVE.map((_, i) => (inFilter[i] ? 62 + ((i * 7) % 35) : null)) },
-        count("vlSuppressed", "Có tải lượng virus dưới 1.000", 0.8),
-        count("late12", "Chẩn đoán muộn trong 12 tháng gần nhất", 0.012),
-      ],
-      phcr: {
-        evalMonth,
-        evalYm,
-        windowAStart,
-        sdLabel,
-        excessOverMean,
-        hasSufficientBaseline,
-        baselineMessage: hasSufficientBaseline ? "" : `Không đủ 48 tháng dữ liệu nền (cần từ ${windowAStart})`,
-        red,
-        yellow,
-        units,
-      },
-    },
-    quality: {
-      ...common,
-      fields: [
-        ["missId", "Thiếu cả CCCD/CMND", 0.04],
-        ["missRoute", "Thiếu/không rõ hoặc không hợp lý đường lây", 0.09],
-        ["resReview", "HTCT cần rà soát", 0.02],
-        ["flag", "Có cờ lỗi logic hoặc trùng", 0.14],
-      ].map(([id, label, f]) => {
-        const den = ALIVE.map((v, i) => (inFilter[i] ? Math.round(v * Math.max(k, 0.05)) : 0));
-        const bad = den.map((d, i) => Math.round(d * Number(f) * (0.3 + ((i * 37) % 17) / 10)));
-        return {
-          id: String(id),
-          label: String(label),
-          available: true,
-          values: den.map((d, i) => (inFilter[i] && d > 0 ? (100 * bad[i]!) / d : null)),
-          denominators: den,
-          bad,
-        };
-      }),
-    },
+    epi: { ...common, metrics, phcr: phcrBlock, byProvince: { ...layer, metrics: provMetrics } },
+    quality: { ...common, fields, byProvince: { ...layer, fields: provFields } },
   };
 }

@@ -15,10 +15,31 @@ public readonly record struct MapQualityValue(double? Percent, int Denominator, 
 /// <param name="Latest">Tháng đánh giá; null khi không có ngày chốt, không có Ngày XNKĐ (HEAD 1.0 lấy hôm nay).</param>
 /// <param name="Metrics">Bản đồ dịch tễ: giá trị của từng chỉ số theo xã (null ngoài bộ lọc địa bàn).</param>
 /// <param name="Quality">Bản đồ chất lượng: giá trị của từng chỉ số theo xã (null ngoài bộ lọc địa bàn).</param>
+/// <param name="ProvinceLayer">Lớp tỉnh: chỉ có khi bản đồ gồm từ 2 tỉnh.</param>
 public sealed record MapResult(
     MapLayout Layout,
     MapAssignment Assignment,
     DateOnly? Latest,
+    IReadOnlyDictionary<string, double?[]>? Metrics,
+    IReadOnlyDictionary<string, MapQualityValue?[]>? Quality,
+    MapProvinceLayer? ProvinceLayer = null);
+
+/// <summary>
+/// Lớp tỉnh của bản đồ nhiều tỉnh (HEAD 2.0, concept docs/concept/BanDoTinh.html, duyệt 17/12/2026; HEAD 1.0 không có).
+/// Hồ sơ tính theo Tỉnh/TP của chính nó (<see cref="CommuneMap.ProvinceMatcher"/>), kể cả hồ sơ không ghép được xã; tỷ lệ
+/// tính lại từ hồ sơ của tỉnh. Mọi mảng theo thứ tự <see cref="Provinces"/>.
+/// </summary>
+/// <param name="Provinces">Các tỉnh của bản đồ.</param>
+/// <param name="InFilter">Tỉnh có ít nhất một xã trong bộ lọc địa bàn.</param>
+/// <param name="Unknown">Số hồ sơ không xác định được tỉnh nào của bản đồ.</param>
+/// <param name="FilterValues">Giá trị Tỉnh/TP (như trong Bộ lọc chung) của hồ sơ từng tỉnh: bấm tỉnh để lọc theo tỉnh.</param>
+/// <param name="Metrics">Bản đồ dịch tễ: giá trị từng chỉ số theo tỉnh (null ngoài bộ lọc địa bàn).</param>
+/// <param name="Quality">Bản đồ chất lượng: giá trị từng chỉ số theo tỉnh (null ngoài bộ lọc địa bàn).</param>
+public sealed record MapProvinceLayer(
+    IReadOnlyList<ShapeProvince> Provinces,
+    bool[] InFilter,
+    int Unknown,
+    string[][] FilterValues,
     IReadOnlyDictionary<string, double?[]>? Metrics,
     IReadOnlyDictionary<string, MapQualityValue?[]>? Quality);
 
@@ -60,16 +81,19 @@ public static partial class CommuneMap
     /// <param name="selection">Bộ lọc chung đang áp dụng (tỉnh, khu vực, xã).</param>
     /// <param name="deduped">Toàn bộ hồ sơ đã gộp trùng (<c>j</c>).</param>
     /// <param name="today">Ngày hiện tại theo giờ Việt Nam: tháng đánh giá khi không có ngày chốt, không có Ngày XNKĐ.</param>
+    /// <param name="allProvinces">Chưa lọc tỉnh thì vẽ đủ các tỉnh của địa giới (tuyến Trung ương, Viện; HEAD 2.0, xem
+    /// <see cref="Prepare"/>); mặc định như HEAD 1.0 chỉ vẽ tỉnh có hồ sơ.</param>
     public static MapResult? Epidemic(
         FilteredRecords records,
         IReadOnlyDictionary<string, IReadOnlySet<string>> selection,
         IReadOnlyList<CaseRecord> deduped,
         CommuneShapes shapes,
         CommuneLookup lookup,
-        DateOnly today)
+        DateOnly today,
+        bool allProvinces = false)
     {
         var rows = records.Analysis;
-        var assignment = Prepare(rows, selection, deduped, shapes, lookup);
+        var assignment = Prepare(rows, selection, deduped, shapes, lookup, allProvinces);
         if (assignment is null)
         {
             return null;
@@ -92,7 +116,77 @@ public static partial class CommuneMap
             metrics[metric.Id] = values;
         }
 
-        return new MapResult(assignment.Layout, assignment, latest, metrics, null);
+        MapProvinceLayer? layer = null;
+        if (assignment.Provinces.Count >= 2)
+        {
+            var groups = GroupByProvince(assignment, rows, _ => true);
+            var byProvince = new Dictionary<string, double?[]>(StringComparer.Ordinal);
+            foreach (var metric in Metrics)
+            {
+                byProvince[metric.Id] = [.. groups.Rows.Select((list, p) => groups.InFilter[p] ? Value(metric.Id, list, context) : null)];
+            }
+
+            layer = new MapProvinceLayer(assignment.Provinces, groups.InFilter, groups.Unknown, groups.FilterValues, byProvince, null);
+        }
+
+        return new MapResult(assignment.Layout, assignment, latest, metrics, null, layer);
+    }
+
+    /// <summary>Hồ sơ chia theo tỉnh của bản đồ (chỉ lấy hồ sơ thỏa <paramref name="keep"/>), tỉnh trong bộ lọc địa bàn.</summary>
+    private static (List<CaseRecord>[] Rows, bool[] InFilter, int Unknown, string[][] FilterValues) GroupByProvince(
+        MapAssignment assignment, IReadOnlyList<CaseRecord> rows, Func<CaseRecord, bool> keep)
+    {
+        var provinces = assignment.Provinces;
+        var find = ProvinceMatcher(provinces);
+        var n = provinces.Count;
+        var groups = new List<CaseRecord>[n];
+        var names = new List<string>[n];
+        var seen = new HashSet<string>[n];
+        for (var p = 0; p < n; p++)
+        {
+            groups[p] = [];
+            names[p] = [];
+            seen[p] = new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        var unknown = 0;
+        foreach (var r in rows)
+        {
+            var p = find(r);
+            if (p < 0)
+            {
+                unknown++;
+                continue;
+            }
+
+            if (seen[p].Add(r.Province))
+            {
+                names[p].Add(r.Province);
+            }
+
+            if (keep(r))
+            {
+                groups[p].Add(r);
+            }
+        }
+
+        var index = new Dictionary<ShapeProvince, int>(ReferenceEqualityComparer.Instance);
+        for (var p = 0; p < n; p++)
+        {
+            index[provinces[p]] = p;
+        }
+
+        var inFilter = new bool[n];
+        var units = assignment.Layout.Units;
+        for (var i = 0; i < units.Count; i++)
+        {
+            if (assignment.InFilter[i] && index.TryGetValue(units[i].Province, out var p))
+            {
+                inFilter[p] = true;
+            }
+        }
+
+        return (groups, inFilter, unknown, [.. names.Select(x => x.ToArray())]);
     }
 
     /// <summary>
@@ -106,11 +200,12 @@ public static partial class CommuneMap
         CommuneShapes shapes,
         CommuneLookup lookup,
         QualityAggregator quality,
-        DuplicateState state)
+        DuplicateState state,
+        bool allProvinces = false)
     {
         var rows = records.Raw;
         var cutoff = records.LifeCutoff;
-        var assignment = Prepare(rows, selection, deduped, shapes, lookup);
+        var assignment = Prepare(rows, selection, deduped, shapes, lookup, allProvinces);
         if (assignment is null)
         {
             return null;
@@ -159,17 +254,49 @@ public static partial class CommuneMap
             fields[field.Id] = values;
         }
 
-        return new MapResult(assignment.Layout, assignment, LatestOrNull(cutoff, rows), null, fields);
+        MapProvinceLayer? layer = null;
+        if (assignment.Provinces.Count >= 2)
+        {
+            var groups = GroupByProvince(assignment, rows, r => CaseLife.AtCutoff(r, cutoff) == LifeState.Alive);
+            var byProvince = new Dictionary<string, MapQualityValue?[]>(StringComparer.Ordinal);
+            foreach (var field in QualityFields)
+            {
+                var available = quality.MapFieldAvailable(field.Id);
+                byProvince[field.Id] = [.. groups.Rows.Select((list, p) =>
+                {
+                    if (!groups.InFilter[p])
+                    {
+                        return (MapQualityValue?)null;
+                    }
+
+                    var bad = list.Count(r => quality.MapIssue(field.Id, r, state));
+                    return new MapQualityValue(available && list.Count > 0 ? 100.0 * bad / list.Count : null, list.Count, bad);
+                })];
+            }
+
+            layer = new MapProvinceLayer(assignment.Provinces, groups.InFilter, groups.Unknown, groups.FilterValues, null, byProvince);
+        }
+
+        return new MapResult(assignment.Layout, assignment, LatestOrNull(cutoff, rows), null, fields, layer);
     }
 
+    /// <summary>
+    /// Tập tỉnh của bản đồ và ghép hồ sơ. <paramref name="allProvinces"/> (HEAD 2.0, duyệt 17/12/2026): khi chưa lọc tỉnh thì
+    /// vẽ đủ các tỉnh của địa giới theo thứ tự trong <c>geo.json</c>, tỉnh không có hồ sơ có số 0; bản đồ quốc gia luôn đủ
+    /// hình. HEAD 1.0 (<c>_e</c>) chỉ vẽ tỉnh có hồ sơ nên bản đồ ít tỉnh xa nhau thì nhỏ và trống.
+    /// </summary>
     private static MapAssignment? Prepare(
         IReadOnlyList<CaseRecord> rows,
         IReadOnlyDictionary<string, IReadOnlySet<string>> selection,
         IReadOnlyList<CaseRecord> deduped,
         CommuneShapes shapes,
-        CommuneLookup lookup)
+        CommuneLookup lookup,
+        bool allProvinces)
     {
-        var provinces = Provinces(shapes, rows, selection.GetValueOrDefault(FilterKeys.Province), deduped);
+        var picked = selection.GetValueOrDefault(FilterKeys.Province);
+        var provinces = allProvinces && (picked is null || picked.Count == 0)
+            ? shapes.Provinces
+            : Provinces(shapes, rows, picked, deduped);
         if (provinces.Count == 0)
         {
             return null;

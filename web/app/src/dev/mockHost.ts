@@ -638,10 +638,10 @@ export function mockTransport(): Transport {
       checkHmedPictures(p.images);
       return mockExport("Trinh_chieu_HMED_", "pptx");
     },
-    "analysis.mapShapes": () => {
+    "analysis.mapShapes": (p) => {
       requireOpen();
       const t = tier as { area: Record<string, string | null> } | null;
-      return mockMapShapes(t?.area.provinceName ?? undefined);
+      return mockMapShapes(t?.area.provinceName ?? undefined, String(p.key ?? "00"));
     },
     "data.remove": (p) => {
       requireOpen();

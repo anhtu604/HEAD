@@ -28,6 +28,7 @@ import type { ChartExportId } from "../../work/reports";
 import { ChartExcelButton, ChartExportToast, useChartExport } from "./ChartExcelButton";
 import { CompareCard } from "./CompareCard";
 import { EpiMapCard, EpiMapTopCard } from "./MapCards";
+import { DEFAULT_MAP_LAYER, type MapLayer } from "../../work/communeMap";
 
 type Props = {
   bridge: Bridge;
@@ -43,6 +44,9 @@ type Props = {
   /** Hiện nhãn số liệu trên biểu đồ (tùy chọn để không gãy caller cũ; mặc định tự đọc prefs ui.chartLabels). */
   showLabels?: boolean;
   onShowLabels?: (next: boolean) => void;
+  /** Lớp của bản đồ nhiều tỉnh (giữ ở AppShell, nhớ ở prefs ui.mapLayer). */
+  layer?: MapLayer;
+  onLayer?: (layer: MapLayer) => void;
 };
 
 const COL7 = "min-[1180px]:col-span-7";
@@ -229,7 +233,20 @@ function PopulationTile({ bridge, result, xa, refresh }: { bridge: Bridge; resul
   );
 }
 
-export function Epidemic({ bridge, result, tier, query, update, refresh, metric, onMetric, showLabels, onShowLabels }: Props) {
+export function Epidemic({
+  bridge,
+  result,
+  tier,
+  query,
+  update,
+  refresh,
+  metric,
+  onMetric,
+  showLabels,
+  onShowLabels,
+  layer = DEFAULT_MAP_LAYER,
+  onLayer = () => {},
+}: Props) {
   const e = result.epi;
   const av = e.availability;
   const [yearView, setYearView] = useState<"years" | "months">("years");
@@ -359,6 +376,8 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
           metricId={metric}
           onMetric={onMetric}
           exporter={chartExport}
+          layer={layer}
+          onLayer={onLayer}
           className={COL7}
         />
         {xa ? (
@@ -416,7 +435,7 @@ export function Epidemic({ bridge, result, tier, query, update, refresh, metric,
             </>
           )}
         </Card>
-        <EpiMapTopCard bridge={bridge} result={result} metricId={metric} className={COL5} />
+        <EpiMapTopCard bridge={bridge} result={result} metricId={metric} layer={layer} className={COL5} />
       </div>
 
       <h2 className="mt-2.5 text-title2 font-semibold">Tình hình chung</h2>

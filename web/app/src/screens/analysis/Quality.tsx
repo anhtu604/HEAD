@@ -10,7 +10,7 @@ import { Meter, Ring } from "../../ui/charts";
 import { Card, Segmented } from "../../ui/controls";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
 import { percent, setFilter, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
-import { toggleCommune } from "../../work/communeMap";
+import { DEFAULT_MAP_LAYER, toggleCommune, type MapLayer } from "../../work/communeMap";
 import { qualityTint, sitePivot, xnnmSteps } from "../../work/quality";
 import { canListRecords } from "../../work/records";
 import { datedFileName, type ChartExportId } from "../../work/reports";
@@ -52,9 +52,12 @@ type Props = {
   /** Chỉ số đang vẽ trên bản đồ chất lượng (giữ ở AppShell). */
   mapField: string;
   onMapField: (id: string) => void;
+  /** Lớp của bản đồ nhiều tỉnh (giữ ở AppShell, nhớ ở prefs ui.mapLayer). */
+  layer?: MapLayer;
+  onLayer?: (layer: MapLayer) => void;
 };
 
-export function Quality({ bridge, result, tier, query, update, refresh, mapField, onMapField }: Props) {
+export function Quality({ bridge, result, tier, query, update, refresh, mapField, onMapField, layer = DEFAULT_MAP_LAYER, onLayer = () => {} }: Props) {
   const q = result.quality;
   const chartExport = useChartExport(bridge);
   const excel = (id: ChartExportId) => (
@@ -197,7 +200,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
         <SitesCard result={result} />
       </div>
 
-      <h2 className="mt-2.5 text-title2 font-semibold">Theo xã, phường</h2>
+      <h2 className="mt-2.5 text-title2 font-semibold">{result.map.quality?.byProvince && layer === "province" ? "Theo địa bàn" : "Theo xã, phường"}</h2>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <QualityMapCards
           bridge={bridge}
@@ -208,6 +211,8 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
           fieldId={mapField}
           onField={onMapField}
           exporter={chartExport}
+          layer={layer}
+          onLayer={onLayer}
         />
         <CommunesCard
           result={result}

@@ -27,6 +27,8 @@ internal sealed class SessionBridge(SessionManager session)
         ["ui.rail"] = ["wide", "narrow"],
         // Hiện/ẩn nhãn số liệu trên biểu đồ (C10); mặc định bật khi chưa lưu.
         ["ui.chartLabels"] = ["on", "off"],
+        // Lớp của bản đồ nhiều tỉnh (concept docs/concept/BanDoTinh.html): chung cho Tình hình dịch, Chất lượng dữ liệu, ảnh xuất.
+        ["ui.mapLayer"] = ["province", "commune"],
         // Giữ ca phụ khi phân tích (Cài đặt › Dữ liệu, concept docs/concept/ChatLuongDot2.html); mặc định tắt như HEAD 1.0.
         [Head.App.DedupSettings.KeepSecondaryKey] = ["off", "on"],
     };
