@@ -1,0 +1,45 @@
+# HEAD 2.0.3: việc tồn đọng sau khi phát hành 2.0.2
+
+Đây là danh sách việc được ghi lại khi chạy thử 2.0.2 (18/12/2026). Chưa phải kế hoạch đã duyệt: thứ tự và phạm vi sẽ chốt khi lập kế hoạch 2.0.3.
+
+## Lỗi và rủi ro phát hiện khi chạy thử
+
+| Mã | Việc | Bằng chứng | Mức |
+|---|---|---|---|
+| T1 | Treo giao diện khi nạp phân tích bộ dữ liệu lớn | `AnalysisBridge.cs:294` gọi `db.Datasets.Load(info)` trong bước `begin`, mà bước này chạy trên luồng giao diện (`Program.cs:745`). Với khoảng 233 nghìn hồ sơ × 71 cột, Windows báo "Not Responding". Các lệnh khác, kể cả `session.unlock`, bị hết thời gian chờ 30 giây. Mỗi lần khóa phiên, bộ nhớ đệm bị xóa nên lần mở khóa sau lại treo. | Cao |
+| T2 | Bộ dữ liệu nạp bằng bản cũ vẫn giữ ngày sai | `source_rows` lưu chữ của ô đã đọc, không lưu tệp gốc. Bộ dữ liệu nạp bằng 2.0.1 (trước LECH-21) giữ ngày dạng `m/d/yy`. Nâng lên 2.0.2 không đọc lại, và màn "Thiếu/sai ngày XNKĐ" báo hàng loạt hồ sơ. | Cao |
+| T3 | Tệp CSV có ngày ISO bị đọc sai | `CsvReader.ClassifyCell` đổi `2013-01-15` thành chữ `1/15/13` (định dạng `m/d/yy`). LECH-21 chỉ áp dụng cho xlsx. Ngày dạng `dd/mm/yyyy` có ngày ≤ 12 chỉ đúng nhờ trùng hợp. | Trung bình |
+| T4 | Tuyến Trung ương không có Ghép nối HMED | `AppShell.tsx:66` chỉ cho `["XA", "TINH"]`, theo HEAD 1.0. Từ 2.0.2, TW đã được dùng dữ liệu định danh (LECH-22), nên cổng tuyến này không còn hợp lý. | Trung bình |
+| T5 | Các action của CI chạy trên Node 20 đã ngừng hỗ trợ | Annotation trên GitHub: `actions/checkout@v4`, `setup-dotnet@v4`, `setup-node@v4`, `upload-artifact` đang bị ép chạy trên Node 24. | Thấp |
+
+## Hướng sửa đề xuất
+
+- **T1:**
+  - Chuyển `Datasets.Load` sang chạy nền, kiểm tra `SessionToken` trước và sau khi đọc.
+  - Thêm phép thử: lần đọc chậm không được chặn `session.unlock`.
+  - Đo trên dữ liệu giả 250 nghìn ca × 71 cột.
+  - Có giữ bộ nhớ đệm phân tích qua lần tự khóa hay không là quyết định bảo mật, chờ người dùng chốt.
+- **T2:**
+  - Ghi phiên bản trình đọc vào mỗi bộ dữ liệu.
+  - Bộ nạp bằng bản trước 2.0.2 thì hiện thông báo "Bộ dữ liệu nạp bằng bản cũ, cần nạp lại để đọc đúng ngày", kèm nút nạp lại.
+- **T3:**
+  - Trong CSV, giữ chữ gốc của ô ngày, hoặc áp dụng cùng quy tắc dd/mm/yyyy như LECH-21.
+  - Ghi mã LECH mới nếu khác HEAD 1.0. Không sửa kỳ vọng oracle.
+- **T4:** mở Ghép nối cho TW. Các điểm cần chốt:
+  - Ghép theo tỉnh tham chiếu hay cả nước: chờ người dùng chọn.
+  - Ghi nhật ký `export.identified` cho 3 tệp xuất.
+  - Đo hiệu năng ở cỡ 250 nghìn ca.
+  - Tử vong A6 vẫn chỉ ở tuyến Xã. Tuyến Viện giữ như cũ.
+- **T5:** nâng các action lên bản chạy Node 24.
+
+## Việc đã có trong kế hoạch 2.0.2 (dời sang 2.0.3)
+
+- Bản đồ theo tầng Trung ương → tỉnh → xã; tự chỉnh màu và thang đo; chụp bản đồ vào clipboard.
+- Màn Ghép cột.
+- Hướng dẫn sử dụng, mở từ nút Góp ý. Lấy khung trợ giúp của HEAD 1.0 (`legacy/src/modules/help/help.js`) rồi viết lại theo 2.0: quyền định danh của TW, mẫu query 71 cột, Phụ lục 4, PHCR, dân số theo địa bàn. Mục ẩn hiện theo tuyến.
+- Biên bản V29.
+- A7 của rà soát astra: làm tròn chú giải PHCR.
+
+## Sau 2.0.3
+
+- 2.1.0: TT05.
