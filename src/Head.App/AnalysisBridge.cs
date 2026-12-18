@@ -247,7 +247,7 @@ internal sealed partial class AnalysisBridge
     /// Báo bước đang chạy khi mở dữ liệu (việc, bước) cho chỉ báo của giao diện (sự kiện <c>load.progress</c>, duyệt 15/12/2026,
     /// docs/concept/DangTai.html). Chỉ báo khi thật sự nạp: dùng lại dữ liệu đang giữ thì không báo. Gọi từ luồng nền.
     /// Bước của <c>hivinfo</c>: <c>dedup</c> (gộp trùng), <c>check</c> (chuẩn hóa, 15 lỗi logic), <c>compute</c> (số liệu theo tuyến);
-    /// bước giải mã chạy trên luồng giao diện trước đó, giao diện tự tính từ lúc gửi yêu cầu.
+    /// bước đọc và giải mã dòng gốc chạy ở luồng nền ngay trước <c>dedup</c> (D01), giao diện tự tính từ lúc gửi yêu cầu.
     /// </summary>
     internal Action<string, string>? Progress { get; set; }
 
@@ -259,8 +259,9 @@ internal sealed partial class AnalysisBridge
         Loader(db, token, tier, today, stage);
 
     /// <summary>
-    /// Trên luồng giao diện: tìm bộ HIV INFO đang dùng và (khi chưa có trong bộ nhớ) đọc dòng gốc từ CSDL. Hàm trả về chạy ở
-    /// luồng nền: dùng lại bộ đã nạp cùng tuyến, hoặc kết quả nạp cùng tệp khác tuyến, hoặc chạy các bước nạp. Quyết định gỡ
+    /// Trên luồng giao diện: tìm bộ HIV INFO đang dùng (chỉ đọc thông tin bộ dữ liệu và thiết lập, không đọc dòng gốc). Hàm trả
+    /// về chạy ở luồng nền: dùng lại bộ đã nạp cùng tuyến, hoặc kết quả nạp cùng tệp khác tuyến, hoặc đọc dòng gốc qua kết nối
+    /// đọc riêng (<see cref="SessionScope.Read"/>, D01) rồi chạy các bước nạp. Quyết định gỡ
     /// trùng hoặc thiết lập giữ ca phụ đổi thì nạp lại (so dấu <see cref="DedupSettings.Stamp"/>). Mọi nhánh kiểm tra
     /// <paramref name="token"/> trước khi dùng cache hoặc lưu kết quả mới.
     /// </summary>
@@ -291,7 +292,6 @@ internal sealed partial class AnalysisBridge
 
         var decisions = dedup.Decisions(info.Id, key => scope.DedupGroupKey(token, key));
 
-        var table = cached is null && reuse is null ? db.Datasets.Load(info) : null;
         Action<string>? safeStage = stage is null ? null : s =>
         {
             if (scope.IsValid(token))
@@ -311,9 +311,11 @@ internal sealed partial class AnalysisBridge
             var intake = reuse;
             if (intake is null)
             {
+                // D01: đọc và giải mã dòng gốc ở luồng nền, qua kết nối đọc riêng.
+                var table = scope.Read(token, r => r.Datasets.ReadTable(info, r.Revoked));
                 safeStage?.Invoke("dedup");
                 scope.EnsureValid(token);
-                intake = Intake(info, table!, today, safeStage, dedup.KeepSecondary, decisions);
+                intake = Intake(info, table, today, safeStage, dedup.KeepSecondary, decisions);
                 scope.EnsureValid(token);
             }
 

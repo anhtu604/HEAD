@@ -380,6 +380,27 @@ Cấu trúc `keystore.json`:
 - `source_rows.cells` là JSON `{"v":[…],"m":[…]}`: `v` là giá trị ô theo thứ tự cột của `datasets.columns` (null là ô JS null), `m` là chỉ số các cột không có khóa trong đối tượng JS. Đọc lại cho đúng bảng như khi nạp (kiểm thử lưu rồi đọc lại toàn bộ tệp giả của oracle).
 - Nạp tệp mới cùng loại nguồn đặt bộ mới làm bộ đang dùng và xóa dòng gốc của bộ cũ trong cùng transaction; bộ cũ chỉ còn thông tin tệp (tên, ngày xuất, số dòng, thời điểm nạp) để hiện ở mục "Lần nạp trước" (theo concept Nguồn dữ liệu đã duyệt 12/12/2026). Gỡ tệp cũng chỉ xóa dòng gốc và thôi dùng (`DatasetStore.Retire`).
 
+#### 10.4.1. Đọc dữ liệu đã lưu ở luồng nền (D01, 2.0.3)
+
+Đến 2.0.2, bước `begin` của `analysis.*`, `hmed.*`, `link.*` đọc và giải mã toàn bộ dòng gốc trên luồng giao diện (`Datasets.Load`, `LoadDocuments`). Với khoảng 233 nghìn hồ sơ, Windows báo "Not Responding" và các lệnh khác, kể cả `session.unlock`, hết thời gian chờ 30 giây (T1). Từ 2.0.3, bước `begin` chỉ đọc thông tin bộ dữ liệu và thiết lập (vài dòng); dòng gốc được đọc trong phần tính ở luồng nền.
+
+`SqliteConnection` không an toàn khi nhiều luồng dùng chung. Có hai cách: mở một kết nối chỉ đọc riêng cho luồng nền, hoặc khóa tuần tự mọi truy cập vào kết nối chung. **HEAD chọn kết nối chỉ đọc riêng**, vì:
+
+- Khóa tuần tự không gỡ được chỗ treo: luồng giao diện vẫn phải chờ khóa khi cần CSDL (bước `begin` của một lệnh khác, `prefs.get`, ghi nhật ký), tức là vẫn chờ hết lần đọc vài giây. Khóa phiên cũng phải chờ lần đọc xong mới đóng được kết nối.
+- Ở chế độ WAL, kết nối đọc và kết nối ghi chạy song song, không chặn nhau. Kết nối chính vẫn chỉ dùng trên luồng giao diện; luồng nền không bao giờ chạm vào nó.
+
+Cách làm (`DatabaseReaders`, `DatabaseReader` trong `Head.Data`; `SessionManager.OpenReader`; `SessionScope.Read` trong `Head.App`):
+
+- Kết nối đọc mở bằng cùng khóa (DEK đang giữ trong `SessionManager`, chỉ khi phiên mở), cùng tệp `head.db` đã ở chế độ WAL, đặt `PRAGMA query_only = ON`. Nó mở ngay trước lần đọc và đóng ngay sau đó, không giữ lâu.
+- `SessionScope.Read` kiểm tra thẻ phiên (`SessionToken`) trước khi mở và ngay sau khi đóng kết nối. Phiên khóa giữa chừng thì ném `locked`: kết quả bị bỏ, không ghi vào bộ nhớ đệm. Từ lúc mở tới lúc đóng kết nối đọc, luồng nền không gọi tới `SessionManager`, vì khóa phiên giữ khóa của nó trong lúc chờ kết nối đọc đóng.
+- Khóa phiên (`HeadDatabase.Dispose`) thu hồi mọi kết nối đọc trước: báo hủy, ngắt câu lệnh đang chạy (`sqlite3_interrupt`), chờ chúng đóng, rồi mới đóng kết nối chính. Vòng đọc kiểm tra lệnh hủy sau mỗi 256 dòng nên dừng gần như ngay. Nhờ vậy kết nối chính là kết nối đóng cuối cùng (SQLite checkpoint và xóa `head.db-wal`), và tệp không còn bị giữ khi đặt lại ứng dụng.
+- Lần ghi lớn khi nạp tệp (`EncryptedDatabase.BulkWrite`) đổi chế độ nhật ký WAL sang DELETE, việc này cần dùng riêng tệp. Đo thử: chỉ cần một kết nối khác đang mở, kể cả khi rảnh, là lệnh đổi chế độ chờ đủ 30 giây rồi lỗi "database is locked". Vì vậy `DatasetStore.Save` và `SaveDocuments` gọi `DatabaseReaders.Exclusive()` trước: thu hồi và chờ các kết nối đọc đóng, không cho mở kết nối mới cho đến khi ghi xong. Lần đọc bị thu hồi theo cách này sẽ đọc lại sau khi nạp xong (tối đa 3 lần).
+- Dòng gốc được đọc và giải mã theo khối 4.096 dòng, lấy thẳng byte UTF-8 của ô (`DatasetStore.ReadTable`), để không giữ cùng lúc cả bộ JSON lẫn bảng đã giải mã. Giá trị lặp lại trong cùng cột dùng chung một chuỗi (§17.2). Hai cách này giảm RAM đỉnh và giảm thời gian GC dừng mọi luồng, kể cả luồng giao diện.
+- Chính sách bảo mật không đổi: bộ nhớ đệm phân tích vẫn bị xóa khi khóa phiên. Việc giữ bộ đệm qua lần tự khóa là quyết định riêng của người dùng, chưa làm.
+- `WorkBridge.LoadHmedSources` (đọc HMED trên kết nối chính) chỉ được phép thử gọi, không nằm trên đường phân tích, nên giữ nguyên.
+
+Số đo ở §17.2.
+
 ---
 
 ## 11. Tài khoản và phiên làm việc
@@ -1095,6 +1116,24 @@ Hai thay đổi sau lần đo đầu:
 Mục tiêu đã duyệt (14/12/2026), ghi ở bảng đầu mục 17: ghép 200.000 hồ sơ HIV INFO với 160.000 bệnh nhân HMED ≤ 30 giây; mỗi sổ đối soát ≤ 10 giây;
 kết quả `link.run` không lớn theo số hồ sơ. Việc có thể làm tiếp nếu cần nhanh hơn: tính khóa ghép của HIV INFO, HMED một lần
 và dùng lại cho hai lần ghép Sổ A6; đo bộ nhớ (760 MB, phần lớn là các tệp gốc nhân bản giữ trong bộ nhớ của công cụ đo).
+
+### 17.2. Đọc dữ liệu đã lưu ở luồng nền (D01, 2.0.3, 18/12/2026)
+
+Đo bằng `dotnet run -c Release --project tools/Head.Bench -- read 250000 3` (`ReadBench.cs`, `Synth71.cs`): 250.000 ca giả theo mẫu query 71 cột (hạt giống 20261218), lưu vào CSDL mã hóa của một tài khoản thử (tệp 1,1 GB), rồi chạy `analysis.run` qua `AnalysisBridge` như `BridgeHost.Analyze`, bộ nhớ đệm trống (như sau lần tự khóa). Luồng chính của lần đo đóng vai luồng giao diện: chạy bước `begin`, rồi gọi `session.status` mỗi 10 mili giây trong lúc luồng nền chạy, rồi chốt và tuần tự hóa JSON. Máy đo: 4 nhân, Ubuntu 24.04, .NET 10.0.16, dùng chung với các việc khác; số đo dao động khoảng 15%.
+
+| Việc | 2.0.2 | 2.0.3 |
+|---|---|---|
+| Đọc và giải mã 250.000 dòng | 7,6–9,5 giây, **trên luồng giao diện** | 7,4–8,4 giây, ở luồng nền (kết nối đọc riêng) |
+| Bước `begin` trên luồng giao diện | gồm cả lần đọc trên | 1 mili giây (35 mili giây ở lượt đầu, gồm dịch JIT) |
+| Chốt và tuần tự hóa kết quả (70 KB) trên luồng giao diện | | 1–2 mili giây |
+| Cả `analysis.run` (đọc, gộp trùng, kiểm tra, tính theo tuyến) | | 16,3–18,9 giây, ở luồng nền |
+| `session.status` trong lúc phân tích | chờ tới khi đọc xong | 1.245–1.469 lần gọi, lần lâu nhất 48–93 mili giây |
+| Độ trễ lớn nhất của luồng giao diện (gồm lúc GC dừng mọi luồng) | 7,6–9,5 giây | 219–334 mili giây; riêng bước đọc 154–224 mili giây |
+| RAM đỉnh của cả `analysis.run` | | 2,1 GB (3,7 GB trước khi dùng chung chuỗi theo cột) |
+
+- Việc của luồng giao diện còn dưới 40 mili giây ở mọi lượt. Phần trễ còn lại là các lần GC dừng mọi luồng (lần dài nhất 191–236 mili giây; khoảng 31 lần GC thế hệ 0, 11 lần thế hệ 1 mỗi lượt), chủ yếu ở bước gộp trùng (`CaseIntake`) và bước đọc. Mục tiêu "dưới 200 mili giây" vì vậy **chưa đạt** ở các lần GC này. Windows chỉ báo "Not Responding" khi cửa sổ không xử lý tin nhắn quá 5 giây, nên lỗi T1 đã hết; giảm tiếp độ trễ do GC là việc riêng (giảm cấp phát ở `CaseIntake`, hoặc chỉnh GC), cần đo lại sau khi làm.
+- Đã thử các nút chỉnh GC (`gcServer=0`, `GCgen0size`, `GCgen0MaxBudget`, `GCHeapAffinitizeMask`): không cải thiện rõ, có nút làm chậm cả lượt; giữ nguyên cấu hình Server GC.
+- Dùng chung chuỗi theo cột (`DatasetStore.ReadTable`): mỗi cột giữ tối đa 2.048 giá trị khác nhau, mỗi giá trị tối đa 64 ký tự. Cột ít giá trị (tỉnh, giới, trạng thái) dùng chung hoàn toàn; cột nhiều giá trị riêng (họ tên, số giấy tờ) đầy bộ nhanh rồi thôi thêm. Bảng đọc được giống hệt bảng đọc theo cách cũ (kiểm thử `StorageRoundTripTests`, `DatabaseReaderTests`).
 
 ---
 

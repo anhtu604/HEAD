@@ -75,16 +75,26 @@ public sealed class HeadDatabase : IDisposable
 
     internal static string[] CurrentMigrations => Migrations;
 
-    private HeadDatabase(SqliteConnection connection) => Connection = connection;
+    private HeadDatabase(SqliteConnection connection, string path)
+    {
+        Connection = connection;
+        Readers = new DatabaseReaders(path);
+    }
 
-    /// <summary>Kết nối đang mở. Mọi kho dữ liệu dùng chung kết nối này.</summary>
+    /// <summary>
+    /// Kết nối đang mở. Mọi kho dữ liệu dùng chung kết nối này, chỉ trên một luồng (luồng giao diện): <c>SqliteConnection</c>
+    /// không an toàn khi nhiều luồng dùng chung. Luồng nền đọc qua kết nối riêng của <see cref="Readers"/>.
+    /// </summary>
     public SqliteConnection Connection { get; private set; }
+
+    /// <summary>Các kết nối chỉ đọc riêng cho luồng nền (D01).</summary>
+    public DatabaseReaders Readers { get; }
 
     public SettingsStore Settings => new(Connection);
 
     public AuditLog Audit => new(Connection);
 
-    public DatasetStore Datasets => new(Connection);
+    public DatasetStore Datasets => new(Connection, Readers);
 
     public DedupDecisionStore DedupDecisions => new(Connection);
 
@@ -112,7 +122,7 @@ public sealed class HeadDatabase : IDisposable
         {
             from = SchemaVersion(connection);
             Migrate(connection, directory, appVersion, now, migrations, out backup);
-            return new HeadDatabase(connection);
+            return new HeadDatabase(connection, path);
         }
         catch (Exception ex) when (backup is not null && ex is SqliteException or IOException)
         {
@@ -211,6 +221,8 @@ public sealed class HeadDatabase : IDisposable
     {
         if (Connection is { } c)
         {
+            // Kết nối đọc đóng trước: kết nối chính là kết nối cuối cùng, SQLite checkpoint và xóa tệp WAL.
+            Readers.Close();
             EncryptedDatabase.Close(c);
             Connection = null!;
         }

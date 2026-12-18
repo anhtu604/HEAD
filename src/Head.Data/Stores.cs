@@ -150,7 +150,7 @@ public static class DatasetKinds
 /// Bảng <c>datasets</c> và <c>source_rows</c>: dòng gốc của tệp đã nạp, giữ đúng giá trị ô (kể cả ô JS null và khóa
 /// không có) để mở lại phân tích mà không cần tệp gốc.
 /// </summary>
-public sealed class DatasetStore(SqliteConnection connection)
+public sealed class DatasetStore(SqliteConnection connection, DatabaseReaders? readers = null)
 {
     /// <summary>Băm SHA-256 (hex chữ thường) của nội dung tệp.</summary>
     public static string Hash(ReadOnlySpan<byte> content) => Convert.ToHexStringLower(SHA256.HashData(content));
@@ -166,6 +166,7 @@ public sealed class DatasetStore(SqliteConnection connection)
         string kind, string fileName, string sha256, string? exportDate, ImportedTable table, string? columnMapJson, DateTimeOffset now,
         bool dropPrevious = false)
     {
+        using var exclusive = readers?.Exclusive();
         using var bulk = EncryptedDatabase.BulkWrite(connection);
         using var transaction = connection.BeginTransaction();
         if (dropPrevious)
@@ -244,6 +245,7 @@ public sealed class DatasetStore(SqliteConnection connection)
     /// </summary>
     public IReadOnlyList<long> SaveDocuments(string kind, IReadOnlyList<DocumentSet> sets, bool replace, DateTimeOffset now)
     {
+        using var exclusive = readers?.Exclusive();
         using var bulk = EncryptedDatabase.BulkWrite(connection);
         using var transaction = connection.BeginTransaction();
         if (replace)
@@ -302,20 +304,34 @@ public sealed class DatasetStore(SqliteConnection connection)
     }
 
     /// <summary>Các tài liệu JSON của một bộ dữ liệu lưu bằng <see cref="SaveDocuments"/>, theo tên nhóm rồi thứ tự lưu.</summary>
-    public IReadOnlyList<StoredDocument> LoadDocuments(long id)
+    public IReadOnlyList<StoredDocument> LoadDocuments(long id) => ReadDocuments(id, CancellationToken.None);
+
+    /// <summary>Như <see cref="LoadDocuments"/>, dừng được giữa chừng (kết nối đọc của luồng nền bị thu hồi, D01).</summary>
+    /// <param name="cancel">Ném <see cref="OperationCanceledException"/> khi bị hủy.</param>
+    public IReadOnlyList<StoredDocument> ReadDocuments(long id, CancellationToken cancel)
     {
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT sheet, cells FROM source_rows WHERE dataset_id = $id ORDER BY sheet, row_no;";
         command.Parameters.AddWithValue("$id", id);
+        cancel.ThrowIfCancellationRequested();
         using var reader = command.ExecuteReader();
         var list = new List<StoredDocument>();
         while (reader.Read())
         {
+            if ((list.Count & CancelCheckMask) == 0)
+            {
+                cancel.ThrowIfCancellationRequested();
+            }
+
             list.Add(new StoredDocument(reader.GetString(0), reader.GetString(1)));
         }
 
+        cancel.ThrowIfCancellationRequested();
         return list;
     }
+
+    /// <summary>Kiểm tra lệnh dừng sau mỗi 256 dòng đọc.</summary>
+    private const int CancelCheckMask = 255;
 
     /// <summary>Gỡ mọi bộ đang dùng của một loại nguồn (như <see cref="Retire"/> cho từng bộ). Trả về các bộ đã gỡ.</summary>
     public IReadOnlyList<DatasetInfo> RetireKind(string kind)
@@ -388,22 +404,116 @@ public sealed class DatasetStore(SqliteConnection connection)
     public DatasetInfo? Active(string kind) => List(kind).FirstOrDefault(d => d.Active);
 
     /// <summary>Đọc lại bảng của một bộ dữ liệu, đúng thứ tự dòng khi nạp.</summary>
-    public ImportedTable Load(DatasetInfo info)
+    public ImportedTable Load(DatasetInfo info) => ReadTable(info, CancellationToken.None);
+
+    /// <summary>
+    /// Như <see cref="Load"/>, dừng được giữa chừng (kết nối đọc của luồng nền bị thu hồi, D01). Đọc theo khối
+    /// <see cref="DecodeBlock"/> dòng: lấy thẳng byte UTF-8 của ô rồi giải mã song song cả khối trước khi đọc khối sau, để bản
+    /// JSON của mỗi dòng bị bỏ ngay (không giữ cả bộ JSON lẫn bảng đã giải mã cùng lúc; ít dữ liệu sống qua GC hơn, nên các
+    /// lần GC dừng mọi luồng, kể cả luồng giao diện, ngắn hơn).
+    /// </summary>
+    /// <param name="cancel">Ném <see cref="OperationCanceledException"/> khi bị hủy (kiểm tra sau mỗi 256 dòng và mỗi khối).</param>
+    public ImportedTable ReadTable(DatasetInfo info, CancellationToken cancel)
     {
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT cells FROM source_rows WHERE dataset_id = $id ORDER BY sheet, row_no;";
         command.Parameters.AddWithValue("$id", info.Id);
+        cancel.ThrowIfCancellationRequested();
         using var reader = command.ExecuteReader();
-        var json = new List<string>(info.RowCount);
-        while (reader.Read())
+        var rows = new List<ImportedRow>(info.RowCount);
+        var block = new byte[DecodeBlock][];
+        var decoded = new ImportedRow[DecodeBlock];
+        var columns = info.Columns.Count;
+        var pools = new CellPool[columns];
+        for (var c = 0; c < columns; c++)
         {
-            json.Add(reader.GetString(0));
+            pools[c] = new CellPool();
         }
 
-        // Giải mã JSON song song; thứ tự dòng giữ nguyên.
-        var rows = new ImportedRow[json.Count];
-        Unwrapped(() => Parallel.For(0, json.Count, i => rows[i] = DecodeRow(json[i], info.Columns.Count)));
+        var count = 0;
+        void Flush()
+        {
+            var n = count;
+            Unwrapped(() => Parallel.For(0, n, k => decoded[k] = DecodeRow(block[k], columns)));
+
+            // Giá trị lặp lại trong cùng cột (tỉnh, trạng thái, dân tộc…) dùng chung một chuỗi: ít đối tượng sống hơn, GC ngắn hơn.
+            // Mỗi cột một bộ, chạy song song theo cột nên không cần khóa.
+            Unwrapped(() => Parallel.For(0, columns, c =>
+            {
+                var pool = pools[c];
+                for (var k = 0; k < n; k++)
+                {
+                    var values = decoded[k].Values;
+                    if (c < values.Length && values[c] is { } v)
+                    {
+                        values[c] = pool.Get(v);
+                    }
+                }
+            }));
+
+            for (var k = 0; k < n; k++)
+            {
+                rows.Add(decoded[k]);
+                block[k] = null!;
+                decoded[k] = null!;
+            }
+
+            count = 0;
+        }
+
+        while (reader.Read())
+        {
+            if ((count & CancelCheckMask) == 0)
+            {
+                cancel.ThrowIfCancellationRequested();
+            }
+
+            // Ô kiểu TEXT: sqlite3_column_blob trả đúng byte UTF-8 đã lưu, không qua chuỗi UTF-16.
+            block[count++] = reader.GetFieldValue<byte[]>(0);
+            if (count == DecodeBlock)
+            {
+                Flush();
+            }
+        }
+
+        Flush();
+        cancel.ThrowIfCancellationRequested();
         return new ImportedTable(info.Sheet, info.Columns, rows);
+    }
+
+    /// <summary>Số dòng mỗi khối giải mã của <see cref="ReadTable"/>.</summary>
+    private const int DecodeBlock = 4096;
+
+    /// <summary>
+    /// Bộ chuỗi dùng chung của một cột khi đọc (<see cref="ReadTable"/>). Chỉ giữ tối đa <see cref="Limit"/> giá trị khác nhau, mỗi
+    /// giá trị tối đa <see cref="MaxLength"/> ký tự: cột nhiều giá trị riêng (họ tên, số giấy tờ) đầy bộ rất nhanh rồi thôi thêm,
+    /// cột ít giá trị (tỉnh, giới, trạng thái) dùng chung hoàn toàn. Chuỗi bất biến nên dùng chung không đổi kết quả.
+    /// </summary>
+    private sealed class CellPool
+    {
+        private const int Limit = 2048;
+        private const int MaxLength = 64;
+        private readonly Dictionary<string, string> values = new(StringComparer.Ordinal);
+
+        public string Get(string value)
+        {
+            if (value.Length > MaxLength)
+            {
+                return value;
+            }
+
+            if (values.TryGetValue(value, out var shared))
+            {
+                return shared;
+            }
+
+            if (values.Count < Limit)
+            {
+                values[value] = value;
+            }
+
+            return value;
+        }
     }
 
     /// <summary>
@@ -499,7 +609,9 @@ public sealed class DatasetStore(SqliteConnection connection)
         return Encoding.UTF8.GetString(buffer.ToArray());
     }
 
-    internal static ImportedRow DecodeRow(string json, int columnCount)
+    internal static ImportedRow DecodeRow(string json, int columnCount) => DecodeRow(Encoding.UTF8.GetBytes(json), columnCount);
+
+    internal static ImportedRow DecodeRow(ReadOnlyMemory<byte> json, int columnCount)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;

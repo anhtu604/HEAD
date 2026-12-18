@@ -267,7 +267,7 @@ internal sealed partial class LinkBridge
         return () => Snapshot(token, hiv, hmedSource, a6, request, tier, tierKey, today, emit);
     }
 
-    /// <summary>Các tệp Sổ A6 đang dùng (đọc trên luồng giao diện khi chưa có trong bộ nhớ); không có tệp thì null.</summary>
+    /// <summary>Các tệp Sổ A6 đang dùng (đọc ở luồng nền khi chưa có trong bộ nhớ, D01); không có tệp thì null.</summary>
     private Func<(string Key, List<A6Row> Rows, int Files)>? A6Source(HeadDatabase db, SessionToken token, Action? merging = null)
     {
         var infos = db.Datasets.List(DatasetKinds.A6).Where(d => d.Active).OrderBy(d => d.Id).ToList();
@@ -286,7 +286,6 @@ internal sealed partial class LinkBridge
             throw SessionScope.Locked();
         }
 
-        var docs = cached is null ? infos.Select(i => db.Datasets.LoadDocuments(i.Id)).ToList() : null;
         return () =>
         {
             if (cached is not null)
@@ -302,7 +301,9 @@ internal sealed partial class LinkBridge
             }
 
             scope.EnsureValid(token);
-            var rows = A6Register.Merge(docs!.Select(WorkBridge.A6RowsOf));
+            // D01: đọc Sổ A6 đã lưu ở luồng nền, qua kết nối đọc riêng.
+            var docs = scope.Read(token, r => infos.Select(i => r.Datasets.ReadDocuments(i.Id, r.Revoked)).ToList());
+            var rows = A6Register.Merge(docs.Select(WorkBridge.A6RowsOf));
             if (!a6Cache.TrySet(token, new CachedA6Rows(key, rows)))
             {
                 throw SessionScope.Locked();

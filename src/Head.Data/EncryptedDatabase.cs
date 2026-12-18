@@ -61,6 +61,44 @@ public static class EncryptedDatabase
         }
     }
 
+    /// <summary>
+    /// Mở kết nối chỉ đọc thứ hai tới CSDL đã có (D01): cùng khóa, cùng tệp (tệp đã ở chế độ WAL nên kết nối này đọc qua WAL,
+    /// không đổi chế độ nhật ký), <c>PRAGMA query_only</c>. Mở ở chế độ đọc ghi của SQLite chứ không phải
+    /// <c>SQLITE_OPEN_READONLY</c>, để khi nó là kết nối đóng cuối cùng SQLite vẫn checkpoint và xóa được tệp WAL.
+    /// </summary>
+    public static SqliteConnection OpenReader(string path, ReadOnlySpan<byte> key)
+    {
+        if (key.Length != KeySize)
+        {
+            throw new ArgumentException($"Khóa CSDL phải dài đúng {KeySize} byte.", nameof(key));
+        }
+
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException("Chưa có CSDL.", path);
+        }
+
+        EnsureInitialized();
+        var connection = new SqliteConnection(ConnectionString(path));
+        try
+        {
+            connection.Open();
+            var hex = Convert.ToHexString(key);
+            Execute(connection, "PRAGMA cipher = 'sqlcipher';");
+            Execute(connection, "PRAGMA legacy = 4;");
+            Execute(connection, $"PRAGMA key = \"x'{hex}'\";");
+            VerifyReadable(connection);
+            Execute(connection, "PRAGMA query_only = ON;");
+            Execute(connection, "PRAGMA temp_store = MEMORY;");
+            return connection;
+        }
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>Mở CSDL không mã hóa. Chỉ dùng cho đo so sánh tốc độ.</summary>
     public static SqliteConnection OpenUnencrypted(string path)
     {
@@ -133,7 +171,7 @@ public static class EncryptedDatabase
     /// <summary>
     /// Chế độ ghi lớn khi nhập (phụ lục D.3): nhật ký DELETE với bộ đệm 256 MB thay cho WAL, để mỗi trang mã hóa và ghi
     /// một lần thay vì ghi vào WAL rồi checkpoint. Trong lúc đó synchronous = FULL (nhật ký DELETE với NORMAL có rủi ro nhỏ
-    /// hỏng tệp khi mất điện). Dispose trả lại WAL, NORMAL và bộ đệm cũ. Gọi ngoài transaction; HEAD chỉ mở một kết nối.
+    /// hỏng tệp khi mất điện). Dispose trả lại WAL, NORMAL và bộ đệm cũ. Gọi ngoài transaction, sau khi đã thu hồi các kết nối đọc (<see cref="DatabaseReaders.Exclusive"/>): một kết nối khác đang mở thì không đổi được chế độ nhật ký.
     /// </summary>
     public static IDisposable BulkWrite(SqliteConnection connection)
     {

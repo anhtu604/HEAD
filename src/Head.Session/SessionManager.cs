@@ -136,6 +136,47 @@ public sealed class SessionManager : IDisposable
         }
     }
 
+    /// <summary>
+    /// Mở một kết nối chỉ đọc riêng cho luồng nền (D01): cùng khóa, cùng tệp. Đang có lần ghi lớn (nạp tệp) thì chờ nó xong
+    /// (chờ ngoài khóa nội bộ). Phiên khóa thì ném <see cref="SessionException"/> mã <c>locked</c>. Bên gọi phải đóng kết nối
+    /// ngay sau khi đọc; khóa phiên thu hồi mọi kết nối đọc (<see cref="DatabaseReader.Revoked"/>) và chờ chúng đóng.
+    /// </summary>
+    public DatabaseReader OpenReader()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            DatabaseReaders readers;
+            lock (gate)
+            {
+                RequireUnlocked();
+                readers = database!.Readers;
+                try
+                {
+                    if (readers.TryOpen(dataKey!.Span) is { } reader)
+                    {
+                        return reader;
+                    }
+                }
+                catch (ObjectDisposedException)
+                {
+                    throw new SessionException("locked", "Phiên đang khóa.");
+                }
+            }
+
+            if (attempt >= ReaderWaitAttempts)
+            {
+                throw new SessionException("data.busy", "Đang nạp một tệp khác.");
+            }
+
+            readers.WaitForWriters(ReaderWait);
+        }
+    }
+
+    /// <summary>Số lần chờ lần ghi lớn khi mở kết nối đọc (mỗi lần tối đa <see cref="ReaderWait"/>).</summary>
+    private const int ReaderWaitAttempts = 20;
+
+    private static readonly TimeSpan ReaderWait = TimeSpan.FromSeconds(30);
+
     /// <summary>Khóa nhóm gỡ trùng (HMAC bằng khóa con sinh từ DEK) của một khóa gộp; chỉ dùng được khi phiên mở.</summary>
     public string DedupGroupKey(string mergeKey)
     {
