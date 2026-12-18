@@ -90,6 +90,9 @@ public sealed class HeadDatabase : IDisposable
     /// <summary>Các kết nối chỉ đọc riêng cho luồng nền (D01).</summary>
     public DatabaseReaders Readers { get; }
 
+    /// <summary>Số đo của lần đóng (<see cref="Dispose"/>): thu hồi kết nối đọc, rồi đóng kết nối chính. Chưa đóng thì null.</summary>
+    public (ReaderRevokeTimings Readers, TimeSpan MainClose)? CloseTimings { get; private set; }
+
     public SettingsStore Settings => new(Connection);
 
     public AuditLog Audit => new(Connection);
@@ -222,8 +225,10 @@ public sealed class HeadDatabase : IDisposable
         if (Connection is { } c)
         {
             // Kết nối đọc đóng trước: kết nối chính là kết nối cuối cùng, SQLite checkpoint và xóa tệp WAL.
-            Readers.Close();
+            var readers = Readers.Close();
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
             EncryptedDatabase.Close(c);
+            CloseTimings = (readers, System.Diagnostics.Stopwatch.GetElapsedTime(start));
             Connection = null!;
         }
     }

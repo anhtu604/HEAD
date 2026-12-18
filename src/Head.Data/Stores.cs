@@ -436,7 +436,7 @@ public sealed class DatasetStore(SqliteConnection connection, DatabaseReaders? r
     /// JSON của mỗi dòng bị bỏ ngay (không giữ cả bộ JSON lẫn bảng đã giải mã cùng lúc; ít dữ liệu sống qua GC hơn, nên các
     /// lần GC dừng mọi luồng, kể cả luồng giao diện, ngắn hơn).
     /// </summary>
-    /// <param name="cancel">Ném <see cref="OperationCanceledException"/> khi bị hủy (kiểm tra sau mỗi 256 dòng và mỗi khối).</param>
+    /// <param name="cancel">Ném <see cref="OperationCanceledException"/> khi bị hủy (kiểm tra sau mỗi 256 dòng, và cả trong lúc giải mã một khối).</param>
     public ImportedTable ReadTable(DatasetInfo info, CancellationToken cancel)
     {
         using var command = connection.CreateCommand();
@@ -454,15 +454,17 @@ public sealed class DatasetStore(SqliteConnection connection, DatabaseReaders? r
             pools[c] = new CellPool();
         }
 
+        // Bước giải mã một khối cũng dừng được (D01): kết nối bị thu hồi giữa khối thì không giải mã nốt 4.096 dòng.
+        var parallel = new ParallelOptions { CancellationToken = cancel };
         var count = 0;
         void Flush()
         {
             var n = count;
-            Unwrapped(() => Parallel.For(0, n, k => decoded[k] = DecodeRow(block[k], columns)));
+            Unwrapped(() => Parallel.For(0, n, parallel, k => decoded[k] = DecodeRow(block[k], columns)));
 
             // Giá trị lặp lại trong cùng cột (tỉnh, trạng thái, dân tộc…) dùng chung một chuỗi: ít đối tượng sống hơn, GC ngắn hơn.
             // Mỗi cột một bộ, chạy song song theo cột nên không cần khóa.
-            Unwrapped(() => Parallel.For(0, columns, c =>
+            Unwrapped(() => Parallel.For(0, columns, parallel, c =>
             {
                 var pool = pools[c];
                 for (var k = 0; k < n; k++)

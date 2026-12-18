@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 
 namespace Head.Data;
@@ -64,10 +65,21 @@ public sealed class DatabaseReader : IDisposable
             return;
         }
 
+        var start = Stopwatch.GetTimestamp();
         c.Close();
         c.Dispose();
-        owner.Remove(this);
+        owner.Remove(this, Stopwatch.GetElapsedTime(start));
     }
+}
+
+/// <summary>
+/// Số đo của một lần thu hồi các kết nối đọc (D01): <paramref name="Readers"/> kết nối đang mở; <paramref name="Wait"/> là cả
+/// thời gian chờ chúng đóng, gồm <paramref name="Close"/> (tổng thời gian <c>Close</c> của các kết nối đọc). Phần còn lại
+/// (<see cref="InterruptWait"/>) là lúc chờ lần đọc thấy cờ hủy hoặc câu lệnh bị <c>sqlite3_interrupt</c> trả về.
+/// </summary>
+public readonly record struct ReaderRevokeTimings(int Readers, TimeSpan Wait, TimeSpan Close)
+{
+    public TimeSpan InterruptWait => Wait > Close ? Wait - Close : TimeSpan.Zero;
 }
 
 /// <summary>
@@ -91,6 +103,7 @@ public sealed class DatabaseReaders
     private readonly object sync = new();
     private int writers;
     private bool closed;
+    private TimeSpan closing;
 
     internal DatabaseReaders(string path) => this.path = path;
 
@@ -156,27 +169,32 @@ public sealed class DatabaseReaders
     }
 
     /// <summary>Khi đóng CSDL: thu hồi và chờ mọi kết nối đọc đóng; sau đó không mở được kết nối đọc nào nữa.</summary>
-    internal void Close()
+    internal ReaderRevokeTimings Close()
     {
         lock (sync)
         {
             closed = true;
-            RevokeAndWaitLocked();
+            var timings = RevokeAndWaitLocked();
             Monitor.PulseAll(sync);
+            return timings;
         }
     }
 
-    internal void Remove(DatabaseReader reader)
+    internal void Remove(DatabaseReader reader, TimeSpan closeTime)
     {
         lock (sync)
         {
             active.Remove(reader);
+            closing += closeTime;
             Monitor.PulseAll(sync);
         }
     }
 
-    private void RevokeAndWaitLocked()
+    private ReaderRevokeTimings RevokeAndWaitLocked()
     {
+        var start = Stopwatch.GetTimestamp();
+        var count = active.Count;
+        closing = TimeSpan.Zero;
         foreach (var r in active)
         {
             r.Revoke();
@@ -188,9 +206,11 @@ public sealed class DatabaseReaders
             var left = until - DateTime.UtcNow;
             if (left <= TimeSpan.Zero || !Monitor.Wait(sync, left))
             {
-                return;
+                break;
             }
         }
+
+        return new ReaderRevokeTimings(count, Stopwatch.GetElapsedTime(start), closing);
     }
 
     private sealed class WriterScope(DatabaseReaders owner) : IDisposable

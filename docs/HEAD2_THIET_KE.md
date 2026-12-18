@@ -1211,6 +1211,36 @@ và dùng lại cho hai lần ghép Sổ A6; đo bộ nhớ (760 MB, phần lớ
 - Đã thử các nút chỉnh GC (`gcServer=0`, `GCgen0size`, `GCgen0MaxBudget`, `GCHeapAffinitizeMask`): không cải thiện rõ, có nút làm chậm cả lượt; giữ nguyên cấu hình Server GC.
 - Dùng chung chuỗi theo cột (`DatasetStore.ReadTable`): mỗi cột giữ tối đa 2.048 giá trị khác nhau, mỗi giá trị tối đa 64 ký tự. Cột ít giá trị (tỉnh, giới, trạng thái) dùng chung hoàn toàn; cột nhiều giá trị riêng (họ tên, số giấy tờ) đầy bộ nhanh rồi thôi thêm. Bảng đọc được giống hệt bảng đọc theo cách cũ (kiểm thử `StorageRoundTripTests`, `DatabaseReaderTests`).
 
+#### 17.2.1. Thời gian khóa phiên trong lúc đọc nền (D01 bổ sung, 18/12/2026)
+
+`session.lock` không trả về ngay. Nó phải:
+- thu hồi mọi kết nối đọc (`sqlite3_interrupt`, cờ hủy);
+- chờ chúng tự đóng;
+- đóng kết nối chính: SQLite checkpoint rồi xóa tệp WAL, sau đó xóa pool;
+- ghi đè khóa CSDL bằng số 0.
+
+Không chuyển bước nào sang chạy nền, vì khi `session.lock` trả về thì khóa không còn trong bộ nhớ và không còn kết nối nào mở tệp. Số đo từng phần nằm ở `SessionManager.LastLockTimings`; phép thử in số này khi trượt.
+
+Đo bằng một phép thử thăm dò tạm (không gộp vào PR): khóa phiên 40 lần trong lúc có một lần đọc nền, chạy chung với cả bộ phép thử trên máy CI của GitHub (commit `c07a72a`, nhánh đo).
+
+| Máy | Khóa phiên: trung vị / p90 / lớn nhất | Chờ lần đọc dừng | Đóng kết nối đọc | Đóng kết nối chính |
+|---|---|---|---|---|
+| Windows (CI) | 69,5 / 110,8 / 165,5 ms | 0,1–0,3 ms | 0,1–0,2 ms | 52–162 ms |
+| Ubuntu (CI) | 13,0 / 28,0 / 106,0 ms | 0,9–7,7 ms | 0,1 ms | 4–96 ms (lần 96 ms trùng GC dừng 92 ms) |
+| macOS (CI) | 15,2 / 23,9 / 41,4 ms | 0,1–2,1 ms | 0,0–0,2 ms | 0,9–35,5 ms |
+| Ubuntu (máy dev, cả bộ `Head.App.Tests`) | khoảng 3 ms, lớn nhất 12 ms | dưới 2 ms | dưới 1,2 ms | 1–4,5 ms |
+
+- **Phần chậm là đóng kết nối chính** (checkpoint WAL, xóa tệp WAL; trên Windows là thao tác tệp), cộng thêm GC dừng mọi luồng khi các lớp phép thử khác chạy song song. Chờ câu lệnh bị ngắt và `Close` kết nối đọc chỉ dưới 1 ms trong phép thử. Các lần trượt 205–243 ms trước đây trên CI Windows thuộc phần đóng kết nối chính.
+- **Đã rút ở phía kết nối đọc.** Với dữ liệu thật, lần đọc có thể đang giải mã một khối 4.096 dòng, lúc chưa kiểm cờ hủy. `ReadTable` nay cho bước giải mã song song của khối dừng theo cờ hủy (`ParallelOptions.CancellationToken`).
+  - Đo trên bảng giả 120.000 dòng, 60 cột, máy dev: từ lúc thu hồi tới lúc lần đọc dừng, lớn nhất 38,7 ms trước khi sửa (16 lần), 9,3 ms sau khi sửa (32 lần).
+- **Chưa rút phần đóng kết nối chính.** Muốn rút thì phải bỏ checkpoint khi đóng (`SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE`) hoặc đóng ở luồng nền. Cả hai đổi thiết kế §10.4.1: tệp WAL sẽ còn lại sau khi khóa, và tệp vẫn bị giữ khi đặt lại ứng dụng. Vì vậy không làm.
+- **Ngân sách thời gian trong phép thử.** `BackgroundReadTests` dùng hai ngân sách:
+  - 200 ms (`UiBudgetMs`) cho `session.status`, bước `begin` và `analysis.mapShapes`: các lệnh này không chờ luồng nào khác.
+  - 1.000 ms (`LockBudgetMs`) cho `session.lock` và `SessionManager.Lock`, bằng ngân sách của `session.unlock`.
+
+  Windows chỉ báo "Not Responding" sau 5 giây. Phép thử vẫn kiểm điều kiện an toàn: kết nối đọc đã đóng (không hết thời gian chờ 5 giây), và phiên đã khóa ngay khi `session.lock` trả về.
+- **Độ ổn định:** chạy riêng lớp `BackgroundReadTests` 30 lần liên tiếp, chế độ Release, máy dev: 30/30 đạt.
+
 ### 17.3. Ghép nối ở tuyến Trung ương (D02, 2.0.3, 18/12/2026)
 
 Đo bằng `dotnet run -c Release --project tools/Head.Bench -- linktw 250000 100000 2` (`LinkTwBench.cs`, `Synth71.cs`): 250.000 ca HIV INFO giả theo mẫu query 71 cột và 100.000 bệnh nhân HMED giả ở 8 tỉnh (8 tệp, khoảng 12.500 bệnh nhân mỗi tệp; 85% lấy định danh từ HIV INFO), hạt giống 20261218, lưu vào CSDL mã hóa. Tuyến Trung ương; mỗi lượt xả bộ nhớ đệm của cả ba màn (như sau lần tự khóa) nên đo đủ: đọc HIV INFO và HMED đã lưu (D01), gộp trùng, gộp HMED, ghép 5 tầng, bộ dữ liệu chung, đối soát, chuỗi 95-95-95. Đo độ trễ luồng giao diện như §17.2 (`session.status` mỗi 10 mili giây trong lúc chạy). Máy đo: 4 nhân, Ubuntu 24.04, .NET 10.

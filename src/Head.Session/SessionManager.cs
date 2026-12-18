@@ -121,6 +121,9 @@ public sealed class SessionManager : IDisposable
     /// <summary>Thời điểm của lần khóa gần nhất trong lần chạy này.</summary>
     public DateTimeOffset? LastLockedAt { get; private set; }
 
+    /// <summary>Số đo của lần khóa gần nhất (D01, để kiểm thử báo rõ phần nào chậm); chưa khóa lần nào thì null.</summary>
+    public LockTimings? LastLockTimings { get; private set; }
+
     /// <summary>Thời gian không thao tác trước khi tự khóa.</summary>
     public TimeSpan IdleTimeout { get; private set; } = TimeSpan.FromMinutes(DefaultIdleMinutes);
 
@@ -454,6 +457,8 @@ public sealed class SessionManager : IDisposable
                 return false;
             }
 
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var closing = database;
             try
             {
                 database.Audit.Append(AuditKinds.Locked, Detail(("reason", reason.ToString())), clock.GetUtcNow());
@@ -463,9 +468,12 @@ public sealed class SessionManager : IDisposable
                 // Khóa phiên vẫn phải hoàn tất dù không ghi được nhật ký.
             }
 
+            var audit = System.Diagnostics.Stopwatch.GetElapsedTime(start);
             LastLockReason = reason;
             LastLockedAt = clock.GetUtcNow();
             CloseInternal();
+            var (readers, mainClose) = closing.CloseTimings ?? (default, TimeSpan.Zero);
+            LastLockTimings = new LockTimings(audit, readers, mainClose, System.Diagnostics.Stopwatch.GetElapsedTime(start));
         }
 
         Locked?.Invoke(reason);
@@ -623,4 +631,19 @@ public sealed class SessionManager : IDisposable
         PasswordProblem.ContainsUserName => "Mật khẩu không được chứa tên hiển thị.",
         _ => "Mật khẩu không hợp lệ.",
     };
+}
+
+/// <summary>
+/// Số đo của một lần khóa phiên (<see cref="SessionManager.Lock"/>): ghi nhật ký khóa, thu hồi và chờ các kết nối đọc đóng
+/// (chờ lần đọc dừng sau <c>sqlite3_interrupt</c>, rồi <c>Close</c> của chúng), đóng kết nối chính (checkpoint WAL, xóa pool),
+/// và cả lần khóa (gồm ghi đè khóa bằng số 0).
+/// </summary>
+public sealed record LockTimings(TimeSpan Audit, ReaderRevokeTimings Readers, TimeSpan MainClose, TimeSpan Total)
+{
+    public override string ToString()
+    {
+        static string Ms(TimeSpan t) => t.TotalMilliseconds.ToString("0.0", CultureInfo.InvariantCulture);
+        return $"tổng {Ms(Total)} ms: ghi nhật ký {Ms(Audit)}, chờ lần đọc dừng {Ms(Readers.InterruptWait)}, "
+            + $"đóng {Readers.Readers} kết nối đọc {Ms(Readers.Close)}, đóng kết nối chính {Ms(MainClose)}";
+    }
 }

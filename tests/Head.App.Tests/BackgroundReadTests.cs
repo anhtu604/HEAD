@@ -22,8 +22,19 @@ public sealed class BackgroundReadTests : IDisposable
     private static readonly TimeSpan WaitTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan SlowRead = TimeSpan.FromSeconds(2.5);
 
-    /// <summary>Thời gian tối đa một lệnh trên luồng giao diện được phép chặn (mục tiêu D01).</summary>
+    /// <summary>
+    /// Thời gian tối đa một lệnh thường trên luồng giao diện được phép chặn (mục tiêu D01): <c>session.status</c>, bước
+    /// <c>begin</c> của <c>analysis.*</c>, <c>analysis.mapShapes</c>. Các lệnh này không chờ luồng nào khác.
+    /// </summary>
     private const double UiBudgetMs = 200;
+
+    /// <summary>
+    /// Ngân sách riêng của <c>session.lock</c> (và <see cref="SessionManager.Lock"/>), bằng ngân sách của <c>session.unlock</c>.
+    /// Khóa phiên phải chờ: ngắt và đóng mọi kết nối đọc, đóng kết nối chính (checkpoint WAL), xóa khóa khỏi bộ nhớ rồi mới trả
+    /// về (thiết kế §17.2). Phần chờ này phụ thuộc lịch chạy luồng của máy: trên máy rảnh dưới 10 ms, nhưng trên máy CI dùng chung
+    /// từng lên 205–243 ms, nên không so với 200 ms của lệnh thường. Windows chỉ báo "Not Responding" sau 5 giây.
+    /// </summary>
+    private const double LockBudgetMs = 1000;
 
     private static readonly DateTimeOffset Now = new(2026, 12, 18, 2, 0, 0, TimeSpan.Zero);
 
@@ -86,11 +97,15 @@ public sealed class BackgroundReadTests : IDisposable
         return Assert.IsAssignableFrom<ISessionCacheSlot>(field.GetValue(target)).PeekValue();
     }
 
-    private static double Ms(Action action)
+    private static double Ms(Action action) => Measure(action).Ms;
+
+    /// <summary>Thời gian chạy và thời gian GC dừng mọi luồng trong lúc đó (để thông báo trượt nói rõ nguyên nhân).</summary>
+    private static (double Ms, double GcPauseMs) Measure(Action action)
     {
+        var gc = GC.GetTotalPauseDuration();
         var sw = Stopwatch.StartNew();
         action();
-        return sw.Elapsed.TotalMilliseconds;
+        return (sw.Elapsed.TotalMilliseconds, (GC.GetTotalPauseDuration() - gc).TotalMilliseconds);
     }
 
     /// <summary>Lần đọc chậm có hợp tác: chờ <paramref name="delay"/> hoặc tới khi kết nối đọc bị thu hồi.</summary>
@@ -143,10 +158,15 @@ public sealed class BackgroundReadTests : IDisposable
         run = analysis.BeginScoped("analysis.run", new JsonObject(), work.CurrentTier());
         worker = Task.Run(() => SessionCoordinator.PrepareAnalyze(scope, run.Token, run.Compute)(), TestContext.Current.CancellationToken);
         Assert.True(entered.Wait(WaitTimeout, TestContext.Current.CancellationToken), "Luồng nền không tới bước đọc.");
-        var lockMs = Ms(() => sessionBridge.Invoke("session.lock", null));
+        var locking = Measure(() => sessionBridge.Invoke("session.lock", null));
+        var lockTimings = session.LastLockTimings;
+        Assert.Equal(1, lockTimings!.Readers.Readers);
+        // Khi session.lock trả về: kết nối đọc đã đóng (không hết thời gian chờ), phiên đã khóa.
+        Assert.True(lockTimings.Readers.Wait < TimeSpan.FromSeconds(5), $"Kết nối đọc không đóng: {lockTimings}.");
+        Assert.Equal("Locked", sessionBridge.Invoke("session.status", null)!["state"]!.GetValue<string>());
         var unlockMs = Ms(() => Assert.Equal("Success", sessionBridge.Invoke("session.unlock", new JsonObject { ["password"] = Password })!["outcome"]!.GetValue<string>()));
-        Assert.True(lockMs < UiBudgetMs, $"session.lock {lockMs:N0} ms.");
-        Assert.True(unlockMs < 1000, $"session.unlock {unlockMs:N0} ms.");
+        Assert.True(locking.Ms < LockBudgetMs, $"session.lock {locking.Ms:N0} ms ({lockTimings}; GC dừng {locking.GcPauseMs:N0} ms).");
+        Assert.True(unlockMs < LockBudgetMs, $"session.unlock {unlockMs:N0} ms.");
         var ex = await Assert.ThrowsAsync<BridgeException>(() => worker);
         Assert.Equal("locked", ex.Code);
     }
@@ -176,8 +196,9 @@ public sealed class BackgroundReadTests : IDisposable
         var worker = Task.Run(() => SessionCoordinator.PrepareAnalyze(scope, token, compute)(), TestContext.Current.CancellationToken);
         Assert.True(entered.Wait(WaitTimeout, TestContext.Current.CancellationToken), "Luồng nền không tới bước đọc.");
 
-        var lockMs = Ms(() => session.Lock(LockReason.Idle));
-        Assert.True(lockMs < UiBudgetMs, $"Khóa phiên chờ kết nối đọc {lockMs:N0} ms.");
+        var locking = Measure(() => session.Lock(LockReason.Idle));
+        Assert.Equal(1, session.LastLockTimings!.Readers.Readers);
+        Assert.True(locking.Ms < LockBudgetMs, $"Khóa phiên chờ kết nối đọc {locking.Ms:N0} ms ({session.LastLockTimings}; GC dừng {locking.GcPauseMs:N0} ms).");
         if (rapidUnlock)
         {
             Assert.Equal(UnlockOutcome.Success, session.Unlock(Password).Outcome);
