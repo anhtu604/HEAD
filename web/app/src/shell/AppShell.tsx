@@ -63,7 +63,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
   {
     label: "Đối chiếu",
     items: [
-      { id: "link", name: "Ghép nối HMED", icon: "link", tiers: ["XA", "TINH"] },
+      { id: "link", name: "Ghép nối HMED", icon: "link", tiers: ["XA", "TINH", "TW"] },
       { id: "hmed", name: "Phân tích HMED", icon: "pill" },
       { id: "a6", name: "Tử vong A6", icon: "book", tiers: ["XA"] },
     ],

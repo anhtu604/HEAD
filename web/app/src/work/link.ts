@@ -84,8 +84,13 @@ export type UnmatchedRow = {
 };
 
 export type LinkResult = {
-  tier: { a6: boolean; cascade: boolean };
-  source: { hivRecords: number; hmedFiles: number; hmedPatients: number; a6Files: number; a6Rows: number; hmedProvinces: string[] };
+  /**
+   * Cờ theo tuyến. Tuyến Trung ương thêm `reference` (chọn tỉnh tham chiếu: "Toàn quốc" hoặc một tỉnh), `national` (đang để
+   * "Toàn quốc") và `provinceKey` (tỉnh tham chiếu đã chuẩn hóa như khóa bộ lọc tỉnh của `link.cascade`).
+   */
+  tier: { a6: boolean; cascade: boolean; reference?: boolean; national?: boolean; provinceKey?: string };
+  /** `provinceChoices`: chỉ ở tuyến Trung ương, các tỉnh của HIV INFO và HMED đã nạp để chọn làm tỉnh tham chiếu. */
+  source: { hivRecords: number; hmedFiles: number; hmedPatients: number; a6Files: number; a6Rows: number; hmedProvinces: string[]; provinceChoices?: string[] };
   cutoff: string;
   defaultCutoff: string;
   dataCutoff: string;

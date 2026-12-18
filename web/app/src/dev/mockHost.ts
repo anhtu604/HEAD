@@ -188,7 +188,11 @@ export function mockTransport(): Transport {
     recordIdentifiedExport("dedupList", 57, { id: "TINH", shortLabel: "Tuyến tỉnh" }, "2026-12-16T03:15:00.000Z");
     recordIdentifiedExport("qualityList", 124, { id: "TW", shortLabel: "Tuyến Trung ương" }, "2026-12-17T02:40:00.000Z");
     // ?tier=TW: tuyến Trung ương (xem và xuất danh sách định danh theo LECH-22).
-    if (params.get("tier") === "TW") tier = tierJson("TW", { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: null });
+    // Ghép nối ở tuyến Trung ương (D02): thêm một tệp HMED của tỉnh khác để có HMED nhiều tỉnh.
+    if (params.get("tier") === "TW") {
+      tier = tierJson("TW", { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: null });
+      addHmed("HMED_BinhLam_T11.xlsx", "2026-11-28", 3105, { facilities: ["PKNT Giả định Bình Lâm 1"], provinces: ["Tỉnh Bình Lâm"], maxVisitDate: "2026-11-26" }, "2026-12-01T01:25:00.000Z");
+    }
     // ?tier=VIEN: tuyến Viện (bị chặn danh sách định danh).
     if (params.get("tier") === "VIEN") tier = tierJson("VIEN", { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: "IPHCM" });
     // ?tier=XA: tuyến xã, có sẵn hai tệp Sổ A6 (màn Tử vong A6).
@@ -592,7 +596,7 @@ export function mockTransport(): Transport {
     "link.run": (p) => {
       requireOpen();
       const t = tier as { id: string } | null;
-      if (!t || (t.id !== "XA" && t.id !== "TINH")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã và tuyến tỉnh.");
+      if (!t || (t.id !== "XA" && t.id !== "TINH" && t.id !== "TW")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã, tuyến tỉnh và tuyến Trung ương.");
       const hmedFiles = datasets.filter((d) => d.kind === "hmed" && d.active).length;
       const a6Files = t.id === "XA" ? datasets.filter((d) => d.kind === "a6" && d.active).length : 0;
       if (hmedFiles === 0 && a6Files === 0) throw new SessionError("link.noSource", t.id === "XA" ? "Chưa có tệp HMED hoặc Sổ A6." : "Chưa có tệp HMED.");
@@ -601,7 +605,7 @@ export function mockTransport(): Transport {
     "link.rows": (p) => {
       requireOpen();
       const t = tier as { id: string } | null;
-      if (!t || (t.id !== "XA" && t.id !== "TINH")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã và tuyến tỉnh.");
+      if (!t || (t.id !== "XA" && t.id !== "TINH" && t.id !== "TW")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã, tuyến tỉnh và tuyến Trung ương.");
       const hmedFiles = datasets.filter((d) => d.kind === "hmed" && d.active).length;
       const a6Files = t.id === "XA" ? datasets.filter((d) => d.kind === "a6" && d.active).length : 0;
       const page = mockLinkRows(t.id, p, hmedFiles, a6Files);
@@ -611,13 +615,13 @@ export function mockTransport(): Transport {
     "link.cascade": (p) => {
       requireOpen();
       const t = tier as { id: string } | null;
-      if (t?.id !== "TINH") throw new SessionError("link.forbidden", "Tuyến xã không tính chuỗi 95-95-95.");
+      if (t?.id !== "TINH" && t?.id !== "TW") throw new SessionError("link.forbidden", "Tuyến xã không tính chuỗi 95-95-95.");
       return mockCascade(p);
     },
     "link.export": (p) => {
       requireOpen();
       const t = tier as { id: string } | null;
-      if (!t || (t.id !== "XA" && t.id !== "TINH")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã và tuyến tỉnh.");
+      if (!t || (t.id !== "XA" && t.id !== "TINH" && t.id !== "TW")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã, tuyến tỉnh và tuyến Trung ương.");
       const kind = String(p.kind ?? "");
       const prefix = LINK_EXPORTS[kind as LinkExportKind]?.prefix;
       if (!prefix) throw new SessionError("link.invalid", "Loại tệp xuất không hợp lệ.");

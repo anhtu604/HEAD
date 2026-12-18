@@ -448,13 +448,15 @@ public sealed class LinkBridgeTests : IDisposable
 
         SetTier("TINH");
         Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Export("deaths")).Code);
-        foreach (var id in new[] { "VIEN", "TW" })
-        {
-            work.Invoke("tier.set", id == "VIEN"
-                ? new JsonObject { ["id"] = id, ["area"] = new JsonObject { ["institute"] = Head.Engine.Tiers.TierRegistry.Institutes[0].Id } }
-                : new JsonObject { ["id"] = id });
-            Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Export("combined")).Code);
-        }
+
+        // Trung ương ghép nối được (D02) nhưng Sổ A6 vẫn chỉ ở tuyến xã; tuyến Viện vẫn không có màn Ghép nối.
+        SetTier("TW");
+        Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Export("deaths")).Code);
+        Assert.Equal("HEAD_Bo_du_lieu_chung_2026-12-01.xlsx", Export("combined").FileName);
+        work.Invoke("tier.set", new JsonObject { ["id"] = "VIEN", ["area"] = new JsonObject { ["institute"] = Head.Engine.Tiers.TierRegistry.Institutes[0].Id } });
+        var forbidden = Assert.Throws<BridgeException>(() => Export("combined"));
+        Assert.Equal("link.forbidden", forbidden.Code);
+        Assert.Equal("Ghép nối chỉ dùng ở tuyến xã, tuyến tỉnh và tuyến Trung ương.", forbidden.Message);
 
         SetTier("TINH");
         session.Lock(LockReason.Manual);
@@ -501,15 +503,10 @@ public sealed class LinkBridgeTests : IDisposable
         Assert.NotEqual(maxVisit, tinh["dataCutoff"]!.GetValue<string>());
         Assert.True(tinh["opc"]!["total"]!.GetValue<int>() > 0);
 
-        // Tuyến Viện, Trung ương không có màn Ghép nối.
-        foreach (var id in new[] { "VIEN", "TW" })
-        {
-            work.Invoke("tier.set", id == "VIEN"
-                ? new JsonObject { ["id"] = id, ["area"] = new JsonObject { ["institute"] = Head.Engine.Tiers.TierRegistry.Institutes[0].Id } }
-                : new JsonObject { ["id"] = id });
-            Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Call("link.run")).Code);
-            Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Call("link.rows", new JsonObject { ["list"] = "compare" })).Code);
-        }
+        // Tuyến Viện không có màn Ghép nối (tuyến Trung ương có từ 2.0.3, xem Trung_uong_*).
+        work.Invoke("tier.set", new JsonObject { ["id"] = "VIEN", ["area"] = new JsonObject { ["institute"] = Head.Engine.Tiers.TierRegistry.Institutes[0].Id } });
+        Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Call("link.run")).Code);
+        Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Call("link.rows", new JsonObject { ["list"] = "compare" })).Code);
     }
 
     [Fact]
@@ -569,9 +566,9 @@ public sealed class LinkBridgeTests : IDisposable
     }
 
     [Fact]
-    public void Lech22_LinkExport_ExcludesSummarySheets_MarksIdentified_And_StillBlocksCentralAndInstitute()
+    public void Lech22_LinkExport_ExcludesSummarySheets_MarksIdentified_And_StillBlocksInstitute()
     {
-        // LECH-22: mở định danh cho TW ở màn Chất lượng/Vấn đề, nhưng Ghép nối HMED / Sổ A6 vẫn chỉ cho XA và TINH.
+        // LECH-22: mở định danh cho TW ở màn Chất lượng/Vấn đề. Từ 2.0.3 (D02) Ghép nối HMED mở cho TW; Sổ A6 vẫn chỉ ở XA.
         SetTier("XA");
         ImportHiv();
         ImportHmed();
@@ -606,13 +603,137 @@ public sealed class LinkBridgeTests : IDisposable
         Assert.Contains($"\"rows\":{combined.Rows}", audit.Detail);
         Assert.DoesNotContain("xuat-link", audit.Detail);
 
-        // TW và VIEN vẫn bị từ chối mọi thao tác ghép nối.
-        SetTier("TW");
-        Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Call("link.run")).Code);
-        Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Export("combined")).Code);
+        // VIEN vẫn bị từ chối mọi thao tác ghép nối.
         work.Invoke("tier.set", new JsonObject { ["id"] = "VIEN", ["area"] = new JsonObject { ["institute"] = "IPHCM" } });
         Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Call("link.run")).Code);
         Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Export("combined")).Code);
+    }
+
+    private static JsonObject Job(string localProvince) => new()
+    {
+        ["cutoff"] = Oracle.Value["hmed"]!["maxVisitDate"]!.GetValue<string>(),
+        ["localProvince"] = localProvince,
+    };
+
+    /// <summary>Phần của <c>link.run</c> không phụ thuộc tuyến: so tuyến Trung ương với tuyến tỉnh cùng tỉnh tham chiếu.</summary>
+    private static string Body(JsonNode r)
+    {
+        var o = (JsonObject)r.DeepClone();
+        foreach (var k in new[] { "tier", "elapsedMs", "source" })
+        {
+            o.Remove(k);
+        }
+
+        return o.ToJsonString();
+    }
+
+    [Fact]
+    public void Trung_uong_links_with_national_or_one_reference_province()
+    {
+        SetTier("TINH");
+        ImportHiv();
+        ImportHmed();
+        var provinces = Call("link.run", Job(""))["source"]!["hmedProvinces"]!.AsArray().Select(x => x!.GetValue<string>()).ToList();
+        Assert.True(provinces.Count >= 2, "dữ liệu giả cần HMED nhiều tỉnh");
+        // Tỉnh tham chiếu thử: tỉnh HMED có cả người nhiễm trong HIV INFO (có trong bộ lọc tỉnh của chuỗi 95-95-95).
+        var cascadeKeys = Call("link.cascade", Job(""))["options"]!["provinces"]!.AsArray().Select(x => x!["value"]!.GetValue<string>()).ToList();
+        var reference = provinces.First(p => cascadeKeys.Contains(Head.Engine.Hmed.HmedText.NormalizeAddress(p)));
+        var tinhOne = Call("link.run", Job(reference));
+        var tinhAll = Call("link.run", Job(""));
+
+        SetTier("TW");
+
+        // "Toàn quốc" (mặc định): không tỉnh tham chiếu; HMED nhiều tỉnh nên kết quả như tuyến tỉnh để trống tỉnh tham chiếu.
+        var all = Call("link.run");
+        var tier = all["tier"]!;
+        Assert.False(tier["a6"]!.GetValue<bool>());
+        Assert.True(tier["cascade"]!.GetValue<bool>());
+        Assert.True(tier["reference"]!.GetValue<bool>());
+        Assert.True(tier["national"]!.GetValue<bool>());
+        Assert.Equal("", tier["provinceKey"]!.GetValue<string>());
+        Assert.Equal(0, all["source"]!["a6Rows"]!.GetValue<int>());
+        Assert.Equal(Body(tinhAll), Body(Call("link.run", Job(""))));
+
+        // Danh sách tỉnh chọn được: gồm mọi tỉnh của HMED, thêm tỉnh của HIV INFO, không trùng.
+        var choices = all["source"]!["provinceChoices"]!.AsArray().Select(x => x!.GetValue<string>()).ToList();
+        Assert.Equal(choices.Count, choices.Select(Head.Engine.Hmed.HmedText.NormalizeAddress).Distinct().Count());
+        foreach (var p in provinces)
+        {
+            Assert.Contains(Head.Engine.Hmed.HmedText.NormalizeAddress(p), choices.Select(Head.Engine.Hmed.HmedText.NormalizeAddress));
+        }
+
+        // Một tỉnh: như tuyến tỉnh với cùng tỉnh tham chiếu; chuỗi 95-95-95 lọc sẵn được theo khóa tỉnh trả về.
+        var one = Call("link.run", Job(reference));
+        Assert.False(one["tier"]!["national"]!.GetValue<bool>());
+        Assert.Equal(Body(tinhOne), Body(one));
+        var key = one["tier"]!["provinceKey"]!.GetValue<string>();
+        Assert.NotEqual("", key);
+        var q = Job(reference);
+        q["filters"] = new JsonObject { ["province"] = key };
+        var cascade = Call("link.cascade", q);
+        Assert.Contains(key, cascadeKeys);
+        Assert.True(cascade["result"]!.ToJsonString() != Call("link.cascade", Job(reference))["result"]!.ToJsonString(), "lọc theo tỉnh phải thu hẹp mẫu số");
+        Assert.Equal("link.forbidden", Assert.Throws<BridgeException>(() => Export("deaths")).Code);
+    }
+
+    [Fact]
+    public void Trung_uong_national_never_splits_by_reference_province()
+    {
+        // LECH-33: HMED chỉ một tỉnh, để trống tỉnh tham chiếu. Tuyến tỉnh (như HEAD 1.0) lấy tỉnh đó làm tỉnh tham chiếu;
+        // tuyến Trung ương "Toàn quốc" không chia trong tỉnh / ngoại tỉnh.
+        SetTier("TINH");
+        ImportHiv();
+        work.CommitHmedImport(work.PrepareHmedImport([Copy("HMED_HoChiMinh_GhepNoi_T11.xlsx")], true, work.HmedKnownFiles()));
+        static Dictionary<string, int> Jurisdictions(JsonNode r) => r["combined"]!["groups"]!.AsArray()
+            .Where(g => g!["jurisdiction"]!.GetValue<string>().Length > 0)
+            .GroupBy(g => g!["jurisdiction"]!.GetValue<string>())
+            .ToDictionary(x => x.Key, x => x.Sum(g => g!["count"]!.GetValue<int>()));
+        var tinh = Call("link.run", Job(""));
+        Assert.Single(tinh["source"]!["hmedProvinces"]!.AsArray());
+        var split = Jurisdictions(tinh);
+        Assert.True(split.GetValueOrDefault("Trong tỉnh") > 0, string.Join(",", split));
+
+        SetTier("TW");
+        var tw = Call("link.run", Job(""));
+        var national = Jurisdictions(tw);
+        Assert.False(national.ContainsKey("Trong tỉnh"));
+        Assert.False(national.ContainsKey("Ngoại tỉnh"));
+        Assert.Equal(split.Values.Sum(), national.Values.Sum());
+        Assert.Equal(tinh["link"]!.ToJsonString(), tw["link"]!.ToJsonString());
+    }
+
+    [Fact]
+    public void Trung_uong_exports_log_identified_with_five_fields()
+    {
+        SetTier("TW");
+        ImportHiv();
+        ImportHmed();
+        var folder = Directory.CreateDirectory(Path.Combine(dir.FullName, "xuat-tw")).FullName;
+        var kinds = new[] { "reconciliation", "warnings", "combined" };
+        var files = new List<ExportFile>();
+        foreach (var kind in kinds)
+        {
+            var file = Export(kind);
+            Assert.True(file.Identified, kind);
+            Assert.Equal("TW", file.TierId);
+            files.Add(file);
+            analysis.Exported(file, folder, ExportTarget.Write(folder, file.FileName, file.Bytes));
+        }
+
+        var audits = session.Database.Audit.RecentByKind(AuditKinds.IdentifiedExport);
+        Assert.Equal(kinds.Length, audits.Count);
+        foreach (var file in files)
+        {
+            var detail = audits.Select(a => JsonNode.Parse(a.Detail ?? "{}")!.AsObject())
+                .Single(d => d["type"]!.GetValue<string>() == file.Kind);
+            Assert.Equal(["account", "rows", "tier", "tierLabel", "type"], detail.Select(kv => kv.Key).Order(StringComparer.Ordinal));
+            Assert.Equal("TW", detail["tier"]!.GetValue<string>());
+            Assert.Equal(file.TierLabel, detail["tierLabel"]!.GetValue<string>());
+            Assert.NotEqual("", file.TierLabel);
+            Assert.Equal("Cán bộ thử", detail["account"]!.GetValue<string>());
+            Assert.Equal(file.Rows, detail["rows"]!.GetValue<int>());
+            Assert.DoesNotContain("xuat-tw", detail.ToJsonString());
+        }
     }
 
     private static int DataSheetRows(byte[] xlsx, bool skipFirstSheet)
