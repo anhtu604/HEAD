@@ -2302,7 +2302,6 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Equal(
             "© 2026 · Bản quyền thuộc Cục Phòng bệnh, với sự tham gia đóng góp của Viện Pasteur Thành phố Hồ Chí Minh, Viện Vệ sinh dịch tễ Trung ương, U.S. CDC tại Việt Nam.",
             BridgeHost.AppCopyright);
-        Assert.Equal("Vương Đình Anh Tú", BridgeHost.AppAuthors);
     }
 
     [Fact]

@@ -5,7 +5,7 @@ import type { Bridge } from "../bridge";
 import type { HostInfo } from "../host";
 import { TierPicker } from "../screens/tier/TierPicker";
 import type { SessionStatus } from "../session/session";
-import { COPYRIGHT_NOTICE, DEVELOPER_CREDIT, displayVersion } from "../ui/brand";
+import { COPYRIGHT_NOTICE, displayVersion } from "../ui/brand";
 import type { TierSelection } from "../work/work";
 import { Settings } from "./Settings";
 
@@ -25,7 +25,6 @@ const STATUS: SessionStatus = {
 const HOST: HostInfo = {
   appVersion: "2.0.3+abcdef1",
   copyright: COPYRIGHT_NOTICE,
-  authors: "Vương Đình Anh Tú",
   runtime: ".NET 10",
   os: "Linux x64",
   webview: "WebKitGTK",
@@ -90,10 +89,10 @@ describe("C13: Bản quyền, người phát triển và phiên bản 2.0.3 trê
 
     expect(el.textContent).toContain("HEAD 2.0.3 · © 2026 Cục Phòng bệnh");
     expect(el.textContent).not.toContain(COPYRIGHT_NOTICE);
-    expect(el.textContent).not.toContain(DEVELOPER_CREDIT);
+    expect(el.textContent).not.toContain("Người phát triển");
   });
 
-  it("Settings hiển thị thẻ Thông tin ứng dụng với phiên bản 2.0.3, bản quyền và người phát triển", async () => {
+  it("Settings hiển thị thẻ Thông tin ứng dụng với phiên bản 2.0.3 và bản quyền, không có dòng người phát triển", async () => {
     const bridge: Bridge = {
       call: vi.fn(async (method: string) => {
         if (method === "prefs.get") return "off";
@@ -124,6 +123,6 @@ describe("C13: Bản quyền, người phát triển và phiên bản 2.0.3 trê
     expect(infoCard).toBeDefined();
     expect(infoCard!.textContent).toContain("HEAD 2.0.3");
     expect(infoCard!.textContent).toContain(COPYRIGHT_NOTICE);
-    expect(infoCard!.textContent).toContain(DEVELOPER_CREDIT);
+    expect(infoCard!.textContent).not.toContain("Người phát triển");
   });
 });

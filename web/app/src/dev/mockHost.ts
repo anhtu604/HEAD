@@ -252,7 +252,6 @@ export function mockTransport(): Transport {
     "host.info": () => ({
       appVersion: "2.0.3",
       copyright: COPYRIGHT_NOTICE,
-      authors: "Vương Đình Anh Tú",
       runtime: "trình duyệt (máy chủ giả)",
       os: navigator.platform,
       webview: "dev",

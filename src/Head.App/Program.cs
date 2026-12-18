@@ -414,10 +414,6 @@ internal sealed class BridgeHost(
         typeof(Program).Assembly.GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright
         ?? "© 2026 · Bản quyền thuộc Cục Phòng bệnh, với sự tham gia đóng góp của Viện Pasteur Thành phố Hồ Chí Minh, Viện Vệ sinh dịch tễ Trung ương, U.S. CDC tại Việt Nam.";
 
-    public static string AppAuthors =>
-        typeof(Program).Assembly.GetCustomAttribute<AssemblyCompanyAttribute>()?.Company
-        is { Length: > 0 } authors ? authors : "Vương Đình Anh Tú";
-
     public int ExitCode { get; private set; } = 2;
 
     /// <summary>Gọi ngay trước khi chạy bản mới (hoặc bản cũ khi quay về): nhả khóa thư mục dữ liệu.</summary>
@@ -1075,7 +1071,6 @@ internal sealed class BridgeHost(
     {
         ["appVersion"] = AppVersion,
         ["copyright"] = AppCopyright,
-        ["authors"] = AppAuthors,
         ["runtime"] = RuntimeInformation.FrameworkDescription,
         ["os"] = RuntimeInformation.OSDescription + " " + RuntimeInformation.OSArchitecture,
         ["webview"] = OperatingSystem.IsWindows() ? "WebView2" : OperatingSystem.IsMacOS() ? "WKWebView" : "WebKitGTK",
