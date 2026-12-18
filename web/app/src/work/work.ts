@@ -32,6 +32,7 @@ export type Dataset = {
   kind: DatasetKind;
   fileName: string;
   fingerprint: string;
+  columnRevision?: string;
   exportDate: string | null;
   importedAt: string;
   rowCount: number;

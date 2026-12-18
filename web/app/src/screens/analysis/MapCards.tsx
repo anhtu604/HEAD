@@ -7,13 +7,15 @@ import type { Bridge } from "../../bridge";
 import { loadMapShapes, MapLegend, MapView, useMapShapes } from "../../ui/CommuneMap";
 import { Card, Segmented } from "../../ui/controls";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
-import { decimal, setFilter, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
+import { setFilter, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
 import {
   DEFAULT_MAP_LAYER,
   PHCR_METRIC_ID,
   epiLayer,
   formatMapValue,
+  formatPhcrParam,
   insetNote,
+  mapPaint,
   metricFill,
   metricLegend,
   monthLabel,
@@ -35,9 +37,12 @@ import {
   type MapShapes,
   type QualityMap,
 } from "../../work/communeMap";
+import { drillCrumbs, drillPath, drillSteps, drillUpTo, type DrillStep } from "../../work/mapDrill";
+import { defaultStyle, styleKeyOf, type MapStyle, type MapStyleKey, type MapStyles } from "../../work/mapStyle";
+import { MapStylePill } from "./MapStylePanel";
 import { epiMapPicture, qualityMapPicture } from "../../work/mapPicture";
 import { formatNumber } from "../../work/work";
-import { ChartExcelButton, ChartExportToast, useChartExport, type ChartExporter } from "./ChartExcelButton";
+import { ChartCopyButton, ChartExcelButton, ChartExportToast, useChartExport, type ChartExporter } from "./ChartExcelButton";
 
 type Props = {
   bridge: Bridge;
@@ -52,9 +57,17 @@ type Props = {
   className?: string;
   /** Bộ xuất biểu đồ dùng chung của màn; bỏ trống thì thẻ tự quản lý riêng. */
   exporter?: ChartExporter;
+  /** Tầng của bản đồ ở tuyến Trung ương, Viện (D10); bỏ trống ở tuyến xã, tỉnh. */
+  drill?: MapDrill | undefined;
+  /** Màu và thang đo người dùng chọn (D11, lưu theo tài khoản); bỏ trống thì mặc định, không có nút chỉnh. */
+  styles?: MapStyles | undefined;
+  onStyle?: ((key: MapStyleKey, style: MapStyle) => void) | undefined;
+  /** Máy chép được ảnh vào bộ nhớ tạm (D12, host.info clipboardImage): hiện nút "Chép ảnh" cạnh nút Excel. */
+  canCopyImage?: boolean | undefined;
 };
 
-const plain = (n: number) => (Number.isInteger(n) ? String(n) : decimal(n, 2).replace(/,?0+$/, ""));
+/** Tầng của bản đồ giữ ở khung chính (mapDrill.ts): tên gốc và ngăn xếp các lần bấm xuống. */
+export type MapDrill = { root: string; steps: DrillStep[]; setSteps: (steps: DrillStep[]) => void };
 
 type ProvinceView = { provinces: string[]; inFilter: boolean[]; filterValues: string[][] };
 
@@ -66,7 +79,7 @@ function usePick(
   map: EpiMap | QualityMap | null,
   prov: ProvinceView | null,
   groups: number[] | null,
-  { query, update, canFilter, result }: Pick<Props, "query" | "update" | "canFilter" | "result">,
+  { query, update, canFilter, result, drill, nameOf }: Pick<Props, "query" | "update" | "canFilter" | "result" | "drill"> & { nameOf: (i: number) => string },
 ) {
   const current = query.filter.communeKey;
   const canProvince = canFilter && result.filters.options.province !== undefined;
@@ -85,16 +98,71 @@ function usePick(
     (i: number) => !prov && !!current && current.length > 0 && (map?.communeKeys[i] ?? []).some((k) => current.includes(k)),
     [prov, current, map],
   );
+  // Mỗi lần bấm xuống ghi một tầng (ở tuyến có tầng): nhớ bộ lọc trước lần bấm để "Lên một tầng" trả lại.
+  const steps = drill && map ? drillSteps(drill.steps, query.filter, map.provinces) : [];
   const onPick = (i: number) => {
     if (prov) {
-      const values = prov.filterValues[provinceOf(i)] ?? [];
-      if (values.length > 0) update({ filter: setFilter(query.filter, "province", values) });
+      const p = provinceOf(i);
+      const values = prov.filterValues[p] ?? [];
+      if (values.length === 0) return;
+      // Một tầng tỉnh: "Lên một tầng" trả lại Tỉnh/TP của bộ lọc trước lần bấm (có thể là vài tỉnh).
+      drill?.setSteps([{ kind: "province", label: prov.provinces[p] ?? "", before: query.filter.province, after: values }]);
+      update({ filter: setFilter(query.filter, "province", values) });
       return;
     }
-    update({ filter: setFilter(query.filter, "communeKey", toggleCommune(current, map?.communeKeys[i] ?? [])) });
+    const next = toggleCommune(current, map?.communeKeys[i] ?? []);
+    if (drill) {
+      const above = steps.filter((s) => s.kind === "province");
+      drill.setSteps(next.length > 0 ? [...above, { kind: "commune", label: nameOf(i), before: current, after: next }] : above);
+    }
+    update({ filter: setFilter(query.filter, "communeKey", next) });
   };
   const hint = prov ? (canProvince ? "Bấm vào tỉnh để xem theo xã" : null) : canFilter ? "Bấm vào xã để lọc theo xã" : null;
-  return { pickable, picked, onPick, provinceOf, hint };
+  return { pickable, picked, onPick, provinceOf, hint, steps };
+}
+
+/**
+ * Thanh đường dẫn theo tầng (D10): "Toàn quốc › Tỉnh X › Xã Y" và nút "Lên một tầng". Bấm một mục để lên thẳng tầng đó; ở
+ * tầng gốc nút lên tầng bị tắt.
+ */
+function DrillBar({ drill, steps, query, update }: { drill: MapDrill; steps: DrillStep[]; query: AnalysisQuery; update: Props["update"] }) {
+  const crumbs = drillCrumbs(drill.root, steps);
+  const go = (level: number) => {
+    const next = drillUpTo(query.filter, steps, level);
+    drill.setSteps(next.steps);
+    update({ filter: next.filter });
+  };
+  return (
+    <nav aria-label="Tầng bản đồ" className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-callout">
+      <ol className="flex flex-wrap items-center gap-x-1.5">
+        {crumbs.map((c, i) => {
+          const last = i === crumbs.length - 1;
+          return (
+            <li key={`${i}-${c.label}`} className="flex items-center gap-1.5">
+              {i > 0 ? <span aria-hidden className="text-muted">›</span> : null}
+              {last ? (
+                <span aria-current="page" className="font-semibold text-ink">
+                  {c.label}
+                </span>
+              ) : (
+                <button type="button" onClick={() => go(i)} className="cursor-pointer text-brand hover:underline">
+                  {c.label}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <button
+        type="button"
+        disabled={steps.length === 0}
+        onClick={() => go(steps.length - 1)}
+        className="press ml-auto inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-pill px-3 text-footnote font-semibold text-brand shadow-[inset_0_0_0_1px_var(--color-edge)] disabled:cursor-default disabled:text-muted disabled:opacity-60"
+      >
+        <span aria-hidden>↑</span> Lên một tầng
+      </button>
+    </nav>
+  );
 }
 
 /** Tỉnh của từng xã khi đang vẽ lớp tỉnh; null ở lớp xã hoặc khi chưa có hình. */
@@ -160,6 +228,10 @@ export function EpiMapCard({
   metricId,
   onMetric,
   exporter,
+  drill,
+  styles,
+  onStyle,
+  canCopyImage = false,
 }: Props & { metricId: string; onMetric: (id: string) => void }) {
   const localExport = useChartExport(bridge);
   const exp = exporter ?? localExport;
@@ -180,12 +252,21 @@ export function EpiMapCard({
     : view?.metric;
   const inFilter = isPhcr ? map?.inFilter : view?.inFilter;
   const groups = useGroups(shapes, prov);
-  const { pickable, picked, onPick, provinceOf, hint } = usePick(map, prov, groups, { query, update, canFilter, result });
+  const nameOf = (i: number) => (shapes ? unitName(shapes, i, (map?.provinces.length ?? 0) > 1) : "");
+  const { pickable, picked, onPick, provinceOf, hint, steps } = usePick(map, prov, groups, { query, update, canFilter, result, drill, nameOf });
+  const path = drill ? drillPath(drillCrumbs(drill.root, steps)) : undefined;
+  // Màu, thang người dùng chọn (D11); chế độ PHCR luôn theo màu nghiệp vụ.
+  const styleKey = metric ? styleKeyOf("epi", metric.kind) : "epiCount";
+  const style = styles?.[styleKey];
+  const paint = useMemo(
+    () => (!isPhcr && metric && inFilter ? mapPaint(styleKey, style, metric.values, inFilter, metric.kind === "percent") : undefined),
+    [isPhcr, metric, inFilter, styleKey, style],
+  );
   const fills = useMemo(() => {
     if (!map || !shapes) return [];
     if (isPhcr && phcr) return map.inFilter.map((f, i) => phcrFill(phcr, i, f));
-    return metric && inFilter ? unitFills(shapes, groups, (i) => metricFill(metric, i, inFilter[i] ?? false)) : [];
-  }, [map, shapes, isPhcr, phcr, groups, metric, inFilter]);
+    return metric && inFilter ? unitFills(shapes, groups, (i) => metricFill(metric, i, inFilter[i] ?? false, paint)) : [];
+  }, [map, shapes, isPhcr, phcr, groups, metric, inFilter, paint]);
 
   if (!map || !metric || !inFilter) {
     return (
@@ -211,15 +292,20 @@ export function EpiMapCard({
       if (layer === "province") onLayer("commune");
     }
   };
-  const exportEpiMap = () => {
+  // Ảnh dùng chung cho Excel và "Chép ảnh": cùng chỉ số, lớp, tầng, màu như đang xem.
+  const epiPicture = async () => {
     const activeMetric = isPhcr ? PHCR_METRIC_ID : metric.id;
     const activeLayer: MapLayer = isPhcr ? "commune" : layer;
-    exp.exportWithParams("mapSvg", async () => {
-      const s = shapes ?? (await loadMapShapes(bridge, map.key));
-      const pic = await epiMapPicture(map, s, activeMetric, activeLayer);
-      if (!pic) throw new Error("Không vẽ được ảnh bản đồ để xuất.");
-      return { ...query, only: "mapSvg", maps: { epi: pic } };
-    });
+    const s = shapes ?? (await loadMapShapes(bridge, map.key));
+    const pic = await epiMapPicture(map, s, activeMetric, activeLayer, path, styles);
+    if (!pic) throw new Error("Không vẽ được ảnh bản đồ.");
+    return pic;
+  };
+  const exportEpiMap = () => {
+    exp.exportWithParams("mapSvg", async () => ({ ...query, only: "mapSvg", maps: { epi: await epiPicture() } }));
+  };
+  const copyEpiMap = () => {
+    exp.copyPicture("mapSvg", async () => (await epiPicture()).png);
   };
   return (
     <>
@@ -256,16 +342,21 @@ export function EpiMapCard({
                 />
               )}
             </PillMenu>
+            {!isPhcr && onStyle ? <MapStylePill styleKey={styleKey} value={style ?? defaultStyle(styleKey)} onApply={(st) => onStyle(styleKey, st)} /> : null}
             <ChartExcelButton
               chartId="mapSvg"
               kind="map"
-              busy={exp.state.busy === "mapSvg"}
+              busy={exp.state.busy === "mapSvg" && exp.state.action !== "copy"}
               disabled={exp.state.busy !== null}
               onClick={exportEpiMap}
             />
+            {canCopyImage ? (
+              <ChartCopyButton chartId="mapSvg" busy={exp.state.busy === "mapSvg" && exp.state.action === "copy"} disabled={exp.state.busy !== null} onClick={copyEpiMap} />
+            ) : null}
           </MapAside>
         }
       >
+        {drill ? <DrillBar drill={drill} steps={steps} query={query} update={update} /> : null}
         <MapBody shapes={shapes} error={error}>
           {(s) => (
             <MapView
@@ -316,11 +407,11 @@ export function EpiMapCard({
             />
           )}
         </MapBody>
-        <MapLegend items={isPhcr && phcr ? phcrLegend(phcr, map.inFilter) : metricLegend(metric, outside)} />
+        <MapLegend items={isPhcr && phcr ? phcrLegend(phcr, map.inFilter) : metricLegend(metric, outside, paint)} />
         <MapNotes
           notes={[
             isPhcr && phcr
-              ? `Cảnh báo PHCR (Theo dự thảo HD PHCR 01/12/2026 – chưa ban hành · tháng T = ${phcr.evalMonth} · ${phcr.sdLabel} · X > μ + ${plain(phcr.excessOverMean)}): ${formatNumber(phcr.red)} xã Đỏ, ${formatNumber(phcr.yellow)} xã Vàng${!phcr.hasSufficientBaseline ? ` · ${phcr.baselineMessage}` : ""}.`
+              ? `Cảnh báo PHCR (Theo dự thảo HD PHCR 01/12/2026 – chưa ban hành · tháng T = ${phcr.evalMonth} · ${phcr.sdLabel} · X > μ + ${formatPhcrParam(phcr.excessOverMean)}): ${formatNumber(phcr.red)} xã Đỏ, ${formatNumber(phcr.yellow)} xã Vàng${!phcr.hasSufficientBaseline ? ` · ${phcr.baselineMessage}` : ""}.`
               : `Dữ liệu đã lọc trùng, theo Bộ lọc chung · tháng đánh giá ${monthLabel(map.latest)}${metric.id === "period" ? ` · kỳ ${result.period.label}` : ""}`,
             ...(prov
               ? provinceNotes(map.unmatched, prov)
@@ -360,6 +451,10 @@ export function QualityMapCards({
   fieldId,
   onField,
   exporter,
+  drill,
+  styles,
+  onStyle,
+  canCopyImage = false,
 }: Omit<Props, "className"> & { fieldId: string; onField: (id: string) => void }) {
   const localExport = useChartExport(bridge);
   const exp = exporter ?? localExport;
@@ -370,10 +465,14 @@ export function QualityMapCards({
   const field = view?.field;
   const inFilter = view?.inFilter;
   const groups = useGroups(shapes, prov);
-  const { pickable, picked, onPick, provinceOf, hint } = usePick(map, prov, groups, { query, update, canFilter, result });
+  const nameOf = (i: number) => (shapes ? unitName(shapes, i, (map?.provinces.length ?? 0) > 1) : "");
+  const { pickable, picked, onPick, provinceOf, hint, steps } = usePick(map, prov, groups, { query, update, canFilter, result, drill, nameOf });
+  const path = drill ? drillPath(drillCrumbs(drill.root, steps)) : undefined;
+  const style = styles?.quality;
+  const paint = useMemo(() => (field && inFilter ? mapPaint("quality", style, field.values, inFilter, true) : undefined), [field, inFilter, style]);
   const fills = useMemo(
-    () => (shapes && field && inFilter ? unitFills(shapes, groups, (i) => qualityFill(field, i, inFilter[i] ?? false)) : []),
-    [shapes, groups, field, inFilter],
+    () => (shapes && field && inFilter ? unitFills(shapes, groups, (i) => qualityFill(field, i, inFilter[i] ?? false, paint)) : []),
+    [shapes, groups, field, inFilter, paint],
   );
 
   if (!map || !field || !inFilter) {
@@ -387,13 +486,17 @@ export function QualityMapCards({
   const top = topUnits(field.values);
   const title = prov ? "Bản đồ chất lượng theo tỉnh, thành phố" : "Bản đồ chất lượng theo xã, phường";
   const share = (at: number) => `${formatNumber(field.bad[at] ?? 0)}/${formatNumber(field.denominators[at] ?? 0)} hồ sơ`;
+  const qualityPicture = async () => {
+    const s = shapes ?? (await loadMapShapes(bridge, map.key));
+    const pic = await qualityMapPicture(map, s, field.id, layer, path, styles);
+    if (!pic) throw new Error("Không vẽ được ảnh bản đồ.");
+    return pic;
+  };
   const exportQualityMap = () => {
-    exp.exportWithParams("qmapSvg", async () => {
-      const s = shapes ?? (await loadMapShapes(bridge, map.key));
-      const pic = await qualityMapPicture(map, s, field.id, layer);
-      if (!pic) throw new Error("Không vẽ được ảnh bản đồ để xuất.");
-      return { ...query, only: "qmapSvg", maps: { quality: pic } };
-    });
+    exp.exportWithParams("qmapSvg", async () => ({ ...query, only: "qmapSvg", maps: { quality: await qualityPicture() } }));
+  };
+  const copyQualityMap = () => {
+    exp.copyPicture("qmapSvg", async () => (await qualityPicture()).png);
   };
   return (
     <>
@@ -415,16 +518,26 @@ export function QualityMapCards({
                 />
               )}
             </PillMenu>
+            {onStyle ? <MapStylePill styleKey="quality" value={style ?? defaultStyle("quality")} onApply={(st) => onStyle("quality", st)} /> : null}
             <ChartExcelButton
               chartId="qmapSvg"
               kind="map"
-              busy={exp.state.busy === "qmapSvg"}
+              busy={exp.state.busy === "qmapSvg" && exp.state.action !== "copy"}
               disabled={exp.state.busy !== null || !map.fields.some((f) => f.available)}
               onClick={exportQualityMap}
             />
+            {canCopyImage ? (
+              <ChartCopyButton
+                chartId="qmapSvg"
+                busy={exp.state.busy === "qmapSvg" && exp.state.action === "copy"}
+                disabled={exp.state.busy !== null || !map.fields.some((f) => f.available)}
+                onClick={copyQualityMap}
+              />
+            ) : null}
           </MapAside>
         }
       >
+        {drill ? <DrillBar drill={drill} steps={steps} query={query} update={update} /> : null}
         <MapBody shapes={shapes} error={error}>
           {(s) => (
             <MapView
@@ -451,7 +564,7 @@ export function QualityMapCards({
             />
           )}
         </MapBody>
-        <MapLegend items={qualityLegend(inFilter.some((f) => !f))} />
+        <MapLegend items={qualityLegend(inFilter.some((f) => !f), paint)} />
         <MapNotes
           notes={[
             `Dữ liệu thô còn sống tại ngày chốt, theo Bộ lọc chung · tháng đánh giá ${monthLabel(map.latest)}`,

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Head.Data;
 using Head.Domain.Tables;
 using Head.Engine.Geo;
+using Head.Engine.Columns;
 using Head.Engine.Intake;
 using Head.Engine.Tiers;
 using Head.Import;
@@ -34,7 +35,7 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
     private readonly TimeProvider time = clock ?? TimeProvider.System;
 
     public bool Handles(string method) =>
-        method.StartsWith("tier.", StringComparison.Ordinal) || method.StartsWith("data.", StringComparison.Ordinal);
+        method.StartsWith("columns.saved.", StringComparison.Ordinal) || method.StartsWith("tier.", StringComparison.Ordinal) || method.StartsWith("data.", StringComparison.Ordinal);
 
     public JsonNode? Invoke(string method, JsonNode? p)
     {
@@ -47,6 +48,11 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
                 "tier.get" => TierJson(ReadTier()),
                 "tier.set" => SetTier(p),
                 "data.list" => List(),
+                "data.importCancel" => CancelMapping(p),
+                "data.columns" => BeginColumns(p).Compute(),
+                "data.setColumns" => SetColumns(p),
+                "columns.saved.list" => SavedColumns(),
+                "columns.saved.remove" => RemoveSavedColumns(p),
                 "data.remove" => Remove(p?["id"]?.GetValue<long>() ?? throw new BridgeException("invalid_params", "Thiếu tham số id.")),
                 "data.removeAll" => RemoveAll(Required(p, "kind")),
                 _ => throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}"),
@@ -76,8 +82,10 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
         }
     }
 
-    /// <summary>Đọc tệp, nhận diện cột và chạy các bước nạp của HEAD 1.0 để kiểm tra; không ghi gì.</summary>
     public ImportPlan PrepareImport(string kind, string path)
+        => BuildImport(ReadImport(kind, path), []);
+
+    private ImportSource ReadImport(string kind, string path)
     {
         if (kind != DatasetKinds.HivInfo)
         {
@@ -107,19 +115,24 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
         {
             table = SpreadsheetImport.Read(bytes, fileName);
         }
-        catch (SpreadsheetReadException ex)
+        catch (SpreadsheetReadException)
         {
-            throw new BridgeException("file.unreadable", $"Không đọc được tệp: {ex.Message}");
+            throw new BridgeException("file.unreadable", "Không đọc được tệp. Kiểm tra định dạng tệp HIV INFO.");
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or FormatException or System.Xml.XmlException or ArgumentException)
         {
             throw new BridgeException("file.unreadable", "Không đọc được tệp. Cần tệp .xlsx hoặc .csv xuất từ HIV INFO.");
         }
 
+        return new ImportSource(kind, fileName, DatasetStore.Hash(bytes), exportDate, currentYear, table);
+    }
+
+    private static ImportPlan BuildImport(ImportSource source, IReadOnlyList<ColumnAssignment> manual)
+    {
         IntakeResult intake;
         try
         {
-            intake = CaseIntake.Prepare(table, new IntakeOptions(exportDate, currentYear));
+            intake = CaseIntake.Prepare(ManualColumns.Apply(source.Table, manual), new IntakeOptions(source.ExportDate, source.Year, UseTableHeaders: manual.Count != 0));
         }
         catch (IntakeException ex)
         {
@@ -135,9 +148,10 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
             map[key] = value is IReadOnlyList<string> list ? new JsonArray(list.Select(x => (JsonNode?)x).ToArray()) : value.ToString();
         }
 
+        map["manual"] = ManualJson(manual);
         return new ImportPlan(
-            kind, fileName, DatasetStore.Hash(bytes), exportDate, table, map.ToJsonString(),
-            DateWarnings(intake.DateFormatWarnings), intake.DedupedRecords.Count, intake.SecondarySrcs.Count, currentYear, intake);
+            source.Kind, source.Name, source.Hash, source.ExportDate, source.Table, map.ToJsonString(),
+            DateWarnings(intake.DateFormatWarnings), intake.DedupedRecords.Count, intake.SecondarySrcs.Count, source.Year, intake);
     }
 
     /// <summary>Lưu tệp đã kiểm tra làm bộ đang dùng; dòng gốc của bộ cũ cùng loại bị xóa, chỉ giữ thông tin tệp.</summary>
@@ -369,6 +383,11 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
             ["rowCount"] = d.RowCount,
             ["active"] = d.Active,
         };
+
+        if (d.Kind == DatasetKinds.HivInfo && d.ColumnMap is { } map)
+        {
+            json["columnRevision"] = DatasetStore.Hash(System.Text.Encoding.UTF8.GetBytes(map))[..16];
+        }
 
         // Tệp Sổ A6: khoảng ngày tử vong, xã/phường nơi cư trú.
         if (d.Kind == DatasetKinds.A6 && SummaryOf(d) is { } a6)

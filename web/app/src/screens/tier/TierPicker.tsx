@@ -1,6 +1,6 @@
 // Chọn tuyến và địa bàn (concept 3, đã duyệt): thẻ 4 tuyến, địa bàn theo tuyến, tệp HIV INFO đang dùng, nút Vào phân tích.
 // Mở lần đầu sau khi tạo tài khoản, khi chưa có tệp HIV INFO, hoặc khi người dùng đổi tuyến.
-import { COPYRIGHT_NOTICE, DEVELOPER_CREDIT, displayVersion, FULL_NAME } from "../../ui/brand";
+import { displayVersion, FULL_NAME } from "../../ui/brand";
 import { VietnamMap } from "../../ui/VietnamMap";
 import { VN_PROVINCES } from "../../ui/vietnamMapData";
 import { useCallback, useEffect, useState } from "react";
@@ -128,9 +128,7 @@ export function TierPicker({ bridge, status, host, tier, active, onDataChanged, 
             <NavIcon name="shield" size={16} />
             Ngoại tuyến hoàn toàn · dữ liệu không rời khỏi máy
           </span>
-          <span className="font-medium text-on-rail">HEAD {displayVersion(host?.appVersion)}</span>
-          <span className="leading-relaxed">{host?.copyright || COPYRIGHT_NOTICE}</span>
-          <span>{host?.authors ? `Người phát triển: ${host.authors}` : DEVELOPER_CREDIT}</span>
+          <span>HEAD {displayVersion(host?.appVersion)} · © 2026 Cục Phòng bệnh</span>
         </div>
       </aside>
 

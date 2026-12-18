@@ -150,7 +150,7 @@ internal sealed class SessionBridge(SessionManager session)
 
     private JsonNode? GetPreference(string key)
     {
-        if (!SecondPreferences.Contains(key))
+        if (!SecondPreferences.Contains(key) && !MapStyles.Handles(key))
         {
             AllowedValues(key);
         }
@@ -161,6 +161,13 @@ internal sealed class SessionBridge(SessionManager session)
 
     private void SetPreference(string key, string value)
     {
+        // Màu, thang của bản đồ (D11): đối tượng JSON, kiểm ở MapStyles.
+        if (MapStyles.Handles(key))
+        {
+            session.Database.Settings.Set(key, MapStyles.Normalize(key, value).ToJsonString(), DateTimeOffset.UtcNow);
+            return;
+        }
+
         if (SecondPreferences.Contains(key))
         {
             if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds)

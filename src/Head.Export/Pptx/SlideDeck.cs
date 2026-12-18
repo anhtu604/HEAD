@@ -254,12 +254,13 @@ public static partial class SlideDeck
         var slide = new Slide();
         var text = ChartText.Text(title);
         slide.Shapes.Add(new TextBox(0.5, 0.25, 12.3, 0.6, text, text.Length > 78 ? 17 : 22, true, Navy, true));
+        var below = spec?["type"]?.GetValue<string>() == "area" && !string.IsNullOrEmpty(warn);
         if (!string.IsNullOrEmpty(warn))
         {
-            slide.Shapes.Add(new TextBox(0.5, 0.85, 12.3, 0.3, ChartText.Text(warn), 11, true, "9A5A00", true));
+            slide.Shapes.Add(new TextBox(0.5, below ? 6.55 : 0.85, 12.3, 0.3, ChartText.Text(warn), 11, true, "9A5A00", true));
         }
 
-        var y = string.IsNullOrEmpty(warn) ? 1 : 1.18;
+        var y = below || string.IsNullOrEmpty(warn) ? 1 : 1.18;
         var height = string.IsNullOrEmpty(warn) ? 5.75 : 5.55;
         if (image is not null)
         {

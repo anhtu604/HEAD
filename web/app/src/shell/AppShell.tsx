@@ -3,6 +3,7 @@
 // Tình hình dịch, Chất lượng và Vấn đề dùng chung một truy vấn phân tích (bộ lọc, kỳ, ngày chốt); các màn chưa dựng hiện trạng thái trống.
 import { FULL_NAME } from "../ui/brand";
 import { FeedbackButton } from "./Feedback";
+import { HelpPanel } from "../help/HelpPanel";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Bridge } from "../bridge";
 import type { HostInfo } from "../host";
@@ -34,6 +35,9 @@ import { useHmed } from "../work/useHmed";
 import { linkSourceLine, type DeathScope, type PriorityTarget } from "../work/link";
 import { useCascade, useLink } from "../work/useLink";
 import { DEFAULT_MAP_CHOICE, type MapChoice } from "../work/mapPicture";
+import { drillCrumbs, drillPath, drillRoot, drillSteps, drillTier, type DrillStep } from "../work/mapDrill";
+import type { MapDrill } from "../screens/analysis/MapCards";
+import { useMapStyles } from "../work/useMapStyles";
 import type { MapLayer } from "../work/communeMap";
 import { AccountMenu, type AccountAction } from "./AccountMenu";
 import { Settings, type SettingsRequest } from "./Settings";
@@ -63,7 +67,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
   {
     label: "Đối chiếu",
     items: [
-      { id: "link", name: "Ghép nối HMED", icon: "link", tiers: ["XA", "TINH"] },
+      { id: "link", name: "Ghép nối HMED", icon: "link", tiers: ["XA", "TINH", "TW"] },
       { id: "hmed", name: "Phân tích HMED", icon: "pill" },
       { id: "a6", name: "Tử vong A6", icon: "book", tiers: ["XA"] },
     ],
@@ -126,9 +130,15 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   const lock = useCallback(() => void bridge.call("session.lock").catch(() => {}), [bridge]);
   const toggleRail = rail.toggle;
 
-  // Ctrl+B thu gọn hoặc mở thanh điều hướng; Ctrl+L khóa phiên.
+  // F1 mở Hướng dẫn sử dụng ở mục của màn đang xem (D14). Ctrl+B thu gọn hoặc mở thanh điều hướng; Ctrl+L khóa phiên.
+  const [helpOpen, setHelpOpen] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F1" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        setHelpOpen(true);
+        return;
+      }
       if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
       const key = e.key.toLowerCase();
       if (key === "b") {
@@ -149,8 +159,10 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   const current = items.find((i) => i.id === chosen) ?? items[0]!;
   const screen = current.id;
   const badge = tierBadge(tier);
-  const activeId = data.datasets.find((d) => d.kind === "hivinfo" && d.active)?.id ?? null;
-  const analysis = useAnalysis(bridge, activeId);
+  const activeHiv = data.datasets.find((d) => d.kind === "hivinfo" && d.active);
+  const activeId = activeHiv?.id ?? null;
+  const columnRevision = activeHiv?.columnRevision;
+  const analysis = useAnalysis(bridge, activeId, columnRevision);
   // Tập tệp HMED đang dùng: đổi tệp thì phân tích lại từ đầu. Chỉ chạy khi đang mở màn Phân tích HMED.
   const hmedFiles = data.datasets
     .filter((d) => d.kind === "hmed" && d.active)
@@ -162,7 +174,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   // của HIV INFO là ngày chốt đang chọn ở các màn phân tích (như HEAD 1.0).
   const a6List = data.datasets.filter((d) => d.kind === "a6" && d.active);
   const linkScreen = screen === "link" || screen === "a6";
-  const linkKey = [activeId, hmedFiles, a6List.map((d) => d.id).sort((a, b) => a - b).join(","), tier.id, tier.areaLabel].join("|");
+  const linkKey = [activeId, columnRevision, hmedFiles, a6List.map((d) => d.id).sort((a, b) => a - b).join(","), tier.id, tier.areaLabel].join("|");
   const dataCutoff = analysis.query.cutoff ?? "";
   const link = useLink(bridge, linkKey, linkScreen && activeId !== null, dataCutoff);
   const cascade = useCascade(bridge, screen === "link" ? link.result : null, link.query, dataCutoff);
@@ -239,6 +251,21 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
       })
       .catch(() => {});
   }, [bridge]);
+  // Tầng của bản đồ ở tuyến Trung ương, Viện (D10): giữ ở đây nên còn khi đổi màn; đổi tệp hoặc tuyến thì về gốc.
+  const [drillList, setDrillList] = useState<DrillStep[]>([]);
+  useEffect(() => setDrillList([]), [activeId, columnRevision, tier.id, tier.areaLabel]);
+  const drill = useMemo<MapDrill | undefined>(
+    () => (drillTier(tier.id) ? { root: drillRoot(tier.id, tier.areaLabel), steps: drillList, setSteps: setDrillList } : undefined),
+    [tier.id, tier.areaLabel, drillList],
+  );
+  // Màu, thang của bản đồ theo tài khoản (D11).
+  const mapStyles = useMapStyles(bridge);
+  const reportMapChoice = useMemo<MapChoice>(() => {
+    const provinces = analysis.result?.map.epi?.provinces;
+    const styled = { ...mapChoice, styles: mapStyles.styles };
+    if (!drill || !provinces) return styled;
+    return { ...styled, path: drillPath(drillCrumbs(drill.root, drillSteps(drill.steps, analysis.query.filter, provinces))) };
+  }, [drill, mapChoice, analysis.result, analysis.query.filter, mapStyles.styles]);
   const setMapLayer = useCallback(
     (layer: MapLayer) => {
       setMapChoice((c) => ({ ...c, layer }));
@@ -355,7 +382,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
         </nav>
         {/* Chân thanh điều hướng: nút Góp ý, và tên đầy đủ khi mở rộng (chữ HEAD và biểu tượng đã ở thanh tiêu đề). */}
         <div className={`mt-auto flex flex-col pt-6 ${rail.wide ? "" : "items-center"}`}>
-          <FeedbackButton bridge={bridge} wide={rail.wide} />
+          <FeedbackButton bridge={bridge} wide={rail.wide} onHelp={() => setHelpOpen(true)} />
         </div>
         {rail.wide ? (
           <div className="px-3 pt-3 text-caption leading-snug whitespace-nowrap text-on-rail-dim">
@@ -509,11 +536,15 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   onShowLabels={chartLabels.set}
                   layer={mapChoice.layer}
                   onLayer={setMapLayer}
+                  drill={drill}
+                  styles={mapStyles.styles}
+                  onStyle={mapStyles.set}
+                  canCopyImage={host?.clipboardImage === true}
                 />
               ) : screen === "issues" ? (
                 <Issues bridge={bridge} tier={tier} query={analysis.query} onPhcrChanged={analysis.refresh} />
               ) : screen === "reports" ? (
-                <Reports bridge={bridge} result={result} query={analysis.query} mapChoice={mapChoice} />
+                <Reports bridge={bridge} result={result} query={analysis.query} mapChoice={reportMapChoice} />
               ) : (
                 <Quality
                   bridge={bridge}
@@ -526,6 +557,10 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   onMapField={(quality) => setMapChoice((c) => ({ ...c, quality }))}
                   layer={mapChoice.layer}
                   onLayer={setMapLayer}
+                  drill={drill}
+                  styles={mapStyles.styles}
+                  onStyle={mapStyles.set}
+                  canCopyImage={host?.clipboardImage === true}
                 />
               )
             ) : null}
@@ -546,6 +581,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
         />
       ) : null}
       <UpdateNotices bridge={bridge} />
+      {helpOpen ? <HelpPanel tier={tier.id} screen={screen} onClose={() => setHelpOpen(false)} /> : null}
     </div>
   );
 }

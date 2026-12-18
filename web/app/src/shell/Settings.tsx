@@ -1,3 +1,4 @@
+import { SavedColumnMappings } from "../work/ColumnMapping";
 // Cài đặt (concept 9): phần đã có lõi C# — giao diện, tự khóa, tài khoản, mã khôi phục, cập nhật (concept CapNhat), đặt lại
 // ứng dụng. Số nhập tay và cấu hình được thêm khi có phần lõi tương ứng.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -114,6 +115,8 @@ export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged
           <Button onClick={onChangeTier}>Đổi tuyến</Button>
         </Row>
       </Card>
+
+      <SavedColumnMappings bridge={bridge} />
 
       <Card title="Dữ liệu">
         <Switch

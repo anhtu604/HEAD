@@ -49,9 +49,13 @@ describe("bộ lọc", () => {
       "aids",
       "diagnosisFacility",
       "treatmentFacility",
+      "screeningFacility",
+      "screeningProvince",
     ]);
     expect(ADVANCED_FILTERS.find((f) => f.key === "diagnosisFacility")?.searchAlways).toBe(true);
     expect(ADVANCED_FILTERS.find((f) => f.key === "treatmentFacility")?.searchAlways).toBe(true);
+    expect(ADVANCED_FILTERS.find((f) => f.key === "screeningFacility")?.searchAlways).toBe(true);
+    expect(ADVANCED_FILTERS.find((f) => f.key === "screeningProvince")?.searchAlways).toBe(true);
     expect(activeAdvancedFilterCount({ sex: ["Nam"], route: ["Tình dục"], ethnicity: ["Kinh"] })).toBe(2);
 
     const ethOpts = [

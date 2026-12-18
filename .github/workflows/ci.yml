@@ -22,13 +22,13 @@ jobs:
         os: [windows-latest, macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -133,7 +133,7 @@ jobs:
 
       - name: Lưu kết quả thử vỏ
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: shell-smoke-${{ matrix.os }}
           path: ${{ runner.temp }}/shell-smoke/
@@ -143,9 +143,9 @@ jobs:
     name: Oracle HEAD 1.0
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
@@ -166,7 +166,7 @@ jobs:
             if (strip(a) !== strip(b)) { console.error("Bản ghi từ .xlsx và .csv khác nhau"); process.exit(1); }
           '
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: oracle-json
           path: oracle/out/*.oracle.json

@@ -57,9 +57,10 @@ public sealed record IntakeResult(
 /// Báo bước đang chạy cho chỉ báo khi mở dữ liệu: <c>check</c> khi gộp trùng, nghi trùng, trùng CCCD đã xong (chuẩn hóa, 15 cờ
 /// chạy đồng thời và còn đang chạy). Không đổi kết quả.
 /// </param>
+/// <param name="UseTableHeaders">Bảng đã ghép tay nhận diện theo tiêu đề, kể cả khi ô đầu tiên trống.</param>
 public sealed record IntakeOptions(
     DateOnly ExportDate, int CurrentYear, bool KeepSecondary = false, CommuneLookup? Communes = null, Action<string>? Progress = null,
-    DedupDecisions? Decisions = null);
+    DedupDecisions? Decisions = null, bool UseTableHeaders = false);
 
 /// <summary>
 /// Các bước đầu của hàm <c>Bi</c> trong HEAD 1.0: nhận diện cột, kiểm tra cột bắt buộc, loại ca phụ, cảnh báo định dạng
@@ -86,7 +87,7 @@ public static class CaseIntake
         }
 
         var first = table.Rows[0];
-        var cols = table.Columns.Where((_, i) => first.Has(i)).ToArray();
+        var cols = options.UseTableHeaders ? table.Columns.ToArray() : table.Columns.Where((_, i) => first.Has(i)).ToArray();
         var map = ColumnMap.Detect(cols);
         if (map.Province.Length == 0)
         {

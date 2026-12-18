@@ -10,6 +10,7 @@ import { createMockDedup } from "./mockDedup";
 import { checkHmedPictures, mockHmed } from "./mockHmed";
 import type { HmedQuery } from "../work/hmed";
 import { mockIssues } from "./mockIssues";
+import { MAP_STYLE_KEYS, mapStylePref, styleError, type MapStyle } from "../work/mapStyle";
 import { mockCascade, mockLink, mockLinkRows } from "./mockLink";
 import { LINK_EXPORTS, type LinkExportKind } from "../work/link";
 import { checkMapPictures, mockExport, mockReports, mockTt07 } from "./mockReports";
@@ -100,6 +101,7 @@ export function mockTransport(): Transport {
   const kvpnStore: Record<string, KvpnInputs> = {};
   const tt07Store: Record<string, Tt07Options> = {};
   const tt07HeaderStore: Record<string, Nd30Header> = {};
+  const estimates = new Map<string, number>();
   const popOverrides = new Map<string, number>();
   let phcr: PhcrParams = { minExcess: 2, sdMode: "sample", evalMonth: "", minMonthlyByProvince: {} };
   const datasets: MockDataset[] = [];
@@ -188,7 +190,11 @@ export function mockTransport(): Transport {
     recordIdentifiedExport("dedupList", 57, { id: "TINH", shortLabel: "Tuyến tỉnh" }, "2026-12-16T03:15:00.000Z");
     recordIdentifiedExport("qualityList", 124, { id: "TW", shortLabel: "Tuyến Trung ương" }, "2026-12-17T02:40:00.000Z");
     // ?tier=TW: tuyến Trung ương (xem và xuất danh sách định danh theo LECH-22).
-    if (params.get("tier") === "TW") tier = tierJson("TW", { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: null });
+    // Ghép nối ở tuyến Trung ương (D02): thêm một tệp HMED của tỉnh khác để có HMED nhiều tỉnh.
+    if (params.get("tier") === "TW") {
+      tier = tierJson("TW", { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: null });
+      addHmed("HMED_BinhLam_T11.xlsx", "2026-11-28", 3105, { facilities: ["PKNT Giả định Bình Lâm 1"], provinces: ["Tỉnh Bình Lâm"], maxVisitDate: "2026-11-26" }, "2026-12-01T01:25:00.000Z");
+    }
     // ?tier=VIEN: tuyến Viện (bị chặn danh sách định danh).
     if (params.get("tier") === "VIEN") tier = tierJson("VIEN", { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: "IPHCM" });
     // ?tier=XA: tuyến xã, có sẵn hai tệp Sổ A6 (màn Tử vong A6).
@@ -244,7 +250,7 @@ export function mockTransport(): Transport {
 
   const methods: Record<string, (p: Record<string, unknown>) => unknown> = {
     "host.info": () => ({
-      appVersion: "2.0.2",
+      appVersion: "2.0.3",
       copyright: COPYRIGHT_NOTICE,
       authors: "Vương Đình Anh Tú",
       runtime: "trình duyệt (máy chủ giả)",
@@ -254,6 +260,7 @@ export function mockTransport(): Transport {
       escapeProbe: null,
       selfCheck: false,
       frame: "custom",
+      clipboardImage: true,
     }),
     // Cửa sổ giả: trình duyệt không thu nhỏ, kéo được; chỉ đổi trạng thái phóng to để xem nút.
     "window.state": () => ({ frame: "custom", maximized, active: true }),
@@ -349,6 +356,20 @@ export function mockTransport(): Transport {
       if (key === "ui.chartLabels" && p.value !== "on" && p.value !== "off") {
         throw new SessionError("invalid_params", `Giá trị không hợp lệ cho ${key}.`);
       }
+      // Màu, thang của bản đồ (D11): chuỗi JSON, kiểm như C# (MapStyles.Normalize); lưu và trả về đối tượng.
+      const styleKey = MAP_STYLE_KEYS.find((k) => mapStylePref(k) === key);
+      if (styleKey) {
+        let style: MapStyle;
+        try {
+          style = JSON.parse(String(p.value)) as MapStyle;
+        } catch {
+          throw new SessionError("invalid_params", `Giá trị không hợp lệ cho ${key}.`);
+        }
+        const error = style && Array.isArray(style.thresholds) ? styleError(styleKey, style) : "Giá trị không hợp lệ.";
+        if (error) throw new SessionError("invalid_params", error);
+        prefs.set(key, { palette: style.palette, method: style.method, levels: style.levels, thresholds: style.thresholds });
+        return null;
+      }
       prefs.set(key, p.value);
       return null;
     },
@@ -401,7 +422,7 @@ export function mockTransport(): Transport {
       const t = tier as { id: string; area: Record<string, string | null> } | null;
       const missingParam = params.get("missing") ?? "";
       const missingCols = new Set(missingParam.split(",").map((s) => s.trim()).filter(Boolean));
-      const r = mockAnalysis(p as Partial<AnalysisQuery>, t, d, kvpnStore[t?.id ?? ""], missingCols, popOverrides, phcr);
+      const r = mockAnalysis(p as Partial<AnalysisQuery>, t, d, kvpnStore[t?.id ?? ""], missingCols, popOverrides, phcr, estimates);
       return { ...r, quality: dedup.quality(r.quality, prefs.get("analysis.keepSecondary") === "on") };
     },
     "analysis.dedupGroups": (p) => {
@@ -455,6 +476,12 @@ export function mockTransport(): Transport {
     "app.copyText": (p) => {
       requireOpen();
       void navigator.clipboard?.writeText(String(p.text ?? "")).catch(() => {});
+      return { copied: true };
+    },
+    "app.copyImage": (p) => {
+      requireOpen();
+      const png = typeof p.png === "string" ? p.png : "";
+      if (!png.startsWith("iVBORw0KGgo")) throw new SessionError("invalid_params", "Ảnh chép không phải PNG.");
       return { copied: true };
     },
     "analysis.exportReport": () => {
@@ -556,6 +583,13 @@ export function mockTransport(): Transport {
       kvpnStore[t.id] = values;
       return values;
     },
+    "analysis.estimateSet": (p) => {
+      requireOpen();
+      const key = String(p.key);
+      if (p.value === null) estimates.delete(key);
+      else estimates.set(key, Number(p.value));
+      return { key, value: p.value };
+    },
     "analysis.populationSet": (p) => {
       requireOpen();
       const key = typeof p.key === "string" ? p.key : "";
@@ -592,7 +626,7 @@ export function mockTransport(): Transport {
     "link.run": (p) => {
       requireOpen();
       const t = tier as { id: string } | null;
-      if (!t || (t.id !== "XA" && t.id !== "TINH")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã và tuyến tỉnh.");
+      if (!t || (t.id !== "XA" && t.id !== "TINH" && t.id !== "TW")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã, tuyến tỉnh và tuyến Trung ương.");
       const hmedFiles = datasets.filter((d) => d.kind === "hmed" && d.active).length;
       const a6Files = t.id === "XA" ? datasets.filter((d) => d.kind === "a6" && d.active).length : 0;
       if (hmedFiles === 0 && a6Files === 0) throw new SessionError("link.noSource", t.id === "XA" ? "Chưa có tệp HMED hoặc Sổ A6." : "Chưa có tệp HMED.");
@@ -601,7 +635,7 @@ export function mockTransport(): Transport {
     "link.rows": (p) => {
       requireOpen();
       const t = tier as { id: string } | null;
-      if (!t || (t.id !== "XA" && t.id !== "TINH")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã và tuyến tỉnh.");
+      if (!t || (t.id !== "XA" && t.id !== "TINH" && t.id !== "TW")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã, tuyến tỉnh và tuyến Trung ương.");
       const hmedFiles = datasets.filter((d) => d.kind === "hmed" && d.active).length;
       const a6Files = t.id === "XA" ? datasets.filter((d) => d.kind === "a6" && d.active).length : 0;
       const page = mockLinkRows(t.id, p, hmedFiles, a6Files);
@@ -611,13 +645,13 @@ export function mockTransport(): Transport {
     "link.cascade": (p) => {
       requireOpen();
       const t = tier as { id: string } | null;
-      if (t?.id !== "TINH") throw new SessionError("link.forbidden", "Tuyến xã không tính chuỗi 95-95-95.");
+      if (t?.id !== "TINH" && t?.id !== "TW") throw new SessionError("link.forbidden", "Tuyến xã không tính chuỗi 95-95-95.");
       return mockCascade(p);
     },
     "link.export": (p) => {
       requireOpen();
       const t = tier as { id: string } | null;
-      if (!t || (t.id !== "XA" && t.id !== "TINH")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã và tuyến tỉnh.");
+      if (!t || (t.id !== "XA" && t.id !== "TINH" && t.id !== "TW")) throw new SessionError("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã, tuyến tỉnh và tuyến Trung ương.");
       const kind = String(p.kind ?? "");
       const prefix = LINK_EXPORTS[kind as LinkExportKind]?.prefix;
       if (!prefix) throw new SessionError("link.invalid", "Loại tệp xuất không hợp lệ.");
@@ -658,6 +692,58 @@ export function mockTransport(): Transport {
   };
 
   /** Giả lập hộp thoại chọn tệp và thời gian đọc tệp: trả lời sau gần 1 giây. */
+  const mappingSample = {
+    needsMapping: true, pending: "mock-d13", fileName: "hivinfo_mau_ghep_cot.csv", rows: 120,
+    missing: ["dx"],
+    columns: [
+      { name: "Tỉnh HT", filled: 120, areaShare: 1 },
+      { name: "Xã HT", filled: 118, areaShare: 0.98 },
+      { name: "Ngày lấy mẫu KĐ", filled: 115, dateShare: 0.98 },
+      { name: "Giới tính", filled: 120 },
+      { name: "Năm sinh", filled: 116 },
+      { name: "Nơi sàng lọc", filled: 100 },
+    ],
+    fields: [
+      { key: "province", label: "Tỉnh/TP hiện tại", group: "required", required: true, column: "Tỉnh HT" },
+      { key: "commune", label: "Xã/Phường hiện tại", group: "required", required: true, column: "Xã HT" },
+      { key: "communeCode", label: "Mã Xã/Phường hiện tại", group: "required", required: true, column: "" },
+      { key: "dx", label: "Ngày XNKĐ", group: "required", required: true, column: "" },
+      { key: "sex", label: "Giới", group: "recommended", required: false, column: "Giới tính" },
+      { key: "birth", label: "Năm sinh", group: "recommended", required: false, column: "Năm sinh" },
+      { key: "screeningFacility", label: "Nơi sàng lọc", group: "other", required: false, column: "Nơi sàng lọc" },
+      { key: "screeningProvince", label: "Tỉnh sàng lọc", group: "other", required: false, column: "" },
+    ],
+  };
+  let mappingPending = false;
+  let mappingManual: { column: string; field: string }[] = [];
+  let mappingSaved = false;
+  const mappedImport = () => {
+    addDataset(mappingSample.fileName, "2026-12-18", mappingSample.rows);
+    return { dataset: { ...datasets[0]! }, cases: 120, secondary: 0, warnings: [], appliedManual: mappingManual.length };
+  };
+  methods["data.importMapped"] = p => {
+    requireOpen();
+    if (!mappingPending || p.pending !== mappingSample.pending) throw new SessionError("data.pendingGone", "Tệp đang chờ đã hết hạn.");
+    const assignments = p.manual as typeof mappingManual;
+    if (!p.allowMissingDx && !assignments.some(m => m.field === "dx")) throw new SessionError("invalid_params", "Chưa ghép đủ cột bắt buộc.");
+    mappingPending = false;
+    mappingManual = assignments;
+    mappingSaved = p.save === true;
+    return mappedImport();
+  };
+  methods["data.importCancel"] = () => { mappingPending = false; return { cancelled: true }; };
+  methods["data.columns"] = () => ({ ...mappingSample, pending: undefined, needsMapping: undefined, manual: mappingManual });
+  methods["data.setColumns"] = p => {
+    mappingManual = p.manual as typeof mappingManual;
+    mappingSaved = p.save === true;
+    return { appliedManual: mappingManual.length };
+  };
+  methods["columns.saved.list"] = () => mappingSaved ? [{
+    id: "mock-d13", columns: mappingSample.columns.length, savedAt: "2026-12-18", manual: mappingManual,
+    labels: Object.fromEntries(mappingSample.fields.map(f => [f.key, f.label])),
+  }] : [];
+  methods["columns.saved.remove"] = () => { mappingSaved = false; return { removed: true }; };
+
   const importAsync = (p: Record<string, unknown>): Promise<unknown> =>
     new Promise((resolve, reject) => {
       setTimeout(() => {
@@ -672,6 +758,14 @@ export function mockTransport(): Transport {
             return;
           }
           if (p.kind !== "hivinfo") throw new SessionError("data.unsupported", "Bản này chưa nạp được nguồn dữ liệu này.");
+          if (params.get("import") === "mapping") {
+            if (mappingSaved) resolve({ ...mappedImport(), reusedMapping: true });
+            else {
+              mappingPending = true;
+              resolve(mappingSample);
+            }
+            return;
+          }
           if (params.get("import") === "invalid") throw new SessionError("file.invalid", "Không nhận diện được Tỉnh/TP hiện tại. Cần tệp danh sách ca xuất từ HIV INFO có cột này.");
           const today = new Date();
           const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;

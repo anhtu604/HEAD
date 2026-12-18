@@ -149,6 +149,62 @@ internal sealed class SessionScope
         }
     }
 
+    /// <summary>
+    /// Đọc dữ liệu đã lưu ở luồng nền (D01): mở kết nối chỉ đọc riêng (<see cref="SessionManager.OpenReader"/>), chạy
+    /// <paramref name="read"/>, đóng kết nối ngay. Kiểm tra <paramref name="token"/> trước khi mở, sau khi mở và sau khi đọc;
+    /// phiên khóa giữa chừng (kết nối bị thu hồi) thì ném <c>locked</c>. Lần nạp tệp thu hồi kết nối để đổi chế độ nhật ký:
+    /// khi đó chờ nạp xong rồi đọc lại. Không giữ khóa <c>gate</c> trong lúc mở hay đọc: khóa phiên chờ kết nối đọc đóng.
+    /// </summary>
+    public T Read<T>(SessionToken token, Func<DatabaseReader, T> read)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            EnsureValid(token);
+            DatabaseReader reader;
+            try
+            {
+                reader = session.OpenReader();
+            }
+            catch (SessionException ex)
+            {
+                throw new BridgeException(ex.Code, ex.Message);
+            }
+
+            // Từ lúc mở tới lúc đóng kết nối đọc không gọi tới phiên (EnsureValid cần khóa của SessionManager): khóa phiên giữ khóa
+            // đó trong lúc chờ kết nối đọc đóng. Thẻ phiên kiểm tra lại ngay sau khi đóng.
+            T? result = default;
+            var revoked = false;
+            try
+            {
+                BeforeReadForTesting?.Invoke(reader);
+                result = read(reader);
+                revoked = reader.IsRevoked;
+            }
+            catch (Exception ex) when (reader.IsRevoked && ex is OperationCanceledException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                revoked = true;
+            }
+            finally
+            {
+                reader.Dispose();
+            }
+
+            EnsureValid(token);
+            if (!revoked)
+            {
+                return result!;
+            }
+
+            if (attempt >= 3)
+            {
+                throw new BridgeException("data.busy", "Đang nạp một tệp khác.");
+            }
+        }
+    }
+
+    /// <summary>Chỉ cho kiểm thử: chạy trên luồng nền ngay trước mỗi lần đọc (giả lập lần đọc chậm).</summary>
+    internal Action<DatabaseReader>? BeforeReadForTesting { get; set; }
+
     internal void Register(ISessionCacheSlot slot)
     {
         lock (gate)
@@ -429,6 +485,7 @@ internal static class SessionCoordinator
         AnalysisBridge analysis)
     {
         scope.EnsureValid(token);
+        work.ClearPending(token);
         var paths = pickFiles();
         scope.EnsureValid(token);
 
@@ -463,20 +520,7 @@ internal static class SessionCoordinator
             };
         }
 
-        var hivPlan = work.PrepareImport(kind, paths[0]);
-        scope.EnsureValid(token);
-        return () =>
-        {
-            scope.EnsureValid(token);
-            analysis.Forget();
-            var result = work.CommitImport(hivPlan);
-            if (result["dataset"]?["id"]?.GetValue<long>() is { } datasetId)
-            {
-                analysis.Adopt(token, datasetId, hivPlan.CurrentYear, hivPlan.Intake);
-            }
-
-            return result;
-        };
+        return work.BeginHivImport(token, paths[0], analysis);
     }
 
     private static void TryDeleteFile(string path)

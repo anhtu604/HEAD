@@ -113,6 +113,14 @@ export function useCascade(bridge: Bridge, link: LinkResult | null, query: LinkQ
   const seq = useRef(0);
   const enabled = link?.tier.cascade === true;
 
+  // Tuyến Trung ương: đổi tỉnh tham chiếu thì lọc sẵn chuỗi 95-95-95 theo tỉnh đó ("Toàn quốc": bỏ lọc tỉnh). Tuyến tỉnh giữ
+  // nguyên bộ lọc người dùng chọn.
+  const referenceKey = link?.tier.reference ? (link.tier.provinceKey ?? "") : null;
+  useEffect(() => {
+    if (referenceKey === null) return;
+    setFilters((f) => (f.province === referenceKey && f.residence === "current" ? f : { ...f, residence: "current", province: referenceKey, commune: "" }));
+  }, [referenceKey]);
+
   useEffect(() => {
     if (!enabled || !link) return;
     const mine = ++seq.current;

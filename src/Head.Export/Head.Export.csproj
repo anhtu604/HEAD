@@ -11,6 +11,7 @@
     <EmbeddedResource Include="Pptx\Parts\*.xml" LogicalName="Head.Export.Pptx.Parts.%(Filename)%(Extension)" />
     <!-- Mã chạy (pa) và kiểu (ma) của trang HTML nhúng, chép nguyên văn từ HEAD 1.0 (epi.oracle.json, embedRuntime). -->
     <EmbeddedResource Include="Embed\runtime.js" LogicalName="Head.Export.Embed.runtime.js" />
+    <EmbeddedResource Include="Embed\monthly.js" LogicalName="Head.Export.Embed.monthly.js" />
     <EmbeddedResource Include="Embed\style.css" LogicalName="Head.Export.Embed.style.css" />
   </ItemGroup>
 </Project>

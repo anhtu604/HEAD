@@ -74,7 +74,7 @@ internal static partial class PptxChart
         var pyramid = type == "pyramid";
         var horizontal = pyramid || type == "hbar";
         var percentStack = type is "stack100" or "area100";
-        var stacked = pyramid || percentStack || type is "stack" or "stacked";
+        var stacked = pyramid || percentStack || type is "area" or "stack" or "stacked";
         var pie = type is "pie" or "doughnut";
         var format = pyramid ? PyramidFormat : JsNode.Truthy(spec["pct"]) || percentStack ? PercentFormat : CountFormat;
         var specLabels = JsNode.Items(spec["labels"]);
@@ -108,7 +108,7 @@ internal static partial class PptxChart
         foreach (var item in series)
         {
             var y2 = JsNode.Truthy(JsNode.Get(item, "y2"));
-            var groupType = pie ? type : type == "area100" ? "area" :
+            var groupType = pie ? type : type is "area100" or "area" ? "area" :
                 type == "line" || JsNode.Truthy(JsNode.Get(item, "line")) || y2 ? "line" : "bar";
             var key = y2 ? "secondary" : groupType;
             var group = groups.Find(g => g.Key == key);

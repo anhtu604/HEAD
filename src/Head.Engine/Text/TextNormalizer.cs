@@ -146,6 +146,9 @@ public static partial class TextNormalizer
         return [ToneLast(e), ToneLast(n), ProvinceKey(n)];
     }
 
+    /// <summary>Khóa lưu cách ghép theo bộ tiêu đề. Giữ dấu câu và tiền tố trong tiêu đề.</summary>
+    public static string HeaderSignatureKey(string? text) => WhitespaceRun().Replace(Fold(Clean(text)), " ");
+
     /// <summary><c>xe</c>: khóa tiêu đề cột.</summary>
     public static string HeaderKey(string? s) => KeepAlnum(ProvinceKey(s));
 

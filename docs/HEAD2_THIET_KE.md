@@ -380,6 +380,27 @@ Cấu trúc `keystore.json`:
 - `source_rows.cells` là JSON `{"v":[…],"m":[…]}`: `v` là giá trị ô theo thứ tự cột của `datasets.columns` (null là ô JS null), `m` là chỉ số các cột không có khóa trong đối tượng JS. Đọc lại cho đúng bảng như khi nạp (kiểm thử lưu rồi đọc lại toàn bộ tệp giả của oracle).
 - Nạp tệp mới cùng loại nguồn đặt bộ mới làm bộ đang dùng và xóa dòng gốc của bộ cũ trong cùng transaction; bộ cũ chỉ còn thông tin tệp (tên, ngày xuất, số dòng, thời điểm nạp) để hiện ở mục "Lần nạp trước" (theo concept Nguồn dữ liệu đã duyệt 12/12/2026). Gỡ tệp cũng chỉ xóa dòng gốc và thôi dùng (`DatasetStore.Retire`).
 
+#### 10.4.1. Đọc dữ liệu đã lưu ở luồng nền (D01, 2.0.3)
+
+Đến 2.0.2, bước `begin` của `analysis.*`, `hmed.*`, `link.*` đọc và giải mã toàn bộ dòng gốc trên luồng giao diện (`Datasets.Load`, `LoadDocuments`). Với khoảng 233 nghìn hồ sơ, Windows báo "Not Responding" và các lệnh khác, kể cả `session.unlock`, hết thời gian chờ 30 giây (T1). Từ 2.0.3, bước `begin` chỉ đọc thông tin bộ dữ liệu và thiết lập (vài dòng); dòng gốc được đọc trong phần tính ở luồng nền.
+
+`SqliteConnection` không an toàn khi nhiều luồng dùng chung. Có hai cách: mở một kết nối chỉ đọc riêng cho luồng nền, hoặc khóa tuần tự mọi truy cập vào kết nối chung. **HEAD chọn kết nối chỉ đọc riêng**, vì:
+
+- Khóa tuần tự không gỡ được chỗ treo: luồng giao diện vẫn phải chờ khóa khi cần CSDL (bước `begin` của một lệnh khác, `prefs.get`, ghi nhật ký), tức là vẫn chờ hết lần đọc vài giây. Khóa phiên cũng phải chờ lần đọc xong mới đóng được kết nối.
+- Ở chế độ WAL, kết nối đọc và kết nối ghi chạy song song, không chặn nhau. Kết nối chính vẫn chỉ dùng trên luồng giao diện; luồng nền không bao giờ chạm vào nó.
+
+Cách làm (`DatabaseReaders`, `DatabaseReader` trong `Head.Data`; `SessionManager.OpenReader`; `SessionScope.Read` trong `Head.App`):
+
+- Kết nối đọc mở bằng cùng khóa (DEK đang giữ trong `SessionManager`, chỉ khi phiên mở), cùng tệp `head.db` đã ở chế độ WAL, đặt `PRAGMA query_only = ON`. Nó mở ngay trước lần đọc và đóng ngay sau đó, không giữ lâu.
+- `SessionScope.Read` kiểm tra thẻ phiên (`SessionToken`) trước khi mở và ngay sau khi đóng kết nối. Phiên khóa giữa chừng thì ném `locked`: kết quả bị bỏ, không ghi vào bộ nhớ đệm. Từ lúc mở tới lúc đóng kết nối đọc, luồng nền không gọi tới `SessionManager`, vì khóa phiên giữ khóa của nó trong lúc chờ kết nối đọc đóng.
+- Khóa phiên (`HeadDatabase.Dispose`) thu hồi mọi kết nối đọc trước: báo hủy, ngắt câu lệnh đang chạy (`sqlite3_interrupt`), chờ chúng đóng, rồi mới đóng kết nối chính. Vòng đọc kiểm tra lệnh hủy sau mỗi 256 dòng nên dừng gần như ngay. Nhờ vậy kết nối chính là kết nối đóng cuối cùng (SQLite checkpoint và xóa `head.db-wal`), và tệp không còn bị giữ khi đặt lại ứng dụng.
+- Lần ghi lớn khi nạp tệp (`EncryptedDatabase.BulkWrite`) đổi chế độ nhật ký WAL sang DELETE, việc này cần dùng riêng tệp. Đo thử: chỉ cần một kết nối khác đang mở, kể cả khi rảnh, là lệnh đổi chế độ chờ đủ 30 giây rồi lỗi "database is locked". Vì vậy `DatasetStore.Save` và `SaveDocuments` gọi `DatabaseReaders.Exclusive()` trước: thu hồi và chờ các kết nối đọc đóng, không cho mở kết nối mới cho đến khi ghi xong. Lần đọc bị thu hồi theo cách này sẽ đọc lại sau khi nạp xong (tối đa 3 lần).
+- Dòng gốc được đọc và giải mã theo khối 4.096 dòng, lấy thẳng byte UTF-8 của ô (`DatasetStore.ReadTable`), để không giữ cùng lúc cả bộ JSON lẫn bảng đã giải mã. Giá trị lặp lại trong cùng cột dùng chung một chuỗi (§17.2). Hai cách này giảm RAM đỉnh và giảm thời gian GC dừng mọi luồng, kể cả luồng giao diện.
+- Chính sách bảo mật không đổi: bộ nhớ đệm phân tích vẫn bị xóa khi khóa phiên. Việc giữ bộ đệm qua lần tự khóa là quyết định riêng của người dùng, chưa làm.
+- `WorkBridge.LoadHmedSources` (đọc HMED trên kết nối chính) chỉ được phép thử gọi, không nằm trên đường phân tích, nên giữ nguyên.
+
+Số đo ở §17.2.
+
 ---
 
 ## 11. Tài khoản và phiên làm việc
@@ -515,7 +536,7 @@ Cách chia sẻ: trước mắt chép các component vào `web/ui` kèm ghi chú
 | Vấn đề | Cảnh báo Đỏ/Vàng, PHCR theo xã/tỉnh, tham số PHCR | Mọi tuyến |
 | Báo cáo | 19 bảng, Phụ lục 4 TT07 (Word và Excel, 6 tùy chọn công thức Đ1–Đ6 theo quý/năm), xuất Excel, Word NĐ30, PowerPoint, HTML nhúng, biên bản V29 | Theo `tiers.json` |
 | TT05 | Báo cáo Thông tư 05 | TINH, VIEN, TW |
-| Ghép nối | HIV INFO và HMED, khớp nhiều, đối soát | XA, TINH |
+| Ghép nối | HIV INFO và HMED, khớp nhiều, đối soát | XA, TINH, TW (từ 2.0.3, `LECH-33`) |
 | Tử vong A6 | Đối soát Sổ A6 | XA |
 | Phân tích HMED | Điều trị ARV từ các tệp HMED (§12.14); HEAD 1.0 không phân biệt đầy đủ, tổng hợp | Mọi tuyến |
 | Cài đặt | Giao diện, thời gian tự khóa, nhật ký xuất dữ liệu định danh, đổi mật khẩu, mã khôi phục, kiểm tra cập nhật, thông tin ứng dụng và bản quyền | Mọi tuyến |
@@ -540,7 +561,7 @@ Canvas thiết kế (số liệu minh họa của "Tỉnh An Hòa" giả): bản
 | Phân tích đại diện | Tình hình dịch, Chất lượng dữ liệu | Đã duyệt 12/12/2026 |
 | Các màn còn lại | Vấn đề, Báo cáo, Nguồn dữ liệu, Cài đặt | Đã duyệt 12/12/2026 |
 | Đối chiếu, TT05 | TT05, Ghép nối HMED, Tử vong A6 (vẽ ở tuyến xã), Phân tích HMED, khung trượt danh sách hồ sơ | Đã duyệt 12/12/2026 |
-| Chưa vẽ | Giới thiệu và trợ giúp | Theo khung các màn trên |
+| Trợ giúp | Hướng dẫn sử dụng (khung bên phải, mở từ nút Góp ý hoặc F1) | Dựng ở 2.0.3 (D14, §12.19), theo khung các màn trên |
 
 Quyết định đi kèm:
 
@@ -722,14 +743,90 @@ Theo concept `docs/concept/GhepNoi.dc.html`, `docs/concept/TuVongA6.dc.html` (đ
 | Phần | Tệp | Ghi chú |
 |---|---|---|
 | Cầu nối | `src/Head.App/LinkBridge.cs`, `BridgeHost.Analyze` trong `Program.cs` | `link.run { cutoff?, localProvince?, dataCutoff? }` chạy như việc `link` của bộ xử lý nền HEAD 1.0: hồ sơ HIV INFO sau gộp trùng (toàn bộ tệp, không theo địa bàn) qua `HivLinkRecord.Map`, gộp HMED (dùng lại `HmedBridge`), Sổ A6 đã lưu (tuyến xã, theo thứ tự nạp), rồi `Linker.Link`, `CombinedSet.Build`, `DeathReconciler` (kèm nhóm Mã VN, nhân khẩu), `LinkCheck.Comparisons`, `Cascade.Population` (tuyến tỉnh). Ngày chốt mặc định là ngày khám mới nhất của HMED, không có HMED thì ngày chốt HIV INFO; `dataCutoff` là ngày chốt đang chọn ở các màn phân tích. Kết quả giữ theo tập tệp, tuyến, ngày chốt và tỉnh tham chiếu; bỏ khi khóa phiên. `link.cascade { …, filters, estimate }` tính chuỗi theo bộ lọc (địa bàn hiện tại/thường trú, tỉnh, xã, giới, nhóm tuổi) và số ước tính, kèm lựa chọn bộ lọc. `link.rows { …, list, filter, offset, limit }` trả một trang của một danh sách (từ bước G6, §17.1). Tuyến được kiểm tra ở C#: Viện, Trung ương nhận `link.forbidden`; tuyến xã gọi `link.cascade` cũng vậy. Lỗi khác: `link.noSource` (chưa có HMED, và ở tuyến xã chưa có cả Sổ A6), `link.invalid`, `analysis.noData` |
-| Dữ liệu định danh | `LinkBridge.RunJson`, `LinkBridge.RowsJson` (`LinkBridge.Rows.cs`) | Danh sách (so sánh song song, CMND 9 số, rà soát CCCD, chưa ghép được, tử vong) có họ tên, mã hồ sơ HIV INFO và mã OPC như concept đã duyệt; chỉ trả ở hai tuyến được dùng màn này. `link.run` chỉ trả số tổng và số dòng của từng danh sách theo từng bộ lọc (`counts`), không có trường định danh; các dòng lấy theo trang qua `link.rows` |
+| Dữ liệu định danh | `LinkBridge.RunJson`, `LinkBridge.RowsJson` (`LinkBridge.Rows.cs`) | Danh sách (so sánh song song, CMND 9 số, rà soát CCCD, chưa ghép được, tử vong) có họ tên, mã hồ sơ HIV INFO và mã OPC như concept đã duyệt; chỉ trả ở các tuyến được dùng màn này (xã, tỉnh; Trung ương từ 2.0.3). `link.run` chỉ trả số tổng và số dòng của từng danh sách theo từng bộ lọc (`counts`), không có trường định danh; các dòng lấy theo trang qua `link.rows` |
 | Màn Ghép nối | `web/app/src/screens/analysis/Link.tsx`, `LinkTable.tsx`, `work/link.ts`, `work/useLink.ts`, `AppShell.tsx` | Đầu màn: dòng nguồn, viên Tỉnh tham chiếu (chỉ khi HMED thuộc từ hai tỉnh), viên Ngày chốt. Dải số (có ở cả hai, chỉ HIV INFO, chỉ HMED, khớp nhiều); Việc cần làm ưu tiên (`renderSummary`: rà soát cập nhật tử vong, ca tử vong cần xác minh ở tuyến xã hoặc lệch tử vong HIV INFO – OPC ở tuyến tỉnh, khớp nhiều, lệch trạng thái, rà soát CCCD/CMND, chưa ghép được; bấm để cuộn tới mục, mục tử vong ở tuyến xã mở màn Tử vong A6 đúng phạm vi); tầng ghép (bấm để lọc bảng so sánh); trạng thái quản lý OPC (toàn bộ, đã ghép); chuỗi 95-95-95 và bảng cách tính với bộ lọc, ước tính (tuyến tỉnh); bộ dữ liệu chung và kết nối điều trị; so sánh song song (nút cảnh báo, lọc theo tầng, cờ và đề xuất); đối soát tử vong HIV INFO – OPC (khi không dùng Sổ A6); lệch trạng thái; chưa ghép được; rà soát CCCD/CMND; quy tắc áp dụng. Bảng lấy 50 dòng mỗi lần qua `link.rows` (bộ lọc chạy ở C#), bấm để lấy thêm. Không có HMED (tuyến xã chỉ có Sổ A6): lời nhắn và nút mở Nguồn dữ liệu |
 | Màn Tử vong A6 | `web/app/src/screens/analysis/A6.tsx` | Dùng chung kết quả `link.run`. Sáu số (tử vong HIV INFO, OPC, Sổ A6, khớp ba nguồn, cần xác minh, bỏ trị/mất dấu cần rà soát); lối tắt HIV INFO cần rà soát cập nhật tử vong; ma trận TH1–TH6 (bấm để lọc), việc cần làm theo trường hợp, ghi chú dòng Sổ A6 chưa ghép, khớp nhiều, sau ngày chốt; danh sách rà soát lọc theo phạm vi của HEAD 1.0 thêm "Nguyên nhân cần xem lại" của concept |
 
 Chưa làm ở bước này: nguồn TT05 cho chuỗi 95-95-95 (chờ module TT05). Bốn tệp xuất đối soát: bước G5, §13.8.
 
+**Tuyến Trung ương (D02, 2.0.3, 18/12/2026; `LECH-33`, phương án A của `docs/ke-hoach/2.0.3/T4_GHEP_NOI_TW.md`).** `LinkBridge.Allowed` gồm `XA`, `TINH`, `TW`; tuyến Viện vẫn bị từ chối (`link.forbidden`: "Ghép nối chỉ dùng ở tuyến xã, tuyến tỉnh và tuyến Trung ương."). Sổ A6 và sổ đối soát tử vong A6 vẫn chỉ ở tuyến xã. Mục "Ghép nối HMED" hiện ở tuyến Trung ương (`AppShell.tsx`, `navFor`).
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Tỉnh tham chiếu | `LinkBridge.cs` (`PicksReference`, `National`, `ReferenceChoices`, `TierJson`), `CombinedSet.Build(..., national)` | Mặc định **"Toàn quốc"** = tỉnh tham chiếu trống: không chia trong tỉnh / ngoại tỉnh ở nhóm "Có ở HMED, không có ở HIV INFO" (cột thẩm quyền ghi "Không rõ"), kể cả khi các tệp HMED chỉ thuộc một tỉnh (tuyến tỉnh khi đó lấy tỉnh đó làm tỉnh tham chiếu như HEAD 1.0). Chọn được **một tỉnh** trong `source.provinceChoices`: các tỉnh của HMED (`hmedProvinces`) và của HIV INFO (nơi ở hiện tại, thường trú), gộp theo tên đã chuẩn hóa, xếp theo tiếng Việt; chọn một tỉnh thì kết quả bằng tuyến tỉnh với cùng tỉnh tham chiếu. Nhiều tỉnh một lúc: chưa làm. `tier` của `link.run` thêm `reference`, `national`, `provinceKey` |
+| Chuỗi 95-95-95 | `LinkBridge.ShowsCascade`, `web/app/src/work/useLink.ts` (`useCascade`), `Link.tsx` (`cascadeScope`) | Bật ở tuyến Trung ương. Mẫu số (`Cascade.Population`) là mọi người nhiễm trong HIV INFO đã nạp, không phụ thuộc tỉnh tham chiếu (như tuyến tỉnh), nên ở "Toàn quốc" là toàn bộ dữ liệu đã nạp, mọi tỉnh: hiện kèm ghi chú phạm vi "chỉ là số cả nước khi đã nạp dữ liệu cả nước". Chọn một tỉnh thì giao diện lọc sẵn bộ lọc tỉnh (nơi ở hiện tại) theo `provinceKey`; người dùng đổi được |
+| Xuất định danh | `AnalysisBridge.Reports.cs` (`Exported`) | Ba sổ `reconciliation`, `warnings`, `combined` ở tuyến Trung ương ghi `export.identified` đủ 5 trường như C05 (`tier`, `tierLabel`, `account`, `type`, `rows`); `deaths` bị từ chối |
+| Giao diện | `Link.tsx` (`LocalProvincePill`), `work/link.ts`, `dev/mockLink.ts`, `dev/mockHost.ts` | Viên "Tỉnh tham chiếu" luôn hiện ở tuyến Trung ương, mặc định "Toàn quốc". Ảnh: `docs/ke-hoach/2.0.3/anh/D02_tw_ghep_noi_toan_quoc.png`, `D02_tw_ghep_noi_mot_tinh.png`, `D02_tw_nhat_ky_xuat.png` (dữ liệu giả) |
+
+Kiểm thử: `LinkBridgeTests` (`Trung_uong_links_with_national_or_one_reference_province`, `Trung_uong_national_never_splits_by_reference_province`, `Trung_uong_exports_log_identified_with_five_fields`; tuyến Viện và sổ A6 vẫn bị từ chối), `web/app/src/screens/analysis/link.d02.test.tsx`. Kết quả tuyến xã, tỉnh không đổi: `LinkageParityTests`, `oracle/linkage-probes.cjs` giữ nguyên.
+
 Kiểm thử: `tests/Head.App.Tests/LinkBridgeTests.cs` nạp các tệp HIV INFO, HMED, Sổ A6 giả của `oracle/make-synth-linkage.cjs` qua `WorkBridge` rồi so `link.run`, `link.cascade` với kết quả HEAD 1.0 của cả 9 lượt trong `oracle/out/linkage.oracle.json` (cặp ghép, so sánh song song, bộ dữ liệu chung, kết nối điều trị, đối soát tử vong, 16 bộ lọc chuỗi 95-95-95 mỗi lượt tuyến tỉnh; tệp Sổ A6 lỗi bị từ chối khi nạp với lý do của HEAD 1.0); kiểm tra tuyến, thiếu nguồn, tham số sai, khóa phiên. Cài sáu lỗi thử vào `LinkBridge` (bỏ nhân khẩu tử vong, bỏ tỉnh tham chiếu, sai ngày chốt dữ liệu, bỏ ước tính, đảo thứ tự Sổ A6, sai ngày chốt mặc định): kiểm thử bắt cả sáu. `web/app/src/work/link.test.ts` kiểm các hàm hiển thị (lệch tử vong hai nguồn, phạm vi danh sách, việc cần làm theo tuyến, lọc so sánh, chuỗi 95-95-95, dòng nguồn Sổ A6). Máy chủ giả có `link.run`, `link.rows` (từ bước G6), `link.cascade`, nạp Sổ A6 (`dev/mockLink.ts`; `&data=1&tier=XA` để vào tuyến xã có sẵn Sổ A6). Đã thử trên trình duyệt với máy chủ giả ở tuyến tỉnh và tuyến xã: đủ các mục, lối tắt sang Tử vong A6, nạp thêm Sổ A6 và tệp bị từ chối; không có lỗi.
 
+
+### 12.16. Bản đồ: tầng Trung ương → tỉnh → xã (D10, 2.0.3, 18/12/2026)
+
+Ở tuyến Trung ương và tuyến Viện, trên bản đồ dịch tễ và bản đồ chất lượng có thanh đường dẫn "Toàn quốc › Tỉnh X › Xã Y" (gốc ở tuyến Viện là vùng của Viện) và nút "Lên một tầng". Tuyến xã, tỉnh không có thanh này. Ảnh: `docs/ke-hoach/2.0.3/anh/D10_tang_toan_quoc.png`, `D10_tang_tinh.png` (dữ liệu giả).
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Tầng | `web/app/src/work/mapDrill.ts` | Mỗi tầng là một lần bấm trên bản đồ: bấm tỉnh (lớp tỉnh) đặt Tỉnh/TP của Bộ lọc chung, bấm xã đặt bộ lọc xã (như trước). Ngăn xếp nhớ giá trị bộ lọc trước mỗi lần bấm; "Lên một tầng", hoặc bấm một mục của đường dẫn, trả lại đúng bộ lọc đó (ví dụ ba tỉnh đã chọn trước khi bấm một tỉnh). Bộ lọc đổi ở thanh Bộ lọc thì tầng không còn khớp bị bỏ, và tầng được suy ra lại từ bộ lọc: bản đồ còn một tỉnh thì có tầng tỉnh (lên thì bỏ lọc tỉnh); có lọc xã thì có tầng "Xã đã lọc" |
+| Nhớ khi đổi màn | `shell/AppShell.tsx` | Ngăn xếp giữ ở khung chính, cạnh Bộ lọc chung (dùng chung cho Tình hình dịch, Chất lượng dữ liệu, Báo cáo). Đổi tệp HIV INFO hoặc đổi tuyến thì về gốc |
+| Thẻ bản đồ | `screens/analysis/MapCards.tsx` (`DrillBar`, `usePick`) | Thanh đường dẫn nằm trên bản đồ; mục cuối là tầng đang xem, các mục trước bấm được; nút "Lên một tầng" tắt ở gốc |
+| Ảnh và tệp Excel | `work/mapPicture.ts`, `AnalysisBridge.Charts.cs` (`MapPicture`, `MapSheet`) | Ảnh gửi kèm `layer` (lớp đang vẽ) và `path` (tầng đang xem, tối đa 300 ký tự, không có ký tự điều khiển; sai thì `invalid_params`). Ảnh ghi tầng ở dòng trên chú giải. Trang Excel của bản đồ ghi "Tầng: …" ở đầu dòng ghi chú; ở lớp tỉnh, bảng có một dòng mỗi Tỉnh/TP trong bộ lọc (tiêu đề "Bản đồ chỉ số HIV theo tỉnh/thành phố"), số tính theo Tỉnh/TP của hồ sơ như lớp tỉnh trên màn (`LECH-36`); ở lớp xã và chế độ PHCR, bảng theo xã như trước. Thiếu hai trường (bản cũ) thì như 2.0.2. Màn Báo cáo dùng cùng lớp và tầng (`MapChoice.path`) |
+
+Tập tỉnh của tệp Excel biểu đồ giữ như HEAD 1.0 (chỉ tỉnh có hồ sơ, `DrawsAllProvinces`), kể cả khi bản đồ trên màn ở tuyến Trung ương vẽ đủ 34 tỉnh: bảng lớp tỉnh của tệp chỉ có các tỉnh có hồ sơ. Câu hỏi mở cho chủ dự án (báo cáo đợt 4).
+
+Kiểm thử: `web/app/src/work/mapDrill.test.ts` (tuyến có tầng, khớp và bỏ tầng khi bộ lọc đổi, lên một tầng trả lại bộ lọc cũ), `AnalysisBridgeTests.D10_map_sheet_follows_layer_and_level_being_viewed` (lớp tỉnh theo tỉnh, lớp xã theo xã kèm tầng, bản cũ không đổi, PHCR luôn theo xã, tham số sai bị từ chối).
+
+### 12.17. Bản đồ: tự chỉnh màu và thang đo (D11, 2.0.3, 18/12/2026)
+
+Viên "Màu, thang" cạnh viên Chỉ số của bản đồ dịch tễ và bản đồ chất lượng mở khung chỉnh: bảng màu (4 bảng mỗi bản đồ), cách chia thang (Mặc định, Chia đều, Phân vị, Tự nhập), số mức 4–7, các ngưỡng khi tự nhập; nút "Mặc định" trả về màu và thang như trước. Chế độ Cảnh báo dịch (PHCR) không có viên này: màu đỏ, vàng, xám mang nghĩa nghiệp vụ.
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Kiểu và thang | `web/app/src/work/mapStyle.ts`, `communeMap.ts` (`mapPaint`, `metricFill`, `qualityFill`, `metricLegend`, `qualityLegend`) | Ba kiểu riêng: bản đồ dịch tễ chỉ số đếm ca (`epiCount`), chỉ số tỷ lệ (`epiPercent`), bản đồ chất lượng (`quality`). Kiểu mặc định (cách chia Mặc định, bảng màu đầu) giữ đúng biến màu và thang như HEAD 1.0; kiểu khác là `LECH-37`. Cách chia Mặc định với bảng màu khác: giữ thang 5 mức, đổi màu. Chia đều: tỷ lệ chia 0–100%, đếm ca chia 0 tới số lớn nhất đang vẽ. Phân vị: ngưỡng tại các phân vị của giá trị đang vẽ (trong bộ lọc; đếm ca bỏ số 0 vì 0 ca có màu riêng); ngưỡng trùng được gộp nên có thể ít mức hơn. Tự nhập: ngưỡng dưới của mức 2 trở đi. Nhãn chú giải "<a", "a–<b", "≥c" |
+| Bảng màu | `mapStyle.ts` (`PALETTES`) | Xanh dương, Xanh lá, Cam đỏ, Tím (theo ColorBrewer Blues, Greens, OrRd, Purples), Xanh – vàng – đỏ (mặc định của bản đồ chất lượng). Mã màu cố định, dùng chung cho giao diện sáng, tối và ảnh xuất. Phép thử kiểm: độ sáng giảm dần, hai mức kề nhau có tỷ lệ tương phản ≥ 1,15, mức đậm nhất ≥ 4,5 với nền trắng, ở mọi số mức 4–7 |
+| Lưu theo tài khoản | `SessionBridge.cs`, `MapStyles.cs`, `work/useMapStyles.ts` | `prefs.set` khóa `ui.mapStyle.epiCount`, `ui.mapStyle.epiPercent`, `ui.mapStyle.quality` với chuỗi JSON `{ palette, method, levels, thresholds }`, lưu trong CSDL mã hóa của tài khoản. C# kiểm cùng quy tắc với giao diện (`styleError`): bảng màu của bản đồ, cách chia, số mức 4–7; tự nhập thì đủ số mức − 1 ngưỡng không âm (tỷ lệ không quá 100), **tăng dần**; sai thì `invalid_params` kèm lý do |
+| Giao diện | `screens/analysis/MapStylePanel.tsx`, `MapCards.tsx` | Khung chỉnh báo lỗi ngay khi ngưỡng không tăng dần và tắt nút "Áp dụng" |
+| Ảnh xuất | `work/mapPicture.ts` | Ảnh bản đồ (Excel biểu đồ, trình chiếu, màn Báo cáo) vẽ màu và chú giải theo kiểu đã chọn |
+
+Kiểm thử: `web/app/src/work/mapStyle.test.ts` (ngưỡng không tăng dần bị từ chối ở giao diện và máy chủ giả, bảng màu đọc được, chia đều, phân vị, tự nhập, màu và chú giải theo kiểu, mặc định không đổi), `SessionPreferenceTests.D11_*` (lưu theo tài khoản; 12 trường hợp sai bị từ chối, trong đó ngưỡng không tăng dần).
+
+### 12.18. Bản đồ: chép ảnh vào bộ nhớ tạm (D12, 2.0.3, 18/12/2026)
+
+Nút "⧉ Chép ảnh" nằm ngay sau nút "⤓ Excel" của bản đồ dịch tễ và bản đồ chất lượng. Ảnh chép là đúng ảnh gửi kèm tệp Excel (rộng 1800 điểm, nền trắng, cùng chỉ số, lớp, tầng `LECH-36`, màu và thang `LECH-37`), để dán vào Word, PowerPoint, Zalo. Webview **vẫn tắt** quyền dùng bộ nhớ tạm từ JavaScript (`SetJavascriptClipboardAccessEnabled(false)`, §12.7): giao diện gửi ảnh qua cầu nối, C# ghi vào bộ nhớ tạm của hệ điều hành. Chỉ ghi, không đọc bộ nhớ tạm.
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Lệnh cầu nối | `Program.cs` (`app.copyImage { png }`), `ClipboardImage.cs` | `png` là tệp PNG dạng base64. Chỉ khi phiên mở (`locked`); thiếu, không phải PNG, quá 16 MB thì `invalid_params`; hệ điều hành không nhận thì `clipboard.failed` "Không chép được ảnh. Thử lại sau giây lát." |
+| Windows | `ClipboardImage.cs` (user32) | Ghi hai định dạng trong một lần mở: "PNG" (định dạng đăng ký, Office, trình duyệt, Zalo đọc được) và CF_DIB 24 bit (Paint, ứng dụng cũ). CF_DIB dựng bằng bộ giải PNG tối thiểu (`PngImage`: 8 bit, RGB hoặc RGBA, không xen dòng, đúng kiểu ảnh canvas tạo ra); ảnh kiểu khác thì chỉ ghi "PNG" |
+| macOS | `ClipboardImage.cs` (`MacPasteboard`) | NSPasteboard chung, kiểu `public.png`, gọi qua `objc_msgSend`; không ghi tệp tạm |
+| Ubuntu, Linux | `ClipboardImage.cs` | Wayland: `wl-copy --type image/png`; X11: `xclip -selection clipboard -t image/png`. `xsel` (dùng được cho "Chép bảng") không ghi được ảnh |
+| Ẩn nút | `host.info` → `clipboardImage`, `AppShell.tsx` → `canCopyImage` | Nút chỉ hiện khi `clipboardImage` là true. Windows, macOS luôn true. **Linux không có `wl-copy` (Wayland) hay `xclip` (X11) thì ẩn nút**: không có cách ghi ảnh vào bộ nhớ tạm mà không thêm gói hay mở quyền bộ nhớ tạm cho webview. Cài một trong hai gói (`sudo apt install wl-clipboard` hoặc `xclip`) rồi mở lại HEAD thì nút hiện |
+| Giao diện | `ChartExcelButton.tsx` (`ChartCopyButton`, `copyPicture`), `MapCards.tsx` | Dùng chung khóa nút và thanh báo với xuất Excel; xong báo "Đã chép ảnh bản đồ. Dán (Ctrl+V) vào Word, PowerPoint hay tin nhắn.", lỗi báo "Không chép được ảnh: …" |
+
+HEAD 1.0 không có nút này; số liệu và ảnh không đổi nên không có mã LECH. Kiểm thử: `ClipboardImageTests` (giải PNG qua cả năm bộ lọc, RGB và RGBA; từ chối PNG không giải được; CF_DIB dòng dưới lên, BGR, trộn nền trắng; từ chối tệp không phải PNG, quá lớn; ghi thật qua `xclip` rồi đọc lại đúng từng byte khi máy có X11 và `xclip`), `web/app/src/screens/analysis/copyImage.d12.test.tsx`. Đã thử trên Ubuntu X11 (Xvfb, `xclip`); Windows, macOS chưa thử trên máy thật.
+
+### 12.19. Hướng dẫn sử dụng và phiên bản 2.0.3 (D14, 18/12/2026)
+
+Hộp thoại của nút Góp ý có thêm nút "Hướng dẫn sử dụng". Phím F1 ở mọi màn sau khi mở khóa cũng mở hướng dẫn. Hướng dẫn mở dạng khung bên phải, cùng kiểu khung trượt danh sách hồ sơ, và nhảy tới mục của màn đang xem. Nội dung là chữ tĩnh trong gói giao diện: không gọi cầu nối, không cần mạng, không có dữ liệu thật hay ảnh có định danh.
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Nội dung | `web/app/src/help/helpContent.ts` | Khung mục lấy từ HEAD 1.0 (`legacy/src/modules/help/help.js`, `tips.js`; không sửa `legacy/`), viết lại cho 2.0.3. Có 15 mục: Giới thiệu, Bắt đầu nhanh, Chuẩn bị dữ liệu, Bộ lọc chung và kỳ báo cáo, Tình hình dịch, Bản đồ và PHCR, Chất lượng dữ liệu, Báo cáo, Ghép nối, Phân tích HMED, Thông tư 05, Tử vong A6, An toàn dữ liệu, Xử lý sự cố, Phiên bản. Các mục nói về: định danh ở tuyến Trung ương (`LECH-22`); mẫu query HIV INFO; Phụ lục 4 TT07; PHCR (đỏ, vàng, xám, không đổi màu được); dân số và số ước tính theo địa bàn (`LECH-27`, `LECH-34`); 95-95-95; biểu đồ khi kỳ nằm trong một năm (`LECH-35`); ghép nối ở tuyến Trung ương (`LECH-33`); tầng, màu, chép ảnh của bản đồ (D10–D12); xử lý lỗi (nạp lại bộ dữ liệu nạp bằng bản trước 2.0.2, cửa sổ chậm khi dữ liệu lớn theo §17.2) |
+| Ẩn theo tuyến | `helpFor(tier)` | Mục hoặc đoạn có `tiers` chỉ hiện ở các tuyến đó, như `data-help-tiers` của HEAD 1.0. Ví dụ: Thông tư 05 ẩn ở tuyến Xã; Tử vong A6 chỉ có ở tuyến Xã; Ghép nối ẩn ở tuyến Viện; thẻ 95-95-95 ẩn ở tuyến Xã; tầng bản đồ chỉ có ở tuyến Viện và Trung ương |
+| Khung | `web/app/src/help/HelpPanel.tsx`, `shell/Feedback.tsx`, `shell/AppShell.tsx` | Mục lục bên trái. Ô tìm không phân biệt dấu. Esc hoặc bấm ra ngoài để đóng |
+| Phiên bản | `Directory.Build.props`, `web/app/package.json`, `ui/brand.ts` | 2.0.3. README bỏ "trợ giúp" khỏi mục "Chưa có" |
+
+Ảnh: `docs/ke-hoach/2.0.3/anh/D14_huong_dan.png` (tuyến Trung ương, dữ liệu giả).
+
+Kiểm thử: `web/app/src/help/help.d14.test.tsx` kiểm năm điều:
+
+- mục và đoạn ẩn đúng theo từng tuyến;
+- có đủ các chủ đề của 2.0.3;
+- nội dung không có dãy số dài (mã ca, CCCD, số điện thoại) và không có địa chỉ thư;
+- khung mở đúng mục của màn, tìm không phân biệt dấu, Esc đóng khung;
+- nút Góp ý mở được hướng dẫn mà không gọi cầu nối.
 ---
 
 ## 13. Xuất tệp (Head.Export)
@@ -866,7 +963,7 @@ Kiểm thử: `LinkExportParityTests` so bảy sổ của oracle (`oracle/linkag
 | Mẫu query HIV INFO 71 cột (`KB-06`, `KB-07`, `KB-08`) | `src/Head.Engine/Columns/ColumnMap.cs`, `Intake/CaseIntake.cs`, `Quality/QualityAggregator.cs` | Mở rộng danh sách nhận diện tên cột không dấu/rút gọn ở cuối mỗi trường (`Tinh HT`, `Tinh TT`, `Xa TT`, `Ngay XNKD`, `Trang Thai NN`, `Ngay ARV đầu tiên`, `Ngay chuyen quan ly`…), thêm `provinceDx` (`Tinh XNKĐ`) và cột `dataEntryDate` riêng (`Ngay nhap lieu`, giữ bí danh `transferSurveillanceDate` khi thiếu); `Ca phụ` ghi mã ca chính (khác rỗng là ca phụ); `Số giấy tờ` ánh xạ vào `cccd` để gộp trùng/kiểm trùng nhưng tắt kiểm tra "Sai định dạng CCCD" |
 | Phễu dữ liệu, Thẻ dân số và báo thiếu cột | `src/Head.Engine/Epi/DataFunnel.cs`, `AnalysisBridge.cs`, `AnalysisBridge.Records.cs`, `Epidemic.tsx`, `RecordsPanel.tsx` | Đếm 6 bước Phễu dữ liệu (`funnel.read`, `secondary`, `dedup`, `missingDx`, `outOfCutoff`, `counted`), bấm mở danh sách định danh (tuyến được phép, ẩn nút xuất Excel); Thẻ dân số (tỷ lệ /100.000 dân, Số xã/phường, Chưa xác định địa bàn); KPI thiếu cột trả cờ thiếu kèm tên cột cần thay vì hiện `0` hoặc `0%` |
 | Bộ nhớ đệm theo thế hệ phiên (`C04 ⚑`) | `src/Head.App/SessionCache.cs`, `AnalysisBridge.cs`, `HmedBridge.cs`, `LinkBridge.cs`, `Program.cs` | Đưa lớp `SessionCache<T>` dùng chung theo thế hệ phiên (thay cách giữ dữ liệu riêng ở `AnalysisBridge`, `HmedBridge`, `LinkBridge`), tự xả toàn bộ bộ nhớ đệm và chốt chặn tác vụ nền/ghi tệp khi phiên bị khóa hoặc đổi thế hệ |
-| Tuyến Trung ương xem/xuất định danh và nhật ký xuất (`LECH-22`) | `src/Head.Engine/Data/tiers.json`, `Head.Data/Stores.cs`, `AnalysisBridge.Reports.cs`, `SessionBridge.cs`, `Settings.tsx` | Bật `TW.allowIdentifiedExports = true` (giữ `VIEN = false`, giữ Ghép nối/A6 chỉ cho `XA`/`TINH`); ghi nhật ký `audit_log` loại `export.identified` gồm 5 trường (thời điểm, tuyến, tài khoản, loại tệp, số dòng; không lưu nội dung hồ sơ hay đường dẫn), xem qua `session.identifiedExports` trong Cài đặt |
+| Tuyến Trung ương xem/xuất định danh và nhật ký xuất (`LECH-22`) | `src/Head.Engine/Data/tiers.json`, `Head.Data/Stores.cs`, `AnalysisBridge.Reports.cs`, `SessionBridge.cs`, `Settings.tsx` | Bật `TW.allowIdentifiedExports = true` (giữ `VIEN = false`, giữ Ghép nối/A6 chỉ cho `XA`/`TINH`; từ 2.0.3 Ghép nối mở cho `TW` theo `LECH-33`); ghi nhật ký `audit_log` loại `export.identified` gồm 5 trường (thời điểm, tuyến, tài khoản, loại tệp, số dòng; không lưu nội dung hồ sơ hay đường dẫn), xem qua `session.identifiedExports` trong Cài đặt |
 | Bộ lọc HTCT và 7 bộ lọc nâng cao | `src/Head.Engine/Filters/FilterOptions.cs`, `CaseFilter.cs`, `AnalysisBridge.cs`, `FilterBar.tsx` | Hiển thị đủ giá trị HTCT thực tế trong tệp (khóa `residence`) và 7 bộ lọc nâng cao (Đường lây, Dân tộc, Tình trạng sống, Trạng thái ARV, AIDS, Nơi phát hiện, Cơ sở điều trị) áp đồng bộ cho màn hình, danh sách và mọi tệp xuất |
 | Dân số nhập tay và bảng so sánh Chất lượng | `src/Head.Engine/Reports/Population.cs`, `AnalysisBridge.Population.cs`, `Epidemic.tsx`, `Quality.tsx` | `analysis.populationSet` lưu/xóa dân số nhập tay theo khóa tập tỉnh (`population.overrides`), nút `↺ Mặc định` trên Thẻ dân số, đồng bộ vào tỷ lệ /100.000 dân ở màn hình, 19 bảng, biểu đồ Excel, NĐ30, trình chiếu và trang nhúng; đưa bảng so sánh khu vực và cả nước lên màn Chất lượng (tuyến `TINH`, `VIEN`, `TW`, ẩn ở `XA`), đồng bộ `analysis.kvpnSet` |
 | PHCR trên bản đồ Tình hình dịch và bảng PHCR trên Vấn đề | `src/Head.Engine/Issues/Phcr.cs`, `src/Head.App/AnalysisBridge.cs`, `MapCards.tsx`, `Issues.tsx`, `work/mapPicture.ts` | Tính trạng thái PHCR theo xã qua `Phcr.EvaluateMap` với 4 mức `Đỏ/Vàng/Xanh/Xám` cho chế độ `Cảnh báo dịch (PHCR)` ngay trên bản đồ Tình hình dịch kèm bộ lọc nhanh; bảng tóm tắt PHCR theo xã/tỉnh trên `Issues.tsx` và bảng 12 cột PHCR khi xuất Biểu đồ Excel |
@@ -1096,6 +1193,69 @@ Mục tiêu đã duyệt (14/12/2026), ghi ở bảng đầu mục 17: ghép 200
 kết quả `link.run` không lớn theo số hồ sơ. Việc có thể làm tiếp nếu cần nhanh hơn: tính khóa ghép của HIV INFO, HMED một lần
 và dùng lại cho hai lần ghép Sổ A6; đo bộ nhớ (760 MB, phần lớn là các tệp gốc nhân bản giữ trong bộ nhớ của công cụ đo).
 
+### 17.2. Đọc dữ liệu đã lưu ở luồng nền (D01, 2.0.3, 18/12/2026)
+
+Đo bằng `dotnet run -c Release --project tools/Head.Bench -- read 250000 3` (`ReadBench.cs`, `Synth71.cs`): 250.000 ca giả theo mẫu query 71 cột (hạt giống 20261218), lưu vào CSDL mã hóa của một tài khoản thử (tệp 1,1 GB), rồi chạy `analysis.run` qua `AnalysisBridge` như `BridgeHost.Analyze`, bộ nhớ đệm trống (như sau lần tự khóa). Luồng chính của lần đo đóng vai luồng giao diện: chạy bước `begin`, rồi gọi `session.status` mỗi 10 mili giây trong lúc luồng nền chạy, rồi chốt và tuần tự hóa JSON. Máy đo: 4 nhân, Ubuntu 24.04, .NET 10.0.16, dùng chung với các việc khác; số đo dao động khoảng 15%.
+
+| Việc | 2.0.2 | 2.0.3 |
+|---|---|---|
+| Đọc và giải mã 250.000 dòng | 7,6–9,5 giây, **trên luồng giao diện** | 7,4–8,4 giây, ở luồng nền (kết nối đọc riêng) |
+| Bước `begin` trên luồng giao diện | gồm cả lần đọc trên | 1 mili giây (35 mili giây ở lượt đầu, gồm dịch JIT) |
+| Chốt và tuần tự hóa kết quả (70 KB) trên luồng giao diện | | 1–2 mili giây |
+| Cả `analysis.run` (đọc, gộp trùng, kiểm tra, tính theo tuyến) | | 16,3–18,9 giây, ở luồng nền |
+| `session.status` trong lúc phân tích | chờ tới khi đọc xong | 1.245–1.469 lần gọi, lần lâu nhất 48–93 mili giây |
+| Độ trễ lớn nhất của luồng giao diện (gồm lúc GC dừng mọi luồng) | 7,6–9,5 giây | 219–334 mili giây; riêng bước đọc 154–224 mili giây |
+| RAM đỉnh của cả `analysis.run` | | 2,1 GB (3,7 GB trước khi dùng chung chuỗi theo cột) |
+
+- Việc của luồng giao diện còn dưới 40 mili giây ở mọi lượt. Phần trễ còn lại là các lần GC dừng mọi luồng (lần dài nhất 191–236 mili giây; khoảng 31 lần GC thế hệ 0, 11 lần thế hệ 1 mỗi lượt), chủ yếu ở bước gộp trùng (`CaseIntake`) và bước đọc. Mục tiêu "dưới 200 mili giây" vì vậy **chưa đạt** ở các lần GC này. Windows chỉ báo "Not Responding" khi cửa sổ không xử lý tin nhắn quá 5 giây, nên lỗi T1 đã hết; giảm tiếp độ trễ do GC là việc riêng (giảm cấp phát ở `CaseIntake`, hoặc chỉnh GC), cần đo lại sau khi làm.
+- Đã thử các nút chỉnh GC (`gcServer=0`, `GCgen0size`, `GCgen0MaxBudget`, `GCHeapAffinitizeMask`): không cải thiện rõ, có nút làm chậm cả lượt; giữ nguyên cấu hình Server GC.
+- Dùng chung chuỗi theo cột (`DatasetStore.ReadTable`): mỗi cột giữ tối đa 2.048 giá trị khác nhau, mỗi giá trị tối đa 64 ký tự. Cột ít giá trị (tỉnh, giới, trạng thái) dùng chung hoàn toàn; cột nhiều giá trị riêng (họ tên, số giấy tờ) đầy bộ nhanh rồi thôi thêm. Bảng đọc được giống hệt bảng đọc theo cách cũ (kiểm thử `StorageRoundTripTests`, `DatabaseReaderTests`).
+
+#### 17.2.1. Thời gian khóa phiên trong lúc đọc nền (D01 bổ sung, 18/12/2026)
+
+`session.lock` không trả về ngay. Nó phải:
+- thu hồi mọi kết nối đọc (`sqlite3_interrupt`, cờ hủy);
+- chờ chúng tự đóng;
+- đóng kết nối chính: SQLite checkpoint rồi xóa tệp WAL, sau đó xóa pool;
+- ghi đè khóa CSDL bằng số 0.
+
+Không chuyển bước nào sang chạy nền, vì khi `session.lock` trả về thì khóa không còn trong bộ nhớ và không còn kết nối nào mở tệp. Số đo từng phần nằm ở `SessionManager.LastLockTimings`; phép thử in số này khi trượt.
+
+Đo bằng một phép thử thăm dò tạm (không gộp vào PR): khóa phiên 40 lần trong lúc có một lần đọc nền, chạy chung với cả bộ phép thử trên máy CI của GitHub (commit `c07a72a`, nhánh đo).
+
+| Máy | Khóa phiên: trung vị / p90 / lớn nhất | Chờ lần đọc dừng | Đóng kết nối đọc | Đóng kết nối chính |
+|---|---|---|---|---|
+| Windows (CI) | 69,5 / 110,8 / 165,5 ms | 0,1–0,3 ms | 0,1–0,2 ms | 52–162 ms |
+| Ubuntu (CI) | 13,0 / 28,0 / 106,0 ms | 0,9–7,7 ms | 0,1 ms | 4–96 ms (lần 96 ms trùng GC dừng 92 ms) |
+| macOS (CI) | 15,2 / 23,9 / 41,4 ms | 0,1–2,1 ms | 0,0–0,2 ms | 0,9–35,5 ms |
+| Ubuntu (máy dev, cả bộ `Head.App.Tests`) | khoảng 3 ms, lớn nhất 12 ms | dưới 2 ms | dưới 1,2 ms | 1–4,5 ms |
+
+- **Phần chậm là đóng kết nối chính** (checkpoint WAL, xóa tệp WAL; trên Windows là thao tác tệp), cộng thêm GC dừng mọi luồng khi các lớp phép thử khác chạy song song. Chờ câu lệnh bị ngắt và `Close` kết nối đọc chỉ dưới 1 ms trong phép thử. Các lần trượt 205–243 ms trước đây trên CI Windows thuộc phần đóng kết nối chính.
+- **Đã rút ở phía kết nối đọc.** Với dữ liệu thật, lần đọc có thể đang giải mã một khối 4.096 dòng, lúc chưa kiểm cờ hủy. `ReadTable` nay cho bước giải mã song song của khối dừng theo cờ hủy (`ParallelOptions.CancellationToken`).
+  - Đo trên bảng giả 120.000 dòng, 60 cột, máy dev: từ lúc thu hồi tới lúc lần đọc dừng, lớn nhất 38,7 ms trước khi sửa (16 lần), 9,3 ms sau khi sửa (32 lần).
+- **Chưa rút phần đóng kết nối chính.** Muốn rút thì phải bỏ checkpoint khi đóng (`SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE`) hoặc đóng ở luồng nền. Cả hai đổi thiết kế §10.4.1: tệp WAL sẽ còn lại sau khi khóa, và tệp vẫn bị giữ khi đặt lại ứng dụng. Vì vậy không làm.
+- **Ngân sách thời gian trong phép thử.** `BackgroundReadTests` dùng hai ngân sách:
+  - 200 ms (`UiBudgetMs`) cho `session.status`, bước `begin` và `analysis.mapShapes`: các lệnh này không chờ luồng nào khác.
+  - 1.000 ms (`LockBudgetMs`) cho `session.lock` và `SessionManager.Lock`, bằng ngân sách của `session.unlock`.
+
+  Windows chỉ báo "Not Responding" sau 5 giây. Phép thử vẫn kiểm điều kiện an toàn: kết nối đọc đã đóng (không hết thời gian chờ 5 giây), và phiên đã khóa ngay khi `session.lock` trả về.
+- **Độ ổn định:** chạy riêng lớp `BackgroundReadTests` 30 lần liên tiếp, chế độ Release, máy dev: 30/30 đạt.
+
+### 17.3. Ghép nối ở tuyến Trung ương (D02, 2.0.3, 18/12/2026)
+
+Đo bằng `dotnet run -c Release --project tools/Head.Bench -- linktw 250000 100000 2` (`LinkTwBench.cs`, `Synth71.cs`): 250.000 ca HIV INFO giả theo mẫu query 71 cột và 100.000 bệnh nhân HMED giả ở 8 tỉnh (8 tệp, khoảng 12.500 bệnh nhân mỗi tệp; 85% lấy định danh từ HIV INFO), hạt giống 20261218, lưu vào CSDL mã hóa. Tuyến Trung ương; mỗi lượt xả bộ nhớ đệm của cả ba màn (như sau lần tự khóa) nên đo đủ: đọc HIV INFO và HMED đã lưu (D01), gộp trùng, gộp HMED, ghép 5 tầng, bộ dữ liệu chung, đối soát, chuỗi 95-95-95. Đo độ trễ luồng giao diện như §17.2 (`session.status` mỗi 10 mili giây trong lúc chạy). Máy đo: 4 nhân, Ubuntu 24.04, .NET 10.
+
+| Lượt | Tổng (luồng nền) | Riêng bước ghép (`elapsedMs`) | `begin` / chốt + JSON | `session.status` lâu nhất | Luồng giao diện bị chặn lâu nhất (gồm GC) | RAM đỉnh |
+|---|---|---|---|---|---|---|
+| 1, "Toàn quốc" (gồm dịch JIT) | 60,2 giây | 33,0 giây | 19 / 0 mili giây | 121 mili giây | 201 mili giây | 3,43 GB |
+| 2, "Toàn quốc" | 61,6 giây | 36,5 giây | 1 / 0 mili giây | 85 mili giây | 198 mili giây | 3,39 GB |
+| 2, một tỉnh | 67,0 giây | 38,8 giây | 1 / 0 mili giây | 91 mili giây | 314 mili giây | 3,38 GB |
+
+- Kết quả: 64.028 cặp, 8.316 nhóm khớp nhiều, 176.769 ca chỉ HIV INFO, 19.477 bệnh nhân chỉ HMED; 8 tỉnh chọn được. Tỉnh tham chiếu không đổi kết quả ghép, chỉ đổi cột thẩm quyền và bộ lọc 95-95-95.
+- Toàn bộ việc nặng ở luồng nền; giao diện vẫn phản hồi (5.100–5.600 lần `session.status` trong lúc chạy). Phần trễ còn lại là các lần GC dừng mọi luồng (lần dài nhất 196–298 mili giây, tổng 5,2–6,7 giây mỗi lượt), như §17.2: mục tiêu dưới 200 mili giây chưa đạt ở lượt chọn một tỉnh.
+- Phần ngoài bước ghép (khoảng 25–28 giây) là đọc và gộp trùng HIV INFO và gộp HMED; khi bộ nhớ đệm còn (không khóa phiên giữa hai lần) chỉ chạy lại bước ghép.
+- RAM đỉnh 3,4 GB với 250.000 × 100.000: cần máy có từ 8 GB RAM cho cỡ dữ liệu toàn quốc này.
+
 ---
 
 ## 18. Bảo mật và quyền riêng tư
@@ -1199,14 +1359,14 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-11 | Kiểm tra XNNM trong "Kiểm tra trước khi kết luận" dùng biểu thức không khớp giá trị "Nhiễm mới", "Nhiễm lâu" | `Gt` |
 | LECH-12 | Biên 12 tháng của `CHUA_ARV` đóng hai đầu, khác các chỉ số 12 tháng khác | `sa` |
 | LECH-13 | Thời gian chuyển GSCB đưa giá trị âm vào nhóm "≤ 7 ngày" | `Re` |
-| LECH-14 | CSV: ô dạng ngày được bộ đọc ngày của V8 hiểu theo tháng/ngày/năm rồi viết lại dạng m/d/yy: "03/04/2026" thành "3/4/26" (4 tháng 3), "2026-04-03" thành "4/3/26", "13/04/2026" giữ nguyên chữ; "1/2" thành năm 2001, "1.2.3" thành ngày | `ki`, SheetJS `fuzzydate` |
+| LECH-14 | CSV: ô dạng ngày được bộ đọc ngày của V8 hiểu theo tháng/ngày/năm rồi viết lại dạng m/d/yy: "03/04/2026" thành "3/4/26" (4 tháng 3), "2026-04-03" thành "4/3/26", "13/04/2026" giữ nguyên chữ; "1/2" thành năm 2001, "1.2.3" thành ngày (**HEAD 2.0.3 xử lý mặc định tại `LECH-38`**, giữ `normalizeDates: false` để đối chiếu oracle) | `ki`, SheetJS `fuzzydate` |
 | LECH-15 | xlsx: vùng đọc theo thẻ `<dimension>` của sheet; vùng khai báo rộng hơn dữ liệu sinh cột "__EMPTY…", hẹp hơn thì mất cột, dòng | SheetJS `sheet_to_json` |
 | LECH-16 | xlsx: ô lỗi `#NULL!` cho giá trị null, các mã lỗi khác cho chữ của mã lỗi; ô lỗi không làm dòng thành dòng có dữ liệu | SheetJS `sheet_to_json` |
 | LECH-17 | xlsx: số định dạng General hiển thị theo SSF: CCCD lưu dạng số thành "1.23457E+11", số lớn thành "1E+21" | SheetJS `safe_format` |
 | LECH-18 | xlsx: một ô lỗi cấu trúc (chỉ số chuỗi dùng chung vượt bảng, công thức mảng thiếu `ref`, công thức dùng chung dời ra trái cột A, thẻ định dạng chữ lạ) làm mất cả sheet, tệp được đọc như không có dòng nào | SheetJS `parse_ws_xml` |
 | LECH-19 | HMED: dò sheet lao tiềm ẩn theo biểu thức `inh\|3hp\|3rh` trên tiêu đề cột, nên "inh" khớp cả chữ "tinh" (ví dụ cột tỉnh) | `extractLatentTbByUuid` (`linkage/engine.js`) |
 | LECH-20 | Hàm so sánh không nhất quán: "Không rõ" trả về 1 cả khi so với chính "Không rõ" (lựa chọn tỉnh, xã của Phân tích HMED), `compareRankedRows` xét riêng ca chuyển đi. Thứ tự các mục "Không rõ" khi đó do từng bước TimSort của V8 quyết định; HEAD 2.0 chép đủ TimSort (`JsArray`) để giữ đúng thứ tự | `cascadeCommunes`, `initFilterControls` (`hmed.js`), `compareRankedRows` |
-| LECH-21 | xlsx: ô ngày định dạng tháng-trước-ngày (mã 14 `m/d/yy`, `mm-dd-yy`, `m/d/yyyy h:mm`…) được SheetJS (`raw: false`) xuất chữ theo tháng/ngày (`1/15/13`), khiến `ViDateParser` báo lỗi hoặc đảo ngày/tháng trên tệp query HIV INFO. **HEAD 2.0 xử lý (duyệt 17/12/2026):** tại `XlsxReader.BuildCell`, nhận diện định dạng tháng-trước-ngày (`Ssf.IsMonthFirstDate`) và đổi chữ sang `dd/mm/yyyy` theo giá trị serial qua `Ssf.FormatDdMmYyyy` (bỏ phần giờ); giữ nguyên định dạng ngày-trước-tháng, ISO `yyyy-mm-dd`, ô chữ, General, `ReadAll` và CSV | SheetJS `safe_format` với định dạng 14 |
+| LECH-21 | xlsx: ô ngày định dạng tháng-trước-ngày (mã 14 `m/d/yy`, `mm-dd-yy`, `m/d/yyyy h:mm`…) được SheetJS (`raw: false`) xuất chữ theo tháng/ngày (`1/15/13`), khiến `ViDateParser` báo lỗi hoặc đảo ngày/tháng trên tệp query HIV INFO. **HEAD 2.0 xử lý (duyệt 17/12/2026):** tại `XlsxReader.BuildCell`, nhận diện định dạng tháng-trước-ngày (`Ssf.IsMonthFirstDate`) và đổi chữ sang `dd/mm/yyyy` theo giá trị serial qua `Ssf.FormatDdMmYyyy` (bỏ phần giờ); giữ nguyên định dạng ngày-trước-tháng, ISO `yyyy-mm-dd`, ô chữ, General, `ReadAll` và CSV (CSV được chuẩn hóa riêng từ 2.0.3 tại `LECH-38`) | SheetJS `safe_format` với định dạng 14 |
 | LECH-22 | Quyền xem và xuất danh sách định danh ở tuyến Trung ương: HEAD 1.0 đặt `tiers.TW.allowIdentifiedExports = false` (ẩn danh sách hồ sơ, che định danh gỡ trùng và cấm xuất tệp định danh ở cả tuyến Viện lẫn Trung ương). **HEAD 2.0 xử lý (phương án A, duyệt 17/12/2026):** bật `tiers.TW.allowIdentifiedExports = true` trong `src/Head.Engine/Data/tiers.json` để tuyến Trung ương xem và xuất danh sách định danh kèm nhật ký xuất định danh trong CSDL mã hóa (`audit_log`, loại `export.identified`, 5 trường: thời điểm, tuyến, tài khoản, loại tệp, số dòng; xem ở Cài đặt); giữ nguyên `tiers.VIEN.allowIdentifiedExports = false` và giữ màn Ghép nối HMED / Sổ A6 chỉ cho tuyến xã và tỉnh | `src/tiers/tiers.json` (`TW.allowIdentifiedExports`) |
 | LECH-23 | Phụ lục 4 áp dụng Khu vực theo địa chỉ đã chọn ở Đ5. Tra theo tên hoặc mã tỉnh/xã, báo thiếu dữ liệu khi không có cột cần thiết. | Phụ lục 4 mới trong HEAD 2.0 |
 | LECH-24 | Bỏ chọn toàn bộ trả tập hồ sơ rỗng cho bộ lọc đang chọn. Đặt lại khôi phục trạng thái Tất cả. | `CheckList`, bộ lọc HIV INFO và HMED |
@@ -1218,6 +1378,14 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-30 | Chỉ chép hoặc xuất Phụ lục 4 khi bản xem trước đã khớp với yêu cầu hiện tại. | Phụ lục 4 mới trong HEAD 2.0 |
 | LECH-31 | Dọn tệp mới ghi nếu thao tác xuất chưa ghi được nhật ký hoặc không thể hoàn tất trên luồng giao diện. | `export.identified` trong HEAD 2.0 |
 | LECH-32 | Báo cáo HMED ghi “0 mục” khi người dùng bỏ chọn toàn bộ theo LECH-24. | Dòng bộ lọc của sổ và trình chiếu HMED |
+| LECH-33 | Ghép nối HMED ở tuyến Trung ương: HEAD 1.0 không có màn Ghép nối ở tuyến này. **HEAD 2.0 (D02, 2.0.3, phương án A của `T4_GHEP_NOI_TW.md`):** mở Ghép nối và chuỗi 95-95-95 cho `TW` (giữ Sổ A6 chỉ ở `XA`, giữ chặn `VIEN`); tỉnh tham chiếu mặc định "Toàn quốc" (trống) và **không** lấy tỉnh duy nhất của các tệp HMED như tuyến tỉnh (`CombinedSet.Build` tham số `national`), nên với HMED một tỉnh, bệnh nhân chỉ có ở HMED ghi thẩm quyền "Không rõ" thay vì "Trong tỉnh"/"Ngoại tỉnh"; chọn một tỉnh thì giống tuyến tỉnh. Ba sổ xuất ghi nhật ký `export.identified` 5 trường. Tuyến xã, tỉnh không đổi (§12.15) | `linkage/` (`buildCombined` lấy tỉnh duy nhất của HMED khi trống tỉnh tham chiếu); `tiers.json` (không có `TW` trong các tuyến dùng Ghép nối) |
+| LECH-34 | Thẻ Chuỗi 95-95-95 ở Tình hình dịch cho Tỉnh, Viện và TW dùng HIV INFO sau gộp trùng, bộ lọc chung và ngày chốt. Số ước tính nhập tay lưu riêng theo địa bàn trong `plhiv.estimates`. Tệp Excel chỉ có số tổng hợp. | HEAD 1.0 chỉ có chuỗi ở Ghép nối. |
+| LECH-35 | Kỳ trong một năm ở cả hai chế độ so sánh hiển thị miền chồng theo tháng cho năm biểu đồ ca mới và tử vong theo tuổi. Ca tử vong thiếu ngày được ghi chú riêng. Ẩn xu hướng năm trùng biểu đồ tháng, xếp hạng xã bằng cột ngang. Áp dụng trên màn hình, Excel, PowerPoint và HTML nhúng. | HEAD 1.0 vẫn vẽ theo năm khi kỳ chỉ có một năm. |
+| LECH-36 | Trang bản đồ của tệp Excel biểu đồ theo lớp và tầng đang xem (D10, 2.0.3): ảnh gửi kèm lớp tỉnh thì bảng một dòng mỗi Tỉnh/TP (tính theo Tỉnh/TP của hồ sơ, gồm hồ sơ chưa ghép được xã) thay vì một dòng mỗi xã; dòng ghi chú bắt đầu bằng "Tầng: Toàn quốc › …" ở tuyến Trung ương, Viện. Lớp xã, chế độ PHCR và bản gửi không có hai trường này giữ như HEAD 1.0 | `chartExcelMap` (luôn theo xã; HEAD 1.0 không có lớp tỉnh, tầng) |
+| LECH-37 | Người dùng tự chọn bảng màu, cách chia thang (chia đều, phân vị, tự nhập) và số mức 4–7 cho bản đồ dịch tễ và bản đồ chất lượng (D11, 2.0.3), lưu theo tài khoản; màn hình, chú giải và ảnh xuất vẽ theo lựa chọn. Kiểu mặc định và chế độ PHCR giữ màu, thang như HEAD 1.0 | `communeMap` (màu và thang cố định) |
+| LECH-38 | CSV: trong `CsvReader.ClassifyCell` (`normalizeDates = true`), ô dạng ngày `yyyy-mm-dd` hoặc khớp `FuzzyDate` được chuẩn hóa sang `dd/mm/yyyy` qua `Ssf.FormatDdMmYyyy` (tương đồng `LECH-21`), còn chuỗi dạng ngày Việt Nam `d/m/y` (`dd/mm/yyyy`, `d-m-yyyy`, `d/m/yy`, kể cả phần giờ) được phân tích chặt theo thứ tự ngày/tháng/năm (`05/06/2013` là 5/6/2013, không đảo thành 6/5); chuỗi có dạng `d/m/y` nhưng sai lịch hoặc đảo tháng/ngày (như `01/15/2013`, `31/02/2024`) được giữ nguyên dạng chữ để `DateColumnCheck` tiếp tục cảnh báo. Tham số `normalizeDates: false` giữ nguyên hành vi `LECH-14` để đối chiếu oracle. | `CsvReader.ClassifyCell` tái hiện `ki` / SheetJS `fuzzydate` (`m/d/yy`) |
+| LECH-39 | Nhận diện nơi sàng lọc, bộ lọc nâng cao và đối chiếu tỉnh sàng lọc – XNKĐ: `ColumnMap` bổ sung bí danh cột sàng lọc (`Noi lay mau`, `Tỉnh NLM`, `Huyện NLM`, `Tinh XNSL`/`ID Tinh XNSL`, `ID Tinh XNKĐ`) nhưng không phát vào `Entries()` để giữ nguyên đối chiếu oracle; bổ sung hai bộ lọc nâng cao `"Nơi sàng lọc"` (`screeningFacility`) và `"Tỉnh sàng lọc"` (`screeningProvince`, ưu tiên `Tỉnh NLM` rồi đến `Tinh XNSL`/`ID Tinh XNSL`); thêm thẻ `"Nơi sàng lọc và nơi xét nghiệm khẳng định"` ở màn Chất lượng dữ liệu đối chiếu các cặp `Tỉnh sàng lọc – Tỉnh XNKĐ` (nêu rõ số và tỷ lệ ca khác tỉnh, tự ẩn không báo lỗi khi tệp thiếu cột). | Chỉ có Bảng 16 (`Nơi lấy máu` cho nhóm lao/nghi AIDS đồng ý làm RTRI); chưa có lọc và bảng đối chiếu tỉnh sàng lọc – XNKĐ |
+| LECH-40 | Tệp HIV INFO thiếu Ngày XNKĐ mở Ghép cột. Người dùng có thể tiếp tục với `allowMissingDx: true`, giữ chỉ số phụ thuộc Ngày XNKĐ trống như HEAD 1.0. | Nạp HIV INFO |
 
 ### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp và chuẩn hóa bản ghi
 

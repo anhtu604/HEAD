@@ -114,7 +114,7 @@ internal sealed partial class AnalysisBridge
     internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p, Tier? tier)
     {
         if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record" or "analysis.issues"
-            or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.populationSet" or "analysis.reports" or "analysis.embedCode"
+            or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.populationSet" or "analysis.estimateSet" or "analysis.reports" or "analysis.embedCode"
             or "analysis.dedupGroups" or "analysis.dedupUndo" or "analysis.tt07" or "analysis.tt07Set"))
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
@@ -168,10 +168,15 @@ internal sealed partial class AnalysisBridge
             });
         }
 
-        if (method == "analysis.populationSet")
+        if (method is "analysis.populationSet" or "analysis.estimateSet")
         {
             // Dân số nhập tay theo khóa tập tỉnh là cài đặt của người dùng: lưu hoặc xóa ngay trên luồng giao diện.
-            var saved = SavePopulation(db, p);
+            var estimate = method == "analysis.estimateSet";
+            if (estimate && !ShowsHivCascade(tier))
+            {
+                throw new BridgeException("invalid_params", "Tuyến này không có chuỗi 95-95-95.");
+            }
+            var saved = SavePopulation(db, p, estimate ? EstimateSetting : PopulationSettingKey);
             return (token, () =>
             {
                 scope.EnsureValid(token);
@@ -218,6 +223,7 @@ internal sealed partial class AnalysisBridge
         {
             Kvpn = ReadKvpn(db, tier),
             PopulationOverrides = ReadPopulationOverrides(db),
+            Estimates = ReadPopulationOverrides(db, EstimateSetting),
         };
         var phcr = ReadPhcr(db);
         var today = Today();
@@ -247,7 +253,7 @@ internal sealed partial class AnalysisBridge
     /// Báo bước đang chạy khi mở dữ liệu (việc, bước) cho chỉ báo của giao diện (sự kiện <c>load.progress</c>, duyệt 15/12/2026,
     /// docs/concept/DangTai.html). Chỉ báo khi thật sự nạp: dùng lại dữ liệu đang giữ thì không báo. Gọi từ luồng nền.
     /// Bước của <c>hivinfo</c>: <c>dedup</c> (gộp trùng), <c>check</c> (chuẩn hóa, 15 lỗi logic), <c>compute</c> (số liệu theo tuyến);
-    /// bước giải mã chạy trên luồng giao diện trước đó, giao diện tự tính từ lúc gửi yêu cầu.
+    /// bước đọc và giải mã dòng gốc chạy ở luồng nền ngay trước <c>dedup</c> (D01), giao diện tự tính từ lúc gửi yêu cầu.
     /// </summary>
     internal Action<string, string>? Progress { get; set; }
 
@@ -259,8 +265,9 @@ internal sealed partial class AnalysisBridge
         Loader(db, token, tier, today, stage);
 
     /// <summary>
-    /// Trên luồng giao diện: tìm bộ HIV INFO đang dùng và (khi chưa có trong bộ nhớ) đọc dòng gốc từ CSDL. Hàm trả về chạy ở
-    /// luồng nền: dùng lại bộ đã nạp cùng tuyến, hoặc kết quả nạp cùng tệp khác tuyến, hoặc chạy các bước nạp. Quyết định gỡ
+    /// Trên luồng giao diện: tìm bộ HIV INFO đang dùng (chỉ đọc thông tin bộ dữ liệu và thiết lập, không đọc dòng gốc). Hàm trả
+    /// về chạy ở luồng nền: dùng lại bộ đã nạp cùng tuyến, hoặc kết quả nạp cùng tệp khác tuyến, hoặc đọc dòng gốc qua kết nối
+    /// đọc riêng (<see cref="SessionScope.Read"/>, D01) rồi chạy các bước nạp. Quyết định gỡ
     /// trùng hoặc thiết lập giữ ca phụ đổi thì nạp lại (so dấu <see cref="DedupSettings.Stamp"/>). Mọi nhánh kiểm tra
     /// <paramref name="token"/> trước khi dùng cache hoặc lưu kết quả mới.
     /// </summary>
@@ -274,13 +281,13 @@ internal sealed partial class AnalysisBridge
         {
             var current = loaded.ValueLocked;
             cached = current is { } l && l.DatasetId == info.Id && l.Year == today.Year && TierScope.Key(l.Tier) == TierScope.Key(tier)
-                && l.Stamp == dedup.Stamp ? l : null;
+                && l.Stamp == dedup.Stamp && l.Info.ColumnMap == info.ColumnMap ? l : null;
             if (cached is null)
             {
                 // Cùng bộ dữ liệu, khác tuyến: giữ kết quả nạp, chỉ tính lại phần theo tuyến. Kết quả nạp lúc nhập tệp không có
                 // quyết định gỡ trùng và không giữ ca phụ.
                 var a = adopted.ValueLocked;
-                reuse = current is { } same && same.DatasetId == info.Id && same.Year == today.Year && same.Stamp == dedup.Stamp ? same.Intake
+                reuse = current is { } same && same.DatasetId == info.Id && same.Year == today.Year && same.Stamp == dedup.Stamp && same.Info.ColumnMap == info.ColumnMap ? same.Intake
                     : a is { } ad && ad.DatasetId == info.Id && ad.Year == today.Year && dedup.Stamp.Length == 0 ? ad.Intake
                     : null;
             }
@@ -291,7 +298,6 @@ internal sealed partial class AnalysisBridge
 
         var decisions = dedup.Decisions(info.Id, key => scope.DedupGroupKey(token, key));
 
-        var table = cached is null && reuse is null ? db.Datasets.Load(info) : null;
         Action<string>? safeStage = stage is null ? null : s =>
         {
             if (scope.IsValid(token))
@@ -311,9 +317,11 @@ internal sealed partial class AnalysisBridge
             var intake = reuse;
             if (intake is null)
             {
+                // D01: đọc và giải mã dòng gốc ở luồng nền, qua kết nối đọc riêng.
+                var table = scope.Read(token, r => r.Datasets.ReadTable(info, r.Revoked));
                 safeStage?.Invoke("dedup");
                 scope.EnsureValid(token);
-                intake = Intake(info, table!, today, safeStage, dedup.KeepSecondary, decisions);
+                intake = Intake(info, table, today, safeStage, dedup.KeepSecondary, decisions);
                 scope.EnsureValid(token);
             }
 
@@ -342,8 +350,10 @@ internal sealed partial class AnalysisBridge
     {
         try
         {
-            return CaseIntake.Prepare(
-                table, new IntakeOptions(ExportDate(info, today), today.Year, keepSecondary, Progress: stage, Decisions: decisions));
+            var manual = WorkBridge.StoredManual(info.ColumnMap);
+            return CaseIntake.Prepare(ManualColumns.Apply(table, manual),
+                new IntakeOptions(ExportDate(info, today), today.Year, keepSecondary, Progress: stage, Decisions: decisions,
+                    UseTableHeaders: manual.Count != 0));
         }
         catch (IntakeException ex)
         {
@@ -411,7 +421,18 @@ internal sealed partial class AnalysisBridge
             records, data.Epi, data.Quality, data.State, intake.SecondaryRecords.Count, today, withBench: tier?.Id == TierIds.Commune);
         var charts = ChartInputsFor(data, request, records, cutoff, period, selection, summary);
         var epi = EpiJson(data, records, summary, selection, period, cutoff, request.PopulationOverrides);
-        epi["charts"] = ScreenChartsJson(EpiCharts.Epidemic(charts), tier, charts.Compare);
+        if (ShowsHivCascade(tier))
+        {
+            var key = epi["populationInfo"]!["key"]!.GetValue<string>();
+            var c = HivCascade(data, records, cutoff ?? today, request, key);
+            epi["cascade"] = new JsonObject
+            {
+                ["key"] = key, ["estimate"] = c.Estimate, ["alive"] = c.AliveHivInfo,
+                ["treated"] = c.Treated, ["suppressed"] = c.Suppressed,
+                ["rates"] = new JsonArray(c.First95, c.Second95, c.Third95),
+            };
+        }
+        epi["charts"] = ScreenChartsJson(EpiCharts.ForReport(charts), tier, charts.Compare);
         epi["compare"] = CompareJson(charts.Kvpn, summary.Epi.Alive, summary.Epi.Dead, request.Kvpn);
 
         return new JsonObject
@@ -1000,6 +1021,7 @@ internal sealed record AnalysisRequest(
     public KvpnInputs Kvpn { get; init; } = new();
 
     /// <summary>Dân số nhập tay theo khóa tập tỉnh (<c>zzPopOv</c>, C# đọc từ cài đặt).</summary>
+    public IReadOnlyDictionary<string, double>? Estimates { get; init; }
     public IReadOnlyDictionary<string, double>? PopulationOverrides { get; init; }
 
     public static AnalysisRequest Parse(JsonNode? p)

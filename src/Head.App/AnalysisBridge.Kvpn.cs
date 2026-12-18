@@ -160,6 +160,7 @@ internal sealed partial class AnalysisBridge
                 continue;
             }
 
+            var monthly = spec["type"]?.GetValue<string>() == "area" || (id == "communeTrend" && spec["type"]?.GetValue<string>() == "hbar");
             var series = new JsonArray();
             foreach (var s in spec["series"]?.AsArray() ?? [])
             {
@@ -169,17 +170,23 @@ internal sealed partial class AnalysisBridge
                     item["labels"] = labels.DeepClone();
                 }
 
+                if (monthly) item["color"] = s?["color"]?.DeepClone();
                 series.Add(item);
             }
 
             o[id] = new JsonObject
             {
-                ["title"] = EpiCharts.Heading(id, tier, compare),
+                ["title"] = monthly ? spec["title"]!.DeepClone() : EpiCharts.Heading(id, tier, compare),
                 ["note"] = spec["periodNote"]?.DeepClone() ?? "",
                 ["empty"] = spec["note"]?.DeepClone() ?? "",
                 ["labels"] = spec["labels"]?.DeepClone() ?? new JsonArray(),
                 ["series"] = series,
             };
+            if (monthly)
+            {
+                o[id]!["kind"] = spec["type"]!.DeepClone();
+                o[id]!["warning"] = spec["warnNote"]?.DeepClone();
+            }
         }
 
         return o;

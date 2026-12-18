@@ -1,3 +1,4 @@
+using Head.Engine.Linkage;
 using System.Text;
 using System.Text.Json.Nodes;
 using Head.App;
@@ -39,6 +40,114 @@ public sealed class AnalysisBridgeTests : IDisposable
     /// BN005 nên bị gộp.
     /// </summary>
     private void ImportSample() => Adopt(false);
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void D04_MonthlyStacksMatchEventsAndExcludeUndatedDeaths(bool full)
+    {
+        var path = Path.Combine(dir.FullName, "monthly.csv");
+        var lines = new List<string> { "Tỉnh HT,Xã HT,Ngày XNKĐ,Giới tính,Năm sinh,Đối tượng,Đường lây,Ngày tử vong,Trạng thái người nhiễm" };
+        var rng = new Random(20261218);
+        string[] risks = ["MSM", "NCMT", "Tình dục khác giới", "Không rõ", "PNMT", "Khác", "Bệnh nhân lao"];
+        for (var m = 1; m <= 12; ++m)
+        {
+            for (var j = 0; j < 12 + rng.Next(12); ++j)
+            {
+                var sex = j % 3 == 0 ? "Không rõ" : j % 2 == 0 ? "Nữ" : "Nam";
+                var death = j == 1 ? $"20/{m:00}/2026" : "";
+                var status = m == 3 && j == 2 ? "Tử vong" : "";
+                lines.Add($"{province.Name},{province.Communes[j % 4].Name},15/{m:00}/2026,{sex},{1980+j},{risks[rng.Next(risks.Length)]},,{death},{status}");
+            }
+        }
+        File.WriteAllLines(path, lines, new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+        var period = new JsonObject { ["y1"] = 2026, ["y2"] = 2026, ["m1"] = 3, ["m2"] = 9, ["full"] = full };
+        var query = new JsonObject { ["period"] = period, ["cutoff"] = "2026-12-31" };
+        var charts = Run(query)["epi"]!["charts"]!.AsObject();
+        Assert.False(charts.ContainsKey("trend"));
+        Assert.NotNull(charts["periodCompare"]);
+        Assert.Equal("hbar", charts["communeTrend"]!["kind"]!.GetValue<string>());
+        Assert.Equal("1 ca tử vong không rõ ngày, không xếp được theo tháng", charts["deadAge"]!["warning"]!.GetValue<string>());
+        string[] ids = ["riskTrend", "riskTrend2", "sexNew", "ageChart", "routeChart", "deadAge"];
+        foreach (var id in ids)
+        {
+            var spec = charts[id]!;
+            Assert.Equal("area", spec["kind"]!.GetValue<string>());
+            Assert.Equal(Enumerable.Range(3, 7).Select(m => $"Tháng {m}"), spec["labels"]!.AsArray().Select(v => v!.GetValue<string>()));
+            var expected = charts["monthlyPeriod"]!["series"]![id == "deadAge" ? 1 : 0]!["data"]!.AsArray();
+            Assert.All(expected, n => Assert.True(n!.GetValue<double>() > 0));
+            for (var i = 0; i < 7; ++i)
+            {
+                Assert.Equal(expected[i]!.GetValue<double>(), spec["series"]!.AsArray().Sum(s => s!["data"]![i]!.GetValue<double>()));
+            }
+        }
+        var last = charts["sexNew"]!["series"]!.AsArray().Last()!;
+        Assert.Equal("Không rõ", last["name"]!.GetValue<string>());
+        Assert.Equal("#c3cad3", last["color"]!.GetValue<string>());
+
+        ExportFile Export(string method) => analysis.BeginExport(method, query, work.CurrentTier())();
+        query["only"] = "riskTrend2";
+        var excel = Export("analysis.exportCharts");
+        Assert.Contains("<c:areaChart><c:grouping val=\"stacked\"", Part(excel, "xl/charts/chart1.xml"));
+        query.Remove("only");
+        var book = Export("analysis.exportCharts");
+        var slides = Export("analysis.exportSlides");
+        foreach (var file in new[] { book, slides })
+        {
+            using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(file.Bytes));
+            var xml = zip.Entries.Where(e => e.FullName.Contains("/charts/chart", StringComparison.Ordinal)
+                && e.FullName.EndsWith(".xml", StringComparison.Ordinal)).Select(e => Part(file, e.FullName)).ToArray();
+            Assert.Equal(6, xml.Count(x => x.Contains("<c:areaChart><c:grouping val=\"stacked\"", StringComparison.Ordinal)));
+            var prefix = file == book ? "xl/worksheets/sheet" : "ppt/slides/slide";
+            Assert.Contains(zip.Entries.Where(e => e.FullName.StartsWith(prefix, StringComparison.Ordinal)),
+                e => Part(file, e.FullName).Contains("1 ca tử vong không rõ ngày, không xếp được theo tháng", StringComparison.Ordinal));
+            Assert.Contains(xml, x => x.Contains("<c:barDir val=\"bar\"", StringComparison.Ordinal));
+        }
+        var html = Export("analysis.exportEmbed");
+        Assert.Contains("không xếp được theo tháng", Encoding.UTF8.GetString(html.Bytes));
+        period["y1"] = 2025;
+        var annual = Run(query)["epi"]!["charts"]!;
+        Assert.NotNull(annual["trend"]);
+        Assert.All(ids, id => Assert.Null(annual[id]!["kind"]));
+    }
+    [Fact]
+    public void D03_HivOnlyUsesFilteredCascadeAndSeparateAreaEstimates()
+    {
+        ImportSample();
+        SetProvinceTier();
+        JsonObject Query(int index) => new()
+        {
+            ["cutoff"] = "2025-10-01",
+            ["filter"] = new JsonObject { ["communeKey"] = new JsonArray(province.Name + "|" + province.Communes[index].Name) },
+        };
+        var query = Query(0);
+        var first = Run(query)["epi"]!["cascade"]!;
+        Assert.Null(first["rates"]![0]);
+        var key = first["key"]!.GetValue<string>();
+        analysis.Begin("analysis.estimateSet", new JsonObject { ["key"] = key, ["value"] = 4 }, work.CurrentTier())();
+        var epi = Run(query)["epi"]!;
+        var c = epi["cascade"]!;
+        Assert.Equal(2, epi["alive"]!.GetValue<int>());
+        var people = Cascade.Population([new() { DxDate = "2024-03-05" }, new() { DxDate = "2025-06-10" }],
+            [], new LinkResult([], [], [], []), null, "2025-10-01", "2025-09-20", null);
+        var expected = Cascade.Compute(people, "2025-10-01", new CascadeFilters(), 4d);
+        Assert.Equal(expected.AliveHivInfo, c["alive"]!.GetValue<double>());
+        Assert.Equal(expected.First95, c["rates"]![0]!.GetValue<double>());
+        Assert.Equal(expected.Treated, c["treated"]!.GetValue<double>());
+        Assert.Equal(expected.Suppressed, c["suppressed"]!.GetValue<double>());
+        Assert.Null(epi["population"]);
+        Assert.Null(Run(Query(1))["epi"]!["cascade"]!["estimate"]);
+        Assert.NotNull(session.Database.Settings.Get("plhiv.estimates"));
+        query["only"] = "cascade";
+        var export = analysis.BeginExport("analysis.exportCharts", query, work.CurrentTier())();
+        Assert.Contains("Ức chế tải lượng virus", Sheet(export, 2));
+        Assert.Contains("barChart", Part(export, "xl/charts/chart1.xml"));
+        work.Invoke("tier.set", new JsonObject { ["id"] = "XA",
+            ["area"] = new JsonObject { ["provinceCode"] = province.Code, ["communeCode"] = province.Communes[0].Code } });
+        Assert.Null(Run()["epi"]!["cascade"]);
+        Assert.Throws<BridgeException>(() => analysis.BeginExport("analysis.exportCharts", query, work.CurrentTier())());
+    }
 
     /// <summary>Nạp tệp mẫu; adopt: chuyển kết quả nạp sang phần phân tích như khi nhập từ giao diện.</summary>
     private void Adopt(bool adopt)
@@ -412,6 +521,78 @@ public sealed class AnalysisBridgeTests : IDisposable
         var one = Run(new JsonObject { ["filter"] = new JsonObject { ["province"] = new JsonArray(province.Name) } })["map"]!;
         Assert.Null(one["epi"]!["byProvince"]);
         Assert.Null(one["quality"]!["byProvince"]);
+    }
+
+    /// <summary>
+    /// D10: ảnh bản đồ gửi kèm lớp và tầng đang xem. Lớp tỉnh: trang Excel theo Tỉnh/TP (một dòng mỗi tỉnh trong bộ lọc), ghi
+    /// tầng ở dòng ghi chú; lớp xã hoặc thiếu trường: bảng theo xã như trước. Lớp, tầng sai kiểu bị từ chối.
+    /// </summary>
+    [Fact]
+    public void D10_map_sheet_follows_layer_and_level_being_viewed()
+    {
+        var other = AreaCatalog.Default.FindProvince("01")!;
+        string[] lines =
+        [
+            "Mã bệnh nhân,Họ và tên,Năm sinh,Giới tính,Tỉnh/TP hiện tại,Xã/Phường hiện tại,Ngày XNKĐ,Ngày tử vong,Đối tượng,Đường lây,Dân tộc,Số CCCD",
+            $"BN001,Nguyễn Văn Thử,1990,Nam,{province.Name},{province.Communes[0].Name},05/03/2024,,,Tình dục khác giới,Kinh,079090000001",
+            $"BN002,Phạm Văn Bịa,2001,Nam,{other.Name},{other.Communes[0].Name},20/09/2025,,,Tình dục khác giới,Kinh,001201000004",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_d10.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+
+        ExportFile Export(string only, JsonObject picture, JsonObject? filter = null) => analysis.BeginExport("analysis.exportCharts", new JsonObject
+        {
+            ["only"] = only,
+            ["maps"] = new JsonObject { [only == "mapSvg" ? "epi" : "quality"] = picture },
+            ["filter"] = filter ?? new JsonObject(),
+        }, work.CurrentTier())();
+        JsonObject Picture(string metric, string? layer, string? at)
+        {
+            var o = new JsonObject { ["metric"] = metric, ["png"] = TinyPng, ["ratio"] = 0.7 };
+            if (layer is not null)
+            {
+                o["layer"] = layer;
+            }
+
+            if (at is not null)
+            {
+                o["path"] = at;
+            }
+
+            return o;
+        }
+
+        // Toàn quốc, lớp tỉnh: một dòng mỗi tỉnh (tập tỉnh của tệp Excel như HEAD 1.0: tỉnh có hồ sơ), không có cột xã.
+        var national = Sheet(Export("mapSvg", Picture("alive", "province", "Toàn quốc")), 2);
+        Assert.Contains("Bản đồ chỉ số HIV theo tỉnh/thành phố", national);
+        Assert.Contains("Tầng: Toàn quốc.", national);
+        Assert.Contains("Bảng theo Tỉnh/TP (2 Tỉnh/TP)", national);
+        Assert.DoesNotContain("Xã/Phường", national);
+        Assert.DoesNotContain(province.Communes[0].Name, national);
+        var quality = Sheet(Export("qmapSvg", Picture("flag", "province", "Toàn quốc")), 2);
+        Assert.Contains("Bảng theo Tỉnh/TP", quality);
+        Assert.DoesNotContain("Xã/Phường", quality);
+
+        // Một tỉnh, lớp xã: bảng theo xã của tỉnh đó, tầng ghi đủ.
+        var one = Sheet(Export("mapSvg", Picture("alive", "commune", $"Toàn quốc › {province.Name}"),
+            new JsonObject { ["province"] = new JsonArray(province.Name) }), 2);
+        Assert.Contains($"Tầng: Toàn quốc › {province.Name}.", one);
+        Assert.Contains("Xã/Phường", one);
+        Assert.Contains(province.Communes[0].Name, one);
+        Assert.DoesNotContain(other.Communes[0].Name, one);
+
+        // Thiếu lớp, tầng: như 2.0.2 (theo xã, không ghi tầng). PHCR luôn theo xã.
+        var old = Sheet(Export("mapSvg", Picture("alive", null, null)), 2);
+        Assert.Contains("Bản đồ chỉ số HIV theo xã/phường", old);
+        Assert.DoesNotContain("Tầng:", old);
+        Assert.Contains("Bản đồ chỉ số HIV theo xã/phường — Cảnh báo dịch", Sheet(Export("mapSvg", Picture("phcr", "province", "Toàn quốc")), 2));
+
+        foreach (var bad in new[] { Picture("alive", "vung", null), Picture("alive", null, ""), Picture("alive", null, "a\nb"), Picture("alive", null, new string('x', 301)) })
+        {
+            Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => Export("mapSvg", bad)).Code);
+        }
     }
 
     private JsonNode Records(JsonObject p) => analysis.Begin("analysis.records", p, work.CurrentTier())()!;
@@ -2115,9 +2296,9 @@ public sealed class AnalysisBridgeTests : IDisposable
     }
 
     [Fact]
-    public void C13_AppVersionAndCopyright_MatchRelease202Spec()
+    public void C13_AppVersionAndCopyright_MatchRelease203Spec()
     {
-        Assert.Equal("2.0.2", BridgeHost.AppVersion.Split('+')[0]);
+        Assert.Equal("2.0.3", BridgeHost.AppVersion.Split('+')[0]);
         Assert.Equal(
             "© 2026 · Bản quyền thuộc Cục Phòng bệnh, với sự tham gia đóng góp của Viện Pasteur Thành phố Hồ Chí Minh, Viện Vệ sinh dịch tễ Trung ương, U.S. CDC tại Việt Nam.",
             BridgeHost.AppCopyright);

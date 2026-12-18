@@ -4,6 +4,7 @@ using System.Security;
 using System.Text;
 using Head.Engine.Intake;
 using Head.Import;
+using Head.Import.Csv;
 using Head.Import.Ssf;
 using Head.Import.Xlsx;
 
@@ -222,10 +223,12 @@ public sealed class ImportDateFormatTests
         var rawSheet = rawWb.Sheets["DATA"];
         Assert.Equal(ToSerial(new(2024, 3, 2)), rawSheet.Cell(1, 2));
 
-        // CSV không bị đụng bởi LECH-21 (giữ nguyên hành vi LECH-14 của CsvReader).
+        // CSV giữ hành vi LECH-14 khi tắt chuẩn hóa (normalizeDates: false); mặc định bật LECH-38 đổi sang dd/mm/yyyy.
         var csvBytes = Encoding.UTF8.GetBytes("Ngay\n03/04/2026\n");
+        var rawCsv = CsvReader.Read(csvBytes, normalizeDates: false);
+        Assert.Equal("3/4/26", rawCsv.Rows[0].Values[0]);
         var csv = SpreadsheetImport.Read(csvBytes, "test.csv");
-        Assert.Equal("3/4/26", csv.Rows[0].Values[0]);
+        Assert.Equal("03/04/2026", csv.Rows[0].Values[0]);
     }
 
     [Theory]
@@ -245,6 +248,66 @@ public sealed class ImportDateFormatTests
         var row = Assert.Single(SpreadsheetImport.Read(xlsx, "ngay-gia.xlsx").Rows);
         Assert.Equal("15/01/2024", row.Values[0]);
         Assert.Equal(row.Values[0], row.Values[1]);
+    }
+
+    [Fact]
+    public void LECH38_CsvDatesNormalizeToDdMmYyyyAndPreserveVietnameseDayFirst()
+    {
+        var csvText = string.Join("\n",
+            "Họ và tên,Năm sinh,Giới tính,Số CCCD,Tỉnh/TP hiện tại,Xã/Phường hiện tại,Cơ sở khẳng định đầu tiên,Ghi chú,Ngày XN khẳng định đầu tiên,Số mẫu",
+            "Nguyễn Văn An,1990,Nam,001085012345,Hà Nội,Ba Đình,Bệnh viện Đa khoa,Không rõ,2013-01-15,41289",
+            "Trần Thị Bình,1990,Nữ,001085012346,Hà Nội,Ba Đình,Bệnh viện Đa khoa,Không rõ,15/01/2013,41289",
+            "Lê Văn Cường,1990,Nam,001085012347,Hà Nội,Ba Đình,Bệnh viện Đa khoa,Không rõ,05/06/2013,41289",
+            "Phạm Thị Dung,1990,Nữ,001085012348,Hà Nội,Ba Đình,Bệnh viện Đa khoa,Không rõ,15-01-2013,41289",
+            "Hoàng Văn Em,1990,Nam,001085012349,Hà Nội,Ba Đình,Bệnh viện Đa khoa,Không rõ,05-06-2013,41289",
+            "Đỗ Thị Hoa,1990,Nữ,001085012350,Hà Nội,Ba Đình,Bệnh viện Đa khoa,Không rõ,5/6/13,41289",
+            "Vũ Văn Khang,1990,Nam,001085012351,Hà Nội,Ba Đình,Bệnh viện Đa khoa,Không rõ,2013-01-15 10:20,41289") + "\n";
+
+        var table = SpreadsheetImport.Read(Encoding.UTF8.GetBytes(csvText), "ca-benh.csv");
+        Assert.Equal(7, table.Rows.Count);
+
+        int Col(string name) => table.Columns.ToList().IndexOf(name);
+        var dxCol = Col("Ngày XN khẳng định đầu tiên");
+        Assert.Equal("15/01/2013", table.Rows[0].Values[dxCol]);
+        Assert.Equal("15/01/2013", table.Rows[1].Values[dxCol]);
+        Assert.Equal("05/06/2013", table.Rows[2].Values[dxCol]);
+        Assert.Equal("15/01/2013", table.Rows[3].Values[dxCol]);
+        Assert.Equal("05/06/2013", table.Rows[4].Values[dxCol]);
+        Assert.Equal("05/06/2013", table.Rows[5].Values[dxCol]);
+        Assert.Equal("15/01/2013", table.Rows[6].Values[dxCol]);
+
+        // Ô chữ thường và ô số giữ nguyên chữ gốc.
+        Assert.Equal("Hà Nội", table.Rows[0].Values[Col("Tỉnh/TP hiện tại")]);
+        Assert.Equal("Bệnh viện Đa khoa", table.Rows[0].Values[Col("Cơ sở khẳng định đầu tiên")]);
+        Assert.Equal("Không rõ", table.Rows[0].Values[Col("Ghi chú")]);
+        Assert.Equal("1990", table.Rows[0].Values[Col("Năm sinh")]);
+        Assert.Equal("41289", table.Rows[0].Values[Col("Số mẫu")]);
+        Assert.Equal("001085012345", table.Rows[0].Values[Col("Số CCCD")]);
+
+        var opts = new IntakeOptions(new DateOnly(2026, 12, 17), 2026);
+        var intake = CaseIntake.Prepare(table, opts);
+        Assert.Empty(intake.DateFormatWarnings);
+        Assert.Equal(new DateOnly(2013, 1, 15), intake.RawRecords[0].DxDate);
+        Assert.Equal(new DateOnly(2013, 1, 15), intake.RawRecords[1].DxDate);
+        Assert.Equal(new DateOnly(2013, 6, 5), intake.RawRecords[2].DxDate);
+        Assert.Equal(new DateOnly(2013, 1, 15), intake.RawRecords[3].DxDate);
+        Assert.Equal(new DateOnly(2013, 6, 5), intake.RawRecords[4].DxDate);
+        Assert.Equal(new DateOnly(2013, 6, 5), intake.RawRecords[5].DxDate);
+        Assert.Equal(new DateOnly(2013, 1, 15), intake.RawRecords[6].DxDate);
+
+        // Ngày kiểu Mỹ (tháng 15) không được xoay qua FuzzyDate: giữ nguyên chuỗi gốc để DateColumnCheck báo MonthDayCount == 1.
+        var badCsv = Encoding.UTF8.GetBytes("Tỉnh/TP hiện tại,Xã/Phường hiện tại,Ngày XN khẳng định đầu tiên\nHà Nội,Ba Đình,01/15/2013\n");
+        var badTable = SpreadsheetImport.Read(badCsv, "ngay-my.csv");
+        Assert.Equal("01/15/2013", badTable.Rows[0].Values[2]);
+
+        var badIntake = CaseIntake.Prepare(badTable, opts);
+        Assert.Null(badIntake.RawRecords[0].DxDate);
+        var warning = Assert.Single(badIntake.DateFormatWarnings);
+        Assert.Equal("dx", warning.Field);
+        Assert.Equal(1, warning.MonthDayCount);
+        Assert.Equal(0, warning.InvalidCount);
+        var checkedWarning = Assert.Single(DateColumnCheck.Inspect(badTable.Columns, badTable.Rows, badIntake.Map));
+        Assert.Equal(1, checkedWarning.MonthDayCount);
     }
 
     internal readonly record struct CellSpec(string Kind, string Value, int Style)

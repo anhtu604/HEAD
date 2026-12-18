@@ -109,7 +109,7 @@ public sealed partial class IntakeParityTests
 
         o["cascade"] = cascade;
         var advanced = new JsonObject();
-        foreach (var (key, value) in FilterOptions.Advanced(deduped, raw, map))
+        foreach (var (key, value) in FilterOptions.Advanced(deduped, raw, map, includeScreening: false))
         {
             advanced[key] = new JsonObject { ["available"] = value.Available, ["values"] = Strings(value.Values) };
         }
