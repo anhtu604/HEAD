@@ -228,6 +228,25 @@ public sealed class ImportDateFormatTests
         Assert.Equal("3/4/26", csv.Rows[0].Values[0]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LECH26_IsoDateAndSerialUseTheSameCalendarDay(bool date1904)
+    {
+        var day = new DateOnly(2024, 1, 15);
+        var xlsx = BuildXlsx(
+            customNumFmts: [],
+            xfNumFmtIds: [0, 14],
+            headers: ["Ngày ISO", "Ngày dạng số"],
+            rows: [[CellSpec.IsoDate("2024-01-15T00:00:00Z", style: 1),
+                CellSpec.Num(ToSerial(day) - (date1904 ? 1462 : 0), style: 1)]],
+            date1904: date1904);
+
+        var row = Assert.Single(SpreadsheetImport.Read(xlsx, "ngay-gia.xlsx").Rows);
+        Assert.Equal("15/01/2024", row.Values[0]);
+        Assert.Equal(row.Values[0], row.Values[1]);
+    }
+
     internal readonly record struct CellSpec(string Kind, string Value, int Style)
     {
         public static CellSpec Str(string v, int style = 0) => new("s", v, style);
