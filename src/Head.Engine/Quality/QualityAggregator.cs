@@ -172,6 +172,12 @@ public sealed partial class QualityAggregator(IReadOnlyList<string> columns, Col
     /// <summary><c>Hi</c>: CCCD sai định dạng (không đủ 12 số, mã tỉnh sai, số giới tính hoặc năm sinh không khớp).</summary>
     public bool InvalidCccd(CaseRecord t)
     {
+        // KB-08: cột "Số giấy tờ" chứa chung CCCD và CMND 9/12 số nên không áp kiểm định dạng CCCD.
+        if (!map.HasDedicatedCccd)
+        {
+            return false;
+        }
+
         var e = Whitespace.Replace(TextNormalizer.Clean(N(t, map.Cccd)), "");
         if (e.Length == 0)
         {
@@ -401,7 +407,8 @@ public sealed partial class QualityAggregator(IReadOnlyList<string> columns, Col
                 }
             }
 
-            if (map.Cccd.Length > 0)
+            // KB-08: chỉ kiểm định dạng CCCD khi tệp có cột CCCD riêng (không áp cho cột "Số giấy tờ").
+            if (map.HasDedicatedCccd)
             {
                 if (!Unknown(N(a, map.Cccd)))
                 {

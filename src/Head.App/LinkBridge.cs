@@ -66,6 +66,9 @@ internal sealed record LinkSnapshot(
     double ElapsedMs,
     string HivFile);
 
+/// <summary>Các dòng Sổ A6 đã gộp giữ trong bộ nhớ đệm của phiên.</summary>
+internal sealed record CachedA6Rows(string Key, List<A6Row> Rows);
+
 /// <summary>
 /// Màn Ghép nối HMED và Tử vong A6 (tab Ghép nối, Tử vong A6 của HEAD 1.0, <c>linkage/ui.js</c>): việc <c>link</c> của bộ xử lý
 /// nền trên hồ sơ HIV INFO đã gộp trùng, các tệp HMED đang dùng (gộp như màn Phân tích HMED) và, ở tuyến xã, các tệp Sổ A6
@@ -77,21 +80,21 @@ internal sealed partial class LinkBridge
 {
     private static readonly TimeSpan VietnamOffset = TimeSpan.FromHours(7);
 
-    private readonly SessionManager session;
+    private readonly SessionScope scope;
     private readonly AnalysisBridge analysis;
     private readonly HmedBridge hmed;
     private readonly TimeProvider time;
-    private readonly object gate = new();
-    private LinkSnapshot? snapshot;
-    private (string Key, List<A6Row> Rows)? a6Cache;
+    private readonly SessionCache<LinkSnapshot> snapshot;
+    private readonly SessionCache<CachedA6Rows> a6Cache;
 
     public LinkBridge(SessionManager session, AnalysisBridge analysis, HmedBridge hmed, TimeProvider? clock = null)
     {
-        this.session = session;
+        scope = SessionScope.For(session);
         this.analysis = analysis;
         this.hmed = hmed;
         time = clock ?? TimeProvider.System;
-        session.Locked += _ => Forget();
+        snapshot = new SessionCache<LinkSnapshot>(scope);
+        a6Cache = new SessionCache<CachedA6Rows>(scope);
     }
 
     public static bool Handles(string method) => method.StartsWith("link.", StringComparison.Ordinal);
@@ -105,19 +108,23 @@ internal sealed partial class LinkBridge
     /// <summary>Tuyến có chuỗi 95-95-95 trên màn Ghép nối.</summary>
     public static bool ShowsCascade(Tier? tier) => tier?.Id == "TINH";
 
-    /// <summary>Bỏ kết quả đang giữ (khóa phiên).</summary>
+    /// <summary>Bỏ kết quả đang giữ.</summary>
     public void Forget()
     {
-        lock (gate)
+        scope.RunLocked(() =>
         {
-            snapshot = null;
-            a6Cache = null;
-        }
+            snapshot.SetLocked(null);
+            a6Cache.SetLocked(null);
+        });
     }
 
     /// <summary>Bước 1, trên luồng giao diện: kiểm tra tuyến và tham số, đọc dữ liệu đã lưu khi cần.</summary>
     /// <returns>Phần tính toán, chạy được ở luồng nền.</returns>
-    public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier)
+    public Func<JsonNode?> Begin(string method, JsonNode? p, Tier? tier) =>
+        BeginScoped(method, p, tier).Compute;
+
+    /// <summary>Như <see cref="Begin"/>, trả thêm <see cref="SessionToken"/> để cầu nối kiểm tra lại trước khi trả kết quả.</summary>
+    internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p, Tier? tier)
     {
         if (method is not ("link.run" or "link.cascade" or "link.rows"))
         {
@@ -136,12 +143,16 @@ internal sealed partial class LinkBridge
 
         var cascade = method == "link.cascade" ? CascadeRequest.Parse(p) : null;
         var rows = method == "link.rows" ? LinkRowsRequest.Parse(p) : null;
-        var load = Prepare(Database(), p, tier, report: method == "link.run");
-        return () =>
+        var token = scope.Capture();
+        var db = scope.Database(token);
+        var load = Prepare(db, token, p, tier, report: method == "link.run");
+        return (token, () =>
         {
             var data = load();
-            return cascade is not null ? CascadeJson(data, cascade) : rows is not null ? RowsJson(data, rows) : RunJson(data, tier);
-        };
+            var result = cascade is not null ? CascadeJson(data, cascade) : rows is not null ? RowsJson(data, rows) : RunJson(data, tier);
+            scope.EnsureValid(token);
+            return result;
+        });
     }
 
     /// <summary>Lệnh xuất bốn sổ đối soát: lưu qua hộp thoại chọn thư mục như các tệp xuất khác.</summary>
@@ -153,7 +164,11 @@ internal sealed partial class LinkBridge
     /// cần, tên các tệp nguồn và thư mục lưu lần trước. Hàm trả về chạy ở luồng nền: dùng lại kết quả ghép đang giữ khi cùng tham
     /// số, dựng sổ (<see cref="LinkWorkbooks"/>). Tệp có họ tên và mã hồ sơ.
     /// </summary>
-    public Func<ExportFile> BeginExport(string method, JsonNode? p, Tier? tier)
+    public Func<ExportFile> BeginExport(string method, JsonNode? p, Tier? tier) =>
+        BeginExportScoped(method, p, tier).Build;
+
+    /// <summary>Như <see cref="BeginExport"/>, trả thêm <see cref="SessionToken"/> để kiểm tra trước khi chọn thư mục và ghi tệp.</summary>
+    internal (SessionToken Token, Func<ExportFile> Build) BeginExportScoped(string method, JsonNode? p, Tier? tier)
     {
         if (!ExportMethods.Contains(method))
         {
@@ -179,13 +194,15 @@ internal sealed partial class LinkBridge
             throw new BridgeException("link.forbidden", "Tuyến hiện tại không sử dụng Sổ A6.");
         }
 
-        var db = Database();
-        var load = Prepare(db, p, tier);
+        var token = scope.Capture();
+        var db = scope.Database(token);
+        var load = Prepare(db, token, p, tier);
         var hmedNames = SourceNames(db, DatasetKinds.Hmed);
         var a6Names = includeA6 ? SourceNames(db, DatasetKinds.A6) : [];
         var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
         var created = time.GetUtcNow().ToUnixTimeMilliseconds();
-        return () =>
+        var tierLabel = TierScope.Meta(tier, TierScope.InstituteVariant(tier, instituteBuild: false)).ShortLabel;
+        return (token, () =>
         {
             var s = load();
             if (kind == LinkExportKinds.Deaths && s.Deaths.Kpi.A6Deaths == 0)
@@ -196,28 +213,20 @@ internal sealed partial class LinkBridge
             var data = new LinkExportData(
                 s.Hiv, s.Patients, s.A6, s.Link, s.Comparisons, s.Combined, s.Deaths, s.Cutoff, s.HivFile, hmedNames, a6Names, includeA6);
             var sheets = LinkWorkbooks.Sheets(kind, data);
-            return new ExportFile(
+            var dataRows = sheets
+                .Where(x => x.Name is not ("Ghi chu" or "Tong_hop_trang_thai"))
+                .Sum(x => Math.Max(0, x.Rows.Count - 1));
+            var file = new ExportFile(
                 "link-" + kind, LinkWorkbooks.FileName(kind, created), XlsxWriter.Write(sheets), sheets.Count,
-                sheets.Sum(x => Math.Max(0, x.Rows.Count - 1)), folder);
-        };
+                dataRows, folder, Identified: true, TierId: tier?.Id, TierLabel: tierLabel);
+            scope.EnsureValid(token);
+            return file;
+        });
     }
 
     private static List<string> SourceNames(HeadDatabase db, string kind) =>
         [.. db.Datasets.List(kind).Where(d => d.Active).OrderBy(d => d.Id).Select(d => d.FileName)];
 
-    private HeadDatabase Database()
-    {
-        try
-        {
-            return session.Database;
-        }
-        catch (SessionException ex)
-        {
-            throw new BridgeException(ex.Code, ex.Message);
-        }
-    }
-
-    /// <summary>Đọc tham số ghép và dữ liệu đã lưu (luồng giao diện); hàm trả về dựng hoặc dùng lại kết quả ghép (luồng nền).</summary>
     /// <summary>
     /// Báo bước đang chạy khi ghép (việc <c>link</c>) cho chỉ báo của giao diện (như <see cref="AnalysisBridge.Progress"/>):
     /// <c>hiv</c> (chuẩn bị hồ sơ HIV INFO), <c>hmed</c> (gộp các tệp HMED, Sổ A6), <c>link</c> (ghép, đối soát). Chỉ
@@ -225,7 +234,7 @@ internal sealed partial class LinkBridge
     /// </summary>
     internal Action<string, string>? Progress { get; set; }
 
-    private Func<LinkSnapshot> Prepare(HeadDatabase db, JsonNode? p, Tier? tier, bool report = false)
+    private Func<LinkSnapshot> Prepare(HeadDatabase db, SessionToken token, JsonNode? p, Tier? tier, bool report = false)
     {
         var request = LinkRequest.Parse(p);
         var today = DateOnly.FromDateTime((time.GetUtcNow() + VietnamOffset).Date);
@@ -233,33 +242,33 @@ internal sealed partial class LinkBridge
         Action<string>? emit = report
             ? s =>
             {
-                if (s != last)
+                if (s != last && scope.IsValid(token))
                 {
                     last = s;
                     Progress?.Invoke("link", s);
                 }
             }
             : null;
-        var hiv = analysis.HivLoader(db, tier, today, emit is null ? null : _ => emit("hiv"));
-        var hmedSource = hmed.SourceOrNull(db, today, emit is null ? null : s =>
+        var hiv = analysis.HivLoader(db, token, tier, today, emit is null ? null : _ => emit("hiv"));
+        var hmedSource = hmed.SourceOrNull(db, token, today, emit is null ? null : s =>
         {
             if (s == "merge")
             {
                 emit("hmed");
             }
         });
-        var a6 = UsesA6(tier) ? A6Source(db, emit is null ? null : () => emit("hmed")) : null;
+        var a6 = UsesA6(tier) ? A6Source(db, token, emit is null ? null : () => emit("hmed")) : null;
         if (hmedSource is null && a6 is null)
         {
             throw new BridgeException("link.noSource", UsesA6(tier) ? "Chưa có tệp HMED hoặc Sổ A6." : "Chưa có tệp HMED.");
         }
 
         var tierKey = TierScope.Key(tier);
-        return () => Snapshot(hiv, hmedSource, a6, request, tier, tierKey, today, emit);
+        return () => Snapshot(token, hiv, hmedSource, a6, request, tier, tierKey, today, emit);
     }
 
     /// <summary>Các tệp Sổ A6 đang dùng (đọc trên luồng giao diện khi chưa có trong bộ nhớ); không có tệp thì null.</summary>
-    private Func<(string Key, List<A6Row> Rows, int Files)>? A6Source(HeadDatabase db, Action? merging = null)
+    private Func<(string Key, List<A6Row> Rows, int Files)>? A6Source(HeadDatabase db, SessionToken token, Action? merging = null)
     {
         var infos = db.Datasets.List(DatasetKinds.A6).Where(d => d.Active).OrderBy(d => d.Id).ToList();
         if (infos.Count == 0)
@@ -268,32 +277,45 @@ internal sealed partial class LinkBridge
         }
 
         var key = string.Join(",", infos.Select(i => i.Id));
-        List<A6Row>? cached;
-        lock (gate)
+        List<A6Row>? cached = null;
+        if (!scope.TryRunLocked(token, () =>
         {
-            cached = a6Cache is { } c && c.Key == key ? c.Rows : null;
+            cached = a6Cache.ValueLocked is { } c && c.Key == key ? c.Rows : null;
+        }))
+        {
+            throw SessionScope.Locked();
         }
 
         var docs = cached is null ? infos.Select(i => db.Datasets.LoadDocuments(i.Id)).ToList() : null;
         return () =>
         {
-            if (cached is null)
+            if (cached is not null)
             {
-                merging?.Invoke();
-                cached = A6Register.Merge(docs!.Select(WorkBridge.A6RowsOf));
-                lock (gate)
-                {
-                    a6Cache = (key, cached);
-                }
+                scope.EnsureValid(token);
+                return (key, cached, infos.Count);
             }
 
-            return (key, cached, infos.Count);
+            scope.EnsureValid(token);
+            if (merging is not null && scope.IsValid(token))
+            {
+                merging();
+            }
+
+            scope.EnsureValid(token);
+            var rows = A6Register.Merge(docs!.Select(WorkBridge.A6RowsOf));
+            if (!a6Cache.TrySet(token, new CachedA6Rows(key, rows)))
+            {
+                throw SessionScope.Locked();
+            }
+
+            return (key, rows, infos.Count);
         };
     }
 
     private LinkSnapshot Snapshot(
+        SessionToken token,
         Func<LoadedAnalysis> hivLoad,
-        Func<(string Key, HmedMerged Merged, int Files)>? hmedLoad,
+        Func<CachedHmedMerged>? hmedLoad,
         Func<(string Key, List<A6Row> Rows, int Files)>? a6Load,
         LinkRequest request,
         Tier? tier,
@@ -301,9 +323,13 @@ internal sealed partial class LinkBridge
         DateOnly today,
         Action<string>? emit = null)
     {
+        scope.EnsureValid(token);
         var hivData = hivLoad();
+        scope.EnsureValid(token);
         var merged = hmedLoad?.Invoke();
+        scope.EnsureValid(token);
         var a6 = a6Load?.Invoke();
+        scope.EnsureValid(token);
         var intake = hivData.Intake;
         var dataCutoff = request.DataCutoff ?? Iso(intake.DefaultCutoff);
         var maxVisitDate = merged?.Merged.MaxVisitDate ?? "";
@@ -313,15 +339,25 @@ internal sealed partial class LinkBridge
         var cutoff = request.Cutoff ?? defaultCutoff;
         var key = string.Join(
             "|", hivData.DatasetId, today.Year, merged?.Key ?? "", a6?.Key ?? "", cutoff, request.LocalProvince, dataCutoff, tierKey);
-        lock (gate)
+        LinkSnapshot? hit = null;
+        if (!scope.TryRunLocked(token, () =>
         {
-            if (snapshot is { } s && s.Key == key)
+            if (snapshot.ValueLocked is { } s && s.Key == key)
             {
-                return s;
+                hit = s;
             }
+        }))
+        {
+            throw SessionScope.Locked();
+        }
+
+        if (hit is not null)
+        {
+            return hit;
         }
 
         emit?.Invoke("link");
+        scope.EnsureValid(token);
 
         var watch = Stopwatch.StartNew();
         var year = today.Year;
@@ -334,9 +370,9 @@ internal sealed partial class LinkBridge
             key, hiv, patients, a6Rows, link, combined, deaths, comparisons, population, opc, cutoff, defaultCutoff, dataCutoff,
             request.LocalProvince, merged?.Merged.Meta.Provinces ?? [], merged?.Files ?? 0, a6?.Files ?? 0, watch.Elapsed.TotalMilliseconds,
             hivData.Info.FileName);
-        lock (gate)
+        if (!snapshot.TrySet(token, result))
         {
-            snapshot = result;
+            throw SessionScope.Locked();
         }
 
         return result;

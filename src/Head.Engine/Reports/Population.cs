@@ -1,3 +1,4 @@
+using Head.Domain.Js;
 using Head.Engine.Records;
 using Head.Engine.Text;
 
@@ -66,6 +67,10 @@ public static class Population
 
     /// <summary><c>zzPOP[G(tên)] || 0</c>: dân số mặc định của một tỉnh, không có trong bảng thì 0.</summary>
     public static double Of(string? province) => ByProvince.GetValueOrDefault(TextNormalizer.ProvinceKey(province));
+
+    /// <summary>Tỷ lệ trên 100.000 dân để hiển thị trong các báo cáo.</summary>
+    public static string RatePer100k(int alive, double population) =>
+        population > 0 ? JsNumber.ToFixed(1e5 * alive / population, 1).Replace('.', ',') : "—";
 
     /// <summary><c>zzPopVal</c>: dân số của tập tỉnh; <paramref name="overrides"/> là số người dùng đã nhập theo khóa.</summary>
     public static PopulationEstimate Estimate(IReadOnlyList<string> provinces, IReadOnlyDictionary<string, double>? overrides = null)

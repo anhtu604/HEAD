@@ -165,8 +165,8 @@ export function Card({ title, aside, children, className = "" }: { title?: strin
   return (
     <section className={`flex min-w-0 flex-col gap-3.5 rounded-card bg-surface px-6 py-5 shadow-[inset_0_0_0_1px_var(--color-divider)] ${className}`}>
       {title ? (
-        <div className="flex items-center gap-3">
-          <h2 className="flex-1 text-headline font-semibold">{title}</h2>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h2 className="min-w-0 flex-1 text-headline font-semibold">{title}</h2>
           {aside}
         </div>
       ) : null}

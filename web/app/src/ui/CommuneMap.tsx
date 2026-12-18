@@ -1,7 +1,7 @@
 // Bản đồ theo xã: vẽ hình xã đã chiếu sẵn (Engine, khung 1040 × 720 của HEAD 1.0, phần bản đồ 730 × 610 tại 28, 70),
 // tô màu theo chỉ số, chú thích khi trỏ, bấm xã để lọc. Hình xã lấy một lần cho mỗi tập tỉnh và giữ lại trong trang.
 // Cách vẽ (ranh tỉnh, lưới xã, đảo, khung riêng, tên quần đảo): mapStrokes của work/communeMap.ts, concept BanDoToanQuoc.
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Bridge } from "../bridge";
 import { HATCH, mapStrokes, NO_DATA, type LegendItem, type MapShapes } from "../work/communeMap";
 
@@ -60,16 +60,22 @@ type MapViewProps = {
   onPick?: ((i: number) => void) | undefined;
   /** Xã đang được lọc (viền đậm). */
   picked?: ((i: number) => boolean) | undefined;
+  /**
+   * Lớp tỉnh: tỉnh của từng xã (unitProvinces). Không vẽ lưới xã; rê chuột lên một xã thì viền cả tỉnh của xã đó (concept
+   * BanDoTinh).
+   */
+  groups?: number[] | null;
 };
 
-export function MapView({ shapes, fills, label, tip, pickable, onPick, picked }: MapViewProps) {
+export function MapView({ shapes, fills, label, tip, pickable, onPick, picked, groups = null }: MapViewProps) {
   const pattern = `map-hatch-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const wrap = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null);
 
+  const fillOf = useCallback((i: number) => (fills[i] === HATCH ? `url(#${pattern})` : (fills[i] ?? NO_DATA)), [fills, pattern]);
   const units = useMemo(
     () =>
-      mapStrokes(shapes, (i) => (fills[i] === HATCH ? `url(#${pattern})` : (fills[i] ?? NO_DATA))).map((p, n) => {
+      mapStrokes(shapes, fillOf, 1, !groups).map((p, n) => {
         const fill = p.kind === "fill";
         return (
           <path
@@ -87,9 +93,26 @@ export function MapView({ shapes, fills, label, tip, pickable, onPick, picked }:
           />
         );
       }),
-    [shapes, fills, pattern, pickable],
+    [shapes, fillOf, pickable, groups],
   );
   const chosen = useMemo(() => shapes.units.map((_, i) => i).filter((i) => picked?.(i)), [shapes, picked]);
+  // Lớp tỉnh: các xã cùng tỉnh với xã đang trỏ. Viền màu nhấn của các xã vẽ trước, rồi tô lại các xã cùng màu để phủ nửa
+  // trong của viền: chỉ còn viền quanh cả tỉnh.
+  const group = hover && groups ? groups[hover.i]! : -1;
+  const highlight = useMemo(() => {
+    if (!groups || group < 0) return null;
+    const members = groups.flatMap((g, i) => (g === group ? [i] : []));
+    return (
+      <g pointerEvents="none" strokeLinejoin="round">
+        {members.map((i) => (
+          <path key={"h" + i} d={shapes.units[i]!.d} fill="none" stroke="var(--color-brand)" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+        ))}
+        {members.map((i) => (
+          <path key={"f" + i} d={shapes.units[i]!.d} fill={fillOf(i)} fillRule="evenodd" stroke={fillOf(i)} strokeWidth="0.6" vectorEffect="non-scaling-stroke" />
+        ))}
+      </g>
+    );
+  }, [groups, group, shapes, fillOf]);
 
   function at(e: React.MouseEvent): number | null {
     const v = (e.target as Element).getAttribute?.("data-i");
@@ -128,6 +151,7 @@ export function MapView({ shapes, fills, label, tip, pickable, onPick, picked }:
           </g>
         ))}
         <g strokeLinejoin="round">{units}</g>
+        {highlight}
         <g aria-hidden pointerEvents="none" fontStyle="italic" fontWeight="700" fill="var(--color-map-label)" textAnchor="middle">
           {shapes.labels.map((l) =>
             l.kind === "sea" ? (
@@ -149,7 +173,7 @@ export function MapView({ shapes, fills, label, tip, pickable, onPick, picked }:
         {chosen.map((i) => (
           <path key={"p" + i} d={shapes.units[i]!.d} fill="none" stroke="var(--color-ink)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" pointerEvents="none" />
         ))}
-        {hover ? (
+        {hover && !groups ? (
           <path d={shapes.units[hover.i]!.d} fill="none" stroke="var(--color-brand)" strokeWidth="2" vectorEffect="non-scaling-stroke" pointerEvents="none" />
         ) : null}
       </svg>

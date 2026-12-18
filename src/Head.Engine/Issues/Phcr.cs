@@ -257,12 +257,8 @@ public static partial class Phcr
         return DefaultEvalMonth(d ?? today);
     }
 
-    /// <summary>
-    /// <c>evaluatePhcrAll</c>: PHCR của từng xã có hồ sơ (khóa xã của hồ sơ) cho tháng T (chọn tay hoặc
-    /// <paramref name="defaultMonth"/>); bỏ hồ sơ chẩn đoán sau ngày chốt. Đủ nền khi hồ sơ chẩn đoán sớm nhất không muộn hơn
-    /// tháng đầu của cửa sổ A.
-    /// </summary>
-    public static PhcrResult EvaluateAll(IReadOnlyList<CaseRecord> records, DateOnly? cutoff, PhcrSettings settings, YearMonth defaultMonth)
+    private static (PhcrWindows Windows, bool HasBaseline, string Message, double Excess) Prepare(
+        IReadOnlyList<CaseRecord> records, DateOnly? cutoff, PhcrSettings settings, YearMonth defaultMonth)
     {
         DateOnly? minDx = null;
         foreach (var r in records)
@@ -283,6 +279,79 @@ public static partial class Phcr
         var w = PhcrWindows.For(month);
         var hasBaseline = minDx is { } earliest && YearMonth.Of(earliest).Index <= w.AStart.Index;
         var message = hasBaseline ? "" : $"Không đủ 48 tháng dữ liệu nền (cần từ {w.AStart.Vi})";
+        return (w, hasBaseline, message, excess);
+    }
+
+    /// <summary>
+    /// Đánh giá PHCR cho từng xã trên bản đồ (<see cref="Geo.MapAssignment"/>): dùng chung cửa sổ <paramref name="defaultMonth"/>
+    /// và kiểm tra 48 tháng nền trên toàn tập bản ghi trước khi chia theo xã trên bản đồ.
+    /// </summary>
+    public static PhcrResult EvaluateMap(
+        Geo.MapAssignment map, IReadOnlyList<CaseRecord> records, DateOnly? cutoff, PhcrSettings settings, YearMonth defaultMonth)
+    {
+        var (w, hasBaseline, message, excess) = Prepare(records, cutoff, settings, defaultMonth);
+        var units = map.Layout.Units;
+        var communes = new List<PhcrCommune>(units.Count);
+        var provinces = new Dictionary<string, (int Total, int Red, int Yellow, double? MinMonthly)>(StringComparer.Ordinal);
+        var provinceOrder = new List<string>();
+        int red = 0, yellow = 0;
+
+        for (var i = 0; i < units.Count; i++)
+        {
+            var u = units[i];
+            var item = Commune(u.Commune.Code, u.Province.Name, u.Commune.Name, map.Rows[i], cutoff, w, hasBaseline, excess, settings);
+            communes.Add(item);
+            if (!map.InFilter[i])
+            {
+                continue;
+            }
+
+            var level = item.Counts.Level;
+            if (level == "red")
+            {
+                red++;
+            }
+            else if (level == "yellow")
+            {
+                yellow++;
+            }
+
+            if (!provinces.TryGetValue(u.Province.Name, out var ps))
+            {
+                ps = (0, 0, 0, item.Counts.MinMonthly);
+                provinceOrder.Add(u.Province.Name);
+            }
+
+            provinces[u.Province.Name] = (ps.Total + 1, ps.Red + (level == "red" ? 1 : 0), ps.Yellow + (level == "yellow" ? 1 : 0), ps.MinMonthly);
+        }
+
+        var alerted = communes
+            .Where((_, idx) => map.InFilter[idx])
+            .Where(c => c.Counts.Level is not null)
+            .OrderBy(c => c.Counts.Level == "red" ? 0 : 1)
+            .ThenByDescending(c => c.Counts.Excess)
+            .ThenByDescending(c => c.Counts.X)
+            .ThenByDescending(c => c.Counts.MonthT)
+            .ThenBy(c => c.Commune, Comparer<string>.Create((x, y) => Vi.Compare(x, y, CompareOptions.None)))
+            .ToList();
+        var summary = provinceOrder
+            .Select(p => (Name: p, S: provinces[p]))
+            .Select(e => new PhcrProvince(e.Name, e.S.Total, e.S.Red, e.S.Yellow, e.S.Red + e.S.Yellow, e.S.MinMonthly))
+            .OrderByDescending(p => p.Alerted)
+            .ThenByDescending(p => p.Red)
+            .ThenBy(p => p.Province, Comparer<string>.Create((x, y) => Vi.Compare(x, y, CompareOptions.None)))
+            .ToList();
+        return new PhcrResult(w, settings.SdLabel, excess, hasBaseline, message, communes, alerted, red, yellow, summary);
+    }
+
+    /// <summary>
+    /// <c>evaluatePhcrAll</c>: PHCR của từng xã có hồ sơ (khóa xã của hồ sơ) cho tháng T (chọn tay hoặc
+    /// <paramref name="defaultMonth"/>); bỏ hồ sơ chẩn đoán sau ngày chốt. Đủ nền khi hồ sơ chẩn đoán sớm nhất không muộn hơn
+    /// tháng đầu của cửa sổ A.
+    /// </summary>
+    public static PhcrResult EvaluateAll(IReadOnlyList<CaseRecord> records, DateOnly? cutoff, PhcrSettings settings, YearMonth defaultMonth)
+    {
+        var (w, hasBaseline, message, excess) = Prepare(records, cutoff, settings, defaultMonth);
 
         var groups = new Dictionary<string, (string Province, string Commune, List<CaseRecord> Rows)>(StringComparer.Ordinal);
         var order = new List<string>();

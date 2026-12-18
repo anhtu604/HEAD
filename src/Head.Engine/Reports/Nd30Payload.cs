@@ -43,7 +43,11 @@ public sealed record Nd30Inputs(
     PhcrSettings Phcr,
     string SourceName,
     IReadOnlyList<(string Label, string Value)> Filters,
-    DateOnly Today);
+    DateOnly Today)
+{
+    /// <summary>Chỉ dùng dân số của địa bàn con, kể cả khi lập bảng so sánh các tỉnh và Viện.</summary>
+    public bool SubProvince { get; init; }
+}
 
 /// <summary>
 /// Số liệu của hai báo cáo theo NĐ30 của HEAD 1.0 (legacy/src/app.js): báo cáo tuyến xã (<c>collectXaReportPayload</c>) và
@@ -171,7 +175,7 @@ public static class Nd30Payload
             Phcr.EffectiveMinMonthly(provinceName, input.Phcr.MinMonthlyByProvince));
         var dup = input.Quality.SuspectDuplicates(records.Raw, input.State);
 
-        return new JsonObject
+        var payload = new JsonObject
         {
             ["communeName"] = communeName,
             ["provinceName"] = provinceName,
@@ -235,6 +239,12 @@ public static class Nd30Payload
                 ["hivOnlyNoArtCount"] = null,
             },
         };
+        if (input.SubProvince)
+        {
+            payload["kpis"]!["ratePer100k"] = Population.RatePer100k(kpi.Alive, input.Population.Value);
+        }
+
+        return payload;
     }
 
     /// <summary>
@@ -266,7 +276,7 @@ public static class Nd30Payload
         var new12 = New12(dedup, start12, end12);
         var pop = input.Population;
         double? popVal = pop.Value > 0 ? pop.Value : null;
-        var ratePer100k = popVal is { } pv ? R(1e5 * kpi.Alive / pv) : "—";
+        var ratePer100k = Population.RatePer100k(kpi.Alive, pop.Value);
         var popSource = pop.Overridden ? "dân số nhập tay"
             : pop.Missing.Count > 0 ? "dân số TB 2025 (thiếu một số tỉnh)"
             : "dân số TB 2025 (Cục Thống kê)";
@@ -609,7 +619,7 @@ public static class Nd30Payload
         {
             ["rows"] = new JsonArray([.. rows.Select(row =>
             {
-                var pPop = Population.Of(row.Province);
+                var pPop = input.SubProvince ? 0 : Population.Of(row.Province);
                 return (JsonNode?)new JsonObject
                 {
                     ["province"] = row.Province,
@@ -670,7 +680,7 @@ public static class Nd30Payload
             target.Dead += pr.Dead;
             target.New12 += pr.New12;
             target.ArtN += pr.ArtN;
-            target.Pop += Population.Of(pr.Province);
+            target.Pop += input.SubProvince ? 0 : Population.Of(pr.Province);
             if (pr.Total > 0)
             {
                 target.Active++;

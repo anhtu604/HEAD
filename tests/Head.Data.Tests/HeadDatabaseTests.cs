@@ -82,4 +82,22 @@ public sealed class HeadDatabaseTests : IDisposable
             Assert.Equal(0L, cmd.ExecuteScalar());
         }
     }
+
+    [Fact]
+    public void AuditLog_RecentByKind_filters_identified_exports_newest_first()
+    {
+        var key = EncryptedDatabase.RandomKey();
+        using var db = HeadDatabase.Open(dir.FullName, key, "2.0.2", now);
+        db.Audit.Append(AuditKinds.Export, """{"type":"report19","rows":10}""", now);
+        db.Audit.Append(AuditKinds.IdentifiedExport, """{"tier":"TW","tierLabel":"Tuyến Trung ương","account":"A","type":"qualityList","rows":5}""", now.AddMinutes(1));
+        db.Audit.Append(AuditKinds.Login, """{"failedBefore":0}""", now.AddMinutes(2));
+        db.Audit.Append(AuditKinds.IdentifiedExport, """{"tier":"TINH","tierLabel":"Tuyến tỉnh","account":"A","type":"dedupList","rows":2}""", now.AddMinutes(3));
+
+        var identified = db.Audit.RecentByKind(AuditKinds.IdentifiedExport);
+        Assert.Equal(2, identified.Count);
+        Assert.All(identified, e => Assert.Equal(AuditKinds.IdentifiedExport, e.Kind));
+        Assert.Contains("\"type\":\"dedupList\"", identified[0].Detail);
+        Assert.Contains("\"type\":\"qualityList\"", identified[1].Detail);
+        Assert.Single(db.Audit.RecentByKind(AuditKinds.IdentifiedExport, limit: 1));
+    }
 }

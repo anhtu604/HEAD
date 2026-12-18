@@ -1,0 +1,114 @@
+// Nút "⤓ Excel" gọn ở góc thẻ biểu đồ và hai bản đồ (analysis.exportCharts với tham số only).
+import { useCallback, useRef, useState } from "react";
+import type { Bridge } from "../../bridge";
+import type { AnalysisQuery } from "../../work/analysis";
+import { savedMessage, type ChartExportId, type ExportResult } from "../../work/reports";
+
+export type ChartExportState = {
+  busy: ChartExportId | null;
+  message: string | null;
+  error: string | null;
+};
+
+export type ChartExporter = {
+  state: ChartExportState;
+  exportChart: (id: ChartExportId, query: AnalysisQuery) => void;
+  exportWithParams: (id: ChartExportId, prepare: () => Promise<object>) => void;
+  dismiss: () => void;
+};
+
+/** Quản lý xuất Excel từng biểu đồ/bản đồ trên một màn: khóa các nút khi đang lưu, báo kết quả hoặc lỗi. */
+export function useChartExport(bridge: Bridge): ChartExporter {
+  const [state, setState] = useState<ChartExportState>({ busy: null, message: null, error: null });
+  const busyRef = useRef<ChartExportId | null>(null);
+
+  const exportWithParams = useCallback(
+    (id: ChartExportId, prepare: () => Promise<object>) => {
+      if (busyRef.current !== null) return;
+      busyRef.current = id;
+      setState({ busy: id, message: null, error: null });
+      Promise.resolve()
+        .then(prepare)
+        .then((params) => bridge.call<ExportResult>("analysis.exportCharts", params, { wait: "unbounded" }))
+        .then((res) => {
+          busyRef.current = null;
+          setState({ busy: null, message: savedMessage(res), error: null });
+        })
+        .catch((err: unknown) => {
+          busyRef.current = null;
+          setState({ busy: null, message: null, error: err instanceof Error ? err.message : String(err) });
+        });
+    },
+    [bridge],
+  );
+
+  const exportChart = useCallback(
+    (id: ChartExportId, query: AnalysisQuery) => {
+      exportWithParams(id, async () => ({ ...query, only: id }));
+    },
+    [exportWithParams],
+  );
+
+  const dismiss = useCallback(() => {
+    setState((s) => (s.busy ? s : { busy: null, message: null, error: null }));
+  }, []);
+
+  return { state, exportChart, exportWithParams, dismiss };
+}
+
+/** Nút "⤓ Excel" gọn đặt ở góc trên phải thẻ biểu đồ hoặc bản đồ. */
+export function ChartExcelButton({
+  chartId,
+  busy,
+  disabled,
+  onClick,
+  kind = "chart",
+}: {
+  chartId: ChartExportId;
+  busy: boolean;
+  disabled: boolean;
+  onClick: () => void;
+  kind?: "chart" | "map";
+}) {
+  return (
+    <button
+      type="button"
+      data-export-chart={chartId}
+      disabled={disabled}
+      aria-busy={busy || undefined}
+      title={kind === "map" ? "Xuất riêng bản đồ này ra Excel" : "Xuất riêng biểu đồ này ra Excel"}
+      onClick={onClick}
+      className="press inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1 rounded-pill bg-surface px-2.5 text-footnote font-semibold whitespace-nowrap text-muted shadow-[inset_0_0_0_1px_var(--color-edge)] transition-colors hover:bg-surface-2 hover:text-brand disabled:cursor-default disabled:opacity-45"
+    >
+      {busy ? "Đang xuất…" : "⤓ Excel"}
+    </button>
+  );
+}
+
+/** Thanh báo nổi góc dưới phải khi xuất xong hoặc gặp lỗi (luôn thấy dù đã cuộn xuống biểu đồ cuối trang). */
+export function ChartExportToast({ state, onDismiss }: { state: ChartExportState; onDismiss: () => void }) {
+  if (!state.message && !state.error) return null;
+  const isError = Boolean(state.error);
+  return (
+    <div
+      role={isError ? "alert" : "status"}
+      className={`fade-in fixed right-6 bottom-6 z-40 flex max-w-[460px] items-center gap-3 rounded-[14px] px-4 py-3 text-footnote shadow-card ${
+        isError
+          ? "bg-alarm-wash text-alarm shadow-[inset_0_0_0_1px_var(--color-alarm)]"
+          : "bg-surface text-ink shadow-[inset_0_0_0_1px_var(--color-edge)]"
+      }`}
+    >
+      <span className={`min-w-0 flex-1 ${isError ? "font-medium" : "text-ok font-medium"}`}>
+        {isError ? `Không xuất được Excel: ${state.error}` : state.message}
+      </span>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Đóng thông báo xuất Excel"
+        className="press shrink-0 cursor-pointer rounded-ctl px-1.5 py-0.5 text-footnote font-semibold text-muted hover:bg-surface-2 hover:text-ink"
+      >
+        Đóng
+      </button>
+    </div>
+  );
+}

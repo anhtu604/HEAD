@@ -159,12 +159,29 @@ public sealed partial class IntakeParityTests
     [Fact]
     public void TiersJsonEmbeddedUnchanged()
     {
+        // LECH-22: giữ nguyên 100% cấu hình legacy/src/tiers/tiers.json ngoại trừ đúng 1 khóa tiers.TW.allowIdentifiedExports = true.
         using var stream = TierRegistry.OpenJson();
-        using var copy = new MemoryStream();
-        stream.CopyTo(copy);
-        var legacy = File.ReadAllBytes(Path.Combine(Oracle.RepoRoot(), "legacy", "src", "tiers", "tiers.json"));
-        Assert.True(legacy.AsSpan().SequenceEqual(copy.ToArray()), "src/Head.Engine/Data/tiers.json khác legacy/src/tiers/tiers.json");
+        var embedded = JsonNode.Parse(stream)!.AsObject();
+        var legacy = JsonNode.Parse(File.ReadAllText(Path.Combine(Oracle.RepoRoot(), "legacy", "src", "tiers", "tiers.json")))!.AsObject();
+
+        Assert.False(legacy["tiers"]!["TW"]!["allowIdentifiedExports"]!.GetValue<bool>());
+        Assert.True(embedded["tiers"]!["TW"]!["allowIdentifiedExports"]!.GetValue<bool>());
+        Assert.False(embedded["tiers"]!["VIEN"]!["allowIdentifiedExports"]!.GetValue<bool>());
+
+        var normalized = embedded.DeepClone().AsObject();
+        normalized["tiers"]!["TW"]!["allowIdentifiedExports"] = false;
+        Assert.True(JsonNode.DeepEquals(legacy, normalized), "src/Head.Engine/Data/tiers.json khác legacy/src/tiers/tiers.json ngoài khóa LECH-22");
         Assert.Equal(4, TierRegistry.Institutes.Count);
         Assert.Equal(34, TierRegistry.Institutes.Sum(i => i.Provinces.Count));
+    }
+
+    [Fact]
+    public void Lech22_CentralTierAllowsIdentifiedAndInstituteDenies()
+    {
+        // LECH-22: tuyến Trung ương (TW) được xem và xuất danh sách định danh; tuyến Viện (VIEN) giữ nguyên false.
+        Assert.True(TierRegistry.Tiers[TierIds.Commune].AllowIdentified);
+        Assert.True(TierRegistry.Tiers[TierIds.Province].AllowIdentified);
+        Assert.True(TierRegistry.Tiers[TierIds.Central].AllowIdentified);
+        Assert.False(TierRegistry.Tiers[TierIds.Institute].AllowIdentified);
     }
 }

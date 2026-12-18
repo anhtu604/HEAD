@@ -10,9 +10,10 @@ namespace Head.Import.Xlsx;
 /// </summary>
 internal static class SheetJson
 {
-    public static ImportedTable Read(byte[] data)
+    // LECH-21: mặc định đổi ô ngày định dạng tháng-trước-ngày sang dd/mm/yyyy; kiểm thử so khớp SheetJS truyền false.
+    public static ImportedTable Read(byte[] data, bool normalizeMonthFirstDates = true)
     {
-        var (sheet, name, _) = XlsxReader.Read(data);
+        var (sheet, name, _) = XlsxReader.Read(data, parallelMinRows: 64, normalizeMonthFirstDates: normalizeMonthFirstDates);
         return Convert(sheet, name);
     }
 

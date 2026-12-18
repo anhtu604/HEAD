@@ -3,7 +3,7 @@ import type { FilterOption } from "./analysis";
 import { formatDate, formatNumber } from "./work";
 
 export type HmedFilterKey = "facilities" | "provinces" | "communes" | "sexes" | "ages" | "risks";
-export type HmedFilter = Partial<Record<HmedFilterKey, string[]>> & { arvFrom?: string; arvTo?: string };
+export type HmedFilter = Partial<Record<HmedFilterKey, string[] | false>> & { arvFrom?: string; arvTo?: string };
 export type HmedQuery = { filter: HmedFilter; cutoff: string | null; mapProvince: string | null };
 
 export const emptyHmedQuery = (): HmedQuery => ({ filter: {}, cutoff: null, mapProvince: null });
@@ -145,16 +145,19 @@ export function rate(r: number | null | undefined): string {
 }
 
 /** Số bộ lọc đang đặt (kể cả khoảng ngày bắt đầu ARV). */
-export function hmedFilterCount(f: HmedFilter): number {
-  return HMED_FILTERS.filter((x) => (f[x.key]?.length ?? 0) > 0).length + (f.arvFrom || f.arvTo ? 1 : 0);
+export function hmedFilterCount(f: HmedFilter, includeEmpty = false): number {
+  return HMED_FILTERS.filter(({ key }) => {
+    const selection = f[key];
+    return selection === false ? includeEmpty : Boolean(selection?.length);
+  }).length + (f.arvFrom || f.arvTo ? 1 : 0);
 }
 
 /** Đặt một bộ lọc; đổi tỉnh thì bỏ các xã không còn thuộc tỉnh đã chọn (danh sách xã theo tỉnh). */
-export function setHmedFilter(f: HmedFilter, key: HmedFilterKey, values: string[]): HmedFilter {
-  const next: HmedFilter = { ...f, [key]: values };
-  if (values.length === 0) delete next[key];
+export function setHmedFilter(f: HmedFilter, key: HmedFilterKey, values: string[], noneSelected = false): HmedFilter {
+  const next: HmedFilter = { ...f, [key]: noneSelected ? false : values };
+  if (values.length === 0 && !noneSelected) delete next[key];
   if (key === "provinces" && next.communes) {
-    const keep = next.communes.filter((c) => values.length === 0 || values.includes(c.split("|")[0]!));
+    const keep = next.communes.filter((c) => next.provinces === undefined || (next.provinces !== false && next.provinces.includes(c.split("|")[0]!)));
     if (keep.length > 0) next.communes = keep;
     else delete next.communes;
   }

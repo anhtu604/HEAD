@@ -58,7 +58,7 @@ internal sealed record Nd30Header(string ParentAgency, string IssuingAgency, str
 /// </summary>
 internal sealed partial class AnalysisBridge
 {
-    private readonly Dictionary<string, Nd30Header> nd30Headers = new(StringComparer.Ordinal);
+    private readonly SessionCache<IReadOnlyDictionary<string, Nd30Header>> nd30Headers;
 
     private static bool IsCommune(Tier? tier) => tier?.Id == TierIds.Commune;
 
@@ -79,32 +79,27 @@ internal sealed partial class AnalysisBridge
         return new Nd30Header(d.Parent, d.Unit, d.Signer);
     }
 
-    private Nd30Header? SavedHeader(Tier? tier)
-    {
-        lock (gate)
-        {
-            return nd30Headers.GetValueOrDefault(TierScope.Key(tier));
-        }
-    }
+    private Nd30Header? SavedHeader(SessionToken token, Tier? tier) =>
+        nd30Headers.GetOrDefault(token)?.GetValueOrDefault(TierScope.Key(tier));
 
-    private void SaveHeader(Tier? tier, Nd30Header header)
+    private void SaveHeader(SessionToken token, Tier? tier, Nd30Header header)
     {
-        lock (gate)
+        var key = TierScope.Key(tier);
+        if (!nd30Headers.TryUpdate(token, existing =>
         {
-            nd30Headers[TierScope.Key(tier)] = header;
-        }
-    }
-
-    private void ForgetHeaders()
-    {
-        lock (gate)
+            var next = existing is null
+                ? new Dictionary<string, Nd30Header>(StringComparer.Ordinal)
+                : new Dictionary<string, Nd30Header>(existing, StringComparer.Ordinal);
+            next[key] = header;
+            return next;
+        }))
         {
-            nd30Headers.Clear();
+            throw SessionScope.Locked();
         }
     }
 
     /// <summary>Phần NĐ30 của <c>analysis.reports</c>: loại báo cáo, tên, tên tệp mặc định, thể thức đang dùng và mặc định.</summary>
-    private JsonObject Nd30Info(Tier? tier, double createdUtcMs)
+    private JsonObject Nd30Info(SessionToken token, Tier? tier, double createdUtcMs)
     {
         if (IsCommune(tier))
         {
@@ -125,7 +120,7 @@ internal sealed partial class AnalysisBridge
             ["institute"] = inst is null ? null : new JsonObject { ["id"] = inst.Id, ["shortName"] = inst.ShortName, ["name"] = inst.Name },
         };
         var defaults = DefaultHeader(tier);
-        var saved = SavedHeader(tier);
+        var saved = SavedHeader(token, tier);
         return new JsonObject
         {
             ["kind"] = "tier",
@@ -151,7 +146,7 @@ internal sealed partial class AnalysisBridge
         var summary = AnalysisSummary.Compute(
             records, data.Epi, data.Quality, data.State, intake.SecondaryRecords.Count, today, withBench: IsCommune(tier));
         var vien = TierScope.InstituteVariant(tier, instituteBuild: false);
-        var population = Population.Estimate(Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped));
+        var (population, subProvince) = PopulationFor(data, selection, request.PopulationOverrides);
         var instituteRows = tier?.Id == TierIds.Central ? InstituteComparison.Rows(summary.Epi.Provinces) : null;
         var context = EpiReportContext.Create(period, cutoff, vien, intake.Map, population.Value, instituteRows);
 
@@ -160,7 +155,7 @@ internal sealed partial class AnalysisBridge
         return new Nd30Inputs(
             records, summary, data.Quality, data.State, tier, intake.Map, context, population, kvpn,
             ReportTables.RegionsByCommune(intake.RawRecords), ReportState(intake), phcr, data.Info.FileName,
-            FilterRows(data, selection, areaKeys), today);
+            FilterRows(data, selection, areaKeys), today) { SubProvince = subProvince };
     }
 
     /// <summary>Tệp báo cáo NĐ30 (Word hoặc Excel) của tuyến hiện tại.</summary>

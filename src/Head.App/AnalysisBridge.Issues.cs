@@ -74,6 +74,8 @@ internal sealed partial class AnalysisBridge
 
         static double? Number(JsonNode? n) => n is JsonValue v
             ? v.TryGetValue<double>(out var d) ? d
+            : v.TryGetValue<long>(out var l) ? l
+            : v.TryGetValue<int>(out var i) ? i
             : v.TryGetValue<string>(out var s) && double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ds) ? ds
             : null
             : null;
@@ -271,8 +273,8 @@ internal sealed partial class AnalysisBridge
                     ["red"] = r.Red,
                     ["yellow"] = r.Yellow,
                 })),
-                // Tuyến Viện, Trung ương: tóm tắt theo tỉnh thay cho từng xã (như bảng tóm tắt PHCR của HEAD 1.0).
-                ["byProvince"] = tier?.Id is TierIds.Institute or TierIds.Central,
+                // Tuyến nhiều tỉnh (Viện, Trung ương hoặc chưa chọn tuyến khi có nhiều tỉnh): tóm tắt theo tỉnh.
+                ["byProvince"] = tier?.Id is TierIds.Institute or TierIds.Central || (tier is null && p.Provinces.Count > 1),
             },
         };
     }

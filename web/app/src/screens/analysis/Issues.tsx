@@ -1,5 +1,5 @@
 // Màn Vấn đề (concept đã duyệt): cảnh báo Đỏ/Vàng của tab Vấn đề HEAD 1.0 theo Bộ lọc chung, kỳ và ngày chốt; PHCR theo
-// xã/phường với biểu đồ A/B/C/X; tham số PHCR chỉnh được; ngưỡng của tuyến. Ở tuyến xã và tỉnh, "Xem hồ sơ" mở danh sách
+// xã/phường với biểu đồ A/B/C/X; tham số PHCR chỉnh được; ngưỡng của tuyến. Ở tuyến xã, tỉnh và Trung ương, "Xem hồ sơ" mở danh sách
 // hồ sơ của cảnh báo. Bố cục (docs/concept/VanDeBoCuc.html, phương án A, 15/12/2026): cảnh báo trải đủ chiều rộng, rồi PHCR
 // theo tỉnh, phần tham khảo (tham số PHCR, ngưỡng) xếp chung một hàng ở cuối để chiều cao màn chỉ tùy số cảnh báo.
 import { useEffect, useRef, useState } from "react";
@@ -17,18 +17,20 @@ import {
   paramsOf,
   phcrBars,
   phcrRows,
+  placeName,
   plain,
   visibleIssues,
   type Issue,
   type IssuesResult,
   type LevelFilter,
+  type PhcrCommune,
   type PhcrDraft,
 } from "../../work/issues";
 import { canListRecords } from "../../work/records";
 import { formatNumber, type TierSelection } from "../../work/work";
 import { RecordsPanel } from "./RecordsPanel";
 
-type Props = { bridge: Bridge; tier: TierSelection; query: AnalysisQuery };
+type Props = { bridge: Bridge; tier: TierSelection; query: AnalysisQuery; onPhcrChanged?: () => void };
 
 function useIssues(bridge: Bridge, query: AnalysisQuery, version: number) {
   const [result, setResult] = useState<IssuesResult | null>(null);
@@ -62,7 +64,7 @@ function Dot({ level, small }: { level: "red" | "yellow"; small?: boolean }) {
   return <span aria-hidden className={`block flex-none rounded-full ${small ? "size-[7px] " + (level === "red" ? "bg-alarm" : "bg-warn") : "size-2.5 " + DOT[level]}`} />;
 }
 
-export function Issues({ bridge, tier, query }: Props) {
+export function Issues({ bridge, tier, query, onPhcrChanged }: Props) {
   const [version, setVersion] = useState(0);
   const { result, error } = useIssues(bridge, query, version);
   const [level, setLevel] = useState<LevelFilter>("all");
@@ -154,7 +156,11 @@ export function Issues({ bridge, tier, query }: Props) {
             </div>
           ) : null}
         </section>
-        {result.phcr.byProvince && result.phcr.provinces.length > 0 ? <ProvinceSummary result={result} /> : null}
+        {result.phcr.byProvince && result.phcr.provinces.length > 0 ? (
+          <ProvinceSummary result={result} />
+        ) : (
+          <CommunePhcrSummary result={result} onList={canList ? setListed : null} />
+        )}
         <PhcrCard result={result} onEdit={() => setEditing(true)} />
         <ThresholdCard result={result} />
       </div>
@@ -166,6 +172,7 @@ export function Issues({ bridge, tier, query }: Props) {
           onSaved={() => {
             setEditing(false);
             setVersion((v) => v + 1);
+            onPhcrChanged?.();
           }}
         />
       ) : null}
@@ -390,6 +397,84 @@ function ProvinceSummary({ result }: { result: IssuesResult }) {
           </tbody>
         </table>
       </div>
+    </Card>
+  );
+}
+
+/** Bảng tóm tắt PHCR theo xã/phường vượt ngưỡng (cho tuyến 1 tỉnh / tuyến xã khi không hiện bảng theo tỉnh). */
+function CommunePhcrSummary({ result, onList }: { result: IssuesResult; onList: ((id: string) => void) | null }) {
+  const cell = "border-b border-divider px-2 py-2.5";
+  const p = result.phcr;
+  const alerted = result.issues.filter((i): i is Issue & { phcr: PhcrCommune } => i.code === "PHCR_XA" && Boolean(i.phcr));
+  return (
+    <Card className="col-span-12" title="PHCR theo xã, phường">
+      <span className="-mt-2 text-footnote text-muted">
+        Tháng T: {p.monthLabel} · {p.sdLabel} · {formatNumber(p.communes)} xã/phường có ca · {formatNumber(p.red)} đỏ · {formatNumber(p.yellow)} vàng
+        {p.baselineNote ? ` · ${p.baselineNote}` : ""}
+      </span>
+      {alerted.length === 0 ? (
+        <span className="text-body text-muted">Không có xã/phường vượt ngưỡng PHCR.</span>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-body">
+            <thead>
+              <tr className="text-left text-footnote text-muted">
+                <th className={`${cell} font-semibold`}>Xã/phường</th>
+                <th className={`${cell} font-semibold`}>Mức</th>
+                <th className={`${cell} text-right font-semibold`}>A / B / C</th>
+                <th className={`${cell} text-right font-semibold`}>TB (μ) · SD</th>
+                <th className={`${cell} text-right font-semibold`}>Ngưỡng (TB+2SD)</th>
+                <th className={`${cell} text-right font-semibold`}>X (12T)</th>
+                <th className={`${cell} text-right font-semibold`}>Tháng T</th>
+                <th className={`${cell} font-semibold`}>Trạng thái</th>
+              </tr>
+            </thead>
+            <tbody>
+              {alerted.map((item) => {
+                const c = item.phcr;
+                return (
+                  <tr key={item.id} className="[&:last-child>td]:border-b-0">
+                    <td className={cell}>
+                      <span className="flex items-center gap-2">
+                        <span className="font-semibold">{placeName(c.commune)}</span>
+                        {onList && item.list ? (
+                          <button
+                            type="button"
+                            onClick={() => onList(item.list!)}
+                            className="press cursor-pointer text-footnote font-semibold text-brand hover:text-accent"
+                          >
+                            Xem hồ sơ ›
+                          </button>
+                        ) : null}
+                      </span>
+                    </td>
+                    <td className={cell}>
+                      <span className={`inline-flex items-center gap-1.5 font-semibold ${item.level === "red" ? "text-alarm" : "text-warn"}`}>
+                        <Dot level={item.level} small />
+                        {item.level === "red" ? "Đỏ" : "Vàng"}
+                      </span>
+                    </td>
+                    <td className={`${cell} text-right tabular-nums text-muted`}>
+                      {formatNumber(c.a)} / {formatNumber(c.b)} / {formatNumber(c.c)}
+                    </td>
+                    <td className={`${cell} text-right tabular-nums`}>
+                      {plain(Number(c.mean.toFixed(2)))} · {plain(Number(c.sd.toFixed(2)))}
+                    </td>
+                    <td className={`${cell} text-right tabular-nums`}>{plain(Number(c.threshold.toFixed(2)))}</td>
+                    <td className={`${cell} text-right font-semibold tabular-nums`}>{formatNumber(c.x)}</td>
+                    <td className={`${cell} text-right tabular-nums`}>
+                      {formatNumber(c.monthT)}
+                      {c.minMonthly !== null ? <span className="text-footnote text-muted"> (≥{plain(c.minMonthly)})</span> : null}
+                    </td>
+                    <td className={`${cell} text-footnote text-muted`}>{c.criteria}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <span className="text-footnote text-muted">{p.disclaimer}</span>
     </Card>
   );
 }

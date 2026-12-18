@@ -115,11 +115,17 @@ public static partial class ChartWorkbook
             var id = index + 1;
             var sheet = "sheet" + (id + 1) + ".xml";
             var path = "xl/worksheets/" + sheet;
-            var drawing = "drawing" + id + ".xml";
-            var target = item.Image is not null ? "media/image" + id + ".png" : "charts/chart" + id + ".xml";
             var source = zip.Text(path);
             var withoutGrid = SheetView().Replace(source, m =>
                 "<sheetView" + GridAttr().Replace(m.Groups[1].Value, "") + " showGridLines=\"0\"" + m.Groups[2].Value + ">");
+            if (item.Image is null && item.Table.Series.Count == 0)
+            {
+                zip.Set(path, withoutGrid);
+                continue;
+            }
+
+            var drawing = "drawing" + id + ".xml";
+            var target = item.Image is not null ? "media/image" + id + ".png" : "charts/chart" + id + ".xml";
             zip.Set(path, ReplaceFirst(withoutGrid, "</worksheet>", $"<drawing xmlns:r=\"{OfficeRel}\" r:id=\"rId1\"/></worksheet>"));
             zip.Set("xl/worksheets/_rels/" + sheet + ".rels", ZipRel("drawing", "../drawings/" + drawing));
             zip.Set("xl/drawings/" + drawing, DrawingXml(item));
@@ -159,7 +165,7 @@ public static partial class ChartWorkbook
     {
         var spec = chart.Spec;
         var title = ChartText.Text(JsNode.StrOrEmpty(spec["title"]));
-        var table = spec["table"] is JsonObject given ? GivenTable(given) : NativeTable(spec);
+        var table = spec["table"] is JsonObject given ? GivenTable(given, spec) : NativeTable(spec);
         object? Localize(object? cell) => cell is string s ? ChartText.Text(s) : cell;
         table = table with
         {
@@ -244,8 +250,8 @@ public static partial class ChartWorkbook
         _ => JsNode.Str(n),
     };
 
-    private static Table GivenTable(JsonObject table) => new(
-        [],
+    private static Table GivenTable(JsonObject table, JsonObject spec) => new(
+        [.. JsNode.Items(spec["series"]).Select(SeriesOf)],
         [.. JsNode.Items(table["headers"]).Select(Cell)],
         [.. JsNode.Items(table["rows"]).Select(r => (IReadOnlyList<object?>)[.. JsNode.Items(r).Select(Cell)])],
         [.. JsNode.Items(table["percentages"]).Select(p => (int)JsNode.Number(p))]);
@@ -370,31 +376,40 @@ public static partial class ChartWorkbook
         + "<c:dLblPos val=\"" + position + "\"/><c:showLegendKey val=\"0\"/><c:showVal val=\"0\"/>"
         + "<c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/></c:dLbl>";
 
-    private static string SeriesXml(string sheet, Table table, int index, string kind, string grouped)
+    private static string SeriesXml(string sheet, Table table, JsonObject spec, int index, string kind, string grouped)
     {
         var series = table.Series[index];
         var column = XlsxWriter.ColumnName(index + 1);
-        var dataEnd = Math.Max(4, table.Rows.Count + 3);
-        string Ref(string letter) => $"{sheet}!${letter}$4:${letter}${dataEnd}";
+        var rowStart = Finite(spec["plotStart"]) is { } ps && ps == Math.Truncate(ps)
+            ? Math.Clamp((int)Math.Clamp(ps, int.MinValue, int.MaxValue), 0, table.Rows.Count)
+            : 0;
+        var maxRows = table.Rows.Count - rowStart;
+        var rowCount = Finite(spec["plotRows"]) is { } pr && pr == Math.Truncate(pr)
+            ? Math.Clamp((int)Math.Clamp(pr, int.MinValue, int.MaxValue), 0, maxRows)
+            : maxRows;
+        var rows = rowStart == 0 && rowCount == table.Rows.Count ? table.Rows : [.. table.Rows.Skip(rowStart).Take(rowCount)];
+        var dataStart = 4 + rowStart;
+        var dataEnd = Math.Max(dataStart, dataStart + rowCount - 1);
+        string Ref(string letter) => $"{sheet}!${letter}${dataStart}:${letter}${dataEnd}";
         var color = series.Invisible ? NoFill : Fill(series.Color);
         var marker = kind == "line"
             ? $"<c:marker>{Tag("symbol", "circle")}{Tag("size", series.Y2 ? 7 : 5)}{Shape(color + $"<a:ln>{FillHex("#ffffff")}</a:ln>")}</c:marker>"
             : "";
         var line = series.Y2 && !series.Line ? NoFill : color;
         var styling = kind == "line" ? Shape(line.Length > 0 ? $"<a:ln w=\"25400\">{line}</a:ln>" : "") : Shape(color);
-        var points = string.Concat(JsNode.Items(series.Colors).Take(table.Rows.Count).Select((pointColor, point) =>
+        var points = string.Concat(JsNode.Items(series.Colors).Take(rowCount).Select((pointColor, point) =>
             $"<c:dPt>{Tag("idx", point)}{Shape(Fill(pointColor))}</c:dPt>"));
         var labels = JsNode.Items(series.Labels);
         var annotated = kind == "bar" && grouped == "clustered" && labels.Count > 0;
         var dLbls = annotated
-            ? "<c:dLbls>" + string.Concat(labels.Take(table.Rows.Count).Select((label, idx) =>
+            ? "<c:dLbls>" + string.Concat(labels.Take(rowCount).Select((label, idx) =>
                 JsNode.Truthy(label) ? LabelXml(ChartText.Text(JsNode.Str(label)), idx, "outEnd") : ""))
                 + Tag("dLblPos", "outEnd") + Tag("showVal", 0) + "</c:dLbls>"
             : "";
         var name = $"<c:tx><c:strRef><c:f>{ChartText.Xml($"{sheet}!${column}$3")}</c:f>{Cache([table.Headers[index + 1]], false)}</c:strRef></c:tx>";
-        var categories = $"<c:cat><c:strRef><c:f>{ChartText.Xml(Ref("A"))}</c:f>{Cache([.. table.Rows.Select(r => r[0])], false)}</c:strRef></c:cat>";
+        var categories = $"<c:cat><c:strRef><c:f>{ChartText.Xml(Ref("A"))}</c:f>{Cache([.. rows.Select(r => r[0])], false)}</c:strRef></c:cat>";
         var values = $"<c:val><c:numRef><c:f>{ChartText.Xml(Ref(column))}</c:f>"
-            + Cache([.. table.Rows.Select(r => r[index + 1])], true, table.Percentages.Contains(index + 1) ? PercentFormat : "General")
+            + Cache([.. rows.Select(r => r[index + 1])], true, table.Percentages.Contains(index + 1) ? PercentFormat : "General")
             + "</c:numRef></c:val>";
         return $"<c:ser>{Tag("idx", index)}{Tag("order", index)}{name}{styling}{marker}{points}{dLbls}{categories}{values}{(kind == "line" ? Tag("smooth", 1) : "")}</c:ser>";
     }
@@ -447,7 +462,7 @@ public static partial class ChartWorkbook
         {
             var series = table.Series[index];
             var group = pie ? "pie" : area ? "area" : series.Y2 ? "secondary" : series.Line || type == "line" ? "line" : "bar";
-            groups[group].Add(SeriesXml(sheet, table, index, group == "secondary" ? "line" : group, grouped));
+            groups[group].Add(SeriesXml(sheet, table, item.Spec, index, group == "secondary" ? "line" : group, grouped));
         }
 
         static string AxisIds((int A, int B) ids) => Tag("axId", ids.A) + Tag("axId", ids.B);

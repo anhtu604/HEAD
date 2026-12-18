@@ -31,8 +31,60 @@ type MapCommon = {
   communeKeys: string[][];
 };
 
-export type EpiMap = MapCommon & { metrics: MapMetric[] };
-export type QualityMap = MapCommon & { fields: MapQualityField[] };
+export type PhcrMapLevel = "red" | "yellow" | "ok" | "noBase";
+
+export type PhcrMapUnit = {
+  level: PhcrMapLevel;
+  a: number;
+  b: number;
+  c: number;
+  x: number;
+  mean: number;
+  sd: number;
+  threshold: number;
+  meanPlusK: number;
+  excess: number;
+  monthT: number;
+  minMonthly: number | null;
+  primaryMet: boolean;
+  supplementMet: boolean;
+  criteriaStatus: string;
+};
+
+export type EpiMapPhcr = {
+  evalMonth: string;
+  evalYm: string;
+  windowAStart: string;
+  sdLabel: string;
+  excessOverMean: number;
+  hasSufficientBaseline: boolean;
+  baselineMessage: string;
+  red: number;
+  yellow: number;
+  units: PhcrMapUnit[];
+};
+
+/**
+ * Lớp tỉnh của bản đồ từ 2 tỉnh (C#: MapProvinceLayer, concept docs/concept/BanDoTinh.html): số theo Tỉnh/TP của hồ sơ, kể
+ * cả hồ sơ chưa ghép được xã; mọi mảng theo thứ tự <c>provinces</c> (tên tỉnh như <c>province</c> của hình xã).
+ */
+type ProvinceLayer = {
+  provinces: string[];
+  /** Số hồ sơ không xác định được tỉnh nào của bản đồ. */
+  unknown: number;
+  inFilter: boolean[];
+  /** Giá trị Tỉnh/TP của Bộ lọc chung ứng với tỉnh: bấm tỉnh để lọc theo tỉnh. */
+  filterValues: string[][];
+};
+export type EpiProvinceLayer = ProvinceLayer & { metrics: MapMetric[] };
+export type QualityProvinceLayer = ProvinceLayer & { fields: MapQualityField[] };
+
+export type EpiMap = MapCommon & { metrics: MapMetric[]; phcr?: EpiMapPhcr | null; byProvince?: EpiProvinceLayer };
+export type QualityMap = MapCommon & { fields: MapQualityField[]; byProvince?: QualityProvinceLayer };
+
+/** Lớp của bản đồ nhiều tỉnh; nhớ ở prefs ui.mapLayer, lần đầu là lớp tỉnh. */
+export type MapLayer = "province" | "commune";
+export const DEFAULT_MAP_LAYER: MapLayer = "province";
 export type MapData = { epi: EpiMap | null; quality: QualityMap | null };
 
 export type MapShapeUnit = {
@@ -73,7 +125,7 @@ export function insetNote(shapes: MapShapes | null): string | null {
  * cùng là lưới xã: bản đồ dày (trên 600 xã: nhiều tỉnh, toàn quốc) thì mảnh và nhạt để màu tô không bị viền trắng phủ mất;
  * ít xã thì rõ như trước. Trước đây mỗi xã có viền trắng 0,6 nên bản đồ toàn quốc mờ.
  */
-export function mapStrokes(shapes: MapShapes, fillOf: (i: number) => string, k = 1): MapStroke[] {
+export function mapStrokes(shapes: MapShapes, fillOf: (i: number) => string, k = 1, grid = true): MapStroke[] {
   const dense = shapes.units.length > 600;
   const out: MapStroke[] = [];
   const units = shapes.units;
@@ -90,6 +142,8 @@ export function mapStrokes(shapes: MapShapes, fillOf: (i: number) => string, k =
     }
     start = end;
   }
+  // Lớp tỉnh không có lưới xã: mọi xã của tỉnh cùng màu, chỉ còn ranh tỉnh.
+  if (!grid) return out;
   units.forEach((u, i) => {
     if (dense && isIsle(u)) return;
     out.push({ kind: "grid", i, d: u.d, fill: "none", stroke: "var(--color-surface)", width: (dense ? 0.3 : 0.8) * k, opacity: dense ? 0.5 : 1 });
@@ -174,6 +228,69 @@ export const provincesLabel = (names: string[]) => (names.length <= 3 ? names.ma
 /** "11/2026" từ ngày ISO. */
 export const monthLabel = (iso: string) => `${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
+export const PHCR_METRIC_ID = "phcr";
+
+const ALERT_COLORS = {
+  red: "var(--color-map-alert-red)",
+  yellow: "var(--color-map-alert-yellow)",
+  ok: "var(--color-map-alert-ok)",
+  noBase: "var(--color-map-alert-nobase)",
+} as const;
+
+/** Màu của một xã trên bản đồ ở chế độ Cảnh báo dịch (PHCR). */
+export function phcrFill(phcr: EpiMapPhcr, i: number, inFilter: boolean): string {
+  if (!inFilter) return HATCH;
+  const u = phcr.units[i];
+  return u ? ALERT_COLORS[u.level] : NO_DATA;
+}
+
+/** Chú giải chế độ Cảnh báo dịch (PHCR) trên bản đồ dịch tễ. */
+export function phcrLegend(phcr: EpiMapPhcr, inFilter: readonly boolean[]): LegendItem[] {
+  const k = Number.isInteger(phcr.excessOverMean) ? String(phcr.excessOverMean) : decimal(phcr.excessOverMean).replace(/,?0+$/, "");
+  const items: LegendItem[] = [
+    { fill: ALERT_COLORS.red, label: `Đỏ: X > μ+2σ & X > μ+${k}` },
+    { fill: ALERT_COLORS.yellow, label: "Vàng: tháng T ≥ ngưỡng tỉnh" },
+    { fill: ALERT_COLORS.ok, label: "Không vượt ngưỡng" },
+  ];
+  const hasNoBase = !phcr.hasSufficientBaseline || inFilter.some((f, i) => f && phcr.units[i]?.level === "noBase");
+  const hasNoData = inFilter.some((f, i) => f && phcrFill(phcr, i, true) === NO_DATA);
+  const outside = inFilter.some((f) => !f);
+  if (hasNoBase) items.push({ fill: ALERT_COLORS.noBase, label: "Không đủ 48 tháng nền" });
+  if (hasNoData) items.push({ fill: NO_DATA, label: "Không có dữ liệu" });
+  if (outside) items.push({ fill: HATCH, label: "Ngoài bộ lọc địa bàn", pattern: true });
+  return items;
+}
+
+/** Xã/phường có cảnh báo Đỏ/Vàng (Đỏ trước, sau đó vượt TB, X, tháng T), tối đa n xã. */
+export function phcrTopUnits(phcr: EpiMapPhcr, inFilter: boolean[], n = 10): number[] {
+  const alerted: { i: number; u: PhcrMapUnit }[] = [];
+  for (let i = 0; i < phcr.units.length; i++) {
+    const u = phcr.units[i];
+    if (inFilter[i] && u && (u.level === "red" || u.level === "yellow")) {
+      alerted.push({ i, u });
+    }
+  }
+  alerted.sort(
+    (a, b) =>
+      (a.u.level === "red" ? 0 : 1) - (b.u.level === "red" ? 0 : 1) ||
+      b.u.excess - a.u.excess ||
+      b.u.x - a.u.x ||
+      b.u.monthT - a.u.monthT ||
+      a.i - b.i,
+  );
+  return alerted.slice(0, n).map((x) => x.i);
+}
+
+/** Dòng chú thích chi tiết thông số PHCR khi trỏ vào xã trên bản đồ. */
+export function phcrTooltipLines(u: PhcrMapUnit, evalMonth: string): [string, string] {
+  const fmt = (v: number) => (Number.isInteger(v) ? String(v) : decimal(v, 2).replace(/,?0+$/, ""));
+  const monthPart = `tháng ${evalMonth}=${formatNumber(u.monthT)} ca${u.minMonthly != null ? ` (≥${fmt(u.minMonthly)})` : ""}`;
+  return [
+    `X=${formatNumber(u.x)} ca · A/B/C=${formatNumber(u.a)}/${formatNumber(u.b)}/${formatNumber(u.c)} · TB=${fmt(u.mean)} · SD=${fmt(u.sd)}`,
+    `Ngưỡng TB+2SD=${fmt(u.threshold)} · ${monthPart} — ${u.criteriaStatus}`,
+  ];
+}
+
 /** Mười xã có giá trị lớn nhất (lớn hơn 0), giữ thứ tự xã khi bằng nhau. */
 export function topUnits(values: (number | null)[], n = 10): number[] {
   return values
@@ -182,6 +299,46 @@ export function topUnits(values: (number | null)[], n = 10): number[] {
     .sort((a, b) => b[0] - a[0])
     .slice(0, n)
     .map(([, i]) => i);
+}
+
+/** Tỉnh (chỉ số trong provinces) của từng xã của hình; −1 khi tỉnh của xã không có trong lớp tỉnh. */
+export function unitProvinces(shapes: MapShapes, provinces: string[]): number[] {
+  const at = new Map(provinces.map((p, i) => [p, i]));
+  return shapes.units.map((u) => at.get(u.province) ?? -1);
+}
+
+/** Màu từng xã của hình: lớp xã theo xã; lớp tỉnh (có groups) mọi xã của tỉnh mang màu của tỉnh. */
+export function unitFills(shapes: MapShapes, groups: number[] | null, fillOf: (i: number) => string): string[] {
+  return groups ? groups.map((p) => (p < 0 ? NO_DATA : fillOf(p))) : shapes.units.map((_, i) => fillOf(i));
+}
+
+/** Lớp đang vẽ của bản đồ dịch tễ: lớp tỉnh khi đã chọn và bản đồ có lớp tỉnh; chỉ số theo lớp đó. Chế độ PHCR luôn ở lớp xã. */
+export function epiLayer(map: EpiMap, metricId: string, layer: MapLayer) {
+  if (metricId === PHCR_METRIC_ID && map.phcr) {
+    return { prov: null as EpiProvinceLayer | null, metric: map.metrics[0], inFilter: map.inFilter };
+  }
+  const prov = layer === "province" ? (map.byProvince ?? null) : null;
+  const metrics = prov ? prov.metrics : map.metrics;
+  return { prov, metric: metrics.find((m) => m.id === metricId) ?? metrics[0], inFilter: prov ? prov.inFilter : map.inFilter };
+}
+
+/** Lớp đang vẽ của bản đồ chất lượng; available: chỉ lấy chỉ số tệp có cột (ảnh xuất). */
+export function qualityLayer(map: QualityMap, fieldId: string, layer: MapLayer, available = false) {
+  const prov = layer === "province" ? (map.byProvince ?? null) : null;
+  const fields = prov ? prov.fields : map.fields;
+  const field = available
+    ? (fields.find((f) => f.id === fieldId && f.available) ?? fields.find((f) => f.available))
+    : (fields.find((f) => f.id === fieldId) ?? fields[0]);
+  return { prov, field, inFilter: prov ? prov.inFilter : map.inFilter };
+}
+
+/** Ghi chú của lớp tỉnh: cách tính, hồ sơ chưa ghép được xã (đã tính vào tỉnh), hồ sơ chưa rõ tỉnh. */
+export function provinceNotes(unmatched: number, prov: { unknown: number }): string[] {
+  const inProvince = Math.max(0, unmatched - prov.unknown);
+  return [
+    inProvince > 0 ? `Tính theo Tỉnh/TP của hồ sơ, gồm cả ${formatNumber(inProvince)} hồ sơ chưa ghép được vào ranh giới xã.` : "Tính theo Tỉnh/TP của hồ sơ.",
+    ...(prov.unknown > 0 ? [`${formatNumber(prov.unknown)} hồ sơ chưa xác định được Tỉnh/TP.`] : []),
+  ];
 }
 
 /** Bấm vào xã: lọc theo các khóa xã của hồ sơ trong xã; bấm lại xã đang lọc duy nhất thì bỏ lọc xã. */

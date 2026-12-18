@@ -1,16 +1,20 @@
-// Thanh lọc chung của Tình hình dịch và Chất lượng dữ liệu; viên Kỳ báo cáo và Ngày chốt.
+// Thanh lọc chung của Tình hình dịch và Chất lượng dữ liệu; bộ lọc nâng cao thu gọn; viên Kỳ báo cáo và Ngày chốt.
 import { useState } from "react";
 import { Button, Segmented } from "../../ui/controls";
 import { CheckList, PillMenu } from "../../ui/PillMenu";
 import {
+  ADVANCED_FILTERS,
+  ETHNICITY_GROUP,
   FILTERS,
   MONTHS,
+  activeAdvancedFilterCount,
   activeFilterCount,
   filterValue,
   periodPill,
   setFilter,
   type AnalysisQuery,
   type AnalysisResult,
+  type FilterDefinition,
   type PeriodQuery,
 } from "../../work/analysis";
 import { formatDate } from "../../work/work";
@@ -23,60 +27,109 @@ type Props = {
 };
 
 export function FilterBar({ result, query, update, withPeriod }: Props) {
+  const [advOpen, setAdvOpen] = useState(false);
   const options = result.filters.options;
-  const applied = result.filters.applied;
-  const any = activeFilterCount(query.filter) > 0 || (withPeriod === true && query.period !== null);
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {FILTERS.filter((f) => options[f.key]).map((f) => {
-        const selected = applied[f.key] ?? [];
-        return (
-          <PillMenu key={f.key} caption={f.label} value={filterValue(selected, options[f.key])} set={selected.length > 0}>
-            {() => (
-              <CheckList
-                label={f.label}
-                options={options[f.key] ?? []}
-                selected={query.filter[f.key] ?? []}
-                onChange={(values) => update({ filter: setFilter(query.filter, f.key, values) })}
-              />
-            )}
-          </PillMenu>
-        );
-      })}
-      {withPeriod ? (
-        <>
-          <span aria-hidden className="mx-1.5 h-6 w-px bg-rule" />
-          <PillMenu caption="Kỳ báo cáo" value={periodPill(result.period)} set={query.period !== null} width={340}>
-            {(close) => (
-              <PeriodPanel
-                period={basePeriod(query, result)}
-                years={result.dataYears}
-                onApply={(p) => {
-                  update({ period: p });
-                  close();
-                }}
-              />
-            )}
-          </PillMenu>
-          <Segmented
-            label="Cách so sánh các năm"
-            value={basePeriod(query, result).full ? "full" : "same"}
-            options={[
-              { value: "same", label: "Cùng kỳ" },
-              { value: "full", label: "Cả năm" },
-            ]}
-            onChange={(v) => update({ period: { ...basePeriod(query, result), full: v === "full" } })}
+  const availableAdvanced = ADVANCED_FILTERS.filter((f) => (options[f.key]?.length ?? 0) > 0);
+  const advCount = activeAdvancedFilterCount(query.filter, true);
+  const any = activeFilterCount(query.filter, true) > 0 || (withPeriod === true && query.period !== null);
+
+  const renderPill = (f: FilterDefinition) => {
+    const selected = query.filter[f.key];
+    const noneSelected = selected?.length === 0;
+    const groupOption = f.key === "ethnicity" ? ETHNICITY_GROUP : undefined;
+    return (
+      <PillMenu
+        key={f.key}
+        caption={f.label}
+        title={f.title}
+        value={noneSelected ? "0 mục" : filterValue(selected, options[f.key], groupOption)}
+        set={selected !== undefined}
+        width={f.searchAlways ? 340 : 300}
+      >
+        {() => (
+          <CheckList
+            label={f.label}
+            note={f.title}
+            options={options[f.key] ?? []}
+            selected={selected ?? []}
+            noneSelected={noneSelected}
+            searchAlways={f.searchAlways}
+            groupOption={groupOption}
+            onChange={(values, none) => update({ filter: setFilter(query.filter, f.key, values, none) })}
           />
-        </>
-      ) : null}
-      {any ? (
-        <button
-          type="button"
-          onClick={() => update(withPeriod ? { filter: {}, period: null } : { filter: {} })}
-          className="press ml-1.5 cursor-pointer text-body font-semibold text-brand hover:text-accent"
+        )}
+      </PillMenu>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {FILTERS.filter((f) => options[f.key]).map(renderPill)}
+        {availableAdvanced.length > 0 ? (
+          <button
+            type="button"
+            aria-expanded={advOpen}
+            onClick={() => setAdvOpen((v) => !v)}
+            className={`press inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-pill px-3.5 text-body transition-colors ${
+              advCount > 0
+                ? "bg-surface text-brand shadow-[inset_0_0_0_1.5px_var(--color-brand)]"
+                : advOpen
+                  ? "bg-surface-2 text-ink shadow-[inset_0_0_0_1px_var(--color-edge)]"
+                  : "bg-surface text-muted shadow-[inset_0_0_0_1px_var(--color-edge)] hover:text-ink hover:shadow-[inset_0_0_0_1px_var(--color-brand)]"
+            }`}
+          >
+            <span>Bộ lọc nâng cao</span>
+            {advCount > 0 ? <b className="font-semibold">{advCount}</b> : null}
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className={`transition-transform ${advOpen ? "rotate-180" : ""}`}>
+              <path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        ) : null}
+        {withPeriod ? (
+          <>
+            <span aria-hidden className="mx-1.5 h-6 w-px bg-rule" />
+            <PillMenu caption="Kỳ báo cáo" value={periodPill(result.period)} set={query.period !== null} width={340}>
+              {(close) => (
+                <PeriodPanel
+                  period={basePeriod(query, result)}
+                  years={result.dataYears}
+                  onApply={(p) => {
+                    update({ period: p });
+                    close();
+                  }}
+                />
+              )}
+            </PillMenu>
+            <Segmented
+              label="Cách so sánh các năm"
+              value={basePeriod(query, result).full ? "full" : "same"}
+              options={[
+                { value: "same", label: "Cùng kỳ" },
+                { value: "full", label: "Cả năm" },
+              ]}
+              onChange={(v) => update({ period: { ...basePeriod(query, result), full: v === "full" } })}
+            />
+          </>
+        ) : null}
+        {any ? (
+          <button
+            type="button"
+            onClick={() => update(withPeriod ? { filter: {}, period: null } : { filter: {} })}
+            className="press ml-1.5 cursor-pointer text-body font-semibold text-brand hover:text-accent"
+          >
+            Xóa lọc
+          </button>
+        ) : null}
+      </div>
+      {advOpen && availableAdvanced.length > 0 ? (
+        <div
+          role="region"
+          aria-label="Bộ lọc nâng cao"
+          className="fade-in flex flex-wrap items-center gap-2 rounded-[14px] bg-surface-2/70 px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--color-divider)]"
         >
-          Xóa lọc
-        </button>
+          {availableAdvanced.map(renderPill)}
+        </div>
       ) : null}
     </div>
   );

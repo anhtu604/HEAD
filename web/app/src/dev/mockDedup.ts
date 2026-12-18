@@ -83,7 +83,7 @@ export function createMockDedup() {
     },
 
     groups(p: Record<string, unknown>, tier: Tier): DedupGroups {
-      const identified = tier?.id === "XA" || tier?.id === "TINH";
+      const identified = tier?.id === "XA" || tier?.id === "TINH" || tier?.id === "TW";
       const reveal = identified && p.reveal === true;
       const step = (typeof p.step === "string" ? p.step : "ALL") as DedupStepFilter;
       const q = typeof p.search === "string" ? p.search.trim().toLowerCase() : "";

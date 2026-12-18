@@ -33,8 +33,33 @@ public sealed partial class IntakeParityTests
             }
         }
 
-        Each("biểu đồ Excel", [.. EpiCharts.ExcelSpecs(input)], JsonNode.Parse(want.GetProperty("excel").GetRawText())!.AsArray(),
+        var expectedExcel = JsonNode.Parse(want.GetProperty("excel").GetRawText())!.AsArray();
+        Each("biểu đồ Excel", [.. EpiCharts.ExcelSpecs(input)], expectedExcel,
             x => x?["id"]?.GetValue<string>() ?? "");
+
+        // C09: kiểm tra lọc only cho đủ 22 mã biểu đồ (khớp từng phần tử epi.oracle.json) và trả rỗng cho mapSvg/qmapSvg/mã lạ.
+        if (at.EndsWith("lượt 1", StringComparison.Ordinal))
+        {
+            Check(miss, at, "số mã biểu đồ only", EpiCharts.ValidChartIds.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), "22");
+            Check(miss, at, "số mã export only", EpiCharts.ValidExportIds.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), "24");
+            foreach (var item in expectedExcel)
+            {
+                var id = item?["id"]?.GetValue<string>() ?? "";
+                var single = EpiCharts.ExcelSpecs(input, id);
+                Check(miss, at, $"biểu đồ Excel only={id} (số)", single.Count.ToString(System.Globalization.CultureInfo.InvariantCulture), "1");
+                if (single.Count == 1)
+                {
+                    Check(miss, at, $"biểu đồ Excel only={id}", Text(Canon(NegativeZero(single[0]))), Text(Canon(item)));
+                }
+            }
+
+            foreach (var emptyOnly in new[] { EpiCharts.EpiMapId, EpiCharts.QualityMapId, "khong-ton-tai" })
+            {
+                Check(miss, at, $"biểu đồ Excel only={emptyOnly} (số)",
+                    EpiCharts.ExcelSpecs(input, emptyOnly).Count.ToString(System.Globalization.CultureInfo.InvariantCulture), "0");
+            }
+        }
+
         Each(
             "slide biểu đồ",
             [.. EpiCharts.Slides(input).Select(x => (JsonNode)new JsonObject { ["title"] = x.Title, ["warn"] = x.Warn, ["spec"] = x.Spec })],

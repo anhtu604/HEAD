@@ -1,6 +1,6 @@
 // Khung "Rà soát gộp trùng" (khung "Danh sách gộp trùng" của tab Chất lượng HEAD 1.0; concept docs/concept/ChatLuongDot2.html,
 // duyệt 15/12/2026): các nhóm đã gộp có hồ sơ trong phạm vi lọc, 20 nhóm một trang, chọn "Gỡ khỏi nhóm" hoặc "Gỡ cả nhóm"
-// rồi "Áp dụng gỡ trùng" (C# lưu quyết định trong máy, phân tích chạy lại). Tuyến Viện, Trung ương luôn che định danh và
+// rồi "Áp dụng gỡ trùng" (C# lưu quyết định trong máy, phân tích chạy lại). Tuyến Viện luôn che định danh và
 // không có xuất, nạp tệp. Lựa chọn chưa áp dụng chỉ nằm trong khung, mất khi đóng.
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Bridge } from "../../bridge";

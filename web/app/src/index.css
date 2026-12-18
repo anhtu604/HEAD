@@ -113,6 +113,10 @@
   --color-r3: #ffd27a;
   --color-r4: #f59e5b;
   --color-r5: #d9534f;
+  --color-map-alert-red: #c62828;
+  --color-map-alert-yellow: #e6a100;
+  --color-map-alert-ok: #e8f3ec;
+  --color-map-alert-nobase: #dfe5ec;
   --color-map-empty: #f3f6f9;
   --color-map-nodata: #e3e8ee;
   --color-map-hatch: #eef1f4;
@@ -264,6 +268,10 @@
   --color-r3: #7a5c14;
   --color-r4: #a3561f;
   --color-r5: #c4453f;
+  --color-map-alert-red: #c4453f;
+  --color-map-alert-yellow: #b88414;
+  --color-map-alert-ok: #1d3a2a;
+  --color-map-alert-nobase: #26323f;
   --color-map-empty: #1b2733;
   --color-map-nodata: #26323f;
   --color-map-hatch: #1c2732;

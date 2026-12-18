@@ -10,26 +10,31 @@ import type { SessionStatus, Theme } from "../session/session";
 import { NavIcon, type IconName } from "../ui/icons";
 import { Logo } from "../ui/Logo";
 import { Tooltip } from "../ui/Tooltip";
+import { useChartLabels } from "../ui/chartLabels";
 import { dataChipText, formatBytes, formatNumber, tierBadge, type DataList, type TierId, type TierSelection } from "../work/work";
 import { unmergedLabel } from "../work/dedup";
 import { LoadFailed, LoadingView } from "../ui/LoadingView";
 import { loadStages } from "../work/loadProgress";
 import { useLoadProgress, type LoadProgress } from "../work/useLoadProgress";
 import { Epidemic } from "../screens/analysis/Epidemic";
+import { DataFunnelBar } from "../screens/analysis/DataFunnelBar";
 import { Hmed, HmedCutoffPill, HmedFilterBar } from "../screens/analysis/Hmed";
 import { A6, a6SourceLine } from "../screens/analysis/A6";
 import { Link, LinkCutoffPill, LocalProvincePill, jumpTo } from "../screens/analysis/Link";
 import { CutoffPill, FilterBar } from "../screens/analysis/FilterBar";
 import { Issues } from "../screens/analysis/Issues";
+import { RecordsPanel } from "../screens/analysis/RecordsPanel";
 import { Reports } from "../screens/analysis/Reports";
 import { Quality } from "../screens/analysis/Quality";
 import { headerLine, type AnalysisResult } from "../work/analysis";
+import { canListRecords } from "../work/records";
 import { useAnalysis } from "../work/useAnalysis";
 import { hmedSourceLine } from "../work/hmed";
 import { useHmed } from "../work/useHmed";
 import { linkSourceLine, type DeathScope, type PriorityTarget } from "../work/link";
 import { useCascade, useLink } from "../work/useLink";
 import { DEFAULT_MAP_CHOICE, type MapChoice } from "../work/mapPicture";
+import type { MapLayer } from "../work/communeMap";
 import { AccountMenu, type AccountAction } from "./AccountMenu";
 import { Settings, type SettingsRequest } from "./Settings";
 import { UpdateNotices } from "./UpdateCard";
@@ -116,6 +121,7 @@ function useRail(bridge: Bridge) {
 export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged, tier, data, onDataChanged, onChangeTier, frame }: Props) {
   const [chosen, setChosen] = useState<ScreenId>("epi");
   const rail = useRail(bridge);
+  const chartLabels = useChartLabels(bridge);
   const [settingsRequest, setSettingsRequest] = useState<SettingsRequest | null>(null);
   const lock = useCallback(() => void bridge.call("session.lock").catch(() => {}), [bridge]);
   const toggleRail = rail.toggle;
@@ -218,9 +224,28 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   // Yêu cầu từ menu tài khoản chỉ dùng một lần: rời Cài đặt thì bỏ, để lần mở sau không tự mở lại hộp thoại.
   useEffect(() => {
     if (screen !== "settings") setSettingsRequest(null);
+    if (screen !== "epi") setFunnelItem(null);
   }, [screen]);
   // Chỉ số đang chọn của hai bản đồ: giữ khi chuyển màn để ảnh bản đồ của tệp xuất (màn Báo cáo) vẽ đúng chỉ số đang xem.
+  // Lớp của bản đồ nhiều tỉnh nhớ trên máy (prefs ui.mapLayer), lần đầu là lớp tỉnh.
   const [mapChoice, setMapChoice] = useState<MapChoice>(DEFAULT_MAP_CHOICE);
+  // Mục danh sách hồ sơ đang mở từ Phễu dữ liệu của màn Tình hình dịch.
+  const [funnelItem, setFunnelItem] = useState<string | null>(null);
+  useEffect(() => {
+    bridge
+      .call<string | null>("prefs.get", { key: "ui.mapLayer" })
+      .then((v) => {
+        if (v === "province" || v === "commune") setMapChoice((c) => ({ ...c, layer: v }));
+      })
+      .catch(() => {});
+  }, [bridge]);
+  const setMapLayer = useCallback(
+    (layer: MapLayer) => {
+      setMapChoice((c) => ({ ...c, layer }));
+      bridge.call("prefs.set", { key: "ui.mapLayer", value: layer }).catch(() => {});
+    },
+    [bridge],
+  );
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-canvas">
@@ -342,39 +367,44 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
       {/* relative: phần tử absolute bên trong (nhãn sr-only, lớp phủ) bám vào vùng cuộn này; không có thì chúng bám vào trang,
           kéo dài trang và sinh thanh cuộn thứ hai. */}
       <main key={waiting ? `${screen}:wait` : screen} className="fade-in relative flex min-w-0 flex-1 flex-col gap-[22px] overflow-y-auto px-9 pt-[18px] pb-12">
-        <header className="flex flex-wrap items-center gap-3.5">
-          <h1 className="flex-1 text-title1 font-semibold">{current.name}</h1>
-          {screen === "sources" ? (
-            <span className="flex items-center gap-2 text-footnote text-muted">
-              <NavIcon name="shield" size={15} />
-              Lưu mã hóa trên máy · {formatBytes(data.storageBytes)}
-            </span>
-          ) : null}
-          {screen === "epi" && result ? (
-            <span className="flex items-center gap-2 text-footnote text-muted">
-              <span aria-hidden className="size-2 rounded-pill bg-ok" />
-              {headerLine(result)}
-            </span>
-          ) : null}
-          {(screen === "quality" || screen === "issues" || screen === "reports") && result ? <CutoffPill result={result} query={analysis.query} update={analysis.update} /> : null}
-          {screen === "hmed" && hmed.result ? (
-            <>
+        <header className="flex flex-col gap-2.5">
+          <div className="flex flex-wrap items-center gap-3.5">
+            <h1 className="flex-1 text-title1 font-semibold">{current.name}</h1>
+            {screen === "sources" ? (
+              <span className="flex items-center gap-2 text-footnote text-muted">
+                <NavIcon name="shield" size={15} />
+                Lưu mã hóa trên máy · {formatBytes(data.storageBytes)}
+              </span>
+            ) : null}
+            {screen === "epi" && result ? (
               <span className="flex items-center gap-2 text-footnote text-muted">
                 <span aria-hidden className="size-2 rounded-pill bg-ok" />
-                {hmedSourceLine(hmed.result)}
+                {headerLine(result)}
               </span>
-              <HmedCutoffPill result={hmed.result} query={hmed.query} update={hmed.update} />
-            </>
-          ) : null}
-          {linkScreen && link.result ? (
-            <>
-              <span className="flex items-center gap-2 text-footnote text-muted">
-                <span aria-hidden className="size-2 rounded-pill bg-ok" />
-                {screen === "a6" ? a6SourceLine(a6List) : linkSourceLine(link.result, tier.id === "XA")}
-              </span>
-              {screen === "link" ? <LocalProvincePill result={link.result} query={link.query} update={link.update} /> : null}
-              <LinkCutoffPill result={link.result} query={link.query} update={link.update} />
-            </>
+            ) : null}
+            {(screen === "quality" || screen === "issues" || screen === "reports") && result ? <CutoffPill result={result} query={analysis.query} update={analysis.update} /> : null}
+            {screen === "hmed" && hmed.result ? (
+              <>
+                <span className="flex items-center gap-2 text-footnote text-muted">
+                  <span aria-hidden className="size-2 rounded-pill bg-ok" />
+                  {hmedSourceLine(hmed.result)}
+                </span>
+                <HmedCutoffPill result={hmed.result} query={hmed.query} update={hmed.update} />
+              </>
+            ) : null}
+            {linkScreen && link.result ? (
+              <>
+                <span className="flex items-center gap-2 text-footnote text-muted">
+                  <span aria-hidden className="size-2 rounded-pill bg-ok" />
+                  {screen === "a6" ? a6SourceLine(a6List) : linkSourceLine(link.result, tier.id === "XA")}
+                </span>
+                {screen === "link" ? <LocalProvincePill result={link.result} query={link.query} update={link.update} /> : null}
+                <LinkCutoffPill result={link.result} query={link.query} update={link.update} />
+              </>
+            ) : null}
+          </div>
+          {screen === "epi" && result && result.inScope > 0 ? (
+            <DataFunnelBar steps={result.epi.funnel} fileRowCount={result.dataset.rowCount} canOpen={canListRecords(tier.id)} onOpen={setFunnelItem} />
           ) : null}
         </header>
         {screen === "hmed" && hmed.result ? <HmedFilterBar result={hmed.result} query={hmed.query} update={hmed.update} /> : null}
@@ -416,7 +446,14 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
               </button>
             </div>
           ) : hmed.result ? (
-            <Hmed bridge={bridge} result={hmed.result} query={hmed.query} update={hmed.update} />
+            <Hmed
+              bridge={bridge}
+              result={hmed.result}
+              query={hmed.query}
+              update={hmed.update}
+              showLabels={chartLabels.show}
+              onShowLabels={chartLabels.set}
+            />
           ) : (
             <LoadingView title="Đang mở dữ liệu HMED" sub={hmedSub} progress={hmedLoad} skeleton="dashboard" />
           )
@@ -468,9 +505,13 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   refresh={analysis.refresh}
                   metric={mapChoice.epi}
                   onMetric={(epi) => setMapChoice((c) => ({ ...c, epi }))}
+                  showLabels={chartLabels.show}
+                  onShowLabels={chartLabels.set}
+                  layer={mapChoice.layer}
+                  onLayer={setMapLayer}
                 />
               ) : screen === "issues" ? (
-                <Issues bridge={bridge} tier={tier} query={analysis.query} />
+                <Issues bridge={bridge} tier={tier} query={analysis.query} onPhcrChanged={analysis.refresh} />
               ) : screen === "reports" ? (
                 <Reports bridge={bridge} result={result} query={analysis.query} mapChoice={mapChoice} />
               ) : (
@@ -483,6 +524,8 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   refresh={analysis.refresh}
                   mapField={mapChoice.quality}
                   onMapField={(quality) => setMapChoice((c) => ({ ...c, quality }))}
+                  layer={mapChoice.layer}
+                  onLayer={setMapLayer}
                 />
               )
             ) : null}
@@ -492,6 +535,16 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
         )}
       </main>
       </div>
+      {funnelItem && screen === "epi" && result ? (
+        <RecordsPanel
+          bridge={bridge}
+          query={analysis.query}
+          cutoff={result.cutoff}
+          item={funnelItem}
+          onItem={setFunnelItem}
+          onClose={() => setFunnelItem(null)}
+        />
+      ) : null}
       <UpdateNotices bridge={bridge} />
     </div>
   );
