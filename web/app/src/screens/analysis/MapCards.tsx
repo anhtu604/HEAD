@@ -41,7 +41,7 @@ import { defaultStyle, styleKeyOf, type MapStyle, type MapStyleKey, type MapStyl
 import { MapStylePill } from "./MapStylePanel";
 import { epiMapPicture, qualityMapPicture } from "../../work/mapPicture";
 import { formatNumber } from "../../work/work";
-import { ChartExcelButton, ChartExportToast, useChartExport, type ChartExporter } from "./ChartExcelButton";
+import { ChartCopyButton, ChartExcelButton, ChartExportToast, useChartExport, type ChartExporter } from "./ChartExcelButton";
 
 type Props = {
   bridge: Bridge;
@@ -61,6 +61,8 @@ type Props = {
   /** Màu và thang đo người dùng chọn (D11, lưu theo tài khoản); bỏ trống thì mặc định, không có nút chỉnh. */
   styles?: MapStyles | undefined;
   onStyle?: ((key: MapStyleKey, style: MapStyle) => void) | undefined;
+  /** Máy chép được ảnh vào bộ nhớ tạm (D12, host.info clipboardImage): hiện nút "Chép ảnh" cạnh nút Excel. */
+  canCopyImage?: boolean | undefined;
 };
 
 /** Tầng của bản đồ giữ ở khung chính (mapDrill.ts): tên gốc và ngăn xếp các lần bấm xuống. */
@@ -230,6 +232,7 @@ export function EpiMapCard({
   drill,
   styles,
   onStyle,
+  canCopyImage = false,
 }: Props & { metricId: string; onMetric: (id: string) => void }) {
   const localExport = useChartExport(bridge);
   const exp = exporter ?? localExport;
@@ -290,15 +293,20 @@ export function EpiMapCard({
       if (layer === "province") onLayer("commune");
     }
   };
-  const exportEpiMap = () => {
+  // Ảnh dùng chung cho Excel và "Chép ảnh": cùng chỉ số, lớp, tầng, màu như đang xem.
+  const epiPicture = async () => {
     const activeMetric = isPhcr ? PHCR_METRIC_ID : metric.id;
     const activeLayer: MapLayer = isPhcr ? "commune" : layer;
-    exp.exportWithParams("mapSvg", async () => {
-      const s = shapes ?? (await loadMapShapes(bridge, map.key));
-      const pic = await epiMapPicture(map, s, activeMetric, activeLayer, path, styles);
-      if (!pic) throw new Error("Không vẽ được ảnh bản đồ để xuất.");
-      return { ...query, only: "mapSvg", maps: { epi: pic } };
-    });
+    const s = shapes ?? (await loadMapShapes(bridge, map.key));
+    const pic = await epiMapPicture(map, s, activeMetric, activeLayer, path, styles);
+    if (!pic) throw new Error("Không vẽ được ảnh bản đồ.");
+    return pic;
+  };
+  const exportEpiMap = () => {
+    exp.exportWithParams("mapSvg", async () => ({ ...query, only: "mapSvg", maps: { epi: await epiPicture() } }));
+  };
+  const copyEpiMap = () => {
+    exp.copyPicture("mapSvg", async () => (await epiPicture()).png);
   };
   return (
     <>
@@ -339,10 +347,13 @@ export function EpiMapCard({
             <ChartExcelButton
               chartId="mapSvg"
               kind="map"
-              busy={exp.state.busy === "mapSvg"}
+              busy={exp.state.busy === "mapSvg" && exp.state.action !== "copy"}
               disabled={exp.state.busy !== null}
               onClick={exportEpiMap}
             />
+            {canCopyImage ? (
+              <ChartCopyButton chartId="mapSvg" busy={exp.state.busy === "mapSvg" && exp.state.action === "copy"} disabled={exp.state.busy !== null} onClick={copyEpiMap} />
+            ) : null}
           </MapAside>
         }
       >
@@ -444,6 +455,7 @@ export function QualityMapCards({
   drill,
   styles,
   onStyle,
+  canCopyImage = false,
 }: Omit<Props, "className"> & { fieldId: string; onField: (id: string) => void }) {
   const localExport = useChartExport(bridge);
   const exp = exporter ?? localExport;
@@ -475,13 +487,17 @@ export function QualityMapCards({
   const top = topUnits(field.values);
   const title = prov ? "Bản đồ chất lượng theo tỉnh, thành phố" : "Bản đồ chất lượng theo xã, phường";
   const share = (at: number) => `${formatNumber(field.bad[at] ?? 0)}/${formatNumber(field.denominators[at] ?? 0)} hồ sơ`;
+  const qualityPicture = async () => {
+    const s = shapes ?? (await loadMapShapes(bridge, map.key));
+    const pic = await qualityMapPicture(map, s, field.id, layer, path, styles);
+    if (!pic) throw new Error("Không vẽ được ảnh bản đồ.");
+    return pic;
+  };
   const exportQualityMap = () => {
-    exp.exportWithParams("qmapSvg", async () => {
-      const s = shapes ?? (await loadMapShapes(bridge, map.key));
-      const pic = await qualityMapPicture(map, s, field.id, layer, path, styles);
-      if (!pic) throw new Error("Không vẽ được ảnh bản đồ để xuất.");
-      return { ...query, only: "qmapSvg", maps: { quality: pic } };
-    });
+    exp.exportWithParams("qmapSvg", async () => ({ ...query, only: "qmapSvg", maps: { quality: await qualityPicture() } }));
+  };
+  const copyQualityMap = () => {
+    exp.copyPicture("qmapSvg", async () => (await qualityPicture()).png);
   };
   return (
     <>
@@ -507,10 +523,18 @@ export function QualityMapCards({
             <ChartExcelButton
               chartId="qmapSvg"
               kind="map"
-              busy={exp.state.busy === "qmapSvg"}
+              busy={exp.state.busy === "qmapSvg" && exp.state.action !== "copy"}
               disabled={exp.state.busy !== null || !map.fields.some((f) => f.available)}
               onClick={exportQualityMap}
             />
+            {canCopyImage ? (
+              <ChartCopyButton
+                chartId="qmapSvg"
+                busy={exp.state.busy === "qmapSvg" && exp.state.action === "copy"}
+                disabled={exp.state.busy !== null || !map.fields.some((f) => f.available)}
+                onClick={copyQualityMap}
+              />
+            ) : null}
           </MapAside>
         }
       >

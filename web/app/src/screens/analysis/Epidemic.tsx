@@ -53,6 +53,8 @@ type Props = {
   /** Màu, thang của bản đồ theo tài khoản (giữ ở AppShell, D11). */
   styles?: MapStyles | undefined;
   onStyle?: ((key: MapStyleKey, style: MapStyle) => void) | undefined;
+  /** D12: hiện nút "Chép ảnh" của bản đồ. */
+  canCopyImage?: boolean | undefined;
 };
 
 const COL7 = "min-[1180px]:col-span-7";
@@ -133,6 +135,7 @@ export function Epidemic({
   drill,
   styles,
   onStyle,
+  canCopyImage,
 }: Props) {
   const e = result.epi;
   const av = e.availability;
@@ -276,6 +279,7 @@ export function Epidemic({
           drill={drill}
           styles={styles}
           onStyle={onStyle}
+          canCopyImage={canCopyImage}
           className={COL7}
         />
         {xa ? (

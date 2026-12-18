@@ -525,6 +525,7 @@ internal sealed class BridgeHost(
                 "host.report" => Report(p),
                 "host.log" => Log(p),
                 "app.copyText" => CopyText(p),
+                "app.copyImage" => CopyImage(p),
                 "app.openFeedback" => Feedback.Open(),
                 _ => throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}"),
             });
@@ -545,6 +546,39 @@ internal sealed class BridgeHost(
             ? t
             : throw new BridgeException("invalid_params", "Thiếu nội dung cần chép.");
         Clipboard.Write(text, window.WindowHandle);
+        return new JsonObject { ["copied"] = true };
+    }
+
+    /// <summary>
+    /// <c>app.copyImage { png }</c> ("Chép ảnh" bản đồ, D12): <c>png</c> là tệp PNG dạng base64, không có tiền tố data:. Chỉ
+    /// khi phiên đang mở, vì ảnh vẽ từ dữ liệu đã giải mã.
+    /// </summary>
+    private JsonNode? CopyImage(JsonNode? p)
+    {
+        if (!session.Unlocked)
+        {
+            throw new BridgeException("locked", "Phiên đang khóa.");
+        }
+
+        var text = p?["png"] is JsonValue v && v.TryGetValue<string>(out var t) && t.Length > 0
+            ? t
+            : throw new BridgeException("invalid_params", "Thiếu ảnh cần chép.");
+        if (text.Length > (long)Clipboard.MaxImageBytes * 4 / 3 + 4)
+        {
+            throw new BridgeException("invalid_params", "Ảnh quá lớn để chép.");
+        }
+
+        byte[] png;
+        try
+        {
+            png = Convert.FromBase64String(text);
+        }
+        catch (FormatException)
+        {
+            throw new BridgeException("invalid_params", "Ảnh chép không phải PNG.");
+        }
+
+        Clipboard.WriteImage(png, window.WindowHandle);
         return new JsonObject { ["copied"] = true };
     }
 
@@ -977,6 +1011,8 @@ internal sealed class BridgeHost(
         ["escapeProbe"] = options.EscapeProbe,
         // Có --report: giao diện chạy màn tự kiểm tra P0 (shell-smoke) thay cho giao diện sản phẩm.
         ["selfCheck"] = options.ReportPath is not null,
+        // D12: máy chép được ảnh vào bộ nhớ tạm không (Linux cần wl-copy hoặc xclip); không thì giao diện ẩn nút "Chép ảnh".
+        ["clipboardImage"] = Clipboard.ImageSupport().Supported,
     };
 
     private JsonNode? Report(JsonNode? checks)

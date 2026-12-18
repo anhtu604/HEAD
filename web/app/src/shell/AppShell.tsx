@@ -530,6 +530,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   drill={drill}
                   styles={mapStyles.styles}
                   onStyle={mapStyles.set}
+                  canCopyImage={host?.clipboardImage === true}
                 />
               ) : screen === "issues" ? (
                 <Issues bridge={bridge} tier={tier} query={analysis.query} onPhcrChanged={analysis.refresh} />
@@ -550,6 +551,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   drill={drill}
                   styles={mapStyles.styles}
                   onStyle={mapStyles.set}
+                  canCopyImage={host?.clipboardImage === true}
                 />
               )
             ) : null}

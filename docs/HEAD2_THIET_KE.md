@@ -791,6 +791,21 @@ Viên "Màu, thang" cạnh viên Chỉ số của bản đồ dịch tễ và b�
 | Ảnh xuất | `work/mapPicture.ts` | Ảnh bản đồ (Excel biểu đồ, trình chiếu, màn Báo cáo) vẽ màu và chú giải theo kiểu đã chọn |
 
 Kiểm thử: `web/app/src/work/mapStyle.test.ts` (ngưỡng không tăng dần bị từ chối ở giao diện và máy chủ giả, bảng màu đọc được, chia đều, phân vị, tự nhập, màu và chú giải theo kiểu, mặc định không đổi), `SessionPreferenceTests.D11_*` (lưu theo tài khoản; 12 trường hợp sai bị từ chối, trong đó ngưỡng không tăng dần).
+
+### 12.18. Bản đồ: chép ảnh vào bộ nhớ tạm (D12, 2.0.3, 18/12/2026)
+
+Nút "⧉ Chép ảnh" nằm ngay sau nút "⤓ Excel" của bản đồ dịch tễ và bản đồ chất lượng. Ảnh chép là đúng ảnh gửi kèm tệp Excel (rộng 1800 điểm, nền trắng, cùng chỉ số, lớp, tầng `LECH-36`, màu và thang `LECH-37`), để dán vào Word, PowerPoint, Zalo. Webview **vẫn tắt** quyền dùng bộ nhớ tạm từ JavaScript (`SetJavascriptClipboardAccessEnabled(false)`, §12.7): giao diện gửi ảnh qua cầu nối, C# ghi vào bộ nhớ tạm của hệ điều hành. Chỉ ghi, không đọc bộ nhớ tạm.
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Lệnh cầu nối | `Program.cs` (`app.copyImage { png }`), `ClipboardImage.cs` | `png` là tệp PNG dạng base64. Chỉ khi phiên mở (`locked`); thiếu, không phải PNG, quá 16 MB thì `invalid_params`; hệ điều hành không nhận thì `clipboard.failed` "Không chép được ảnh. Thử lại sau giây lát." |
+| Windows | `ClipboardImage.cs` (user32) | Ghi hai định dạng trong một lần mở: "PNG" (định dạng đăng ký, Office, trình duyệt, Zalo đọc được) và CF_DIB 24 bit (Paint, ứng dụng cũ). CF_DIB dựng bằng bộ giải PNG tối thiểu (`PngImage`: 8 bit, RGB hoặc RGBA, không xen dòng, đúng kiểu ảnh canvas tạo ra); ảnh kiểu khác thì chỉ ghi "PNG" |
+| macOS | `ClipboardImage.cs` (`MacPasteboard`) | NSPasteboard chung, kiểu `public.png`, gọi qua `objc_msgSend`; không ghi tệp tạm |
+| Ubuntu, Linux | `ClipboardImage.cs` | Wayland: `wl-copy --type image/png`; X11: `xclip -selection clipboard -t image/png`. `xsel` (dùng được cho "Chép bảng") không ghi được ảnh |
+| Ẩn nút | `host.info` → `clipboardImage`, `AppShell.tsx` → `canCopyImage` | Nút chỉ hiện khi `clipboardImage` là true. Windows, macOS luôn true. **Linux không có `wl-copy` (Wayland) hay `xclip` (X11) thì ẩn nút**: không có cách ghi ảnh vào bộ nhớ tạm mà không thêm gói hay mở quyền bộ nhớ tạm cho webview. Cài một trong hai gói (`sudo apt install wl-clipboard` hoặc `xclip`) rồi mở lại HEAD thì nút hiện |
+| Giao diện | `ChartExcelButton.tsx` (`ChartCopyButton`, `copyPicture`), `MapCards.tsx` | Dùng chung khóa nút và thanh báo với xuất Excel; xong báo "Đã chép ảnh bản đồ. Dán (Ctrl+V) vào Word, PowerPoint hay tin nhắn.", lỗi báo "Không chép được ảnh: …" |
+
+HEAD 1.0 không có nút này; số liệu và ảnh không đổi nên không có mã LECH. Kiểm thử: `ClipboardImageTests` (giải PNG qua cả năm bộ lọc, RGB và RGBA; từ chối PNG không giải được; CF_DIB dòng dưới lên, BGR, trộn nền trắng; từ chối tệp không phải PNG, quá lớn; ghi thật qua `xclip` rồi đọc lại đúng từng byte khi máy có X11 và `xclip`), `web/app/src/screens/analysis/copyImage.d12.test.tsx`. Đã thử trên Ubuntu X11 (Xvfb, `xclip`); Windows, macOS chưa thử trên máy thật.
 ---
 
 ## 13. Xuất tệp (Head.Export)

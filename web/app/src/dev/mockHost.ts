@@ -260,6 +260,7 @@ export function mockTransport(): Transport {
       escapeProbe: null,
       selfCheck: false,
       frame: "custom",
+      clipboardImage: true,
     }),
     // Cửa sổ giả: trình duyệt không thu nhỏ, kéo được; chỉ đổi trạng thái phóng to để xem nút.
     "window.state": () => ({ frame: "custom", maximized, active: true }),
@@ -475,6 +476,12 @@ export function mockTransport(): Transport {
     "app.copyText": (p) => {
       requireOpen();
       void navigator.clipboard?.writeText(String(p.text ?? "")).catch(() => {});
+      return { copied: true };
+    },
+    "app.copyImage": (p) => {
+      requireOpen();
+      const png = typeof p.png === "string" ? p.png : "";
+      if (!png.startsWith("iVBORw0KGgo")) throw new SessionError("invalid_params", "Ảnh chép không phải PNG.");
       return { copied: true };
     },
     "analysis.exportReport": () => {

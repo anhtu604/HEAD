@@ -61,9 +61,11 @@ type Props = {
   /** Màu, thang của bản đồ theo tài khoản (giữ ở AppShell, D11). */
   styles?: MapStyles | undefined;
   onStyle?: ((key: MapStyleKey, style: MapStyle) => void) | undefined;
+  /** D12: hiện nút "Chép ảnh" của bản đồ. */
+  canCopyImage?: boolean | undefined;
 };
 
-export function Quality({ bridge, result, tier, query, update, refresh, mapField, onMapField, layer = DEFAULT_MAP_LAYER, onLayer = () => {}, drill, styles, onStyle }: Props) {
+export function Quality({ bridge, result, tier, query, update, refresh, mapField, onMapField, layer = DEFAULT_MAP_LAYER, onLayer = () => {}, drill, styles, onStyle, canCopyImage }: Props) {
   const q = result.quality;
   const chartExport = useChartExport(bridge);
   const excel = (id: ChartExportId) => (
@@ -222,6 +224,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
           drill={drill}
           styles={styles}
           onStyle={onStyle}
+          canCopyImage={canCopyImage}
         />
         <CommunesCard
           result={result}
