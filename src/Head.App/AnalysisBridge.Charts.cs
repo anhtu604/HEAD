@@ -441,7 +441,12 @@ internal sealed partial class AnalysisBridge
         var filterRows = FilterRows(data, selection, areaKeys);
 
         List<ChartSheet> sheets;
-        if (only is not null && EpiCharts.PeriodCardIds.Contains(only))
+        if (only == "cascade")
+        {
+            var key = PopulationFor(data, selection, null).Estimate.Key;
+            sheets = [CascadeSheet(HivCascade(data, records, cutoff ?? today, request, key))];
+        }
+        else if (only is not null && EpiCharts.PeriodCardIds.Contains(only))
         {
             sheets = [PeriodCardSheet(only, input.Analysis, period, cutoff, meta, filterRows)];
         }

@@ -22,10 +22,10 @@ internal sealed partial class AnalysisBridge
     private const double MaxPopulation = 1_000_000_000_000d;
 
     /// <summary>Từ điển dân số người dùng đã nhập từ CSDL; chưa đặt hoặc hỏng thì rỗng.</summary>
-    internal static Dictionary<string, double> ReadPopulationOverrides(HeadDatabase db)
+    internal static Dictionary<string, double> ReadPopulationOverrides(HeadDatabase db, string setting = PopulationSettingKey)
     {
         var result = new Dictionary<string, double>(StringComparer.Ordinal);
-        var stored = db.Settings.Get(PopulationSettingKey);
+        var stored = db.Settings.Get(setting);
         if (string.IsNullOrWhiteSpace(stored))
         {
             return result;
@@ -87,10 +87,10 @@ internal sealed partial class AnalysisBridge
         return (key, parsed);
     }
 
-    private JsonObject SavePopulation(HeadDatabase db, JsonNode? p)
+    private JsonObject SavePopulation(HeadDatabase db, JsonNode? p, string setting)
     {
         var (key, value) = ParsePopulationSet(p);
-        var overrides = ReadPopulationOverrides(db);
+        var overrides = ReadPopulationOverrides(db, setting);
         if (value is { } n)
         {
             overrides[key] = n;
@@ -102,7 +102,7 @@ internal sealed partial class AnalysisBridge
 
         if (overrides.Count == 0)
         {
-            db.Settings.Remove(PopulationSettingKey);
+            db.Settings.Remove(setting);
         }
         else
         {
@@ -112,7 +112,7 @@ internal sealed partial class AnalysisBridge
                 json[k] = v;
             }
 
-            db.Settings.Set(PopulationSettingKey, json.ToJsonString(), time.GetUtcNow());
+            db.Settings.Set(setting, json.ToJsonString(), time.GetUtcNow());
         }
 
         return new JsonObject

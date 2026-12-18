@@ -68,6 +68,7 @@ export function mockAnalysis(
   missingCols: Set<string> = new Set(),
   popOverrides?: ReadonlyMap<string, number>,
   phcr?: PhcrParams,
+  estimates?: ReadonlyMap<string, number>,
 ): AnalysisResult {
   const filter = q.filter ?? {};
   const province = tier?.area.provinceName ?? "Tỉnh An Hòa";
@@ -185,6 +186,11 @@ export function mockAnalysis(
             }
           : null,
       populationInfo,
+      ...(!xa && tier ? { cascade: {
+        key: popKey, estimate: estimates?.get(popKey) ?? null, alive, treated: scale(5275, k), suppressed: scale(4830, k),
+        rates: [estimates?.get(popKey) ? alive / estimates.get(popKey)! : null, alive ? scale(5275, k) / alive : null,
+          scale(5275, k) ? scale(4830, k) / scale(5275, k) : null],
+      } } : {}),
       periodNew,
       periodDeaths: availability.periodDeaths.available ? yearRows.reduce((s, y) => s + y.deaths, 0) : 0,
       change: yearRows.length >= 2 && k > 0 ? { year: yearRows.at(-1)!.year, previous: yearRows.at(-2)!.year, percent: (yearRows.at(-1)!.newCases / Math.max(1, yearRows.at(-2)!.newCases) - 1) * 100 } : null,

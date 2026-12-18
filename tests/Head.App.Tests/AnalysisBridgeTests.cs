@@ -1,3 +1,4 @@
+using Head.Engine.Linkage;
 using System.Text;
 using System.Text.Json.Nodes;
 using Head.App;
@@ -39,6 +40,43 @@ public sealed class AnalysisBridgeTests : IDisposable
     /// BN005 nên bị gộp.
     /// </summary>
     private void ImportSample() => Adopt(false);
+    [Fact]
+    public void D03_HivOnlyUsesFilteredCascadeAndSeparateAreaEstimates()
+    {
+        ImportSample();
+        SetProvinceTier();
+        JsonObject Query(int index) => new()
+        {
+            ["cutoff"] = "2025-10-01",
+            ["filter"] = new JsonObject { ["communeKey"] = new JsonArray(province.Name + "|" + province.Communes[index].Name) },
+        };
+        var query = Query(0);
+        var first = Run(query)["epi"]!["cascade"]!;
+        Assert.Null(first["rates"]![0]);
+        var key = first["key"]!.GetValue<string>();
+        analysis.Begin("analysis.estimateSet", new JsonObject { ["key"] = key, ["value"] = 4 }, work.CurrentTier())();
+        var epi = Run(query)["epi"]!;
+        var c = epi["cascade"]!;
+        Assert.Equal(2, epi["alive"]!.GetValue<int>());
+        var people = Cascade.Population([new() { DxDate = "2024-03-05" }, new() { DxDate = "2025-06-10" }],
+            [], new LinkResult([], [], [], []), null, "2025-10-01", "2025-09-20", null);
+        var expected = Cascade.Compute(people, "2025-10-01", new CascadeFilters(), 4d);
+        Assert.Equal(expected.AliveHivInfo, c["alive"]!.GetValue<double>());
+        Assert.Equal(expected.First95, c["rates"]![0]!.GetValue<double>());
+        Assert.Equal(expected.Treated, c["treated"]!.GetValue<double>());
+        Assert.Equal(expected.Suppressed, c["suppressed"]!.GetValue<double>());
+        Assert.Null(epi["population"]);
+        Assert.Null(Run(Query(1))["epi"]!["cascade"]!["estimate"]);
+        Assert.NotNull(session.Database.Settings.Get("plhiv.estimates"));
+        query["only"] = "cascade";
+        var export = analysis.BeginExport("analysis.exportCharts", query, work.CurrentTier())();
+        Assert.Contains("Ức chế tải lượng virus", Sheet(export, 2));
+        Assert.Contains("barChart", Part(export, "xl/charts/chart1.xml"));
+        work.Invoke("tier.set", new JsonObject { ["id"] = "XA",
+            ["area"] = new JsonObject { ["provinceCode"] = province.Code, ["communeCode"] = province.Communes[0].Code } });
+        Assert.Null(Run()["epi"]!["cascade"]);
+        Assert.Throws<BridgeException>(() => analysis.BeginExport("analysis.exportCharts", query, work.CurrentTier())());
+    }
 
     /// <summary>Nạp tệp mẫu; adopt: chuyển kết quả nạp sang phần phân tích như khi nhập từ giao diện.</summary>
     private void Adopt(bool adopt)

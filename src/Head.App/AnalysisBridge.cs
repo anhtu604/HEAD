@@ -114,7 +114,7 @@ internal sealed partial class AnalysisBridge
     internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p, Tier? tier)
     {
         if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record" or "analysis.issues"
-            or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.populationSet" or "analysis.reports" or "analysis.embedCode"
+            or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.populationSet" or "analysis.estimateSet" or "analysis.reports" or "analysis.embedCode"
             or "analysis.dedupGroups" or "analysis.dedupUndo" or "analysis.tt07" or "analysis.tt07Set"))
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
@@ -168,10 +168,15 @@ internal sealed partial class AnalysisBridge
             });
         }
 
-        if (method == "analysis.populationSet")
+        if (method is "analysis.populationSet" or "analysis.estimateSet")
         {
             // Dân số nhập tay theo khóa tập tỉnh là cài đặt của người dùng: lưu hoặc xóa ngay trên luồng giao diện.
-            var saved = SavePopulation(db, p);
+            var estimate = method == "analysis.estimateSet";
+            if (estimate && !ShowsHivCascade(tier))
+            {
+                throw new BridgeException("invalid_params", "Tuyến này không có chuỗi 95-95-95.");
+            }
+            var saved = SavePopulation(db, p, estimate ? EstimateSetting : PopulationSettingKey);
             return (token, () =>
             {
                 scope.EnsureValid(token);
@@ -218,6 +223,7 @@ internal sealed partial class AnalysisBridge
         {
             Kvpn = ReadKvpn(db, tier),
             PopulationOverrides = ReadPopulationOverrides(db),
+            Estimates = ReadPopulationOverrides(db, EstimateSetting),
         };
         var phcr = ReadPhcr(db);
         var today = Today();
@@ -413,6 +419,17 @@ internal sealed partial class AnalysisBridge
             records, data.Epi, data.Quality, data.State, intake.SecondaryRecords.Count, today, withBench: tier?.Id == TierIds.Commune);
         var charts = ChartInputsFor(data, request, records, cutoff, period, selection, summary);
         var epi = EpiJson(data, records, summary, selection, period, cutoff, request.PopulationOverrides);
+        if (ShowsHivCascade(tier))
+        {
+            var key = epi["populationInfo"]!["key"]!.GetValue<string>();
+            var c = HivCascade(data, records, cutoff ?? today, request, key);
+            epi["cascade"] = new JsonObject
+            {
+                ["key"] = key, ["estimate"] = c.Estimate, ["alive"] = c.AliveHivInfo,
+                ["treated"] = c.Treated, ["suppressed"] = c.Suppressed,
+                ["rates"] = new JsonArray(c.First95, c.Second95, c.Third95),
+            };
+        }
         epi["charts"] = ScreenChartsJson(EpiCharts.Epidemic(charts), tier, charts.Compare);
         epi["compare"] = CompareJson(charts.Kvpn, summary.Epi.Alive, summary.Epi.Dead, request.Kvpn);
 
@@ -1002,6 +1019,7 @@ internal sealed record AnalysisRequest(
     public KvpnInputs Kvpn { get; init; } = new();
 
     /// <summary>Dân số nhập tay theo khóa tập tỉnh (<c>zzPopOv</c>, C# đọc từ cài đặt).</summary>
+    public IReadOnlyDictionary<string, double>? Estimates { get; init; }
     public IReadOnlyDictionary<string, double>? PopulationOverrides { get; init; }
 
     public static AnalysisRequest Parse(JsonNode? p)

@@ -100,6 +100,7 @@ export function mockTransport(): Transport {
   const kvpnStore: Record<string, KvpnInputs> = {};
   const tt07Store: Record<string, Tt07Options> = {};
   const tt07HeaderStore: Record<string, Nd30Header> = {};
+  const estimates = new Map<string, number>();
   const popOverrides = new Map<string, number>();
   let phcr: PhcrParams = { minExcess: 2, sdMode: "sample", evalMonth: "", minMonthlyByProvince: {} };
   const datasets: MockDataset[] = [];
@@ -405,7 +406,7 @@ export function mockTransport(): Transport {
       const t = tier as { id: string; area: Record<string, string | null> } | null;
       const missingParam = params.get("missing") ?? "";
       const missingCols = new Set(missingParam.split(",").map((s) => s.trim()).filter(Boolean));
-      const r = mockAnalysis(p as Partial<AnalysisQuery>, t, d, kvpnStore[t?.id ?? ""], missingCols, popOverrides, phcr);
+      const r = mockAnalysis(p as Partial<AnalysisQuery>, t, d, kvpnStore[t?.id ?? ""], missingCols, popOverrides, phcr, estimates);
       return { ...r, quality: dedup.quality(r.quality, prefs.get("analysis.keepSecondary") === "on") };
     },
     "analysis.dedupGroups": (p) => {
@@ -559,6 +560,13 @@ export function mockTransport(): Transport {
       }
       kvpnStore[t.id] = values;
       return values;
+    },
+    "analysis.estimateSet": (p) => {
+      requireOpen();
+      const key = String(p.key);
+      if (p.value === null) estimates.delete(key);
+      else estimates.set(key, Number(p.value));
+      return { key, value: p.value };
     },
     "analysis.populationSet": (p) => {
       requireOpen();

@@ -258,3 +258,22 @@ describe("C17-A1: dân số dưới cấp tỉnh", () => {
     expect(el.querySelector<HTMLInputElement>('input[aria-label="Dân số"]')!.value).toBe("");
   });
 });
+
+describe("D03: Chuỗi 95-95-95", () => {
+  it.each([TIER_XA, TIER_TINH, TIER_VIEN, TIER_TW])("phạm vi $id", async tier => {
+    const { bridge, calls } = createFakeBridge();
+    const result = mockAnalysis({}, tier, DATASET);
+    const el = await render(<Epidemic bridge={bridge} result={result} tier={tier} query={emptyQuery()}
+      update={() => {}} refresh={() => {}} metric="cumulative" onMetric={() => {}} />);
+    if (tier.id === "XA") {
+      expect(el.textContent).not.toContain("Chuỗi 95-95-95");
+      return;
+    }
+    expect(el.textContent).toContain("Chưa có số ước tính cho phạm vi này — nhập để tính");
+    expect(el.textContent).toContain("95 thứ 1—");
+    const input = el.querySelector<HTMLInputElement>('input[aria-label="Số ước tính"]')!;
+    await setInputValue(input, "6700");
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    expect(calls).toContainEqual({ method: "analysis.estimateSet", params: { key: result.epi.populationInfo!.key, value: 6700 } });
+  });
+});

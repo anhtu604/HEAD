@@ -75,77 +75,6 @@ function PopulationTile({ bridge, result, xa, refresh }: { bridge: Bridge; resul
     missing: e.population?.missing ?? [],
     subProvince: xa,
   };
-  const syncedText = meta.overridden || (!meta.subProvince && meta.value > 0) ? formatNumber(meta.value) : "";
-  const [draft, setDraft] = useState(syncedText);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const focusedRef = useRef(false);
-
-  useEffect(() => {
-    if (!focusedRef.current) setDraft(syncedText);
-    setError(null);
-  }, [meta.key, syncedText]);
-
-  async function save(raw: string) {
-    if (!meta.key || busy) return;
-    const trimmed = raw.trim();
-    if (trimmed === "") {
-      if (!meta.overridden) {
-        setDraft(syncedText);
-        setError(null);
-        return;
-      }
-      setBusy(true);
-      setError(null);
-      try {
-        await bridge.call("analysis.populationSet", { key: meta.key, value: null });
-        refresh();
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "Không đặt lại được dân số.");
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
-
-    const parsed = cleanPopulationInput(trimmed);
-    if (parsed === null) {
-      setError("Dân số phải là số nguyên dương");
-      return;
-    }
-    if ((meta.overridden || !meta.subProvince) && parsed === meta.value) {
-      setDraft(formatNumber(parsed));
-      setError(null);
-      return;
-    }
-
-    setBusy(true);
-    setError(null);
-    try {
-      await bridge.call("analysis.populationSet", { key: meta.key, value: parsed });
-      setDraft(formatNumber(parsed));
-      refresh();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không lưu được dân số.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function reset() {
-    if (!meta.key || !meta.overridden || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await bridge.call("analysis.populationSet", { key: meta.key, value: null });
-      refresh();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không đặt lại được dân số.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <div className="flex flex-[2_1_320px] flex-col gap-1 px-[22px] py-0.5">
       <span className="text-footnote text-muted">Tỷ lệ nhiễm HIV / 100.000 dân</span>
@@ -175,58 +104,7 @@ function PopulationTile({ bridge, result, xa, refresh }: { bridge: Bridge; resul
               </span>
             </>
           )}
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-1.5 text-footnote text-muted">
-              <span>Dân số</span>
-              <input
-                type="text"
-                inputMode="numeric"
-                aria-label="Dân số"
-                disabled={busy || !meta.key}
-                placeholder="Nhập dân số"
-                value={draft}
-                onFocus={() => {
-                  focusedRef.current = true;
-                }}
-                onChange={(ev) => {
-                  setDraft(ev.target.value);
-                  setError(null);
-                }}
-                onBlur={(ev) => {
-                  focusedRef.current = false;
-                  void save(ev.target.value);
-                }}
-                onKeyDown={(ev) => {
-                  if (ev.key === "Enter") {
-                    ev.preventDefault();
-                    focusedRef.current = false;
-                    void save(ev.currentTarget.value);
-                  } else if (ev.key === "Escape") {
-                    focusedRef.current = false;
-                    setDraft(syncedText);
-                    setError(null);
-                    ev.currentTarget.blur();
-                  }
-                }}
-                className="h-8 w-[132px] rounded-[8px] bg-surface-2 px-2.5 text-body font-medium text-ink tabular-nums outline-none placeholder:font-normal placeholder:text-muted/70 focus:shadow-[inset_0_0_0_1.5px_var(--color-brand)] disabled:opacity-50"
-              />
-            </label>
-            <button
-              type="button"
-              disabled={busy || !meta.key || !meta.overridden}
-              onMouseDown={(ev) => ev.preventDefault()}
-              onClick={() => void reset()}
-              title="Trở về dân số mặc định (Cục Thống kê 2025)"
-              className="press h-8 cursor-pointer rounded-[8px] bg-surface-2 px-2.5 text-footnote font-medium text-ink hover:bg-surface-3 disabled:cursor-default disabled:opacity-45"
-            >
-              ↺ Mặc định
-            </button>
-            {error ? (
-              <span role="alert" className="text-footnote text-alarm">
-                {error}
-              </span>
-            ) : null}
-          </div>
+          <ScopeInput bridge={bridge} refresh={refresh} meta={meta} />
         </>
       )}
     </div>
@@ -365,6 +243,12 @@ export function Epidemic({
         </div>
         {e.notes ? <span className="text-footnote text-muted">{e.notes}</span> : null}
       </section>
+
+      {!xa && e.cascade && (
+        <Card title="Chuỗi 95-95-95" aside={excel("cascade")}>
+          <CascadeCard key={e.cascade.key} data={e.cascade} bridge={bridge} refresh={refresh} labels={labelsOn} />
+        </Card>
+      )}
 
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <EpiMapCard
@@ -777,5 +661,187 @@ function BenchCard({ result, tier }: { result: AnalysisResult; tier: TierSelecti
       </table>
       <span className="text-footnote text-muted">Phần của tỉnh: tỷ lệ trong số người nhiễm còn sống của tỉnh. Số toàn tỉnh lấy từ cùng tệp, cùng ngày chốt.</span>
     </Card>
+  );
+}
+
+
+function ScopeInput({ bridge, refresh, meta, estimate = false }: {
+  bridge: Bridge; refresh: () => void; estimate?: boolean;
+  meta: { key: string; value: number; overridden: boolean; subProvince?: boolean };
+}) {
+  const method = estimate ? "analysis.estimateSet" : "analysis.populationSet";
+  const label = estimate ? "Số ước tính" : "Dân số";
+  const syncedText = meta.overridden || (!meta.subProvince && meta.value > 0) ? formatNumber(meta.value) : "";
+  const [draft, setDraft] = useState(syncedText);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const focusedRef = useRef(false);
+
+  useEffect(() => {
+    if (!focusedRef.current) setDraft(syncedText);
+    setError(null);
+  }, [meta.key, syncedText]);
+
+  async function save(raw: string) {
+    if (!meta.key || busy) return;
+    const trimmed = raw.trim();
+    if (trimmed === "") {
+      if (!meta.overridden) {
+        setDraft(syncedText);
+        setError(null);
+        return;
+      }
+      setBusy(true);
+      setError(null);
+      try {
+        await bridge.call(method, { key: meta.key, value: null });
+        refresh();
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Không đặt lại được dân số.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    const parsed = cleanPopulationInput(trimmed);
+    if (parsed === null) {
+      setError(label + " phải là số nguyên dương");
+      return;
+    }
+    if ((meta.overridden || !meta.subProvince) && parsed === meta.value) {
+      setDraft(formatNumber(parsed));
+      setError(null);
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    try {
+      await bridge.call(method, { key: meta.key, value: parsed });
+      setDraft(formatNumber(parsed));
+      refresh();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Không lưu được dân số.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reset() {
+    if (!meta.key || !meta.overridden || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await bridge.call(method, { key: meta.key, value: null });
+      refresh();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Không đặt lại được dân số.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2">
+      <label className="inline-flex items-center gap-1.5 text-footnote text-muted">
+        <span>{label}</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          aria-label={label}
+          disabled={busy || !meta.key}
+          placeholder={estimate ? "Nhập ước tính" : "Nhập dân số"}
+          value={draft}
+          onFocus={() => {
+            focusedRef.current = true;
+          }}
+          onChange={(ev) => {
+            setDraft(ev.target.value);
+            setError(null);
+          }}
+          onBlur={(ev) => {
+            focusedRef.current = false;
+            void save(ev.target.value);
+          }}
+          onKeyDown={(ev) => {
+            if (ev.key === "Enter") {
+              ev.preventDefault();
+              focusedRef.current = false;
+              void save(ev.currentTarget.value);
+            } else if (ev.key === "Escape") {
+              focusedRef.current = false;
+              setDraft(syncedText);
+              setError(null);
+              ev.currentTarget.blur();
+            }
+          }}
+          className="h-8 w-[132px] rounded-[8px] bg-surface-2 px-2.5 text-body font-medium text-ink tabular-nums outline-none placeholder:font-normal placeholder:text-muted/70 focus:shadow-[inset_0_0_0_1.5px_var(--color-brand)] disabled:opacity-50"
+        />
+      </label>
+      <button
+        type="button"
+        disabled={busy || !meta.key || !meta.overridden}
+        onMouseDown={(ev) => ev.preventDefault()}
+        onClick={() => void reset()}
+        title={estimate ? "Xóa số ước tính" : "Trở về dân số mặc định (Cục Thống kê 2025)"}
+        className="press h-8 cursor-pointer rounded-[8px] bg-surface-2 px-2.5 text-footnote font-medium text-ink hover:bg-surface-3 disabled:cursor-default disabled:opacity-45"
+      >
+        ↺ Mặc định
+      </button>
+      {error ? (
+        <span role="alert" className="text-footnote text-alarm">
+          {error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function CascadeCard({ data, bridge, refresh, labels }: {
+  data: NonNullable<AnalysisResult["epi"]["cascade"]>; bridge: Bridge; refresh: () => void; labels: boolean;
+}) {
+  const counts = [data.estimate, data.alive, data.treated, data.suppressed];
+  const maximum = Math.max(1, ...counts.map(n => n ?? 0));
+  return (
+    <div className="flex flex-col gap-4">
+      <ScopeInput estimate bridge={bridge} refresh={refresh}
+        meta={{ key: data.key, value: data.estimate ?? 0, overridden: data.estimate !== null }} />
+      {data.estimate === null && <p className="text-footnote text-muted">Chưa có số ước tính cho phạm vi này — nhập để tính</p>}
+      <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+        <div className="grid gap-3">
+          {["Ước tính", "Biết tình trạng và còn sống", "Đang ARV", "Ức chế tải lượng virus"].map((name, i) => {
+            const n = counts[i] ?? null;
+            const value = n === null ? "—" : formatNumber(n);
+            return (
+              <div key={name} className="grid grid-cols-[minmax(130px,200px)_1fr_72px] items-center gap-2 text-footnote" title={name + ": " + value}>
+                {name}
+                <div className="h-5 overflow-hidden rounded bg-surface-2">
+                  <div className="h-full rounded" style={{ width: (n ?? 0) / maximum * 100 + "%", background: ["#8294aa", "#1269ab", "#008d94", "#238153"][i] }} />
+                </div>
+                <span className="text-right font-semibold tabular-nums">{labels || n === null ? value : ""}</span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="grid gap-2 rounded-xl bg-surface-2 p-4">
+          <div className="text-footnote font-medium">Mục tiêu 95%</div>
+          {data.rates.map((rate, i) => {
+            const value = rate === null ? "—" : decimal(rate * 100) + "%";
+            return (
+              <div key={i} title={value} className="grid grid-cols-[60px_1fr_64px] items-center gap-2 text-footnote">
+                95 thứ {i + 1}
+                <div className="relative h-3 rounded bg-surface">
+                  <div className="absolute -top-1 -bottom-1 left-[95%] border-l-2 border-ink" />
+                  <div className="h-full rounded bg-brand" style={{ width: Math.min(100, (rate ?? 0) * 100) + "%" }} />
+                </div>
+                <span className="text-right tabular-nums">{labels || rate === null ? value : ""}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <p className="text-footnote text-muted">Số theo HIV INFO; số đầy đủ hơn (có HMED) ở màn Ghép nối.</p>
+    </div>
   );
 }
