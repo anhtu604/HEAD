@@ -11,9 +11,16 @@ using Head.Export.Reports;
 
 namespace Head.App;
 
-/// <summary>Ảnh bản đồ do giao diện vẽ (SVG sang PNG) gửi kèm lệnh xuất biểu đồ: chỉ số đang chọn, ảnh, tỷ lệ cao/rộng.</summary>
-internal sealed record MapPicture(string Metric, byte[] Png, double Ratio)
+/// <summary>
+/// Ảnh bản đồ do giao diện vẽ (SVG sang PNG) gửi kèm lệnh xuất biểu đồ: chỉ số đang chọn, ảnh, tỷ lệ cao/rộng. Từ 2.0.3 (D10)
+/// thêm lớp đang vẽ (<c>province</c> thì bảng của trang theo Tỉnh/TP) và tầng đang xem ("Toàn quốc › Tỉnh X", tuyến Trung ương,
+/// Viện); thiếu hai trường thì như trước (bảng theo xã, không ghi tầng).
+/// </summary>
+internal sealed record MapPicture(string Metric, byte[] Png, double Ratio, bool ProvinceLayer = false, string? Path = null)
 {
+    /// <summary>Tầng đang xem: tối đa 300 ký tự, không có ký tự điều khiển.</summary>
+    private const int MaxPath = 300;
+
     /// <summary>Ảnh tối đa 8 MB (bản đồ 1040 × 720 nhân 2 thường dưới 1 MB).</summary>
     private const int MaxBytes = 8 * 1024 * 1024;
 
@@ -45,8 +52,21 @@ internal sealed record MapPicture(string Metric, byte[] Png, double Ratio)
             throw new BridgeException("invalid_params", "Ảnh bản đồ không hợp lệ.");
         }
 
+        var province = o["layer"] switch
+        {
+            null => false,
+            JsonValue lv when lv.TryGetValue<string>(out var l) && l is "province" or "commune" => l == "province",
+            _ => throw new BridgeException("invalid_params", "Lớp bản đồ không hợp lệ."),
+        };
+        var path = o["path"] switch
+        {
+            null => null,
+            JsonValue tv when tv.TryGetValue<string>(out var t) && t.Length is > 0 and <= MaxPath && !t.Any(char.IsControl) => t,
+            _ => throw new BridgeException("invalid_params", "Tầng bản đồ không hợp lệ."),
+        };
+
         return png.Length > Signature.Length && png.AsSpan(0, Signature.Length).SequenceEqual(Signature)
-            ? new MapPicture(metric, png, ratio)
+            ? new MapPicture(metric, png, ratio, province, path)
             : throw new BridgeException("invalid_params", "Ảnh bản đồ không phải tệp PNG.");
     }
 }
@@ -58,6 +78,7 @@ internal sealed record MapPicture(string Metric, byte[] Png, double Ratio)
 internal sealed partial class AnalysisBridge
 {
     private const string EpiMapHeading = "Bản đồ chỉ số HIV theo xã/phường";
+    private const string EpiProvinceMapHeading = "Bản đồ chỉ số HIV theo tỉnh/thành phố";
     private const string QualityMapHeading = "Bản đồ cảnh báo chất lượng dữ liệu";
 
     /// <summary>Số liệu biểu đồ theo bộ lọc, kỳ, ngày chốt hiện tại (như <c>mn()</c> và <c>ri</c>).</summary>
@@ -104,7 +125,10 @@ internal sealed partial class AnalysisBridge
         var units = map.Layout.Units;
         var date = map.Latest ?? today;
         string label;
-        var headers = new JsonArray("Tỉnh/TP", "Xã/Phường");
+
+        // Lớp tỉnh (D10): bảng theo Tỉnh/TP như bản đồ đang xem. Chế độ PHCR luôn theo xã.
+        var byProvince = picture.ProvinceLayer && picture.Metric != "phcr" ? map.ProvinceLayer : null;
+        var headers = byProvince is null ? new JsonArray("Tỉnh/TP", "Xã/Phường") : new JsonArray("Tỉnh/TP");
         var rows = new JsonArray();
         string note;
         bool percent;
@@ -117,15 +141,41 @@ internal sealed partial class AnalysisBridge
             headers.Add("Tỷ lệ");
             headers.Add("Hồ sơ có vấn đề");
             headers.Add("Mẫu số");
-            var values = map.Quality![field.Id];
-            for (var i = 0; i < units.Count; i++)
+            static JsonArray Row(string province, string? commune, MapQualityValue? v)
             {
-                if (a.InFilter[i])
+                var value = v?.Percent is { } x && double.IsFinite(x) ? x / 100 : (double?)null;
+                var row = new JsonArray(province);
+                if (commune is not null)
                 {
-                    var v = values[i];
-                    var value = v?.Percent is { } x && double.IsFinite(x) ? x / 100 : (double?)null;
-                    rows.Add(new JsonArray(
-                        units[i].Province.Name, units[i].Commune.Name, value, value is null ? null : v!.Value.Bad, v?.Denominator ?? 0));
+                    row.Add(commune);
+                }
+
+                row.Add(value);
+                row.Add(value is null ? null : v!.Value.Bad);
+                row.Add(v?.Denominator ?? 0);
+                return row;
+            }
+
+            if (byProvince is { Quality: { } pq })
+            {
+                var values = pq[field.Id];
+                for (var p = 0; p < byProvince.Provinces.Count; p++)
+                {
+                    if (byProvince.InFilter[p])
+                    {
+                        rows.Add(Row(byProvince.Provinces[p].Name, null, values[p]));
+                    }
+                }
+            }
+            else
+            {
+                var values = map.Quality![field.Id];
+                for (var i = 0; i < units.Count; i++)
+                {
+                    if (a.InFilter[i])
+                    {
+                        rows.Add(Row(units[i].Province.Name, units[i].Commune.Name, values[i]));
+                    }
                 }
             }
 
@@ -182,13 +232,27 @@ internal sealed partial class AnalysisBridge
             label = metric.Label;
             percent = metric.Kind == MapValueKind.Percent;
             headers.Add(metric.Label);
-            var values = map.Metrics![metric.Id];
-            for (var i = 0; i < units.Count; i++)
+            double? Value(double? v) => v is { } x && double.IsFinite(x) ? (percent ? x / 100 : x) : null;
+            if (byProvince is { Metrics: { } pm })
             {
-                if (a.InFilter[i])
+                var values = pm[metric.Id];
+                for (var p = 0; p < byProvince.Provinces.Count; p++)
                 {
-                    var value = values[i] is { } x && double.IsFinite(x) ? (percent ? x / 100 : x) : (double?)null;
-                    rows.Add(new JsonArray(units[i].Province.Name, units[i].Commune.Name, value));
+                    if (byProvince.InFilter[p])
+                    {
+                        rows.Add(new JsonArray(byProvince.Provinces[p].Name, Value(values[p])));
+                    }
+                }
+            }
+            else
+            {
+                var values = map.Metrics![metric.Id];
+                for (var i = 0; i < units.Count; i++)
+                {
+                    if (a.InFilter[i])
+                    {
+                        rows.Add(new JsonArray(units[i].Province.Name, units[i].Commune.Name, Value(values[i])));
+                    }
                 }
             }
 
@@ -198,16 +262,27 @@ internal sealed partial class AnalysisBridge
                 + (a.Unmatched > 0 ? $" {EpiCharts.W(a.Unmatched)} hồ sơ chưa ghép được vào ranh giới xã (chưa xác định/khác tên)." : "");
         }
 
+        if (byProvince is not null)
+        {
+            note += $" Bảng theo Tỉnh/TP ({EpiCharts.W(byProvince.InFilter.Count(f => f))} Tỉnh/TP), tính theo Tỉnh/TP của hồ sơ"
+                + (byProvince.Unknown > 0 ? $"; {EpiCharts.W(byProvince.Unknown)} hồ sơ chưa xác định được Tỉnh/TP." : ".");
+        }
+
+        if (picture.Path is { } at)
+        {
+            note = $"Tầng: {at}. " + note;
+        }
+
         var spec = new JsonObject
         {
-            ["title"] = (quality ? QualityMapHeading : EpiMapHeading) + " — " + label,
+            ["title"] = (quality ? QualityMapHeading : byProvince is null ? EpiMapHeading : EpiProvinceMapHeading) + " — " + label,
             ["tab"] = quality ? EpiCharts.QualityTab : EpiCharts.EpiTab,
             ["note"] = note,
             ["table"] = new JsonObject
             {
                 ["headers"] = headers,
                 ["rows"] = rows,
-                ["percentages"] = percent ? new JsonArray(2) : new JsonArray(),
+                ["percentages"] = percent ? new JsonArray(byProvince is null ? 2 : 1) : new JsonArray(),
             },
         };
         return new ChartSheet(spec, new ChartImage(picture.Png, picture.Ratio));
@@ -455,6 +530,8 @@ internal sealed partial class AnalysisBridge
             sheets = EpiCharts.ExcelSpecs(input, only, monthly: true).Select(s => new ChartSheet(s)).ToList();
 
             var deduped = data.Intake.DedupedRecords;
+
+            // Tập tỉnh như HEAD 1.0 (chỉ tỉnh có hồ sơ, xem DrawsAllProvinces); bảng theo lớp đang xem (D10).
             var epiMap = only is null or EpiCharts.EpiMapId && epiPicture is not null
                 ? MapSheet(
                     CommuneMap.Epidemic(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, today),

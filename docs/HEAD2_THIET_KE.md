@@ -762,6 +762,21 @@ Kiểm thử: `LinkBridgeTests` (`Trung_uong_links_with_national_or_one_referenc
 
 Kiểm thử: `tests/Head.App.Tests/LinkBridgeTests.cs` nạp các tệp HIV INFO, HMED, Sổ A6 giả của `oracle/make-synth-linkage.cjs` qua `WorkBridge` rồi so `link.run`, `link.cascade` với kết quả HEAD 1.0 của cả 9 lượt trong `oracle/out/linkage.oracle.json` (cặp ghép, so sánh song song, bộ dữ liệu chung, kết nối điều trị, đối soát tử vong, 16 bộ lọc chuỗi 95-95-95 mỗi lượt tuyến tỉnh; tệp Sổ A6 lỗi bị từ chối khi nạp với lý do của HEAD 1.0); kiểm tra tuyến, thiếu nguồn, tham số sai, khóa phiên. Cài sáu lỗi thử vào `LinkBridge` (bỏ nhân khẩu tử vong, bỏ tỉnh tham chiếu, sai ngày chốt dữ liệu, bỏ ước tính, đảo thứ tự Sổ A6, sai ngày chốt mặc định): kiểm thử bắt cả sáu. `web/app/src/work/link.test.ts` kiểm các hàm hiển thị (lệch tử vong hai nguồn, phạm vi danh sách, việc cần làm theo tuyến, lọc so sánh, chuỗi 95-95-95, dòng nguồn Sổ A6). Máy chủ giả có `link.run`, `link.rows` (từ bước G6), `link.cascade`, nạp Sổ A6 (`dev/mockLink.ts`; `&data=1&tier=XA` để vào tuyến xã có sẵn Sổ A6). Đã thử trên trình duyệt với máy chủ giả ở tuyến tỉnh và tuyến xã: đủ các mục, lối tắt sang Tử vong A6, nạp thêm Sổ A6 và tệp bị từ chối; không có lỗi.
 
+
+### 12.16. Bản đồ: tầng Trung ương → tỉnh → xã (D10, 2.0.3, 18/12/2026)
+
+Ở tuyến Trung ương và tuyến Viện, trên bản đồ dịch tễ và bản đồ chất lượng có thanh đường dẫn "Toàn quốc › Tỉnh X › Xã Y" (gốc ở tuyến Viện là vùng của Viện) và nút "Lên một tầng". Tuyến xã, tỉnh không có thanh này. Ảnh: `docs/ke-hoach/2.0.3/anh/D10_tang_toan_quoc.png`, `D10_tang_tinh.png` (dữ liệu giả).
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Tầng | `web/app/src/work/mapDrill.ts` | Mỗi tầng là một lần bấm trên bản đồ: bấm tỉnh (lớp tỉnh) đặt Tỉnh/TP của Bộ lọc chung, bấm xã đặt bộ lọc xã (như trước). Ngăn xếp nhớ giá trị bộ lọc trước mỗi lần bấm; "Lên một tầng", hoặc bấm một mục của đường dẫn, trả lại đúng bộ lọc đó (ví dụ ba tỉnh đã chọn trước khi bấm một tỉnh). Bộ lọc đổi ở thanh Bộ lọc thì tầng không còn khớp bị bỏ, và tầng được suy ra lại từ bộ lọc: bản đồ còn một tỉnh thì có tầng tỉnh (lên thì bỏ lọc tỉnh); có lọc xã thì có tầng "Xã đã lọc" |
+| Nhớ khi đổi màn | `shell/AppShell.tsx` | Ngăn xếp giữ ở khung chính, cạnh Bộ lọc chung (dùng chung cho Tình hình dịch, Chất lượng dữ liệu, Báo cáo). Đổi tệp HIV INFO hoặc đổi tuyến thì về gốc |
+| Thẻ bản đồ | `screens/analysis/MapCards.tsx` (`DrillBar`, `usePick`) | Thanh đường dẫn nằm trên bản đồ; mục cuối là tầng đang xem, các mục trước bấm được; nút "Lên một tầng" tắt ở gốc |
+| Ảnh và tệp Excel | `work/mapPicture.ts`, `AnalysisBridge.Charts.cs` (`MapPicture`, `MapSheet`) | Ảnh gửi kèm `layer` (lớp đang vẽ) và `path` (tầng đang xem, tối đa 300 ký tự, không có ký tự điều khiển; sai thì `invalid_params`). Ảnh ghi tầng ở dòng trên chú giải. Trang Excel của bản đồ ghi "Tầng: …" ở đầu dòng ghi chú; ở lớp tỉnh, bảng có một dòng mỗi Tỉnh/TP trong bộ lọc (tiêu đề "Bản đồ chỉ số HIV theo tỉnh/thành phố"), số tính theo Tỉnh/TP của hồ sơ như lớp tỉnh trên màn (`LECH-36`); ở lớp xã và chế độ PHCR, bảng theo xã như trước. Thiếu hai trường (bản cũ) thì như 2.0.2. Màn Báo cáo dùng cùng lớp và tầng (`MapChoice.path`) |
+
+Tập tỉnh của tệp Excel biểu đồ giữ như HEAD 1.0 (chỉ tỉnh có hồ sơ, `DrawsAllProvinces`), kể cả khi bản đồ trên màn ở tuyến Trung ương vẽ đủ 34 tỉnh: bảng lớp tỉnh của tệp chỉ có các tỉnh có hồ sơ. Câu hỏi mở cho chủ dự án (báo cáo đợt 4).
+
+Kiểm thử: `web/app/src/work/mapDrill.test.ts` (tuyến có tầng, khớp và bỏ tầng khi bộ lọc đổi, lên một tầng trả lại bộ lọc cũ), `AnalysisBridgeTests.D10_map_sheet_follows_layer_and_level_being_viewed` (lớp tỉnh theo tỉnh, lớp xã theo xã kèm tầng, bản cũ không đổi, PHCR luôn theo xã, tham số sai bị từ chối).
 ---
 
 ## 13. Xuất tệp (Head.Export)
@@ -1286,6 +1301,7 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-33 | Ghép nối HMED ở tuyến Trung ương: HEAD 1.0 không có màn Ghép nối ở tuyến này. **HEAD 2.0 (D02, 2.0.3, phương án A của `T4_GHEP_NOI_TW.md`):** mở Ghép nối và chuỗi 95-95-95 cho `TW` (giữ Sổ A6 chỉ ở `XA`, giữ chặn `VIEN`); tỉnh tham chiếu mặc định "Toàn quốc" (trống) và **không** lấy tỉnh duy nhất của các tệp HMED như tuyến tỉnh (`CombinedSet.Build` tham số `national`), nên với HMED một tỉnh, bệnh nhân chỉ có ở HMED ghi thẩm quyền "Không rõ" thay vì "Trong tỉnh"/"Ngoại tỉnh"; chọn một tỉnh thì giống tuyến tỉnh. Ba sổ xuất ghi nhật ký `export.identified` 5 trường. Tuyến xã, tỉnh không đổi (§12.15) | `linkage/` (`buildCombined` lấy tỉnh duy nhất của HMED khi trống tỉnh tham chiếu); `tiers.json` (không có `TW` trong các tuyến dùng Ghép nối) |
 | LECH-34 | Thẻ Chuỗi 95-95-95 ở Tình hình dịch cho Tỉnh, Viện và TW dùng HIV INFO sau gộp trùng, bộ lọc chung và ngày chốt. Số ước tính nhập tay lưu riêng theo địa bàn trong `plhiv.estimates`. Tệp Excel chỉ có số tổng hợp. | HEAD 1.0 chỉ có chuỗi ở Ghép nối. |
 | LECH-35 | Kỳ trong một năm ở cả hai chế độ so sánh hiển thị miền chồng theo tháng cho năm biểu đồ ca mới và tử vong theo tuổi. Ca tử vong thiếu ngày được ghi chú riêng. Ẩn xu hướng năm trùng biểu đồ tháng, xếp hạng xã bằng cột ngang. Áp dụng trên màn hình, Excel, PowerPoint và HTML nhúng. | HEAD 1.0 vẫn vẽ theo năm khi kỳ chỉ có một năm. |
+| LECH-36 | Trang bản đồ của tệp Excel biểu đồ theo lớp và tầng đang xem (D10, 2.0.3): ảnh gửi kèm lớp tỉnh thì bảng một dòng mỗi Tỉnh/TP (tính theo Tỉnh/TP của hồ sơ, gồm hồ sơ chưa ghép được xã) thay vì một dòng mỗi xã; dòng ghi chú bắt đầu bằng "Tầng: Toàn quốc › …" ở tuyến Trung ương, Viện. Lớp xã, chế độ PHCR và bản gửi không có hai trường này giữ như HEAD 1.0 | `chartExcelMap` (luôn theo xã; HEAD 1.0 không có lớp tỉnh, tầng) |
 
 ### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp và chuẩn hóa bản ghi
 

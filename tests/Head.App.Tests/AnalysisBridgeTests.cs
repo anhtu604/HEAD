@@ -523,6 +523,78 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Null(one["quality"]!["byProvince"]);
     }
 
+    /// <summary>
+    /// D10: ảnh bản đồ gửi kèm lớp và tầng đang xem. Lớp tỉnh: trang Excel theo Tỉnh/TP (một dòng mỗi tỉnh trong bộ lọc), ghi
+    /// tầng ở dòng ghi chú; lớp xã hoặc thiếu trường: bảng theo xã như trước. Lớp, tầng sai kiểu bị từ chối.
+    /// </summary>
+    [Fact]
+    public void D10_map_sheet_follows_layer_and_level_being_viewed()
+    {
+        var other = AreaCatalog.Default.FindProvince("01")!;
+        string[] lines =
+        [
+            "Mã bệnh nhân,Họ và tên,Năm sinh,Giới tính,Tỉnh/TP hiện tại,Xã/Phường hiện tại,Ngày XNKĐ,Ngày tử vong,Đối tượng,Đường lây,Dân tộc,Số CCCD",
+            $"BN001,Nguyễn Văn Thử,1990,Nam,{province.Name},{province.Communes[0].Name},05/03/2024,,,Tình dục khác giới,Kinh,079090000001",
+            $"BN002,Phạm Văn Bịa,2001,Nam,{other.Name},{other.Communes[0].Name},20/09/2025,,,Tình dục khác giới,Kinh,001201000004",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_d10.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+
+        ExportFile Export(string only, JsonObject picture, JsonObject? filter = null) => analysis.BeginExport("analysis.exportCharts", new JsonObject
+        {
+            ["only"] = only,
+            ["maps"] = new JsonObject { [only == "mapSvg" ? "epi" : "quality"] = picture },
+            ["filter"] = filter ?? new JsonObject(),
+        }, work.CurrentTier())();
+        JsonObject Picture(string metric, string? layer, string? at)
+        {
+            var o = new JsonObject { ["metric"] = metric, ["png"] = TinyPng, ["ratio"] = 0.7 };
+            if (layer is not null)
+            {
+                o["layer"] = layer;
+            }
+
+            if (at is not null)
+            {
+                o["path"] = at;
+            }
+
+            return o;
+        }
+
+        // Toàn quốc, lớp tỉnh: một dòng mỗi tỉnh (tập tỉnh của tệp Excel như HEAD 1.0: tỉnh có hồ sơ), không có cột xã.
+        var national = Sheet(Export("mapSvg", Picture("alive", "province", "Toàn quốc")), 2);
+        Assert.Contains("Bản đồ chỉ số HIV theo tỉnh/thành phố", national);
+        Assert.Contains("Tầng: Toàn quốc.", national);
+        Assert.Contains("Bảng theo Tỉnh/TP (2 Tỉnh/TP)", national);
+        Assert.DoesNotContain("Xã/Phường", national);
+        Assert.DoesNotContain(province.Communes[0].Name, national);
+        var quality = Sheet(Export("qmapSvg", Picture("flag", "province", "Toàn quốc")), 2);
+        Assert.Contains("Bảng theo Tỉnh/TP", quality);
+        Assert.DoesNotContain("Xã/Phường", quality);
+
+        // Một tỉnh, lớp xã: bảng theo xã của tỉnh đó, tầng ghi đủ.
+        var one = Sheet(Export("mapSvg", Picture("alive", "commune", $"Toàn quốc › {province.Name}"),
+            new JsonObject { ["province"] = new JsonArray(province.Name) }), 2);
+        Assert.Contains($"Tầng: Toàn quốc › {province.Name}.", one);
+        Assert.Contains("Xã/Phường", one);
+        Assert.Contains(province.Communes[0].Name, one);
+        Assert.DoesNotContain(other.Communes[0].Name, one);
+
+        // Thiếu lớp, tầng: như 2.0.2 (theo xã, không ghi tầng). PHCR luôn theo xã.
+        var old = Sheet(Export("mapSvg", Picture("alive", null, null)), 2);
+        Assert.Contains("Bản đồ chỉ số HIV theo xã/phường", old);
+        Assert.DoesNotContain("Tầng:", old);
+        Assert.Contains("Bản đồ chỉ số HIV theo xã/phường — Cảnh báo dịch", Sheet(Export("mapSvg", Picture("phcr", "province", "Toàn quốc")), 2));
+
+        foreach (var bad in new[] { Picture("alive", "vung", null), Picture("alive", null, ""), Picture("alive", null, "a\nb"), Picture("alive", null, new string('x', 301)) })
+        {
+            Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => Export("mapSvg", bad)).Code);
+        }
+    }
+
     private JsonNode Records(JsonObject p) => analysis.Begin("analysis.records", p, work.CurrentTier())()!;
 
     private static string Codes(JsonNode list) =>

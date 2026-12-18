@@ -34,6 +34,8 @@ import { useHmed } from "../work/useHmed";
 import { linkSourceLine, type DeathScope, type PriorityTarget } from "../work/link";
 import { useCascade, useLink } from "../work/useLink";
 import { DEFAULT_MAP_CHOICE, type MapChoice } from "../work/mapPicture";
+import { drillCrumbs, drillPath, drillRoot, drillSteps, drillTier, type DrillStep } from "../work/mapDrill";
+import type { MapDrill } from "../screens/analysis/MapCards";
 import type { MapLayer } from "../work/communeMap";
 import { AccountMenu, type AccountAction } from "./AccountMenu";
 import { Settings, type SettingsRequest } from "./Settings";
@@ -239,6 +241,18 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
       })
       .catch(() => {});
   }, [bridge]);
+  // Tầng của bản đồ ở tuyến Trung ương, Viện (D10): giữ ở đây nên còn khi đổi màn; đổi tệp hoặc tuyến thì về gốc.
+  const [drillList, setDrillList] = useState<DrillStep[]>([]);
+  useEffect(() => setDrillList([]), [activeId, tier.id, tier.areaLabel]);
+  const drill = useMemo<MapDrill | undefined>(
+    () => (drillTier(tier.id) ? { root: drillRoot(tier.id, tier.areaLabel), steps: drillList, setSteps: setDrillList } : undefined),
+    [tier.id, tier.areaLabel, drillList],
+  );
+  const reportMapChoice = useMemo<MapChoice>(() => {
+    const provinces = analysis.result?.map.epi?.provinces;
+    if (!drill || !provinces) return mapChoice;
+    return { ...mapChoice, path: drillPath(drillCrumbs(drill.root, drillSteps(drill.steps, analysis.query.filter, provinces))) };
+  }, [drill, mapChoice, analysis.result, analysis.query.filter]);
   const setMapLayer = useCallback(
     (layer: MapLayer) => {
       setMapChoice((c) => ({ ...c, layer }));
@@ -509,11 +523,12 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   onShowLabels={chartLabels.set}
                   layer={mapChoice.layer}
                   onLayer={setMapLayer}
+                  drill={drill}
                 />
               ) : screen === "issues" ? (
                 <Issues bridge={bridge} tier={tier} query={analysis.query} onPhcrChanged={analysis.refresh} />
               ) : screen === "reports" ? (
-                <Reports bridge={bridge} result={result} query={analysis.query} mapChoice={mapChoice} />
+                <Reports bridge={bridge} result={result} query={analysis.query} mapChoice={reportMapChoice} />
               ) : (
                 <Quality
                   bridge={bridge}
@@ -526,6 +541,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   onMapField={(quality) => setMapChoice((c) => ({ ...c, quality }))}
                   layer={mapChoice.layer}
                   onLayer={setMapLayer}
+                  drill={drill}
                 />
               )
             ) : null}

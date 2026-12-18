@@ -19,7 +19,7 @@ import { ChartExcelButton, ChartExportToast, useChartExport } from "./ChartExcel
 import { CompareCard } from "./CompareCard";
 import { ConfirmDialog, DedupPanel } from "./DedupPanel";
 import { ExportCard, ExportStatus, useExport } from "./ExportCard";
-import { QualityMapCards } from "./MapCards";
+import { QualityMapCards, type MapDrill } from "./MapCards";
 import { RecordsPanel } from "./RecordsPanel";
 
 /** Mở danh sách hồ sơ của một mục; null khi tuyến không được xem danh sách. */
@@ -55,9 +55,11 @@ type Props = {
   /** Lớp của bản đồ nhiều tỉnh (giữ ở AppShell, nhớ ở prefs ui.mapLayer). */
   layer?: MapLayer;
   onLayer?: (layer: MapLayer) => void;
+  /** Tầng của bản đồ ở tuyến Trung ương, Viện (giữ ở AppShell, D10). */
+  drill?: MapDrill | undefined;
 };
 
-export function Quality({ bridge, result, tier, query, update, refresh, mapField, onMapField, layer = DEFAULT_MAP_LAYER, onLayer = () => {} }: Props) {
+export function Quality({ bridge, result, tier, query, update, refresh, mapField, onMapField, layer = DEFAULT_MAP_LAYER, onLayer = () => {}, drill }: Props) {
   const q = result.quality;
   const chartExport = useChartExport(bridge);
   const excel = (id: ChartExportId) => (
@@ -213,6 +215,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
           exporter={chartExport}
           layer={layer}
           onLayer={onLayer}
+          drill={drill}
         />
         <CommunesCard
           result={result}

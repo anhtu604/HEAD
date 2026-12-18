@@ -41,9 +41,9 @@ async function mapPictures(bridge: Bridge, analysis: AnalysisResult, choice: Map
   const safe = (p: Promise<MapPicture | null>) => p.catch(() => null);
   const { epi, quality } = analysis.map;
   return {
-    epi: await safe(epi ? loadMapShapes(bridge, epi.key).then((s) => epiMapPicture(epi, s, choice.epi, choice.layer)) : Promise.resolve(null)),
+    epi: await safe(epi ? loadMapShapes(bridge, epi.key).then((s) => epiMapPicture(epi, s, choice.epi, choice.layer, choice.path)) : Promise.resolve(null)),
     quality: withQuality
-      ? await safe(quality ? loadMapShapes(bridge, quality.key).then((s) => qualityMapPicture(quality, s, choice.quality, choice.layer)) : Promise.resolve(null))
+      ? await safe(quality ? loadMapShapes(bridge, quality.key).then((s) => qualityMapPicture(quality, s, choice.quality, choice.layer, choice.path)) : Promise.resolve(null))
       : null,
   };
 }
