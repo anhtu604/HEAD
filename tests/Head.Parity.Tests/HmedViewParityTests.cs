@@ -16,6 +16,21 @@ namespace Head.Parity.Tests;
 /// </summary>
 public sealed class HmedViewParityTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void LECH32_HmedExportLabelsEmptySelection(bool hasChoices)
+    {
+        var options = new HmedFilterOptions();
+        if (hasChoices)
+        {
+            options.Sexes.Add(new HmedOption("Nam", "Nam"));
+        }
+
+        var filters = new HmedFilters(Sexes: new HashSet<string>());
+        Assert.Equal(("Giới tính", "0 mục"), Assert.Single(HmedExportText.FilterRows(options, filters, emptyMeansNone: true)));
+    }
+
     private static JsonElement Root => Oracle.Load("hmed-view.oracle.json");
 
     private static readonly (string Key, Func<HmedFilterOptions, List<HmedOption>> Get)[] Controls =

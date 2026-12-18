@@ -91,7 +91,8 @@ it("LECH24 giữ lựa chọn rỗng qua đóng mở và gửi đúng tập ch�
   const sent: AnalysisQuery[] = [];
   function Controlled() {
     const [query, setQuery] = useState(emptyQuery);
-    return <FilterBar result={mockAnalysis(query, TIER, DATASET)} query={query} update={(change) => {
+    // Cho cầu nối phản hồi trễ để kiểm tra nhãn và ô chọn theo truy vấn vừa gửi.
+    return <FilterBar result={mockAnalysis(emptyQuery(), TIER, DATASET)} query={query} update={(change) => {
       const next = { ...query, ...change };
       sent.push(JSON.parse(JSON.stringify(next)) as AnalysisQuery);
       setQuery(next);

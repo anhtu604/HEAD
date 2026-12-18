@@ -187,7 +187,7 @@ internal sealed class HmedBridge
             var info = new HmedExportInfo(
                 report,
                 item.Merged.Meta,
-                HmedExportText.FilterRows(options, request.Filters),
+                HmedExportText.FilterRows(options, request.Filters, emptyMeansNone: true),
                 version,
                 "HEAD",
                 tierLabel.Length > 0 ? tierLabel : "HEAD",

@@ -1217,6 +1217,7 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-29 | Phụ lục 4 tính kết luận ngoại tỉnh và nhiễm mới từ tập giá trị dương tính chuẩn hóa. | Phụ lục 4 mới trong HEAD 2.0 |
 | LECH-30 | Chỉ chép hoặc xuất Phụ lục 4 khi bản xem trước đã khớp với yêu cầu hiện tại. | Phụ lục 4 mới trong HEAD 2.0 |
 | LECH-31 | Dọn tệp mới ghi nếu thao tác xuất chưa ghi được nhật ký hoặc không thể hoàn tất trên luồng giao diện. | `export.identified` trong HEAD 2.0 |
+| LECH-32 | Báo cáo HMED ghi “0 mục” khi người dùng bỏ chọn toàn bộ theo LECH-24. | Dòng bộ lọc của sổ và trình chiếu HMED |
 
 ### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp và chuẩn hóa bản ghi
 
