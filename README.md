@@ -94,5 +94,3 @@ Repo chỉ có nhánh `master` (HEAD 2.0); mỗi bản phát hành có tag `v<ph
 ## Bản quyền
 
 © 2026 · Bản quyền thuộc Cục Phòng bệnh, với sự tham gia đóng góp của Viện Pasteur Thành phố Hồ Chí Minh, Viện Vệ sinh dịch tễ Trung ương, U.S. CDC tại Việt Nam.
-
-Người phát triển: Vương Đình Anh Tú
