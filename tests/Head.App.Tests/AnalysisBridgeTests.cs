@@ -2181,4 +2181,106 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Equal(0, Run(emptyPeriod)["epi"]!["periodNew"]!.GetValue<int>());
         VerifyPeriodExports(emptyPeriod, expectNoExtraFilter: true);
     }
+
+    [Fact]
+    public void C15_TwMap_Has34ProvincesInProvinceLayer_And_CommuneLevelPhcr()
+    {
+        var other = AreaCatalog.Default.FindProvince("01")!;
+        var shapeCommunes = CommuneShapes.Default.ByCode[province.Code].Communes;
+        var otherShapeCommunes = CommuneShapes.Default.ByCode[other.Code].Communes;
+        var c0 = shapeCommunes[0];
+        var c1 = shapeCommunes[1];
+        var otherC0 = otherShapeCommunes[0];
+
+        var rows = new List<string>
+        {
+            "Mã bệnh nhân,Họ và tên,Năm sinh,Giới tính,Tỉnh/TP hiện tại,Mã Phường/Xã hiện tại,Xã/Phường hiện tại,Ngày XNKĐ",
+        };
+        var id = 1;
+        void Add(string provName, string communeCode, string communeName, string dx) =>
+            rows.Add($"C15P{id++:000},Bệnh nhân Giả {id},1990,Nam,{provName},{communeCode},{communeName},{dx}");
+
+        // Đủ 48 tháng nền tại 11/2026 cho c0, c1 (tỉnh chính) và otherC0 (Hà Nội).
+        foreach (var (provName, c) in new[] { (province.Name, c0), (province.Name, c1), (other.Name, otherC0) })
+        {
+            Add(provName, c.Code, c.Name, "10/01/2022");
+            Add(provName, c.Code, c.Name, "10/05/2023");
+            Add(provName, c.Code, c.Name, "10/05/2024");
+            Add(provName, c.Code, c.Name, "10/05/2025");
+        }
+
+        // c0: 8 ca trong X -> Đỏ; c1: 3 ca trong tháng T (11/2026) -> Vàng khi ngưỡng tháng = 3; otherC0: 1 ca -> ok.
+        for (var i = 0; i < 8; i++)
+        {
+            Add(province.Name, c0.Code, c0.Name, $"0{i + 1}/03/2026");
+        }
+
+        for (var i = 0; i < 3; i++)
+        {
+            Add(province.Name, c1.Code, c1.Name, $"1{i}/11/2026");
+        }
+
+        Add(other.Name, otherC0.Code, otherC0.Name, "05/06/2026");
+        // Thêm 1 hồ sơ biết tỉnh nhưng không khớp xã để xác nhận lớp tỉnh vẫn tính vào tỉnh trong khi PHCR tính theo xã.
+        Add(province.Name, "", "Xã Không Khớp Địa Giới", "12/04/2026");
+
+        var path = Path.Combine(dir.FullName, "hivinfo_c15_tw_phcr.csv");
+        File.WriteAllText(path, string.Join("\r\n", rows), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+
+        var provKey = Head.Engine.Issues.Phcr.ProvinceKey(province.Name);
+        analysis.Begin("analysis.phcrSet", new JsonObject
+        {
+            ["minExcess"] = 2,
+            ["sdMode"] = "sample",
+            ["evalMonth"] = "2026-11",
+            ["minMonthlyByProvince"] = new JsonObject { [provKey] = 3 },
+        }, work.CurrentTier())();
+
+        var run = Run();
+        var epiMap = run["map"]!["epi"]!;
+        var qualityMap = run["map"]!["quality"]!;
+
+        // 1. Tuyến TW chưa lọc tỉnh: byProvince có đúng 34 tỉnh/TP.
+        var byProvince = epiMap["byProvince"]!;
+        var provNames = byProvince["provinces"]!.AsArray().Select(x => x!.GetValue<string>()).ToArray();
+        Assert.Equal(34, provNames.Length);
+        Assert.Equal(CommuneShapes.Default.Provinces.Count, provNames.Length);
+        Assert.Equal(34, qualityMap["byProvince"]!["provinces"]!.AsArray().Count);
+
+        // 2. PHCR trên bản đồ TW vẫn trả mức từng xã (đủ 3.321 xã của cả nước) và đánh đúng Đỏ/Vàng/ok theo xã.
+        var phcr = epiMap["phcr"]!;
+        Assert.True(phcr["hasSufficientBaseline"]!.GetValue<bool>());
+        Assert.Equal(1, phcr["red"]!.GetValue<int>());
+        Assert.Equal(1, phcr["yellow"]!.GetValue<int>());
+
+        var shapes = analysis.Begin("analysis.mapShapes", new JsonObject { ["key"] = epiMap["key"]!.GetValue<string>() }, work.CurrentTier())()!;
+        var unitCodes = shapes["units"]!.AsArray().Select(u => u!["code"]!.GetValue<string>()).ToList();
+        var phcrUnits = phcr["units"]!.AsArray();
+        Assert.Equal(3321, unitCodes.Count);
+        Assert.Equal(3321, phcrUnits.Count);
+        Assert.Equal(3321, epiMap["inFilter"]!.AsArray().Count);
+
+        var idx0 = unitCodes.IndexOf(c0.Code);
+        var idx1 = unitCodes.IndexOf(c1.Code);
+        var idxOther = unitCodes.IndexOf(otherC0.Code);
+        Assert.Equal("red", phcrUnits[idx0]!["level"]!.GetValue<string>());
+        Assert.Equal(8, phcrUnits[idx0]!["x"]!.GetValue<int>());
+        Assert.Equal("yellow", phcrUnits[idx1]!["level"]!.GetValue<string>());
+        Assert.Equal(3, phcrUnits[idx1]!["monthT"]!.GetValue<int>());
+        Assert.Equal("ok", phcrUnits[idxOther]!["level"]!.GetValue<string>());
+
+        // 3. Quy tắc 3b: xuất Excel mapSvg vẫn dùng allProvinces: false (chỉ tính các xã của 2 tỉnh có hồ sơ, như HEAD 1.0).
+        var maps = new JsonObject
+        {
+            ["epi"] = new JsonObject { ["metric"] = "cumulative", ["png"] = TinyPng, ["ratio"] = 0.75 },
+        };
+        var exported = analysis.BeginExport("analysis.exportCharts", new JsonObject { ["only"] = "mapSvg", ["maps"] = maps }, work.CurrentTier())();
+        var sheetXml = Part(exported, "xl/worksheets/sheet2.xml");
+        var expectedRows = shapeCommunes.Count + otherShapeCommunes.Count;
+        Assert.True(expectedRows < 3321);
+        Assert.Contains($"r=\"A{3 + expectedRows}\"", sheetXml, StringComparison.Ordinal);
+        Assert.DoesNotContain($"r=\"A{4 + expectedRows}\"", sheetXml, StringComparison.Ordinal);
+    }
 }
