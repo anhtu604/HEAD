@@ -12,6 +12,7 @@
 | T4 | Tuyến Trung ương không có Ghép nối HMED | `AppShell.tsx:66` chỉ cho `["XA", "TINH"]`, theo HEAD 1.0. Từ 2.0.2, TW đã được dùng dữ liệu định danh (LECH-22), nên cổng tuyến này không còn hợp lý. | Trung bình |
 | T5 | Các action của CI chạy trên Node 20 đã ngừng hỗ trợ | Annotation trên GitHub: `actions/checkout@v4`, `setup-dotnet@v4`, `setup-node@v4`, `upload-artifact` đang bị ép chạy trên Node 24. | Thấp |
 | T6 | Dòng bản quyền ở màn chọn tuyến quá dài | Từ C13, `TierPicker.tsx:132-133` hiện đầy đủ `COPYRIGHT_NOTICE`, tức 4 cơ quan, kèm dòng "Người phát triển". Bản 2.0.1 chỉ ghi `HEAD 2.0 · © 2026 Cục Phòng bệnh`. Người dùng yêu cầu làm ngắn lại như 2.0.1. | Thấp |
+| T7 | Chưa dùng cột nơi sàng lọc của mẫu query | Mẫu query đã có `Noi lay mau`, `Tỉnh NLM`, `Huyện NLM` (cột AO–AQ), là cơ sở, tỉnh, huyện làm XN sàng lọc. `ColumnMap` của 2.0.2 chưa nhận các cột này. Người dùng xác nhận không cần thêm cột "Cơ sở XN sàng lọc" (đã bỏ khỏi mẫu). | Thấp |
 
 ## Hướng sửa đề xuất
 
@@ -32,7 +33,8 @@
   - Đo hiệu năng ở cỡ 250 nghìn ca.
   - Tử vong A6 vẫn chỉ ở tuyến Xã. Tuyến Viện giữ như cũ.
 - **T5:** nâng các action lên bản chạy Node 24.
-- **T6:** ở màn chọn tuyến, ghi `HEAD <phiên bản> · © 2026 Cục Phòng bệnh` như 2.0.1. Câu bản quyền đầy đủ và tên người phát triển chỉ để ở Cài đặt (`Settings.tsx:172-173`).
+- **T6** (người dùng đã đồng ý): ở màn chọn tuyến, ghi `HEAD <phiên bản> · © 2026 Cục Phòng bệnh` như 2.0.1. Câu bản quyền đầy đủ và tên người phát triển chỉ để ở Cài đặt (`Settings.tsx:172-173`).
+- **T7:** thêm bí danh cột cho nơi sàng lọc (cơ sở, tỉnh, huyện); thêm bộ lọc nâng cao "Nơi sàng lọc" và so sánh nơi sàng lọc với nơi XNKĐ, theo cách tách nơi sàng lọc và nơi khẳng định mà người dùng đã chọn.
 
 ## Việc đã có trong kế hoạch 2.0.2 (dời sang 2.0.3)
 
