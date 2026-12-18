@@ -68,6 +68,7 @@ export function mockAnalysis(
   missingCols: Set<string> = new Set(),
   popOverrides?: ReadonlyMap<string, number>,
   phcr?: PhcrParams,
+  estimates?: ReadonlyMap<string, number>,
 ): AnalysisResult {
   const filter = q.filter ?? {};
   const province = tier?.area.provinceName ?? "Tỉnh An Hòa";
@@ -131,6 +132,12 @@ export function mockAnalysis(
   if (!missingCols.has("treatmentFacility")) {
     options.treatmentFacility = opts(["OPC An Lạc", "OPC Bình Minh", "OPC Hòa Bình", "OPC Long Thạnh", "Không rõ"]);
   }
+  if (!missingCols.has("screeningFacility")) {
+    options.screeningFacility = opts(["BV Đa khoa tỉnh An Hòa", "TTYT Long Thạnh", "Phòng khám An Lạc", "Bệnh viện Phổi tỉnh", "Không rõ"]);
+  }
+  if (!missingCols.has("screeningProvince")) {
+    options.screeningProvince = opts(["Tỉnh An Hòa", "Tỉnh Bình Sơn", "Thành phố Hải Đông", "Không xác định"]);
+  }
 
   const popProvinces =
     filter.province && filter.province.length > 0
@@ -185,6 +192,11 @@ export function mockAnalysis(
             }
           : null,
       populationInfo,
+      ...(!xa && tier ? { cascade: {
+        key: popKey, estimate: estimates?.get(popKey) ?? null, alive, treated: scale(5275, k), suppressed: scale(4830, k),
+        rates: [estimates?.get(popKey) ? alive / estimates.get(popKey)! : null, alive ? scale(5275, k) / alive : null,
+          scale(5275, k) ? scale(4830, k) / scale(5275, k) : null],
+      } } : {}),
       periodNew,
       periodDeaths: availability.periodDeaths.available ? yearRows.reduce((s, y) => s + y.deaths, 0) : 0,
       change: yearRows.length >= 2 && k > 0 ? { year: yearRows.at(-1)!.year, previous: yearRows.at(-2)!.year, percent: (yearRows.at(-1)!.newCases / Math.max(1, yearRows.at(-2)!.newCases) - 1) * 100 } : null,
@@ -279,6 +291,39 @@ export function mockAnalysis(
         .filter((c) => c.flagged > 0)
         .sort((a, b) => b.flagged - a.flagged || b.alive - a.alive)
         .slice(0, 10),
+      screeningVsDx:
+        missingCols.has("screeningProvince") || missingCols.has("provinceDx")
+          ? null
+          : (() => {
+              const otherA = province === "Tỉnh Bình Sơn" ? "Tỉnh An Hòa" : "Tỉnh Bình Sơn";
+              const otherB = province === "Thành phố Hải Đông" ? "Tỉnh Long Phú" : "Thành phố Hải Đông";
+              const rawPairs: [string, string, number, boolean][] = [
+                [province, province, 7612, false],
+                [otherA, province, 318, true],
+                [otherB, province, 146, true],
+                [province, otherB, 64, true],
+                ["Không xác định", province, 52, false],
+                [province, "Không xác định", 22, false],
+              ];
+              const pairs = rawPairs
+                .map(([screening, dx, n, different]) => ({ screening, dx, count: scale(n, k), different }))
+                .filter((p) => p.count > 0)
+                .sort(
+                  (a, b) =>
+                    b.count - a.count ||
+                    Number(b.different) - Number(a.different) ||
+                    (a.screening === "Không xác định" || a.dx === "Không xác định" ? 1 : 0) -
+                      (b.screening === "Không xác định" || b.dx === "Không xác định" ? 1 : 0) ||
+                    a.screening.localeCompare(b.screening, "vi") ||
+                    a.dx.localeCompare(b.dx, "vi"),
+                );
+              const pairTotal = pairs.reduce((s, p) => s + p.count, 0);
+              const different = pairs.filter((p) => p.different).reduce((s, p) => s + p.count, 0);
+              const unknown = pairs
+                .filter((p) => p.screening === "Không xác định" || p.dx === "Không xác định")
+                .reduce((s, p) => s + p.count, 0);
+              return { total: pairTotal, same: pairTotal - different - unknown, different, unknown, pairs };
+            })(),
     },
     map: mockMap(mapProvinces(tier?.id, filter.province, province), k, filter.communeKey, cutoff, phcr),
   };

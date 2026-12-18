@@ -1,16 +1,19 @@
 using System.Text.Json.Nodes;
+using Head.Engine.Columns;
 using Head.Engine.Epi;
 using Head.Engine.Filters;
 using Head.Engine.Intake;
 using Head.Engine.Quality;
+using Head.Engine.Records;
 using Head.Engine.Reports;
+using Head.Engine.Text;
 
 namespace Head.App;
 
 /// <summary>
 /// Các mục của tab Chất lượng HEAD 1.0 mà màn hiện thêm từ 15/12/2026 (<c>docs/concept/ChatLuongDot1.html</c>): cảnh báo cột ngày,
 /// nghi trùng theo cờ HIV INFO, B1 và B4 của xét nghiệm nhiễm mới, nơi lấy máu (B3), thời gian chuyển GSCB (D), 10 xã nhiều
-/// vấn đề nhất (C1). Cùng số với các bảng 15, 16, 18, 19 của sổ báo cáo. Mục cần cột mà tệp không có thì gửi null.
+/// vấn đề nhất (C1), và đối chiếu tỉnh sàng lọc với tỉnh XNKĐ (LECH-39). Mục cần cột mà tệp không có thì gửi null.
 /// </summary>
 internal sealed partial class AnalysisBridge
 {
@@ -48,6 +51,9 @@ internal sealed partial class AnalysisBridge
                 ["counts"] = Array(q.TransferDelay.Select(c => (JsonNode?)c)),
             }
             : null;
+
+        // LECH-39 (D07): đối chiếu tỉnh sàng lọc với tỉnh XN khẳng định; đặt trước đoạn trả sớm khi thiếu Xã hiện tại.
+        json["screeningVsDx"] = BuildScreeningVsDx(map, records, summary.Context.LifeCutoff);
 
         if (!Has(map.CommuneCurrent))
         {
@@ -89,5 +95,78 @@ internal sealed partial class AnalysisBridge
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// LECH-39 (D07): đối chiếu tỉnh sàng lọc với tỉnh XN khẳng định trên hồ sơ đã gộp trùng còn hiệu lực tại ngày tính.
+    /// Trả về null khi tệp thiếu cột tỉnh sàng lọc hoặc thiếu cột tỉnh XN khẳng định.
+    /// </summary>
+    private static JsonObject? BuildScreeningVsDx(ColumnMap map, FilteredRecords records, DateOnly lifeCutoff)
+    {
+        if (!map.HasScreeningProvince || !map.HasDiagnosisProvince)
+        {
+            return null;
+        }
+
+        var total = 0;
+        var same = 0;
+        var different = 0;
+        var unknown = 0;
+        var pairCounts = new Dictionary<(string Screening, string Dx), (int Count, bool Different)>();
+
+        foreach (var r in records.Analysis)
+        {
+            if (CaseLife.AtCutoff(r, lifeCutoff) == LifeState.Out)
+            {
+                continue;
+            }
+
+            var s = r.ScreeningProvince;
+            var d = r.DiagnosisProvince;
+            var bothKnown = s != RecordNormalizer.UnknownPlace && d != RecordNormalizer.UnknownPlace;
+            var diff = bothKnown && TextNormalizer.ProvinceKey(s) != TextNormalizer.ProvinceKey(d);
+            total++;
+            if (!bothKnown)
+            {
+                unknown++;
+            }
+            else if (diff)
+            {
+                different++;
+            }
+            else
+            {
+                same++;
+            }
+
+            var key = (s, d);
+            pairCounts[key] = pairCounts.TryGetValue(key, out var cur) ? (cur.Count + 1, cur.Different) : (1, diff);
+        }
+
+        var pairs = pairCounts
+            .Select(kv => (Screening: kv.Key.Screening, Dx: kv.Key.Dx, kv.Value.Count, kv.Value.Different))
+            .OrderByDescending(p => p.Count)
+            .ThenByDescending(p => p.Different)
+            .ThenBy(p => p.Screening == RecordNormalizer.UnknownPlace || p.Dx == RecordNormalizer.UnknownPlace ? 1 : 0)
+            .ThenBy(p => p.Screening == RecordNormalizer.UnknownPlace ? 1 : 0)
+            .ThenBy(p => p.Dx == RecordNormalizer.UnknownPlace ? 1 : 0)
+            .ThenBy(p => p.Screening, ViCollation.Instance)
+            .ThenBy(p => p.Dx, ViCollation.Instance)
+            .Select(p => (JsonNode?)new JsonObject
+            {
+                ["screening"] = p.Screening,
+                ["dx"] = p.Dx,
+                ["count"] = p.Count,
+                ["different"] = p.Different,
+            });
+
+        return new JsonObject
+        {
+            ["total"] = total,
+            ["same"] = same,
+            ["different"] = different,
+            ["unknown"] = unknown,
+            ["pairs"] = Array(pairs),
+        };
     }
 }

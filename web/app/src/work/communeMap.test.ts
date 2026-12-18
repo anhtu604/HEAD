@@ -5,6 +5,7 @@ import {
   NO_DATA,
   countClass,
   epiLayer,
+  formatPhcrParam,
   mapStrokes,
   metricFill,
   percentLevel,
@@ -23,6 +24,7 @@ import {
   type MapMetric,
   type MapShapes,
 } from "./communeMap";
+import { mapSvg } from "./mapPicture";
 
 // Thang đếm ca cho giá trị lớn nhất 101 (ti của HEAD 1.0, Engine MapScale): bước 25, 5 lớp.
 const scale = { step: 25, labels: ["1–25 ca", "26–50 ca", "51–75 ca", "76–100 ca", "101–125 ca"], palette: [0, 1, 2, 3, 4] };
@@ -247,6 +249,64 @@ describe("bản đồ theo xã", () => {
     ]);
     expect(labels).not.toContain("Không đủ 48 tháng nền");
     expect(labels).not.toContain("Không có dữ liệu");
+  });
+
+  it("D09 (A7): giữ nguyên độ chính xác hệ số k trên màu bản đồ, chú giải và SVG xuất (không làm tròn 2,99 thành 3)", () => {
+    expect(formatPhcrParam(2.99)).toBe("2,99");
+    expect(formatPhcrParam(3)).toBe("3");
+    expect(formatPhcrParam(2.125)).toBe("2,125");
+    expect(formatPhcrParam(1e-7)).toBe("0,0000001");
+    expect(formatPhcrParam(Number.NaN)).toBe("–");
+
+    // A = B = C = 1 (μ = 1, σ = 0), X = 4, k = 2,99 => μ + k = 3,99 < 4 => Đỏ.
+    const phcr299: EpiMapPhcr = {
+      evalMonth: "11/2026",
+      evalYm: "2026-11",
+      windowAStart: "12/2022",
+      sdLabel: "SD mẫu (n−1)",
+      excessOverMean: 2.99,
+      hasSufficientBaseline: true,
+      baselineMessage: "",
+      red: 1,
+      yellow: 0,
+      units: [
+        {
+          level: "red",
+          a: 1,
+          b: 1,
+          c: 1,
+          x: 4,
+          mean: 1,
+          sd: 0,
+          threshold: 1,
+          meanPlusK: 3.99,
+          excess: 3,
+          monthT: 0,
+          minMonthly: null,
+          primaryMet: true,
+          supplementMet: false,
+          criteriaStatus: "Chính",
+        },
+      ],
+    };
+    expect(phcrFill(phcr299, 0, true)).toBe("var(--color-map-alert-red)");
+    expect(phcrLegend(phcr299, [true])[0]!.label).toBe("Đỏ: X > μ+2σ & X > μ+2,99");
+    expect(phcrLegend({ ...phcr299, excessOverMean: 3 }, [true])[0]!.label).toBe("Đỏ: X > μ+2σ & X > μ+3");
+    expect(phcrLegend({ ...phcr299, excessOverMean: 2.125 }, [true])[0]!.label).toBe("Đỏ: X > μ+2σ & X > μ+2,125");
+
+    const shapes: MapShapes = {
+      key: "k",
+      island: false,
+      insets: [],
+      labels: [],
+      units: [{ code: "1", name: "Xã An Lạc", province: "Tỉnh A", region: "", island: false, d: "M0 0L10 0L10 10Z", box: [0, 0, 10, 10] }],
+    };
+    const svg299 = mapSvg(shapes, [phcrFill(phcr299, 0, true)], phcrLegend(phcr299, [true]), true).svg;
+    expect(svg299).toContain("Đỏ: X &gt; μ+2σ &amp; X &gt; μ+2,99");
+    expect(svg299).not.toContain("μ+3");
+
+    const svg2125 = mapSvg(shapes, [phcrFill(phcr299, 0, true)], phcrLegend({ ...phcr299, excessOverMean: 2.125 }, [true]), true).svg;
+    expect(svg2125).toContain("Đỏ: X &gt; μ+2σ &amp; X &gt; μ+2,125");
   });
 });
 

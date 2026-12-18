@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.0.2-blue" alt="Phiên bản 2.0.2">
+  <img src="https://img.shields.io/badge/version-2.0.3-blue" alt="Phiên bản 2.0.3">
   <img src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" alt=".NET 10">
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black" alt="React 19">
   <img src="https://img.shields.io/badge/SQLite-SQLCipher%204-003B57?logo=sqlite&logoColor=white" alt="SQLite mã hóa">
@@ -74,7 +74,7 @@ Ký bản phát hành để ứng dụng tự cập nhật, đưa lên nguồn p
 | Tử vong A6 | Đối soát tử vong với Sổ A6 (tuyến xã) |
 | Cài đặt | Tuyến công tác, tài khoản, tự khóa, nhật ký xuất dữ liệu định danh (5 trường), cập nhật khi bấm nút từ nguồn phát hành hoặc từ tệp `.headupdate` (chỉ nhận gói có chữ ký Ed25519 của HEAD), thông tin phiên bản và bản quyền |
 
-Chưa có: TT05, biên bản V29, trợ giúp, trình cài, chữ ký số của hệ điều hành (Authenticode, Developer ID). Tệp `.xls` không được hỗ trợ (lưu lại dạng `.xlsx`). Tệp xuất có định danh được tạo ở tuyến xã, tỉnh và Trung ương (ghi nhật ký xuất định danh 5 trường trong CSDL mã hóa, xem ở Cài đặt); tuyến Viện chỉ xem và xuất số liệu tổng hợp.
+Chưa có: TT05, biên bản V29, trình cài, chữ ký số của hệ điều hành (Authenticode, Developer ID). Tệp `.xls` không được hỗ trợ (lưu lại dạng `.xlsx`). Tệp xuất có định danh được tạo ở tuyến xã, tỉnh và Trung ương (ghi nhật ký xuất định danh 5 trường trong CSDL mã hóa, xem ở Cài đặt); tuyến Viện chỉ xem và xuất số liệu tổng hợp.
 
 ## Phát triển
 
@@ -94,5 +94,3 @@ Repo chỉ có nhánh `master` (HEAD 2.0); mỗi bản phát hành có tag `v<ph
 ## Bản quyền
 
 © 2026 · Bản quyền thuộc Cục Phòng bệnh, với sự tham gia đóng góp của Viện Pasteur Thành phố Hồ Chí Minh, Viện Vệ sinh dịch tễ Trung ương, U.S. CDC tại Việt Nam.
-
-Người phát triển: Vương Đình Anh Tú

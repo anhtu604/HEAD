@@ -5,7 +5,6 @@ import { createBridge, photinoTransport, type Bridge } from "./bridge";
 export type HostInfo = {
   appVersion: string;
   copyright?: string;
-  authors?: string;
   runtime: string;
   os: string;
   webview: string;
@@ -14,6 +13,8 @@ export type HostInfo = {
   selfCheck?: boolean;
   /** custom: giao diện vẽ thanh tiêu đề và nút cửa sổ (Windows); native: thanh tiêu đề của hệ điều hành. */
   frame?: "custom" | "native";
+  /** D12: máy chép được ảnh vào bộ nhớ tạm (app.copyImage). Không có hoặc false thì ẩn nút "Chép ảnh". */
+  clipboardImage?: boolean;
 };
 
 export async function connectHost(): Promise<Bridge | null> {

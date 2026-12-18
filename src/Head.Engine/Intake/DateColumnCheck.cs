@@ -24,6 +24,9 @@ public static class DateColumnCheck
         ("transferSurveillanceDate", "Ngày chuyển GSCB"),
     ];
 
+    /// <summary>Ô có thể dùng như ngày, không tính dấu giữ chỗ hoặc số ngắn được bỏ qua khi cảnh báo.</summary>
+    public static bool IsReadableDate(string? value) => ViDateParser.Parse(value) is not null;
+
     public static IReadOnlyList<DateFormatWarning> Inspect(IReadOnlyList<string> columns, IReadOnlyList<ImportedRow> rows, ColumnMap map)
     {
         var table = new TableColumns(columns);

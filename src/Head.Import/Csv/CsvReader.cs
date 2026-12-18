@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Head.Domain.Js;
@@ -9,15 +10,16 @@ namespace Head.Import.Csv;
 /// <summary>
 /// Đọc tệp CSV như HEAD 1.0: nhận BOM (UTF-16LE, UTF-16BE, UTF-8) rồi giải mã như TextDecoder, bỏ BOM đầu chuỗi, rồi
 /// <c>XLSX.read(text, {type: "string", cellDates: true})</c> của SheetJS 0.18.5 (bộ đọc DSV: tự đoán dấu phân cách, ô số
-/// giữ chữ gốc, ô ngày viết lại theo m/d/yy) và <c>sheet_to_json</c> như tệp xlsx.
+/// giữ chữ gốc, ô ngày viết lại theo m/d/yy) và <c>sheet_to_json</c> như tệp xlsx. Mặc định bật LECH-38 chuẩn hóa ô
+/// ngày sang dd/mm/yyyy theo thứ tự ngày/tháng/năm kiểu Việt Nam.
 /// </summary>
 internal static class CsvReader
 {
-    public static ImportedTable Read(byte[] data)
+    public static ImportedTable Read(byte[] data, bool normalizeDates = true)
     {
         var text = Decode(data);
         CheckDispatch(text);
-        return SheetJson.Convert(ParseDsv(text), "Sheet1");
+        return SheetJson.Convert(ParseDsv(text, normalizeDates), "Sheet1");
     }
 
     /// <summary>Giải mã như ki() của HEAD 1.0: TextDecoder bỏ thêm một BOM cùng bảng mã, rồi bỏ một U+FEFF ở đầu.</summary>
@@ -157,7 +159,7 @@ internal static class CsvReader
     private static readonly Regex DoubleQuote = JsRegex.Create(@"""""");
 
     // dsv_to_sheet_str
-    internal static XSheet ParseDsv(string e)
+    internal static XSheet ParseDsv(string e, bool normalizeDates = true)
     {
         var sheet = new XSheet { Formats = Ssf.Ssf.BuiltIn.ToDictionary(p => JsNumber.ToString(p.Key), p => p.Value, StringComparer.Ordinal) };
         char sep;
@@ -201,12 +203,12 @@ internal static class CsvReader
         {
             if (r.Length > 64)
             {
-                return ClassifyCell(r);
+                return ClassifyCell(r, normalizeDates);
             }
 
             if (!memo.TryGetValue(r, out var known))
             {
-                var made = ClassifyCell(r);
+                var made = ClassifyCell(r, normalizeDates);
                 known = (made.T!, made.V, made.W);
                 if (memo.Count < 200_000)
                 {
@@ -288,8 +290,89 @@ internal static class CsvReader
         return sheet;
     }
 
+    private static readonly char[] DateNoiseChars = ['\ufeff', '\u200b', '\u200c', '\u200d', '\u00a0'];
+    private static readonly Regex DayMonthYear = JsRegex.Create(@"^([0-9]{1,2})[/\-.]([0-9]{1,2})[/\-.]([0-9]{4}|[0-9]{2})(?:[T\s]+(.+))?$");
+    private static readonly Regex TimeSuffix = JsRegex.Create(
+        @"^([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:\.[0-9]{1,6})?)?(?:\s*(AM|PM))?(?:\s*(?:Z|[+-][0-9]{2}:?[0-9]{2}))?$",
+        ignoreCase: true);
+
+    private static string CleanDateText(string s)
+    {
+        if (s.IndexOfAny(DateNoiseChars) < 0)
+        {
+            return JsString.Trim(s);
+        }
+
+        var sb = new StringBuilder(s.Length);
+        foreach (var c in s)
+        {
+            if (c is '\ufeff' or '\u200b' or '\u200c' or '\u200d')
+            {
+                continue;
+            }
+
+            sb.Append(c == '\u00a0' ? ' ' : c);
+        }
+
+        return JsString.Trim(sb.ToString());
+    }
+
+    private static bool IsValidTimeSuffix(string raw)
+    {
+        var s = CleanDateText(raw);
+        if (s.Length == 0)
+        {
+            return true;
+        }
+
+        var m = TimeSuffix.Match(s);
+        if (!m.Success)
+        {
+            return false;
+        }
+
+        var hh = int.Parse(m.Groups[1].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+        var mm = int.Parse(m.Groups[2].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+        var ss = m.Groups[3].Success ? int.Parse(m.Groups[3].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture) : 0;
+        if (mm > 59 || ss > 59)
+        {
+            return false;
+        }
+
+        return m.Groups[4].Success ? hh is >= 1 and <= 12 : hh is >= 0 and <= 23;
+    }
+
+    private static XCell? TryParseVietnameseDate(string r)
+    {
+        var cleaned = CleanDateText(r);
+        var m = DayMonthYear.Match(cleaned);
+        if (!m.Success)
+        {
+            return null;
+        }
+
+        var d = int.Parse(m.Groups[1].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+        var mo = int.Parse(m.Groups[2].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+        var rawYear = int.Parse(m.Groups[3].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture);
+        var y = m.Groups[3].Length == 2 ? (rawYear <= 49 ? 2000 + rawYear : 1900 + rawYear) : rawYear;
+        var timeOk = !m.Groups[4].Success || IsValidTimeSuffix(m.Groups[4].Value);
+        if (timeOk && y is >= 1900 and <= 9999 && mo is >= 1 and <= 12 && d >= 1 && d <= DateTime.DaysInMonth(y, mo))
+        {
+            // LECH-38: giữ thứ tự ngày/tháng/năm kiểu Việt Nam và định dạng dd/mm/yyyy thay vì để V8 xoay sang m/d/yy.
+            return new XCell
+            {
+                T = "d",
+                V = new JsDate(JsLocalTime.FromLocal(y, mo - 1, d)),
+                W = string.Create(CultureInfo.InvariantCulture, $"{d:00}/{mo:00}/{y:0000}"),
+            };
+        }
+
+        // Chuỗi có dạng d/m/y nhưng sai lịch Việt Nam (ví dụ 01/15/2013 hoặc 31/02/2024): giữ nguyên chuỗi để DateColumnCheck báo cảnh báo.
+        return new XCell { T = "s", V = r };
+    }
+
     // Kiểu, giá trị và chữ hiển thị của một ô khác rỗng (phần giữa của Field trong dsv_to_sheet_str của SheetJS).
-    private static XCell ClassifyCell(string r)
+    private static XCell ClassifyCell(string r, bool normalizeDates)
     {
         if (JsString.Trim(r).Length == 0)
         {
@@ -322,13 +405,21 @@ internal static class CsvReader
         {
             return new XCell { T = "n", V = number, W = r };
         }
+        else if (normalizeDates && TryParseVietnameseDate(r) is { } viCell)
+        {
+            return viCell;
+        }
         else if (FuzzyDate(r) is var ms && !double.IsNaN(ms))
         {
             // FuzzyDate trả đúng JsDateParser.Parse(r) khi không phải NaN.
             var cell = new XCell { T = "d", V = new JsDate(ms) };
             try
             {
-                cell.W = Ssf.Ssf.Format("m/d/yy", XlsxReader.DateToNumber(ms), date1904: false);
+                var serial = XlsxReader.DateToNumber(ms);
+                cell.W = normalizeDates
+                    // LECH-38: các dạng ngày còn lại (ISO yyyy-mm-dd, tên tháng tiếng Anh…) chuẩn hóa sang dd/mm/yyyy.
+                    ? Ssf.Ssf.FormatDdMmYyyy(serial, date1904: false) ?? Ssf.Ssf.Format("m/d/yy", serial, date1904: false)
+                    : Ssf.Ssf.Format("m/d/yy", serial, date1904: false);
             }
             catch (Exception ex) when (ex is not SpreadsheetReadException)
             {
@@ -341,7 +432,6 @@ internal static class CsvReader
         {
             return new XCell { T = "s", V = r };
         }
-
     }
 
     private static readonly Regex HasDigit = JsRegex.Create(@"\d");

@@ -1,4 +1,5 @@
-// Nút "Góp ý" ở chân thanh điều hướng (thêm 15/12/2026). Bấm thì hỏi lại, nhắc không ghi thông tin định danh, rồi nhờ
+// Nút "Góp ý" ở chân thanh điều hướng (thêm 15/12/2026). Hộp thoại mở Hướng dẫn sử dụng (D14, 2.0.3) hoặc biểu mẫu góp ý.
+// Với góp ý: nhắc không ghi thông tin định danh, rồi nhờ
 // C# mở biểu mẫu góp ý trong trình duyệt của máy (app.openFeedback). Địa chỉ biểu mẫu nằm trong C# (src/Head.App/Feedback.cs),
 // không nằm trong gói giao diện; webview vẫn chặn mọi điều hướng ra ngoài.
 import { useState } from "react";
@@ -8,7 +9,7 @@ import { Button, Dialog } from "../ui/controls";
 import { NavIcon } from "../ui/icons";
 import { Tooltip } from "../ui/Tooltip";
 
-export function FeedbackButton({ bridge, wide }: { bridge: Bridge; wide: boolean }) {
+export function FeedbackButton({ bridge, wide, onHelp }: { bridge: Bridge; wide: boolean; onHelp?: () => void }) {
   const [open, setOpen] = useState(false);
   const button = (
     <button
@@ -31,12 +32,26 @@ export function FeedbackButton({ bridge, wide }: { bridge: Bridge; wide: boolean
         </Tooltip>
       )}
       {/* Đưa ra body: hộp thoại nằm trong thanh điều hướng thì thừa hưởng chữ trắng của thanh. */}
-      {open ? createPortal(<FeedbackDialog bridge={bridge} onClose={() => setOpen(false)} />, document.body) : null}
+      {open ? createPortal(
+            <FeedbackDialog
+              bridge={bridge}
+              onClose={() => setOpen(false)}
+              onHelp={
+                onHelp
+                  ? () => {
+                      setOpen(false);
+                      onHelp();
+                    }
+                  : undefined
+              }
+            />,
+            document.body,
+          ) : null}
     </>
   );
 }
 
-function FeedbackDialog({ bridge, onClose }: { bridge: Bridge; onClose: () => void }) {
+function FeedbackDialog({ bridge, onClose, onHelp }: { bridge: Bridge; onClose: () => void; onHelp?: (() => void) | undefined }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function go() {
@@ -53,6 +68,12 @@ function FeedbackDialog({ bridge, onClose }: { bridge: Bridge; onClose: () => vo
   }
   return (
     <Dialog title="Góp ý cho HEAD" onClose={onClose} width={460}>
+      {onHelp ? (
+        <div className="flex items-center gap-3 rounded-ctl bg-surface-2 px-3.5 py-3">
+          <span className="flex-1 text-body text-ink">Cần cách dùng một màn hay xử lý lỗi? Xem hướng dẫn trước khi góp ý.</span>
+          <Button onClick={onHelp}>Hướng dẫn sử dụng</Button>
+        </div>
+      ) : null}
       <p className="text-body text-muted">
         Biểu mẫu góp ý (Google Form) sẽ mở trong trình duyệt của máy và cần có mạng. HEAD không gửi kèm dữ liệu nào.
       </p>

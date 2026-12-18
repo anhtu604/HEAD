@@ -1,3 +1,4 @@
+import { SavedColumnMappings } from "../work/ColumnMapping";
 // Cài đặt (concept 9): phần đã có lõi C# — giao diện, tự khóa, tài khoản, mã khôi phục, cập nhật (concept CapNhat), đặt lại
 // ứng dụng. Số nhập tay và cấu hình được thêm khi có phần lõi tương ứng.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -5,7 +6,7 @@ import { BridgeRequestError, type Bridge } from "../bridge";
 import type { HostInfo } from "../host";
 import { IDLE_CHOICES, passwordChecks, recoveryGroups, sessionErrorText, type SessionStatus, type Theme } from "../session/session";
 import { Button, Card, Dialog, Field, Segmented, Switch } from "../ui/controls";
-import { COPYRIGHT_NOTICE, DEVELOPER_CREDIT, displayVersion, FULL_NAME } from "../ui/brand";
+import { COPYRIGHT_NOTICE, displayVersion, FULL_NAME } from "../ui/brand";
 import { NavIcon } from "../ui/icons";
 import { identifiedExportLabel, type IdentifiedExportLog } from "../work/records";
 import { formatNumber, formatStamp, type TierSelection } from "../work/work";
@@ -115,6 +116,8 @@ export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged
         </Row>
       </Card>
 
+      <SavedColumnMappings bridge={bridge} />
+
       <Card title="Dữ liệu">
         <Switch
           checked={keepSecondary ?? false}
@@ -170,7 +173,6 @@ export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged
         <Row title={`HEAD ${displayVersion(host?.appVersion)}`} sub={FULL_NAME} />
         <div className="flex flex-col gap-1.5 py-3.5 text-footnote text-muted">
           <p className="leading-relaxed text-ink">{host?.copyright || COPYRIGHT_NOTICE}</p>
-          <p className="font-medium text-ink">{host?.authors ? `Người phát triển: ${host.authors}` : DEVELOPER_CREDIT}</p>
         </div>
       </Card>
 

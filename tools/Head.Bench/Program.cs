@@ -3,6 +3,8 @@
 // Chạy: dotnet run -c Release --project tools/Head.Bench -- [số dòng] [thư mục tạm]
 // Đo nạp tệp HIV INFO giả: dotnet run -c Release --project tools/Head.Bench -- pipeline <tệp> [số lượt] (PipelineBench.cs)
 // Đo ghép nối và bốn sổ đối soát: dotnet run -c Release --project tools/Head.Bench -- link [số bản sao] [số lượt] (LinkBench.cs)
+// Đo đọc dữ liệu đã lưu ở luồng nền (D01): dotnet run -c Release --project tools/Head.Bench -- read [số ca] [số lượt] (ReadBench.cs)
+// Đo ghép nối ở tuyến Trung ương (D02): dotnet run -c Release --project tools/Head.Bench -- linktw [số ca] [số bệnh nhân HMED] [số lượt] (LinkTwBench.cs)
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -14,6 +16,20 @@ if (args is ["link", ..])
 {
     Console.OutputEncoding = Encoding.UTF8;
     LinkBench.Run(args[1..]);
+    return;
+}
+
+if (args is ["linktw", ..])
+{
+    Console.OutputEncoding = Encoding.UTF8;
+    LinkTwBench.Run(args[1..]);
+    return;
+}
+
+if (args is ["read", ..])
+{
+    Console.OutputEncoding = Encoding.UTF8;
+    ReadBench.Run(args[1..]);
     return;
 }
 

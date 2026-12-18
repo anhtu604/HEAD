@@ -7,6 +7,7 @@ import {
   epiLayer,
   HATCH,
   PHCR_METRIC_ID,
+  mapPaint,
   mapStrokes,
   metricFill,
   metricLegend,
@@ -23,14 +24,21 @@ import {
   type MapShapes,
   type QualityMap,
 } from "./communeMap";
+import { styleKeyOf, type MapStyles } from "./mapStyle";
 
-/** Chỉ số đang chọn của hai bản đồ (màn Tình hình dịch, Chất lượng dữ liệu) và lớp của bản đồ nhiều tỉnh; ảnh xuất vẽ đúng như vậy. */
-export type MapChoice = { epi: string; quality: string; layer: MapLayer };
+/**
+ * Chỉ số đang chọn của hai bản đồ (màn Tình hình dịch, Chất lượng dữ liệu), lớp của bản đồ nhiều tỉnh và tầng đang xem (D10,
+ * tuyến Trung ương, Viện); ảnh xuất vẽ đúng như vậy.
+ */
+export type MapChoice = { epi: string; quality: string; layer: MapLayer; path?: string | undefined; styles?: MapStyles | undefined };
 
 export const DEFAULT_MAP_CHOICE: MapChoice = { epi: "cumulative", quality: "flag", layer: DEFAULT_MAP_LAYER };
 
-/** Ảnh gửi qua cầu nối: mã chỉ số, PNG dạng base64 (không có tiền tố data:), tỷ lệ cao/rộng. */
-export type MapPicture = { metric: string; png: string; ratio: number };
+/**
+ * Ảnh gửi qua cầu nối: mã chỉ số, PNG dạng base64 (không có tiền tố data:), tỷ lệ cao/rộng. Thêm từ 2.0.3 (D10): lớp đang vẽ
+ * (bảng của trang Excel theo tỉnh khi ở lớp tỉnh) và tầng đang xem ("Toàn quốc › Tỉnh X", chỉ ở tuyến Trung ương, Viện).
+ */
+export type MapPicture = { metric: string; png: string; ratio: number; layer?: MapLayer; path?: string };
 
 /** Màu của giao diện sáng (index.css, :root) cho các biến màu bản đồ; giữ đúng như index.css (có phép thử so). */
 export const LIGHT_COLORS: Readonly<Record<string, string>> = {
@@ -118,9 +126,17 @@ export function legendRows(items: LegendItem[], width = W - 24): LegendItem[][] 
 const K = 2.5;
 
 /** SVG rời của bản đồ: nền trắng, các xã theo màu, ranh tỉnh, khung riêng của đảo xa, tên quần đảo, chú giải; lớp tỉnh không có lưới xã. */
-export function mapSvg(shapes: MapShapes, fills: string[], legend: LegendItem[], grid = true): { svg: string; width: number; height: number } {
+export function mapSvg(
+  shapes: MapShapes,
+  fills: string[],
+  legend: LegendItem[],
+  grid = true,
+  path?: string,
+): { svg: string; width: number; height: number } {
   const rows = legendRows(legend);
-  const height = MAP_H + 12 + rows.length * ROW + 8;
+  // Tầng đang xem (D10) là một dòng chữ trên chú giải.
+  const top = path ? ROW : 0;
+  const height = MAP_H + 12 + top + rows.length * ROW + 8;
   const parts: string[] = [];
   parts.push(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${X0} ${Y0} ${W} ${height}">`,
@@ -152,9 +168,14 @@ export function mapSvg(shapes: MapShapes, fills: string[], legend: LegendItem[],
             `</text>`,
     );
   }
+  if (path) {
+    parts.push(
+      `<text x="${X0 + 12}" y="${Y0 + MAP_H + 12 + 12}" font-family="${FONT}" font-size="12" font-weight="700" fill="${LIGHT_COLORS["--color-ink"]}">${escapeXml(path)}</text>`,
+    );
+  }
   rows.forEach((row, r) => {
     let x = X0 + 12;
-    const y = Y0 + MAP_H + 12 + r * ROW;
+    const y = Y0 + MAP_H + 12 + top + r * ROW;
     for (const it of row) {
       const fill = it.pattern ? "url(#hl)" : lightFill(it.fill);
       parts.push(
@@ -193,19 +214,24 @@ export async function epiMapPicture(
   shapes: MapShapes | null,
   metricId: string,
   layer: MapLayer = "commune",
+  path?: string,
+  styles?: MapStyles,
 ): Promise<MapPicture | null> {
   if (!map || !shapes) return null;
+  const extra = path ? { path } : {};
   if (metricId === PHCR_METRIC_ID && map.phcr) {
     const fills = map.inFilter.map((f, i) => phcrFill(map.phcr!, i, f));
-    const { svg, width, height } = mapSvg(shapes, fills, phcrLegend(map.phcr, map.inFilter), true);
-    return { metric: PHCR_METRIC_ID, ...(await svgToPng(svg, width, height)) };
+    const { svg, width, height } = mapSvg(shapes, fills, phcrLegend(map.phcr, map.inFilter), true, path);
+    return { metric: PHCR_METRIC_ID, ...(await svgToPng(svg, width, height)), layer: "commune", ...extra };
   }
   const { prov, metric, inFilter } = epiLayer(map, metricId, layer);
   if (!metric) return null;
   const groups = prov ? unitProvinces(shapes, prov.provinces) : null;
-  const fills = unitFills(shapes, groups, (i) => metricFill(metric, i, inFilter[i] ?? false));
-  const { svg, width, height } = mapSvg(shapes, fills, metricLegend(metric, inFilter.some((f) => !f)), !groups);
-  return { metric: metric.id, ...(await svgToPng(svg, width, height)) };
+  const key = styleKeyOf("epi", metric.kind);
+  const paint = mapPaint(key, styles?.[key], metric.values, inFilter, metric.kind === "percent");
+  const fills = unitFills(shapes, groups, (i) => metricFill(metric, i, inFilter[i] ?? false, paint));
+  const { svg, width, height } = mapSvg(shapes, fills, metricLegend(metric, inFilter.some((f) => !f), paint), !groups, path);
+  return { metric: metric.id, ...(await svgToPng(svg, width, height)), layer: prov ? "province" : "commune", ...extra };
 }
 
 /** Ảnh bản đồ chất lượng theo chỉ số và lớp đã chọn (chỉ số tệp không có cột thì dùng chỉ số đầu có cột). */
@@ -214,12 +240,15 @@ export async function qualityMapPicture(
   shapes: MapShapes | null,
   fieldId: string,
   layer: MapLayer = "commune",
+  path?: string,
+  styles?: MapStyles,
 ): Promise<MapPicture | null> {
   if (!map || !shapes) return null;
   const { prov, field, inFilter } = qualityLayer(map, fieldId, layer, true);
   if (!field) return null;
   const groups = prov ? unitProvinces(shapes, prov.provinces) : null;
-  const fills = unitFills(shapes, groups, (i) => qualityFill(field, i, inFilter[i] ?? false));
-  const { svg, width, height } = mapSvg(shapes, fills, qualityLegend(inFilter.some((f) => !f)), !groups);
-  return { metric: field.id, ...(await svgToPng(svg, width, height)) };
+  const paint = mapPaint("quality", styles?.quality, field.values, inFilter, true);
+  const fills = unitFills(shapes, groups, (i) => qualityFill(field, i, inFilter[i] ?? false, paint));
+  const { svg, width, height } = mapSvg(shapes, fills, qualityLegend(inFilter.some((f) => !f), paint), !groups, path);
+  return { metric: field.id, ...(await svgToPng(svg, width, height)), layer: prov ? "province" : "commune", ...(path ? { path } : {}) };
 }

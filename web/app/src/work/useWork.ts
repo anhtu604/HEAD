@@ -1,3 +1,4 @@
+import type { MappingView, Assignment } from "./ColumnMapping";
 // Tuyến đã chọn và danh sách bộ dữ liệu của phiên đang mở; nạp tệp qua hộp thoại của hệ điều hành.
 import { useCallback, useEffect, useState } from "react";
 import { BridgeRequestError, type Bridge } from "../bridge";
@@ -28,7 +29,7 @@ export function useWorkspace(bridge: Bridge) {
 }
 
 export type ImportOutcome =
-  | { kind: "cases"; cases: number; secondary: number; warnings: string[] }
+  | { kind: "cases"; cases: number; secondary: number; warnings: string[]; reusedMapping?: boolean | undefined; appliedManual?: number | undefined }
   | { kind: "files"; accepted: number; skipped: FileNote[]; rejected: FileNote[] };
 
 /**
@@ -39,6 +40,26 @@ export function useImport(bridge: Bridge, kind: DatasetKind, onImported: () => v
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
+
+  const [mapping, setMapping] = useState<MappingView | null>(null);
+  const imported = useCallback((reply: ImportReply & { reusedMapping?: boolean; appliedManual?: number }) => {
+    if (reply.cancelled) return;
+    setOutcome({ kind: "cases", cases: reply.cases, secondary: reply.secondary, warnings: reply.warnings,
+      reusedMapping: reply.reusedMapping, appliedManual: reply.appliedManual });
+    onImported();
+  }, [onImported]);
+
+  const applyMapping = async (manual: Assignment[], save: boolean, allowMissingDx: boolean) => {
+    const reply = await bridge.call<ImportReply & { appliedManual: number }>(
+      "data.importMapped", { pending: mapping?.pending, manual, save, allowMissingDx }, { wait: "unbounded" });
+    setMapping(null);
+    imported(reply);
+  };
+
+  const cancelMapping = () => {
+    void bridge.call("data.importCancel", { pending: mapping?.pending }).catch(() => {});
+    setMapping(null);
+  };
 
   const run = useCallback(async (mode: ImportMode = "replace") => {
     setBusy(true);
@@ -53,17 +74,15 @@ export function useImport(bridge: Bridge, kind: DatasetKind, onImported: () => v
         }
         return;
       }
-      const reply = await bridge.call<ImportReply>("data.import", { kind }, { wait: "unbounded" });
-      if (!reply.cancelled) {
-        setOutcome({ kind: "cases", cases: reply.cases, secondary: reply.secondary, warnings: reply.warnings });
-        onImported();
-      }
+      const reply = await bridge.call<(ImportReply & { appliedManual?: number; reusedMapping?: boolean }) | MappingView>("data.import", { kind }, { wait: "unbounded" });
+      if ("needsMapping" in reply) setMapping(reply);
+      else if ("cases" in reply && !reply.cancelled) imported(reply);
     } catch (e) {
       setError(importErrorText(e instanceof BridgeRequestError ? e.code : "", e instanceof Error ? e.message : ""));
     } finally {
       setBusy(false);
     }
-  }, [bridge, kind, onImported]);
+  }, [bridge, kind, onImported, imported]);
 
-  return { busy, error, outcome, run, dismiss: () => (setError(null), setOutcome(null)) };
+  return { busy, error, outcome, run, mapping, applyMapping, cancelMapping, dismiss: () => (setError(null), setOutcome(null)) };
 }

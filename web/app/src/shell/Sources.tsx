@@ -7,6 +7,7 @@ import { useState } from "react";
 import { BridgeRequestError, type Bridge } from "../bridge";
 import { Button, Card, Dialog } from "../ui/controls";
 import { NavIcon } from "../ui/icons";
+import { ColumnMapping, type MappingView } from "../work/ColumnMapping";
 import { ImportFeedback } from "../work/ImportFeedback";
 import { useImport } from "../work/useWork";
 import {
@@ -84,6 +85,17 @@ type CardProps = { bridge: Bridge; kind: DatasetKind; name: string; use: string;
 function SourceCard({ bridge, kind, name, use, active, onDataChanged }: CardProps) {
   const imp = useImport(bridge, kind, onDataChanged);
   const [confirm, setConfirm] = useState(false);
+  const [editing, setEditing] = useState<MappingView | null>(null);
+  const [mappingError, setMappingError] = useState<string>();
+  const editColumns = async () => {
+    if (!active) return;
+    setMappingError(undefined);
+    try {
+      setEditing(await bridge.call<MappingView>("data.columns", { id: active.id }, { wait: "unbounded" }));
+    } catch (e) {
+      setMappingError(e instanceof Error ? e.message : "Không đọc được cách nhận cột.");
+    }
+  };
   const importable = IMPORTABLE.includes(kind);
 
   const actions = active ? (
@@ -120,10 +132,7 @@ function SourceCard({ bridge, kind, name, use, active, onDataChanged }: CardProp
               <NavIcon name="file" size={20} />
             </span>
             <span className="min-w-0 truncate text-callout font-semibold">{active.fileName}</span>
-            <span className="inline-flex items-center gap-1.5 rounded-pill bg-ok-wash px-2.5 py-0.5 text-footnote font-semibold text-ok">
-              <NavIcon name="tick" size={13} />
-              Đủ cột bắt buộc
-            </span>
+            {kind === "hivinfo" && <Button kind="link" onClick={() => void editColumns()}>Cách nhận cột</Button>}
           </div>
           <dl className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3.5">
             <Meta label="Ngày xuất tệp" value={formatDate(active.exportDate)} />
@@ -135,6 +144,18 @@ function SourceCard({ bridge, kind, name, use, active, onDataChanged }: CardProp
       ) : (
         <span className="text-body text-muted">{importable ? "Chưa nạp." : "Chưa nạp. Bản này chưa nạp được nguồn này."}</span>
       )}
+      {mappingError && <p role="alert" className="text-alarm">{mappingError}</p>}
+      {imp.outcome?.kind === "cases" && imp.outcome.reusedMapping && <p role="status">
+        Đã áp dụng cách ghép cột đã lưu ({imp.outcome.appliedManual} cột).{" "}
+        <Button kind="link" onClick={() => void editColumns()}>Sửa cách ghép</Button>
+      </p>}
+      {imp.mapping && <ColumnMapping key={imp.mapping.pending} view={imp.mapping} onCancel={imp.cancelMapping} onSubmit={imp.applyMapping} />}
+      {editing && active && <ColumnMapping key={active.id} view={editing} onCancel={() => setEditing(null)}
+        onSubmit={async (manual, save) => {
+          await bridge.call("data.setColumns", { id: active.id, manual, save }, { wait: "unbounded" });
+          setEditing(null);
+          onDataChanged();
+        }} />}
       <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
       {confirm && active ? <RemoveDialog bridge={bridge} dataset={active} onClose={() => setConfirm(false)} onRemoved={onDataChanged} /> : null}
     </Card>

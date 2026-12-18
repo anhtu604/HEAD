@@ -247,7 +247,6 @@ internal sealed class HmedBridge
             throw SessionScope.Locked();
         }
 
-        var documents = cached is null ? infos.Select(i => (i.FileName, Docs: db.Datasets.LoadDocuments(i.Id))).ToList() : null;
         Action<string>? safeStage = stage is null ? null : s =>
         {
             if (scope.IsValid(token))
@@ -264,9 +263,11 @@ internal sealed class HmedBridge
             }
 
             scope.EnsureValid(token);
+            // D01: đọc các tệp đã lưu ở luồng nền, qua kết nối đọc riêng.
+            var documents = scope.Read(token, r => infos.Select(i => (i.FileName, Docs: r.Datasets.ReadDocuments(i.Id, r.Revoked))).ToList());
             safeStage?.Invoke("merge");
             scope.EnsureValid(token);
-            var result = Merge(token, key, documents!, today.Year);
+            var result = Merge(token, key, documents, today.Year);
             safeStage?.Invoke("compute");
             scope.EnsureValid(token);
             return result;

@@ -98,13 +98,17 @@ public static class FilterOptions
     private static List<string> Values(IEnumerable<CaseRecord> deduped, IEnumerable<CaseRecord> raw, Func<CaseRecord, string> value) =>
         Sort(deduped.Concat(raw).Select(value).Distinct(StringComparer.Ordinal), Rt);
 
+    private static List<string> ProvincesOf(IEnumerable<CaseRecord> rows, Func<CaseRecord, string> key) =>
+        Sort(Distinct(rows, key), (s, a) =>
+            (s == RecordNormalizer.UnknownPlace ? 1 : 0) - (a == RecordNormalizer.UnknownPlace ? 1 : 0) is var d and not 0 ? d : Rt(s, a));
+
     /// <summary>Bộ lọc nâng cao theo thứ tự hiển thị (<see cref="FilterKeys.Advanced"/>).</summary>
     public static IReadOnlyDictionary<string, AdvancedFilterOptions> Advanced(
-        IReadOnlyList<CaseRecord> deduped, IReadOnlyList<CaseRecord> raw, ColumnMap map)
+        IReadOnlyList<CaseRecord> deduped, IReadOnlyList<CaseRecord> raw, ColumnMap map, bool includeScreening = true)
     {
         static bool Any(params string[] columns) => columns.Any(c => c.Length > 0);
         AdvancedFilterOptions Make(bool available, Func<IReadOnlyList<string>> values) => new(available, available ? values() : []);
-        return new Dictionary<string, AdvancedFilterOptions>(StringComparer.Ordinal)
+        var options = new Dictionary<string, AdvancedFilterOptions>(StringComparer.Ordinal)
         {
             [FilterKeys.Route] = Make(Any(map.Route), () => HivClassifier.RouteGroups),
             [FilterKeys.Ethnicity] = Make(Any(map.Ethnicity), () =>
@@ -118,5 +122,12 @@ public static class FilterOptions
                 Values(deduped, raw, r => r.DiagnosisFacility)),
             [FilterKeys.TreatmentFacility] = Make(Any(map.TreatmentFacility), () => Values(deduped, raw, r => r.TreatmentFacility)),
         };
+        if (includeScreening)
+        {
+            options[FilterKeys.ScreeningFacility] = Make(Any(map.ScreeningFacility), () => Values(deduped, raw, r => r.ScreeningFacility));
+            options[FilterKeys.ScreeningProvince] = Make(map.HasScreeningProvince, () => ProvincesOf(deduped.Concat(raw), r => r.ScreeningProvince));
+        }
+
+        return options;
     }
 }

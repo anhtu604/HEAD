@@ -5,12 +5,13 @@ using System.Text;
 namespace Head.App;
 
 /// <summary>
-/// Ghi chữ vào bộ nhớ tạm của hệ điều hành cho lệnh <c>app.copyText</c> ("Chép bảng"). Webview tắt quyền dùng bộ nhớ tạm
-/// từ JavaScript (để trang không đọc được bộ nhớ tạm), nên giao diện chép qua cầu nối. Không thêm gói: Windows dùng
-/// user32 (CF_UNICODETEXT), macOS dùng <c>pbcopy</c>, Linux dùng <c>wl-copy</c> (Wayland) hoặc <c>xclip</c>, <c>xsel</c> (X11)
-/// nếu máy có. Chỉ ghi, không bao giờ đọc bộ nhớ tạm.
+/// Ghi chữ vào bộ nhớ tạm của hệ điều hành cho lệnh <c>app.copyText</c> ("Chép bảng") và ảnh PNG cho lệnh
+/// <c>app.copyImage</c> ("Chép ảnh" bản đồ, 2.0.3). Webview tắt quyền dùng bộ nhớ tạm từ JavaScript (để trang không đọc được
+/// bộ nhớ tạm), nên giao diện chép qua cầu nối. Không thêm gói: Windows dùng user32 (chữ: CF_UNICODETEXT; ảnh: định dạng
+/// "PNG" kèm CF_DIB), macOS dùng <c>pbcopy</c> cho chữ và NSPasteboard (public.png) cho ảnh, Linux dùng <c>wl-copy</c>
+/// (Wayland) hoặc <c>xclip</c>, <c>xsel</c> (X11, ảnh chỉ <c>xclip</c>) nếu máy có. Chỉ ghi, không bao giờ đọc bộ nhớ tạm.
 /// </summary>
-internal static class Clipboard
+internal static partial class Clipboard
 {
     /// <summary>Giới hạn độ dài chữ chép (ký tự): đủ cho bảng lớn nhất của tab Báo cáo.</summary>
     public const int MaxLength = 2_000_000;
@@ -47,7 +48,10 @@ internal static class Clipboard
     }
 
     /// <summary>Chạy công cụ chép của hệ điều hành, đưa chữ UTF-8 vào đầu vào chuẩn.</summary>
-    private static bool Pipe(string tool, string[] args, string text)
+    private static bool Pipe(string tool, string[] args, string text) => Pipe(tool, args, new UTF8Encoding(false).GetBytes(text));
+
+    /// <summary>Chạy công cụ chép của hệ điều hành, đưa <paramref name="bytes"/> vào đầu vào chuẩn.</summary>
+    private static bool Pipe(string tool, string[] args, byte[] bytes)
     {
         var info = new ProcessStartInfo(tool)
         {
@@ -56,7 +60,6 @@ internal static class Clipboard
             RedirectStandardError = true,
             UseShellExecute = false,
             CreateNoWindow = true,
-            StandardInputEncoding = new UTF8Encoding(false),
         };
         foreach (var a in args)
         {
@@ -73,7 +76,7 @@ internal static class Clipboard
                 return false;
             }
 
-            process.StandardInput.Write(text);
+            process.StandardInput.BaseStream.Write(bytes);
             process.StandardInput.Close();
             if (!process.WaitForExit(5000))
             {

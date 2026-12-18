@@ -189,6 +189,8 @@ export function mockLinkRows(tierId: string, p: LinkParams & { list?: unknown; f
 
 function mockLinkData(tierId: string, p: LinkParams, hmedFiles: number, a6Files: number): MockLinkData {
   const withA6 = tierId === "XA";
+  const central = tierId === "TW";
+  const local = typeof p.localProvince === "string" ? p.localProvince : "";
   const cutoff = typeof p.cutoff === "string" && p.cutoff ? p.cutoff : "2026-11-27";
   const k = cutoff < "2026-01-01" ? 0.8 : 1;
   const hasHmed = hmedFiles > 0;
@@ -200,8 +202,18 @@ function mockLinkData(tierId: string, p: LinkParams, hmedFiles: number, a6Files:
     return { label, all, matched: Math.round(all * 0.71) };
   });
   return {
-    tier: { a6: withA6, cascade: tierId === "TINH" },
-    source: { hivRecords: 1094, hmedFiles, hmedPatients: hasHmed ? 902 : 0, a6Files: withA6 ? a6Files : 0, a6Rows: withA6 ? a6Files * 31 : 0, hmedProvinces: hasHmed ? ["Tỉnh An Hòa", "Tỉnh Bình Lâm"] : [] },
+    tier: central
+      ? { a6: false, cascade: true, reference: true, national: local === "", provinceKey: mockProvinceKey(local) }
+      : { a6: withA6, cascade: tierId === "TINH" },
+    source: {
+      hivRecords: 1094,
+      hmedFiles,
+      hmedPatients: hasHmed ? 902 : 0,
+      a6Files: withA6 ? a6Files : 0,
+      a6Rows: withA6 ? a6Files * 31 : 0,
+      hmedProvinces: hasHmed ? ["Tỉnh An Hòa", "Tỉnh Bình Lâm"] : [],
+      ...(central ? { provinceChoices: ["Tỉnh An Hòa", "Tỉnh Bình Lâm", "Tỉnh Cẩm Giang", "Tỉnh Đông Sơn"] } : {}),
+    },
     cutoff,
     defaultCutoff: "2026-11-27",
     dataCutoff: "2026-11-30",
@@ -278,6 +290,17 @@ function mockLinkData(tierId: string, p: LinkParams, hmedFiles: number, a6Files:
     scenarioActions: ACTIONS,
   };
 }
+
+/** Khóa tỉnh như HmedText.NormalizeAddress (giản lược cho dữ liệu giả): bỏ "Tỉnh", bỏ dấu, chữ thường. */
+const mockProvinceKey = (name: string) =>
+  name
+    .replace(/^Tỉnh\s+/u, "")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .toLowerCase()
+    .trim();
 
 const PROVINCES = [
   { value: "an hoa", label: "Tỉnh An Hòa" },

@@ -87,24 +87,36 @@ function CutoffPanel({ current, fallback, hasHmed, onApply }: { current: string;
   );
 }
 
-/** Tỉnh tham chiếu: chỉ hiện khi các tệp HMED thuộc từ hai tỉnh trở lên (HEAD 1.0, lk-local). */
+/** Tên của lựa chọn không có tỉnh tham chiếu ở tuyến Trung ương. */
+export const NATIONAL = "Toàn quốc";
+
+/**
+ * Tỉnh tham chiếu. Tuyến xã, tỉnh: chỉ hiện khi các tệp HMED thuộc từ hai tỉnh trở lên (HEAD 1.0, lk-local). Tuyến Trung ương
+ * (LECH-33): luôn hiện, mặc định "Toàn quốc", chọn được một tỉnh trong các tỉnh của HIV INFO và HMED đã nạp.
+ */
 export function LocalProvincePill({ result, query, update }: { result: LinkResult; query: LinkQuery; update: Update }) {
-  const provinces = result.source.hmedProvinces;
-  if (provinces.length < 2) return null;
+  const central = result.tier.reference === true;
+  const provinces = central ? (result.source.provinceChoices ?? []) : result.source.hmedProvinces;
+  if (!central && provinces.length < 2) return null;
+  const none = central ? NATIONAL : "Chưa chọn";
   return (
-    <PillMenu caption="Tỉnh tham chiếu" value={query.localProvince || "Chưa chọn"} set={query.localProvince !== ""} align="right" width={280}>
+    <PillMenu caption="Tỉnh tham chiếu" value={query.localProvince || none} set={query.localProvince !== ""} align="right" width={280}>
       {(close) => (
         <div className="flex flex-col gap-2 p-3">
           <ChoiceList
             label="Tỉnh tham chiếu"
-            options={[{ id: "", label: "Chưa chọn" }, ...provinces.map((p) => ({ id: p, label: p }))]}
+            options={[{ id: "", label: none }, ...provinces.map((p) => ({ id: p, label: p }))]}
             value={query.localProvince}
             onPick={(id) => {
               update({ localProvince: id });
               close();
             }}
           />
-          <span className="px-1 text-footnote text-muted">Bệnh nhân chỉ có ở HMED được xếp trong tỉnh hay ngoài tỉnh theo tỉnh này.</span>
+          <span className="px-1 text-footnote text-muted">
+            {central
+              ? "Toàn quốc: không chia trong tỉnh, ngoài tỉnh. Chọn một tỉnh thì bệnh nhân chỉ có ở HMED được xếp theo tỉnh đó và chuỗi 95-95-95 lọc sẵn theo tỉnh đó."
+              : "Bệnh nhân chỉ có ở HMED được xếp trong tỉnh hay ngoài tỉnh theo tỉnh này."}
+          </span>
         </div>
       )}
     </PillMenu>
@@ -165,7 +177,7 @@ export function Link({ bridge, exportParams, rows, result: r, cascade, onOpen, o
       {hasHmed ? (
         <div className="grid items-start gap-[18px] min-[1180px]:grid-cols-12">
           <StatesCard result={r} className={r.tier.cascade ? "min-[1180px]:col-span-7" : "min-[1180px]:col-span-12"} />
-          {r.tier.cascade ? <CascadeCard cascade={cascade} className="min-[1180px]:col-span-5" /> : null}
+          {r.tier.cascade ? <CascadeCard cascade={cascade} scope={cascadeScope(r)} className="min-[1180px]:col-span-5" /> : null}
         </div>
       ) : null}
       {hasHmed && r.tier.cascade ? <CascadeDetail cascade={cascade} /> : null}
@@ -286,7 +298,18 @@ function StatesCard({ result, className }: { result: LinkResult; className: stri
 
 type CascadeState = Props["cascade"];
 
-function CascadeCard({ cascade, className }: { cascade: CascadeState; className: string }) {
+/**
+ * Ghi chú phạm vi của chuỗi 95-95-95 ở tuyến Trung ương. Mẫu số là mọi người nhiễm trong HIV INFO đã nạp, không phụ thuộc tỉnh
+ * tham chiếu: "Toàn quốc" là toàn bộ dữ liệu đã nạp, chọn một tỉnh thì lọc sẵn theo tỉnh đó. Tuyến tỉnh không có ghi chú này.
+ */
+export function cascadeScope(r: LinkResult): string | null {
+  if (r.tier.reference !== true) return null;
+  return r.tier.national
+    ? "Toàn quốc: mẫu số là mọi người nhiễm trong HIV INFO đã nạp, mọi tỉnh. Chỉ là số cả nước khi đã nạp dữ liệu cả nước."
+    : `Lọc sẵn theo tỉnh tham chiếu ${r.localProvince}; đổi bộ lọc tỉnh ở phần chi tiết bên dưới.`;
+}
+
+function CascadeCard({ cascade, scope, className }: { cascade: CascadeState; scope: string | null; className: string }) {
   const v = cascade.reply?.result;
   const bars = v ? cascadeBars(v) : [];
   const top = Math.max(1, ...bars.map((b) => b.value ?? 0));
@@ -326,6 +349,7 @@ function CascadeCard({ cascade, className }: { cascade: CascadeState; className:
           ))}
         </div>
       )}
+      {scope ? <span className="text-footnote text-ink">{scope}</span> : null}
       <span className="text-footnote text-muted">Tính đến ngày chốt, không theo kỳ. Số ước tính nhập tay cho đúng phạm vi đang lọc.</span>
     </Card>
   );

@@ -27,7 +27,8 @@ import { formatDate, formatNumber, type TierSelection } from "../../work/work";
 import type { ChartExportId } from "../../work/reports";
 import { ChartExcelButton, ChartExportToast, useChartExport } from "./ChartExcelButton";
 import { CompareCard } from "./CompareCard";
-import { EpiMapCard, EpiMapTopCard } from "./MapCards";
+import { EpiMapCard, EpiMapTopCard, type MapDrill } from "./MapCards";
+import type { MapStyle, MapStyleKey, MapStyles } from "../../work/mapStyle";
 import { DEFAULT_MAP_LAYER, type MapLayer } from "../../work/communeMap";
 
 type Props = {
@@ -47,6 +48,13 @@ type Props = {
   /** Lớp của bản đồ nhiều tỉnh (giữ ở AppShell, nhớ ở prefs ui.mapLayer). */
   layer?: MapLayer;
   onLayer?: (layer: MapLayer) => void;
+  /** Tầng của bản đồ ở tuyến Trung ương, Viện (giữ ở AppShell, D10). */
+  drill?: MapDrill | undefined;
+  /** Màu, thang của bản đồ theo tài khoản (giữ ở AppShell, D11). */
+  styles?: MapStyles | undefined;
+  onStyle?: ((key: MapStyleKey, style: MapStyle) => void) | undefined;
+  /** D12: hiện nút "Chép ảnh" của bản đồ. */
+  canCopyImage?: boolean | undefined;
 };
 
 const COL7 = "min-[1180px]:col-span-7";
@@ -75,77 +83,6 @@ function PopulationTile({ bridge, result, xa, refresh }: { bridge: Bridge; resul
     missing: e.population?.missing ?? [],
     subProvince: xa,
   };
-  const syncedText = meta.overridden || (!meta.subProvince && meta.value > 0) ? formatNumber(meta.value) : "";
-  const [draft, setDraft] = useState(syncedText);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const focusedRef = useRef(false);
-
-  useEffect(() => {
-    if (!focusedRef.current) setDraft(syncedText);
-    setError(null);
-  }, [meta.key, syncedText]);
-
-  async function save(raw: string) {
-    if (!meta.key || busy) return;
-    const trimmed = raw.trim();
-    if (trimmed === "") {
-      if (!meta.overridden) {
-        setDraft(syncedText);
-        setError(null);
-        return;
-      }
-      setBusy(true);
-      setError(null);
-      try {
-        await bridge.call("analysis.populationSet", { key: meta.key, value: null });
-        refresh();
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : "Không đặt lại được dân số.");
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
-
-    const parsed = cleanPopulationInput(trimmed);
-    if (parsed === null) {
-      setError("Dân số phải là số nguyên dương");
-      return;
-    }
-    if ((meta.overridden || !meta.subProvince) && parsed === meta.value) {
-      setDraft(formatNumber(parsed));
-      setError(null);
-      return;
-    }
-
-    setBusy(true);
-    setError(null);
-    try {
-      await bridge.call("analysis.populationSet", { key: meta.key, value: parsed });
-      setDraft(formatNumber(parsed));
-      refresh();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không lưu được dân số.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function reset() {
-    if (!meta.key || !meta.overridden || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await bridge.call("analysis.populationSet", { key: meta.key, value: null });
-      refresh();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không đặt lại được dân số.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <div className="flex flex-[2_1_320px] flex-col gap-1 px-[22px] py-0.5">
       <span className="text-footnote text-muted">Tỷ lệ nhiễm HIV / 100.000 dân</span>
@@ -175,58 +112,7 @@ function PopulationTile({ bridge, result, xa, refresh }: { bridge: Bridge; resul
               </span>
             </>
           )}
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-1.5 text-footnote text-muted">
-              <span>Dân số</span>
-              <input
-                type="text"
-                inputMode="numeric"
-                aria-label="Dân số"
-                disabled={busy || !meta.key}
-                placeholder="Nhập dân số"
-                value={draft}
-                onFocus={() => {
-                  focusedRef.current = true;
-                }}
-                onChange={(ev) => {
-                  setDraft(ev.target.value);
-                  setError(null);
-                }}
-                onBlur={(ev) => {
-                  focusedRef.current = false;
-                  void save(ev.target.value);
-                }}
-                onKeyDown={(ev) => {
-                  if (ev.key === "Enter") {
-                    ev.preventDefault();
-                    focusedRef.current = false;
-                    void save(ev.currentTarget.value);
-                  } else if (ev.key === "Escape") {
-                    focusedRef.current = false;
-                    setDraft(syncedText);
-                    setError(null);
-                    ev.currentTarget.blur();
-                  }
-                }}
-                className="h-8 w-[132px] rounded-[8px] bg-surface-2 px-2.5 text-body font-medium text-ink tabular-nums outline-none placeholder:font-normal placeholder:text-muted/70 focus:shadow-[inset_0_0_0_1.5px_var(--color-brand)] disabled:opacity-50"
-              />
-            </label>
-            <button
-              type="button"
-              disabled={busy || !meta.key || !meta.overridden}
-              onMouseDown={(ev) => ev.preventDefault()}
-              onClick={() => void reset()}
-              title="Trở về dân số mặc định (Cục Thống kê 2025)"
-              className="press h-8 cursor-pointer rounded-[8px] bg-surface-2 px-2.5 text-footnote font-medium text-ink hover:bg-surface-3 disabled:cursor-default disabled:opacity-45"
-            >
-              ↺ Mặc định
-            </button>
-            {error ? (
-              <span role="alert" className="text-footnote text-alarm">
-                {error}
-              </span>
-            ) : null}
-          </div>
+          <ScopeInput bridge={bridge} refresh={refresh} meta={meta} />
         </>
       )}
     </div>
@@ -246,10 +132,16 @@ export function Epidemic({
   onShowLabels,
   layer = DEFAULT_MAP_LAYER,
   onLayer = () => {},
+  drill,
+  styles,
+  onStyle,
+  canCopyImage,
 }: Props) {
   const e = result.epi;
   const av = e.availability;
-  const [yearView, setYearView] = useState<"years" | "months">("years");
+  const single = result.period.y1 === result.period.y2;
+  const [preferredView, setYearView] = useState<"years" | "months">("years");
+  const yearView = single ? "months" : preferredView;
   const [newView, setNewView] = useState<"period" | "years">("period");
   const localLabels = useChartLabels(bridge, showLabels === undefined);
   const labelsOn = showLabels ?? localLabels.show;
@@ -366,6 +258,12 @@ export function Epidemic({
         {e.notes ? <span className="text-footnote text-muted">{e.notes}</span> : null}
       </section>
 
+      {!xa && e.cascade && (
+        <Card title="Chuỗi 95-95-95" aside={excel("cascade")}>
+          <CascadeCard key={e.cascade.key} data={e.cascade} bridge={bridge} refresh={refresh} labels={labelsOn} />
+        </Card>
+      )}
+
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <EpiMapCard
           bridge={bridge}
@@ -378,6 +276,10 @@ export function Epidemic({
           exporter={chartExport}
           layer={layer}
           onLayer={onLayer}
+          drill={drill}
+          styles={styles}
+          onStyle={onStyle}
+          canCopyImage={canCopyImage}
           className={COL7}
         />
         {xa ? (
@@ -392,7 +294,7 @@ export function Epidemic({
           className={COL7}
           aside={
             <div className="flex flex-wrap items-center justify-end gap-2">
-              <Segmented
+              {!single && <Segmented
                 label="Cách xem"
                 value={yearView}
                 options={[
@@ -400,7 +302,7 @@ export function Epidemic({
                   { value: "months", label: "Theo tháng" },
                 ]}
                 onChange={setYearView}
-              />
+              />}
               {excel(yearChartId)}
             </div>
           }
@@ -459,7 +361,7 @@ export function Epidemic({
             />
           )}
         </ChartCard>
-        <ChartCard spec={chart("riskTrend")} title="Xu hướng ca mới theo nhóm đối tượng" excel={excel("riskTrend")} className={xa ? COL12 : COL7}>
+        <ChartCard spec={chart("riskTrend")} showLabels={labelsOn} title="Xu hướng ca mới theo nhóm đối tượng" excel={excel("riskTrend")} className={xa ? COL12 : COL7}>
           {(c) => (
             <ComboChart
               width={xa ? 980 : 620}
@@ -485,7 +387,7 @@ export function Epidemic({
           value={newView}
           options={[
             { value: "period", label: "Trong kỳ" },
-            { value: "years", label: "Theo năm" },
+            { value: "years", label: single ? "Theo tháng" : "Theo năm" },
           ]}
           onChange={setNewView}
         />
@@ -544,7 +446,7 @@ export function Epidemic({
         </div>
       )}
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
-        <ChartCard spec={chart("communeTrend")} excel={excel("communeTrend")} className={COL12}>
+        <ChartCard spec={chart("communeTrend")} showLabels={labelsOn} excel={excel("communeTrend")} className={COL12}>
           {(c) => {
             const series = c.series.map((s) => ({ name: s.name, data: s.data.map((v) => v ?? 0) }));
             return c.labels.length <= 8 ? (
@@ -619,7 +521,7 @@ const hasNumbers = (c: EpiChart) => c.series.some((s) => s.data.some((v) => (v ?
 
 /** riskTrend2 (nhóm × năm) thành dạng của các biểu đồ tỷ trọng (năm × nhóm). */
 function byGroup(c: EpiChart | undefined): EpiChart | undefined {
-  if (!c) return undefined;
+  if (!c || c.kind === "area") return c;
   return {
     ...c,
     labels: c.series.map((s) => s.name),
@@ -631,9 +533,10 @@ function byGroup(c: EpiChart | undefined): EpiChart | undefined {
  * Thẻ của một biểu đồ theo đặc tả: tiêu đề theo tuyến (hoặc tiêu đề ngắn), ghi chú kỳ; không có số thì báo, kèm lời của
  * đặc tả (ví dụ tệp không có cột nguyên nhân tử vong).
  */
-function ChartCard({ spec, title, className = COL6, children, foot, excel }: {
+function ChartCard({ spec, showLabels = true, title, className = COL6, children, foot, excel }: {
   spec: EpiChart | undefined;
   title?: string;
+  showLabels?: boolean;
   className?: string;
   children: (c: EpiChart) => ReactNode;
   foot?: string;
@@ -641,10 +544,12 @@ function ChartCard({ spec, title, className = COL6, children, foot, excel }: {
 }) {
   if (!spec) return null;
   const ok = spec.labels.length > 0 && hasNumbers(spec);
-  const note = [ok ? foot : undefined, spec.note].filter(Boolean).join(" · ");
+  const note = [ok && !spec.kind ? foot : undefined, spec.note, spec.warning].filter(Boolean).join(" · ");
   return (
-    <Card title={title ?? spec.title} aside={excel} className={className}>
-      {ok ? children(spec) : <span className="text-body text-muted">{spec.empty || "Không có số liệu."}</span>}
+    <Card title={spec.kind ? spec.title : title ?? spec.title} aside={excel} className={className}>
+      {ok ? spec.kind === "area" ? <MonthlyArea spec={spec} showLabels={showLabels} />
+        : spec.kind === "hbar" ? <BarList rows={spec.labels.map((label, i) => ({ label, value: spec.series[0]?.data[i] ?? 0 }))} />
+        : children(spec) : <span className="text-body text-muted">{spec.empty || "Không có số liệu."}</span>}
       {note ? <span className="text-footnote text-muted">{note}</span> : null}
     </Card>
   );
@@ -662,7 +567,7 @@ function ShareCard({ spec, title, colors, ordered, className = COL6, foot, excel
   showLabels?: boolean;
 }) {
   return (
-    <ChartCard spec={spec} title={title} className={className} excel={excel} {...(foot ? { foot } : {})}>
+    <ChartCard spec={spec} showLabels={showLabels} title={title} className={className} excel={excel} {...(foot ? { foot } : {})}>
       {(c) => {
         const groups = c.series.map((s) => ({ name: s.name, values: s.data.map((v) => v ?? 0) }));
         const palette = colors ?? groups.map((_, i) => (ordered ? seqColor(i, groups.length) : catColor(i)));
@@ -777,5 +682,231 @@ function BenchCard({ result, tier }: { result: AnalysisResult; tier: TierSelecti
       </table>
       <span className="text-footnote text-muted">Phần của tỉnh: tỷ lệ trong số người nhiễm còn sống của tỉnh. Số toàn tỉnh lấy từ cùng tệp, cùng ngày chốt.</span>
     </Card>
+  );
+}
+
+
+function ScopeInput({ bridge, refresh, meta, estimate = false }: {
+  bridge: Bridge; refresh: () => void; estimate?: boolean;
+  meta: { key: string; value: number; overridden: boolean; subProvince?: boolean };
+}) {
+  const method = estimate ? "analysis.estimateSet" : "analysis.populationSet";
+  const label = estimate ? "Số ước tính" : "Dân số";
+  const syncedText = meta.overridden || (!meta.subProvince && meta.value > 0) ? formatNumber(meta.value) : "";
+  const [draft, setDraft] = useState(syncedText);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const focusedRef = useRef(false);
+
+  useEffect(() => {
+    if (!focusedRef.current) setDraft(syncedText);
+    setError(null);
+  }, [meta.key, syncedText]);
+
+  async function save(raw: string) {
+    if (!meta.key || busy) return;
+    const trimmed = raw.trim();
+    if (trimmed === "") {
+      if (!meta.overridden) {
+        setDraft(syncedText);
+        setError(null);
+        return;
+      }
+      setBusy(true);
+      setError(null);
+      try {
+        await bridge.call(method, { key: meta.key, value: null });
+        refresh();
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : "Không đặt lại được dân số.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    const parsed = cleanPopulationInput(trimmed);
+    if (parsed === null) {
+      setError(label + " phải là số nguyên dương");
+      return;
+    }
+    if ((meta.overridden || !meta.subProvince) && parsed === meta.value) {
+      setDraft(formatNumber(parsed));
+      setError(null);
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    try {
+      await bridge.call(method, { key: meta.key, value: parsed });
+      setDraft(formatNumber(parsed));
+      refresh();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Không lưu được dân số.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reset() {
+    if (!meta.key || !meta.overridden || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await bridge.call(method, { key: meta.key, value: null });
+      refresh();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Không đặt lại được dân số.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2">
+      <label className="inline-flex items-center gap-1.5 text-footnote text-muted">
+        <span>{label}</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          aria-label={label}
+          disabled={busy || !meta.key}
+          placeholder={estimate ? "Nhập ước tính" : "Nhập dân số"}
+          value={draft}
+          onFocus={() => {
+            focusedRef.current = true;
+          }}
+          onChange={(ev) => {
+            setDraft(ev.target.value);
+            setError(null);
+          }}
+          onBlur={(ev) => {
+            focusedRef.current = false;
+            void save(ev.target.value);
+          }}
+          onKeyDown={(ev) => {
+            if (ev.key === "Enter") {
+              ev.preventDefault();
+              focusedRef.current = false;
+              void save(ev.currentTarget.value);
+            } else if (ev.key === "Escape") {
+              focusedRef.current = false;
+              setDraft(syncedText);
+              setError(null);
+              ev.currentTarget.blur();
+            }
+          }}
+          className="h-8 w-[132px] rounded-[8px] bg-surface-2 px-2.5 text-body font-medium text-ink tabular-nums outline-none placeholder:font-normal placeholder:text-muted/70 focus:shadow-[inset_0_0_0_1.5px_var(--color-brand)] disabled:opacity-50"
+        />
+      </label>
+      <button
+        type="button"
+        disabled={busy || !meta.key || !meta.overridden}
+        onMouseDown={(ev) => ev.preventDefault()}
+        onClick={() => void reset()}
+        title={estimate ? "Xóa số ước tính" : "Trở về dân số mặc định (Cục Thống kê 2025)"}
+        className="press h-8 cursor-pointer rounded-[8px] bg-surface-2 px-2.5 text-footnote font-medium text-ink hover:bg-surface-3 disabled:cursor-default disabled:opacity-45"
+      >
+        ↺ Mặc định
+      </button>
+      {error ? (
+        <span role="alert" className="text-footnote text-alarm">
+          {error}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function CascadeCard({ data, bridge, refresh, labels }: {
+  data: NonNullable<AnalysisResult["epi"]["cascade"]>; bridge: Bridge; refresh: () => void; labels: boolean;
+}) {
+  const counts = [data.estimate, data.alive, data.treated, data.suppressed];
+  const maximum = Math.max(1, ...counts.map(n => n ?? 0));
+  return (
+    <div className="flex flex-col gap-4">
+      <ScopeInput estimate bridge={bridge} refresh={refresh}
+        meta={{ key: data.key, value: data.estimate ?? 0, overridden: data.estimate !== null }} />
+      {data.estimate === null && <p className="text-footnote text-muted">Chưa có số ước tính cho phạm vi này — nhập để tính</p>}
+      <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+        <div className="grid gap-3">
+          {["Ước tính", "Biết tình trạng và còn sống", "Đang ARV", "Ức chế tải lượng virus"].map((name, i) => {
+            const n = counts[i] ?? null;
+            const value = n === null ? "—" : formatNumber(n);
+            return (
+              <div key={name} className="grid grid-cols-[minmax(130px,200px)_1fr_72px] items-center gap-2 text-footnote" title={name + ": " + value}>
+                {name}
+                <div className="h-5 overflow-hidden rounded bg-surface-2">
+                  <div className="h-full rounded" style={{ width: (n ?? 0) / maximum * 100 + "%", background: ["#8294aa", "#1269ab", "#008d94", "#238153"][i] }} />
+                </div>
+                <span className="text-right font-semibold tabular-nums">{labels || n === null ? value : ""}</span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="grid gap-2 rounded-xl bg-surface-2 p-4">
+          <div className="text-footnote font-medium">Mục tiêu 95%</div>
+          {data.rates.map((rate, i) => {
+            const value = rate === null ? "—" : decimal(rate * 100) + "%";
+            return (
+              <div key={i} title={value} className="grid grid-cols-[60px_1fr_64px] items-center gap-2 text-footnote">
+                95 thứ {i + 1}
+                <div className="relative h-3 rounded bg-surface">
+                  <div className="absolute -top-1 -bottom-1 left-[95%] border-l-2 border-ink" />
+                  <div className="h-full rounded bg-brand" style={{ width: Math.min(100, (rate ?? 0) * 100) + "%" }} />
+                </div>
+                <span className="text-right tabular-nums">{labels || rate === null ? value : ""}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <p className="text-footnote text-muted">Số theo HIV INFO; số đầy đủ hơn (có HMED) ở màn Ghép nối.</p>
+    </div>
+  );
+}
+
+// Chiều cao mỗi miền là số ca của nhóm trong tháng.
+function MonthlyArea({ spec, showLabels }: { spec: EpiChart; showLabels: boolean }) {
+  const { labels, series } = spec;
+  const sums = labels.map((_, i) => series.reduce((n, s) => n + (s.data[i] ?? 0), 0));
+  const step = Math.max(1, Math.ceil(Math.max(...sums) / 4));
+  const x = (i: number) => 48 + (labels.length === 1 ? 256 : 512 * i / (labels.length - 1));
+  const y = (n: number) => 218 - 46 * n / step;
+  const base = labels.map(() => 0);
+  return (
+    <div>
+      <svg role="img" aria-label={spec.title} viewBox="0 0 600 258" className="w-full text-muted" fontSize="13">
+        {[0, 1, 2, 3, 4].map(tick => (
+          <g key={tick} transform={`translate(0 ${y(tick * step)})`}>
+            <line x1={48} x2={560} stroke="currentColor" opacity={0.18} />
+            <text x={40} y={4} textAnchor="end" fill="currentColor">{formatNumber(tick * step)}</text>
+          </g>
+        ))}
+        {series.map(s => {
+          const low = [...base];
+          const top = base.map((n, i) => base[i] = n + (s.data[i] ?? 0));
+          const points = (values: number[]) => values.length === 1
+            ? [`254,${y(values[0]!)}`, `354,${y(values[0]!)}`]
+            : values.map((v, i) => `${x(i)},${y(v)}`);
+          return <polygon key={s.name} points={[...points(top), ...points(low).reverse()].join(" ")} fill={s.color} stroke="var(--color-surface)" strokeWidth={1}>
+            <title>{s.name} · {s.data.join(" / ")}</title>
+          </polygon>;
+        })}
+        {labels.map((label, i) => (
+          <g key={label} textAnchor="middle" fill="currentColor">
+            <text x={x(i)} y={241}>{label.replace("Tháng ", "T")}</text>
+            {showLabels && <text x={x(i)} y={y(sums[i]!) - 8}>{formatNumber(sums[i]!)}</text>}
+            <rect x={x(i) - 18} y={12} width={36} height={210} fill="transparent">
+              <title>{label + "\n" + series.map(s => s.name + ": " + formatNumber(s.data[i] ?? 0)).join("\n")}</title>
+            </rect>
+          </g>
+        ))}
+      </svg>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        {series.map(s => <Legend key={s.name} color={s.color ?? "var(--color-brand)"} label={s.name} />)}
+      </div>
+    </div>
   );
 }

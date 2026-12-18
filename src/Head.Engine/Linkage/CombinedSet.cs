@@ -54,18 +54,23 @@ public static class CombinedSet
     /// tỉnh duy nhất của các tệp HMED (nếu chỉ có một). <paramref name="maxVisitDate"/>: ngày khám mới nhất của các tệp
     /// HMED (ngày chốt mặc định).
     /// </summary>
+    /// <param name="national">
+    /// Tuyến Trung ương chọn "Toàn quốc" (LECH-33): không có tỉnh tham chiếu, không chia trong tỉnh / ngoại tỉnh, kể cả khi các
+    /// tệp HMED chỉ thuộc một tỉnh. HEAD 1.0 không có ghép nối ở tuyến này; tuyến xã, tỉnh luôn là false.
+    /// </param>
     public static List<CombinedRow> Build(
         IReadOnlyList<HivLinkRecord> hiv,
         IReadOnlyList<HmedPatient> patients,
         LinkResult link,
         string? cutoffDate,
         string? localProvince,
-        string? maxVisitDate)
+        string? maxVisitDate,
+        bool national = false)
     {
         var cutoff = HmedStatus.ResolveCutoff(patients, cutoffDate, maxVisitDate);
         var provinces = patients.Select(p => NormalizeAddress(p.Province)).Where(p => p.Length > 0).Distinct(StringComparer.Ordinal).ToList();
-        var local = NormalizeAddress(localProvince);
-        if (local.Length == 0)
+        var local = national ? "" : NormalizeAddress(localProvince);
+        if (local.Length == 0 && !national)
         {
             local = provinces.Count == 1 ? provinces[0] : "";
         }

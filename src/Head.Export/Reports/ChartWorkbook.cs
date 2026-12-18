@@ -321,6 +321,17 @@ public static partial class ChartWorkbook
             rows.Add([.. row.Select((cell, c) => cell is double d && table.Percentages.Contains(c) ? XlsxCell.Num(d, PercentFormat) : SheetCell(cell))]);
         }
 
+        if (JsNode.StrOrEmpty(item.Spec["type"]) == "area" && JsNode.StrOrEmpty(item.Spec["warnNote"]) is { Length: > 0 } warning)
+        {
+            // Biểu đồ bắt đầu tại hàng 3, cao 595 px. Chừa thêm một hàng trước ghi chú.
+            while (rows.Count < 2 + (int)Math.Ceiling(960 * 0.62 / 20) + 1)
+            {
+                rows.Add(Row());
+            }
+
+            rows.Add(Row([.. Enumerable.Repeat("", table.Headers.Count + 1), warning]));
+        }
+
         var widths = table.Headers.Select((header, column) => (double)table.Rows.Aggregate(
             Math.Min(46, Math.Max(column == 0 ? 20 : 13, HeaderText(header).Length + 2)),
             (width, row) => column < row.Count && row[column] is string s ? Math.Max(width, Math.Min(46, s.Length + 2)) : width)).ToList();
@@ -453,9 +464,9 @@ public static partial class ChartWorkbook
         var table = item.Table;
         var horizontal = type is "hbar" or "pyramid";
         var pie = type is "pie" or "doughnut";
-        var area = type == "area100";
-        var stacked = type is "stack" or "stacked" or "pyramid";
-        var grouped = type == "stack100" || area ? "percentStacked" : stacked ? "stacked" : "clustered";
+        var area = type is "area100" or "area";
+        var stacked = type is "area" or "stack" or "stacked" or "pyramid";
+        var grouped = type is "stack100" or "area100" ? "percentStacked" : stacked ? "stacked" : "clustered";
         var groups = new Dictionary<string, List<string>> { ["bar"] = [], ["line"] = [], ["secondary"] = [], ["area"] = [], ["pie"] = [] };
         var sheet = SheetRef(item.Name);
         for (var index = 0; index < table.Series.Count; index++)

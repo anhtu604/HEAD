@@ -72,9 +72,10 @@ internal sealed record CachedA6Rows(string Key, List<A6Row> Rows);
 /// <summary>
 /// Màn Ghép nối HMED và Tử vong A6 (tab Ghép nối, Tử vong A6 của HEAD 1.0, <c>linkage/ui.js</c>): việc <c>link</c> của bộ xử lý
 /// nền trên hồ sơ HIV INFO đã gộp trùng, các tệp HMED đang dùng (gộp như màn Phân tích HMED) và, ở tuyến xã, các tệp Sổ A6
-/// đang dùng (gộp theo thứ tự nạp). Chỉ tuyến xã và tuyến tỉnh (<c>tiers.json</c>: tab <c>linkage</c>); Sổ A6 chỉ ở tuyến xã;
-/// chuỗi 95-95-95 ẩn ở tuyến xã (<c>hideCascade959595</c>). Tuyến kiểm tra ở đây, lấy từ phiên, không lấy từ giao diện.
-/// Danh sách trong kết quả có họ tên và mã hồ sơ: hai tuyến này được xem danh sách có định danh.
+/// đang dùng (gộp theo thứ tự nạp). Tuyến xã, tuyến tỉnh (<c>tiers.json</c>: tab <c>linkage</c>) và, từ 2.0.3, tuyến Trung ương
+/// (LECH-33: tỉnh tham chiếu "Toàn quốc" hoặc một tỉnh); Sổ A6 chỉ ở tuyến xã; chuỗi 95-95-95 ẩn ở tuyến xã
+/// (<c>hideCascade959595</c>). Tuyến kiểm tra ở đây, lấy từ phiên, không lấy từ giao diện. Tuyến Viện không dùng màn này.
+/// Danh sách trong kết quả có họ tên và mã hồ sơ: ba tuyến này được xem danh sách có định danh (TW theo LECH-22).
 /// </summary>
 internal sealed partial class LinkBridge
 {
@@ -99,14 +100,30 @@ internal sealed partial class LinkBridge
 
     public static bool Handles(string method) => method.StartsWith("link.", StringComparison.Ordinal);
 
-    /// <summary>Tuyến dùng màn Ghép nối.</summary>
-    public static bool Allowed(Tier? tier) => tier?.Id is "XA" or "TINH";
+    /// <summary>Tuyến dùng màn Ghép nối: xã, tỉnh và (LECH-33) Trung ương.</summary>
+    public static bool Allowed(Tier? tier) => tier?.Id is "XA" or "TINH" or "TW";
+
+    /// <summary>Thông báo khi tuyến hiện tại không dùng màn Ghép nối (tuyến Viện, chưa chọn tuyến).</summary>
+    internal const string ForbiddenMessage = "Ghép nối chỉ dùng ở tuyến xã, tuyến tỉnh và tuyến Trung ương.";
+
+    /// <summary>
+    /// Tuyến Trung ương chọn tỉnh tham chiếu ở màn Ghép nối: "Toàn quốc" (trống, mặc định) hoặc một tỉnh trong danh sách tỉnh của
+    /// HIV INFO và HMED đã nạp (LECH-33).
+    /// </summary>
+    public static bool PicksReference(Tier? tier) => tier?.Id == "TW";
+
+    /// <summary>Tuyến Trung ương với tỉnh tham chiếu "Toàn quốc": không chia trong tỉnh / ngoại tỉnh.</summary>
+    public static bool National(Tier? tier, string localProvince) => PicksReference(tier) && localProvince.Trim().Length == 0;
 
     /// <summary>Tuyến dùng Sổ A6 (tab Tử vong A6).</summary>
     public static bool UsesA6(Tier? tier) => tier?.Id == "XA";
 
-    /// <summary>Tuyến có chuỗi 95-95-95 trên màn Ghép nối.</summary>
-    public static bool ShowsCascade(Tier? tier) => tier?.Id == "TINH";
+    /// <summary>
+    /// Tuyến có chuỗi 95-95-95 trên màn Ghép nối: tỉnh và Trung ương (cả "Toàn quốc" và một tỉnh). Quần thể của chuỗi là mọi hồ sơ
+    /// HIV INFO đã nạp (<see cref="Cascade.Population"/>), không phụ thuộc tỉnh tham chiếu; ở "Toàn quốc" mẫu số vì vậy đúng là
+    /// toàn bộ dữ liệu đã nạp, giao diện ghi phạm vi; chọn một tỉnh thì giao diện lọc sẵn chuỗi theo tỉnh đó.
+    /// </summary>
+    public static bool ShowsCascade(Tier? tier) => tier?.Id is "TINH" or "TW";
 
     /// <summary>Bỏ kết quả đang giữ.</summary>
     public void Forget()
@@ -133,7 +150,7 @@ internal sealed partial class LinkBridge
 
         if (!Allowed(tier))
         {
-            throw new BridgeException("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã và tuyến tỉnh.");
+            throw new BridgeException("link.forbidden", ForbiddenMessage);
         }
 
         if (method == "link.cascade" && !ShowsCascade(tier))
@@ -159,8 +176,8 @@ internal sealed partial class LinkBridge
     internal static readonly IReadOnlySet<string> ExportMethods = new HashSet<string>(StringComparer.Ordinal) { "link.export" };
 
     /// <summary>
-    /// <c>link.export</c> (nút xuất của tab Ghép nối, Tử vong A6 HEAD 1.0), bước 1 trên luồng giao diện: kiểm tra tuyến (xã, tỉnh, được
-    /// xuất danh sách có định danh; sổ tử vong A6 chỉ ở tuyến xã), loại tệp và tham số ghép như <c>link.run</c>, đọc dữ liệu khi
+    /// <c>link.export</c> (nút xuất của tab Ghép nối, Tử vong A6 HEAD 1.0), bước 1 trên luồng giao diện: kiểm tra tuyến (xã, tỉnh,
+    /// Trung ương, được xuất danh sách có định danh; sổ tử vong A6 chỉ ở tuyến xã; mỗi lần lưu ghi một dòng <c>export.identified</c>), loại tệp và tham số ghép như <c>link.run</c>, đọc dữ liệu khi
     /// cần, tên các tệp nguồn và thư mục lưu lần trước. Hàm trả về chạy ở luồng nền: dùng lại kết quả ghép đang giữ khi cùng tham
     /// số, dựng sổ (<see cref="LinkWorkbooks"/>). Tệp có họ tên và mã hồ sơ.
     /// </summary>
@@ -177,7 +194,7 @@ internal sealed partial class LinkBridge
 
         if (!Allowed(tier))
         {
-            throw new BridgeException("link.forbidden", "Ghép nối chỉ dùng ở tuyến xã và tuyến tỉnh.");
+            throw new BridgeException("link.forbidden", ForbiddenMessage);
         }
 
         if (tier?.Config?.AllowIdentified != true)
@@ -267,7 +284,7 @@ internal sealed partial class LinkBridge
         return () => Snapshot(token, hiv, hmedSource, a6, request, tier, tierKey, today, emit);
     }
 
-    /// <summary>Các tệp Sổ A6 đang dùng (đọc trên luồng giao diện khi chưa có trong bộ nhớ); không có tệp thì null.</summary>
+    /// <summary>Các tệp Sổ A6 đang dùng (đọc ở luồng nền khi chưa có trong bộ nhớ, D01); không có tệp thì null.</summary>
     private Func<(string Key, List<A6Row> Rows, int Files)>? A6Source(HeadDatabase db, SessionToken token, Action? merging = null)
     {
         var infos = db.Datasets.List(DatasetKinds.A6).Where(d => d.Active).OrderBy(d => d.Id).ToList();
@@ -286,7 +303,6 @@ internal sealed partial class LinkBridge
             throw SessionScope.Locked();
         }
 
-        var docs = cached is null ? infos.Select(i => db.Datasets.LoadDocuments(i.Id)).ToList() : null;
         return () =>
         {
             if (cached is not null)
@@ -302,7 +318,9 @@ internal sealed partial class LinkBridge
             }
 
             scope.EnsureValid(token);
-            var rows = A6Register.Merge(docs!.Select(WorkBridge.A6RowsOf));
+            // D01: đọc Sổ A6 đã lưu ở luồng nền, qua kết nối đọc riêng.
+            var docs = scope.Read(token, r => infos.Select(i => r.Datasets.ReadDocuments(i.Id, r.Revoked)).ToList());
+            var rows = A6Register.Merge(docs.Select(WorkBridge.A6RowsOf));
             if (!a6Cache.TrySet(token, new CachedA6Rows(key, rows)))
             {
                 throw SessionScope.Locked();
@@ -338,7 +356,7 @@ internal sealed partial class LinkBridge
         var defaultCutoff = maxVisitDate.Length > 0 ? maxVisitDate : dataCutoff;
         var cutoff = request.Cutoff ?? defaultCutoff;
         var key = string.Join(
-            "|", hivData.DatasetId, today.Year, merged?.Key ?? "", a6?.Key ?? "", cutoff, request.LocalProvince, dataCutoff, tierKey);
+            "|", hivData.DatasetId, hivData.Info.ColumnMap, today.Year, merged?.Key ?? "", a6?.Key ?? "", cutoff, request.LocalProvince, dataCutoff, tierKey);
         LinkSnapshot? hit = null;
         if (!scope.TryRunLocked(token, () =>
         {
@@ -365,7 +383,8 @@ internal sealed partial class LinkBridge
         IReadOnlyList<HmedPatient> patients = merged?.Merged.Patients ?? [];
         IReadOnlyList<A6Row> a6Rows = a6?.Rows ?? [];
         var (link, combined, deaths, comparisons, population, opc) = Compute(
-            hiv, patients, a6Rows, cutoff, request.LocalProvince, maxVisitDate, dataCutoff, year, ShowsCascade(tier), merged is not null);
+            hiv, patients, a6Rows, cutoff, request.LocalProvince, maxVisitDate, dataCutoff, year, ShowsCascade(tier), merged is not null,
+            National(tier, request.LocalProvince));
         var result = new LinkSnapshot(
             key, hiv, patients, a6Rows, link, combined, deaths, comparisons, population, opc, cutoff, defaultCutoff, dataCutoff,
             request.LocalProvince, merged?.Merged.Meta.Provinces ?? [], merged?.Files ?? 0, a6?.Files ?? 0, watch.Elapsed.TotalMilliseconds,
@@ -386,10 +405,10 @@ internal sealed partial class LinkBridge
     internal static (LinkResult Link, List<CombinedRow> Combined, DeathSummary Deaths, List<LinkComparison> Comparisons,
         List<CascadePerson>? Population, HmedAnalysis? Opc) Compute(
         IReadOnlyList<HivLinkRecord> hiv, IReadOnlyList<HmedPatient> patients, IReadOnlyList<A6Row> a6Rows, string cutoff,
-        string localProvince, string maxVisitDate, string dataCutoff, int year, bool cascade, bool withOpc)
+        string localProvince, string maxVisitDate, string dataCutoff, int year, bool cascade, bool withOpc, bool national = false)
     {
         var link = Linker.Link([.. hiv.Select(LinkIdentity.Of)], [.. patients.Select(LinkIdentity.Of)], year);
-        var combined = Task.Run(() => CombinedSet.Build(hiv, patients, link, cutoff, localProvince, maxVisitDate));
+        var combined = Task.Run(() => CombinedSet.Build(hiv, patients, link, cutoff, localProvince, maxVisitDate, national));
         var comparisons = Task.Run(() => LinkCheck.Comparisons(hiv, patients, link, cutoff));
         var opc = Task.Run(() => withOpc ? HmedAnalyzer.Analyze(patients, cutoff, maxVisitDate) : null);
         var deaths = DeathReconciler.Reconcile(hiv, patients, a6Rows, link, cutoff, maxVisitDate, year);
@@ -423,9 +442,9 @@ internal sealed partial class LinkBridge
             }
         }
 
-        return new JsonObject
+        var json = new JsonObject
         {
-            ["tier"] = new JsonObject { ["a6"] = UsesA6(tier), ["cascade"] = ShowsCascade(tier) },
+            ["tier"] = TierJson(s, tier),
             ["source"] = new JsonObject
             {
                 ["hivRecords"] = s.Hiv.Count,
@@ -475,6 +494,60 @@ internal sealed partial class LinkBridge
             ["deaths"] = DeathsJson(s),
             ["scenarioActions"] = new JsonObject([.. DeathReconciler.ScenarioActions.Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)kv.Value))]),
         };
+        if (PicksReference(tier))
+        {
+            json["source"]!["provinceChoices"] = Strings(ReferenceChoices(s));
+        }
+
+        return json;
+    }
+
+    /// <summary>
+    /// Cờ theo tuyến của <c>link.run</c>. Tuyến xã, tỉnh giữ đúng hai cờ như trước (<c>a6</c>, <c>cascade</c>). Tuyến Trung ương
+    /// (LECH-33) thêm <c>reference</c> (chọn tỉnh tham chiếu), <c>national</c> ("Toàn quốc") và <c>provinceKey</c> (tỉnh tham chiếu đã
+    /// chuẩn hóa như bộ lọc tỉnh của <c>link.cascade</c>, để giao diện lọc sẵn chuỗi 95-95-95 theo tỉnh đó).
+    /// </summary>
+    private static JsonObject TierJson(LinkSnapshot s, Tier? tier)
+    {
+        var json = new JsonObject { ["a6"] = UsesA6(tier), ["cascade"] = ShowsCascade(tier) };
+        if (PicksReference(tier))
+        {
+            json["reference"] = true;
+            json["national"] = National(tier, s.LocalProvince);
+            json["provinceKey"] = HmedText.NormalizeAddress(s.LocalProvince);
+        }
+
+        return json;
+    }
+
+    /// <summary>
+    /// Tỉnh tham chiếu chọn được ở tuyến Trung ương: các tỉnh của HIV INFO (nơi ở hiện tại, thường trú) và của các tệp HMED đã
+    /// nạp, gộp theo tên đã chuẩn hóa, xếp theo tiếng Việt.
+    /// </summary>
+    internal static IReadOnlyList<string> ReferenceChoices(LinkSnapshot s)
+    {
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Add(string name)
+        {
+            var key = HmedText.NormalizeAddress(name);
+            if (key.Length > 0)
+            {
+                labels.TryAdd(key, name.Trim());
+            }
+        }
+
+        foreach (var p in s.HmedProvinces)
+        {
+            Add(p);
+        }
+
+        foreach (var r in s.Hiv)
+        {
+            Add(r.CurProvince);
+            Add(r.PermProvince);
+        }
+
+        return [.. labels.Values.Order(ViCollation.Instance)];
     }
 
     private static JsonObject OpcJson(HmedAnalysis opc) => new()

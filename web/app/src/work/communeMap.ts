@@ -1,7 +1,22 @@
 // Bản đồ theo xã: số liệu trong kết quả analysis.run (mục map), hình xã của analysis.mapShapes, tô màu và chú giải như
 // HEAD 1.0 (hàm St, ti): đếm ca chia lớp theo bước tròn, tỷ lệ chia 5 khoảng 20%, tỷ lệ chất lượng chia 0 / 5 / 10 / 20%.
 import { decimal } from "./analysis";
+import { classOf, isDefaultStyle, paletteFive, scaleClasses, type MapStyle, type MapStyleKey, type ScaleClasses } from "./mapStyle";
 import { formatNumber } from "./work";
+
+/**
+ * Cách tô của kiểu người dùng chọn (D11): chỉ đổi bảng màu (giữ thang của HEAD 1.0, 5 màu) hoặc thang mới (ngưỡng, màu, nhãn).
+ * Không có (undefined) là kiểu mặc định: biến màu như trước.
+ */
+export type MapPaint = { colors?: string[]; classes?: ScaleClasses };
+
+/** Cách tô của kiểu đã chọn trên các giá trị đang vẽ (trong bộ lọc; chỉ số đếm ca bỏ số 0). */
+export function mapPaint(key: MapStyleKey, style: MapStyle | undefined, values: readonly (number | null)[], inFilter: readonly boolean[], percent: boolean): MapPaint | undefined {
+  if (!style || isDefaultStyle(key, style)) return undefined;
+  if (style.method === "default") return { colors: paletteFive(style.palette) };
+  const shown = values.filter((v, i): v is number => v != null && Number.isFinite(v) && (inFilter[i] ?? false) && (percent || v > 0));
+  return { classes: scaleClasses(shown, percent, style) };
+}
 
 export type MapScale = { step: number; labels: string[]; palette: number[] };
 
@@ -179,36 +194,49 @@ export const qualityLevel = (v: number) => (v <= 0 ? 0 : v < 5 ? 1 : v < 10 ? 2 
 export const PERCENT_LABELS = ["0–<20%", "20–<40%", "40–<60%", "60–<80%", "80–100%"];
 export const QUALITY_LABELS = ["0%", ">0–<5%", "5–<10%", "10–<20%", "≥20%"];
 
-/** Màu của một xã trên bản đồ dịch tễ. */
-export function metricFill(metric: MapMetric, i: number, inFilter: boolean): string {
+/** Màu của một xã trên bản đồ dịch tễ; <paramref name="paint"/> là kiểu người dùng chọn (D11). */
+export function metricFill(metric: MapMetric, i: number, inFilter: boolean, paint?: MapPaint): string {
   if (!inFilter) return HATCH;
   const v = metric.values[i];
   if (v == null) return NO_DATA;
-  if (metric.kind === "percent") return blue(percentLevel(v));
-  if (v === 0) return EMPTY;
+  if (metric.kind === "count" && v === 0) return EMPTY;
+  if (paint?.classes) return paint.classes.colors[classOf(v, paint.classes)]!;
+  const shade = (k: number) => paint?.colors?.[k] ?? blue(k);
+  if (metric.kind === "percent") return shade(percentLevel(v));
   const scale = metric.scale!;
-  return blue(scale.palette[countClass(v, scale)]!);
+  return shade(scale.palette[countClass(v, scale)]!);
 }
 
 /** Màu của một xã trên bản đồ chất lượng. */
-export function qualityFill(field: MapQualityField, i: number, inFilter: boolean): string {
+export function qualityFill(field: MapQualityField, i: number, inFilter: boolean, paint?: MapPaint): string {
   if (!inFilter) return HATCH;
   const v = field.values[i];
-  return v == null ? NO_DATA : ramp(qualityLevel(v));
+  if (v == null) return NO_DATA;
+  if (paint?.classes) return paint.classes.colors[classOf(v, paint.classes)]!;
+  return paint?.colors?.[qualityLevel(v)] ?? ramp(qualityLevel(v));
 }
 
 /** Chú giải của chỉ số dịch tễ; thêm ô "ngoài bộ lọc" khi có xã ngoài bộ lọc địa bàn. */
-export function metricLegend(metric: MapMetric, outside: boolean): LegendItem[] {
+export function metricLegend(metric: MapMetric, outside: boolean, paint?: MapPaint): LegendItem[] {
+  const shade = (k: number) => paint?.colors?.[k] ?? blue(k);
+  const c = paint?.classes;
   const items: LegendItem[] =
     metric.kind === "percent"
-      ? [...PERCENT_LABELS.map((label, i) => ({ fill: blue(i), label })), { fill: NO_DATA, label: "Không có số liệu" }]
-      : [{ fill: EMPTY, label: "0 ca" }, ...metric.scale!.labels.map((label, i) => ({ fill: blue(metric.scale!.palette[i]!), label }))];
+      ? [...(c ? c.labels.map((label, i) => ({ fill: c.colors[i]!, label })) : PERCENT_LABELS.map((label, i) => ({ fill: shade(i), label }))), { fill: NO_DATA, label: "Không có số liệu" }]
+      : [
+          { fill: EMPTY, label: "0 ca" },
+          ...(c ? c.labels.map((label, i) => ({ fill: c.colors[i]!, label })) : metric.scale!.labels.map((label, i) => ({ fill: shade(metric.scale!.palette[i]!), label }))),
+        ];
   if (outside) items.push({ fill: HATCH, label: "Ngoài bộ lọc địa bàn", pattern: true });
   return items;
 }
 
-export function qualityLegend(outside: boolean): LegendItem[] {
-  const items: LegendItem[] = [...QUALITY_LABELS.map((label, i) => ({ fill: ramp(i), label })), { fill: NO_DATA, label: "Không có số liệu" }];
+export function qualityLegend(outside: boolean, paint?: MapPaint): LegendItem[] {
+  const c = paint?.classes;
+  const items: LegendItem[] = [
+    ...(c ? c.labels.map((label, i) => ({ fill: c.colors[i]!, label })) : QUALITY_LABELS.map((label, i) => ({ fill: paint?.colors?.[i] ?? ramp(i), label }))),
+    { fill: NO_DATA, label: "Không có số liệu" },
+  ];
   if (outside) items.push({ fill: HATCH, label: "Ngoài bộ lọc địa bàn", pattern: true });
   return items;
 }
@@ -244,9 +272,17 @@ export function phcrFill(phcr: EpiMapPhcr, i: number, inFilter: boolean): string
   return u ? ALERT_COLORS[u.level] : NO_DATA;
 }
 
+/** Định dạng giữ nguyên độ chính xác của hệ số k đã lưu (dấu phẩy thập phân tiếng Việt, không làm tròn). */
+export function formatPhcrParam(n: number): string {
+  if (!Number.isFinite(n)) return "–";
+  if (Number.isInteger(n)) return String(n);
+  const raw = Math.abs(n) < 1e-6 ? n.toFixed(10).replace(/\.?0+$/, "") : String(n);
+  return raw.replace(".", ",");
+}
+
 /** Chú giải chế độ Cảnh báo dịch (PHCR) trên bản đồ dịch tễ. */
 export function phcrLegend(phcr: EpiMapPhcr, inFilter: readonly boolean[]): LegendItem[] {
-  const k = Number.isInteger(phcr.excessOverMean) ? String(phcr.excessOverMean) : decimal(phcr.excessOverMean).replace(/,?0+$/, "");
+  const k = formatPhcrParam(phcr.excessOverMean);
   const items: LegendItem[] = [
     { fill: ALERT_COLORS.red, label: `Đỏ: X > μ+2σ & X > μ+${k}` },
     { fill: ALERT_COLORS.yellow, label: "Vàng: tháng T ≥ ngưỡng tỉnh" },

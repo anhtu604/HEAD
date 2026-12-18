@@ -258,3 +258,42 @@ describe("C17-A1: dân số dưới cấp tỉnh", () => {
     expect(el.querySelector<HTMLInputElement>('input[aria-label="Dân số"]')!.value).toBe("");
   });
 });
+
+describe("D03: Chuỗi 95-95-95", () => {
+  it.each([TIER_XA, TIER_TINH, TIER_VIEN, TIER_TW])("phạm vi $id", async tier => {
+    const { bridge, calls } = createFakeBridge();
+    const result = mockAnalysis({}, tier, DATASET);
+    const el = await render(<Epidemic bridge={bridge} result={result} tier={tier} query={emptyQuery()}
+      update={() => {}} refresh={() => {}} metric="cumulative" onMetric={() => {}} />);
+    if (tier.id === "XA") {
+      expect(el.textContent).not.toContain("Chuỗi 95-95-95");
+      return;
+    }
+    expect(el.textContent).toContain("Chưa có số ước tính cho phạm vi này — nhập để tính");
+    expect(el.textContent).toContain("95 thứ 1—");
+    const input = el.querySelector<HTMLInputElement>('input[aria-label="Số ước tính"]')!;
+    await setInputValue(input, "6700");
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    expect(calls).toContainEqual({ method: "analysis.estimateSet", params: { key: result.epi.populationInfo!.key, value: 6700 } });
+  });
+});
+
+it("D04 hiện ghi chú tử vong thiếu ngày dưới miền tháng và ẩn lựa chọn xu hướng năm", async () => {
+  const period = { y1: 2026, y2: 2026, m1: 3, m2: 4, full: true };
+  const result = mockAnalysis({ period }, TIER_TINH, DATASET, undefined, new Set());
+  const warning = "2 ca tử vong không rõ ngày, không xếp được theo tháng";
+  delete result.epi.charts.trend;
+  result.epi.charts.deadAge = {
+    kind: "area", title: "Tử vong theo nhóm tuổi theo tháng, năm 2026", warning,
+    note: "", empty: "", labels: ["Tháng 3", "Tháng 4"],
+    series: [{ name: "Không rõ", color: "#c3cad3", data: [2, 3] }],
+  };
+  const el = await render(
+    <Epidemic bridge={createFakeBridge().bridge} result={result} tier={TIER_TINH}
+      query={{ ...emptyQuery(), period }} update={() => {}} refresh={() => {}}
+      metric="cumulative" onMetric={() => {}} />,
+  );
+  expect(el.querySelector('svg[aria-label^="Tử vong theo nhóm tuổi"] polygon')).toBeTruthy();
+  expect(el.textContent).toContain(warning);
+  expect(el.querySelector('[aria-label="Cách xem"]')).toBeNull();
+});

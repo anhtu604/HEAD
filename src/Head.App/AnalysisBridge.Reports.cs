@@ -213,7 +213,8 @@ internal sealed partial class AnalysisBridge
         if (method == "analysis.exportCharts" && p?["only"] is { } onlyNode)
         {
             onlyChart = onlyNode is JsonValue ov && ov.TryGetValue<string>(out var onlyId)
-                && (EpiCharts.ValidExportIds.Contains(onlyId) || EpiCharts.PeriodCardIds.Contains(onlyId))
+                && (EpiCharts.ValidExportIds.Contains(onlyId) || EpiCharts.PeriodCardIds.Contains(onlyId)
+                    || (onlyId == "cascade" && ShowsHivCascade(tier)))
                 ? onlyId
                 : throw new BridgeException("invalid_params", "Mã biểu đồ không hợp lệ.");
         }
@@ -264,6 +265,7 @@ internal sealed partial class AnalysisBridge
         {
             Kvpn = ReadKvpn(db, tier),
             PopulationOverrides = ReadPopulationOverrides(db),
+            Estimates = ReadPopulationOverrides(db, EstimateSetting),
         };
         var today = Today();
         var folder = ReadFolder(db.Settings.Get(ExportFolderKey));
