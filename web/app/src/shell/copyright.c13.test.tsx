@@ -72,7 +72,7 @@ describe("C13: Bản quyền, người phát triển và phiên bản 2.0.3 trê
     expect(displayVersion(null)).toBe("2.0.3");
   });
 
-  it("TierPicker hiển thị đầy đủ phiên bản 2.0.3, dòng bản quyền và người phát triển", async () => {
+  it("TierPicker chỉ hiển thị phiên bản 2.0.3 và dòng bản quyền gọn", async () => {
     const bridge: Bridge = {
       call: vi.fn(async (method: string) => {
         if (method === "tier.catalog") return { provinces: [{ code: "90", name: "Tỉnh An Hòa" }], institutes: [] };
@@ -88,10 +88,9 @@ describe("C13: Bản quyền, người phát triển và phiên bản 2.0.3 trê
       await Promise.resolve();
     });
 
-    expect(el.textContent).toContain("HEAD 2.0.3");
-    expect(el.textContent).toContain(COPYRIGHT_NOTICE);
-    expect(el.textContent).toContain(DEVELOPER_CREDIT);
-    expect(el.textContent).not.toContain("HEAD 2.0 · © 2026 Cục Phòng bệnh");
+    expect(el.textContent).toContain("HEAD 2.0.3 · © 2026 Cục Phòng bệnh");
+    expect(el.textContent).not.toContain(COPYRIGHT_NOTICE);
+    expect(el.textContent).not.toContain(DEVELOPER_CREDIT);
   });
 
   it("Settings hiển thị thẻ Thông tin ứng dụng với phiên bản 2.0.3, bản quyền và người phát triển", async () => {
