@@ -1757,6 +1757,29 @@ public sealed class AnalysisBridgeTests : IDisposable
     }
 
     [Fact]
+    public void LECH28_Tt07_RejectsAPeriodAfterCutoffForPreviewAndExport()
+    {
+        var path = Path.Combine(dir.FullName, "ky-bao-cao-gia.csv");
+        File.WriteAllText(path, $"Tinh HT,Xa HT,Ngay XNKD\r\n{province.Name},{province.Communes[0].Name},30/06/2026",
+            new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var tier = work.CurrentTier();
+        var quarter = new JsonObject { ["kind"] = "quarter", ["year"] = 2026, ["quarter"] = 3 };
+        var query = new JsonObject { ["cutoff"] = "2026-06-30", ["tt07Period"] = quarter, ["format"] = "xlsx" };
+        var preview = Record.Exception(() => analysis.Begin("analysis.tt07", query, tier)());
+        var export = Record.Exception(() => analysis.BeginExport("analysis.exportTt07", query, tier)());
+        Assert.Equal("analysis.tt07PeriodAfterCutoff", Assert.IsType<BridgeException>(preview).Code);
+        Assert.Equal("analysis.tt07PeriodAfterCutoff", Assert.IsType<BridgeException>(export).Code);
+
+        quarter["quarter"] = 2;
+        query["cutoff"] = "2026-06-15";
+        var inProgress = analysis.Begin("analysis.tt07", query, tier)()!;
+        Assert.Equal("2026-06-15", inProgress["effectiveCutoff"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void C11_Tt07Bridge_PersistsOptionsPerTier_ComputesQuarterAndYear_MatchesKpi_And_ValidatesParams()
     {
         var c1 = province.Communes[0].Name;
