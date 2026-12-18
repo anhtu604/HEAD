@@ -1213,6 +1213,7 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-25 | Cột Ca phụ chỉ loại dòng có mã liên kết. Cờ và giá trị thay thế được giữ để tránh loại nhầm ca chính. | KB-07, nhập dữ liệu HIV INFO |
 | LECH-26 | Ô ngày ISO trong sổ hệ 1904 giữ ngày lịch khi chuẩn hóa định dạng tháng-trước-ngày. Mốc 1904 áp dụng cho ô số. | SheetJS, định dạng ngày trong sổ hệ 1904 |
 | LECH-28 | Phụ lục 4 từ chối kỳ bắt đầu sau ngày chốt ở cả xem trước và xuất tệp. | Phụ lục 4 mới trong HEAD 2.0 |
+| LECH-29 | Phụ lục 4 tính kết luận ngoại tỉnh và nhiễm mới từ tập giá trị dương tính chuẩn hóa. | Phụ lục 4 mới trong HEAD 2.0 |
 | LECH-30 | Chỉ chép hoặc xuất Phụ lục 4 khi bản xem trước đã khớp với yêu cầu hiện tại. | Phụ lục 4 mới trong HEAD 2.0 |
 | LECH-31 | Dọn tệp mới ghi nếu thao tác xuất chưa ghi được nhật ký hoặc không thể hoàn tất trên luồng giao diện. | `export.identified` trong HEAD 2.0 |
 

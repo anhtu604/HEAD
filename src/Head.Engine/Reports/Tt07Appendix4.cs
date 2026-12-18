@@ -1036,32 +1036,14 @@ public static class Tt07Appendix4
     /// Ngoại tỉnh theo hiện trạng cư trú hiện tại (HTCT): dương tính tường minh với ngoại tỉnh, chuyển tỉnh khác, tạm trú
     /// (trừ "không tạm trú"); các trạng thái nội tỉnh, đi làm ăn xa, mất dấu, không rõ trả <c>false</c>.
     /// </summary>
-    public static bool IsOutOfProvinceByHtct(string? resCurrent)
-    {
-        var k = TextNormalizer.AlnumKey(resCurrent);
-        if (k.Length == 0)
-        {
-            return false;
-        }
+    // LECH-29: chỉ nhận những kết luận dương tính đã chuẩn hóa, kể cả khi dữ liệu dùng chữ không dấu.
+    public static bool IsOutOfProvinceByHtct(string? resCurrent) =>
+        TextNormalizer.AlnumKey(resCurrent) is "ngoaitinh" or "nguoingoaitinh"
+            or "chuyentinhkhac" or "chuyenditinhkhac" or "tinhkhac" or "tamtru" or "dangtamtru";
 
-        return k.Contains("ngoaitinh", StringComparison.Ordinal)
-            || k.Contains("tinhkhac", StringComparison.Ordinal)
-            || (k.Contains("tamtru", StringComparison.Ordinal) && !k.Contains("khongtamtru", StringComparison.Ordinal));
-    }
-
-    /// <summary>Kết luận nhiễm mới theo phương cách (RITA = "Nhiễm mới" / "Recent", chặn phủ định).</summary>
-    public static bool IsRitaRecent(string? recentValue)
-    {
-        var k = TextNormalizer.AlnumKey(recentValue);
-        if (k.Length == 0)
-        {
-            return false;
-        }
-
-        return (k.Contains("nhiemmoi", StringComparison.Ordinal) || k.Contains("recent", StringComparison.Ordinal))
-            && !k.Contains("khongnhiemmoi", StringComparison.Ordinal)
-            && !k.Contains("chuanhiemmoi", StringComparison.Ordinal);
-    }
+    /// <summary>Kết luận nhiễm mới theo phương cách (RITA = "Nhiễm mới" / "Recent").</summary>
+    public static bool IsRitaRecent(string? recentValue) =>
+        TextNormalizer.AlnumKey(recentValue) is "nhiemmoi" or "nhiemmoitheophuongcach" or "recent" or "recentinfection";
 
     private static bool IsUnknownPlace(string? value)
     {

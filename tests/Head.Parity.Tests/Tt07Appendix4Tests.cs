@@ -20,6 +20,17 @@ namespace Head.Parity.Tests;
 /// </summary>
 public sealed class Tt07Appendix4Tests
 {
+    [Theory]
+    [InlineData("Non-recent", "Không ngoại tỉnh", false)]
+    [InlineData("Not recent", "Không chuyển đi tỉnh khác", false)]
+    [InlineData("Recent", "Ngoại tỉnh", true)]
+    [InlineData("Nhiễm mới", "Đang tạm trú", true)]
+    public void LECH29_Tt07_RecognizesPositiveConclusions(string rita, string htct, bool expected)
+    {
+        Assert.Equal((expected, expected),
+            (Tt07Appendix4.IsRitaRecent(rita), Tt07Appendix4.IsOutOfProvinceByHtct(htct)));
+    }
+
     private static readonly DateOnly ExportDate = new(2026, 12, 31);
 
     private static readonly Tier HcmProvince = new(
