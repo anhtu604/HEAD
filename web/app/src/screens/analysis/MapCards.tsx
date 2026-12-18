@@ -14,6 +14,7 @@ import {
   epiLayer,
   formatMapValue,
   insetNote,
+  mapPaint,
   metricFill,
   metricLegend,
   monthLabel,
@@ -36,6 +37,8 @@ import {
   type QualityMap,
 } from "../../work/communeMap";
 import { drillCrumbs, drillPath, drillSteps, drillUpTo, type DrillStep } from "../../work/mapDrill";
+import { defaultStyle, styleKeyOf, type MapStyle, type MapStyleKey, type MapStyles } from "../../work/mapStyle";
+import { MapStylePill } from "./MapStylePanel";
 import { epiMapPicture, qualityMapPicture } from "../../work/mapPicture";
 import { formatNumber } from "../../work/work";
 import { ChartExcelButton, ChartExportToast, useChartExport, type ChartExporter } from "./ChartExcelButton";
@@ -55,6 +58,9 @@ type Props = {
   exporter?: ChartExporter;
   /** Tầng của bản đồ ở tuyến Trung ương, Viện (D10); bỏ trống ở tuyến xã, tỉnh. */
   drill?: MapDrill | undefined;
+  /** Màu và thang đo người dùng chọn (D11, lưu theo tài khoản); bỏ trống thì mặc định, không có nút chỉnh. */
+  styles?: MapStyles | undefined;
+  onStyle?: ((key: MapStyleKey, style: MapStyle) => void) | undefined;
 };
 
 /** Tầng của bản đồ giữ ở khung chính (mapDrill.ts): tên gốc và ngăn xếp các lần bấm xuống. */
@@ -222,6 +228,8 @@ export function EpiMapCard({
   onMetric,
   exporter,
   drill,
+  styles,
+  onStyle,
 }: Props & { metricId: string; onMetric: (id: string) => void }) {
   const localExport = useChartExport(bridge);
   const exp = exporter ?? localExport;
@@ -245,11 +253,18 @@ export function EpiMapCard({
   const nameOf = (i: number) => (shapes ? unitName(shapes, i, (map?.provinces.length ?? 0) > 1) : "");
   const { pickable, picked, onPick, provinceOf, hint, steps } = usePick(map, prov, groups, { query, update, canFilter, result, drill, nameOf });
   const path = drill ? drillPath(drillCrumbs(drill.root, steps)) : undefined;
+  // Màu, thang người dùng chọn (D11); chế độ PHCR luôn theo màu nghiệp vụ.
+  const styleKey = metric ? styleKeyOf("epi", metric.kind) : "epiCount";
+  const style = styles?.[styleKey];
+  const paint = useMemo(
+    () => (!isPhcr && metric && inFilter ? mapPaint(styleKey, style, metric.values, inFilter, metric.kind === "percent") : undefined),
+    [isPhcr, metric, inFilter, styleKey, style],
+  );
   const fills = useMemo(() => {
     if (!map || !shapes) return [];
     if (isPhcr && phcr) return map.inFilter.map((f, i) => phcrFill(phcr, i, f));
-    return metric && inFilter ? unitFills(shapes, groups, (i) => metricFill(metric, i, inFilter[i] ?? false)) : [];
-  }, [map, shapes, isPhcr, phcr, groups, metric, inFilter]);
+    return metric && inFilter ? unitFills(shapes, groups, (i) => metricFill(metric, i, inFilter[i] ?? false, paint)) : [];
+  }, [map, shapes, isPhcr, phcr, groups, metric, inFilter, paint]);
 
   if (!map || !metric || !inFilter) {
     return (
@@ -280,7 +295,7 @@ export function EpiMapCard({
     const activeLayer: MapLayer = isPhcr ? "commune" : layer;
     exp.exportWithParams("mapSvg", async () => {
       const s = shapes ?? (await loadMapShapes(bridge, map.key));
-      const pic = await epiMapPicture(map, s, activeMetric, activeLayer, path);
+      const pic = await epiMapPicture(map, s, activeMetric, activeLayer, path, styles);
       if (!pic) throw new Error("Không vẽ được ảnh bản đồ để xuất.");
       return { ...query, only: "mapSvg", maps: { epi: pic } };
     });
@@ -320,6 +335,7 @@ export function EpiMapCard({
                 />
               )}
             </PillMenu>
+            {!isPhcr && onStyle ? <MapStylePill styleKey={styleKey} value={style ?? defaultStyle(styleKey)} onApply={(st) => onStyle(styleKey, st)} /> : null}
             <ChartExcelButton
               chartId="mapSvg"
               kind="map"
@@ -381,7 +397,7 @@ export function EpiMapCard({
             />
           )}
         </MapBody>
-        <MapLegend items={isPhcr && phcr ? phcrLegend(phcr, map.inFilter) : metricLegend(metric, outside)} />
+        <MapLegend items={isPhcr && phcr ? phcrLegend(phcr, map.inFilter) : metricLegend(metric, outside, paint)} />
         <MapNotes
           notes={[
             isPhcr && phcr
@@ -426,6 +442,8 @@ export function QualityMapCards({
   onField,
   exporter,
   drill,
+  styles,
+  onStyle,
 }: Omit<Props, "className"> & { fieldId: string; onField: (id: string) => void }) {
   const localExport = useChartExport(bridge);
   const exp = exporter ?? localExport;
@@ -439,9 +457,11 @@ export function QualityMapCards({
   const nameOf = (i: number) => (shapes ? unitName(shapes, i, (map?.provinces.length ?? 0) > 1) : "");
   const { pickable, picked, onPick, provinceOf, hint, steps } = usePick(map, prov, groups, { query, update, canFilter, result, drill, nameOf });
   const path = drill ? drillPath(drillCrumbs(drill.root, steps)) : undefined;
+  const style = styles?.quality;
+  const paint = useMemo(() => (field && inFilter ? mapPaint("quality", style, field.values, inFilter, true) : undefined), [field, inFilter, style]);
   const fills = useMemo(
-    () => (shapes && field && inFilter ? unitFills(shapes, groups, (i) => qualityFill(field, i, inFilter[i] ?? false)) : []),
-    [shapes, groups, field, inFilter],
+    () => (shapes && field && inFilter ? unitFills(shapes, groups, (i) => qualityFill(field, i, inFilter[i] ?? false, paint)) : []),
+    [shapes, groups, field, inFilter, paint],
   );
 
   if (!map || !field || !inFilter) {
@@ -458,7 +478,7 @@ export function QualityMapCards({
   const exportQualityMap = () => {
     exp.exportWithParams("qmapSvg", async () => {
       const s = shapes ?? (await loadMapShapes(bridge, map.key));
-      const pic = await qualityMapPicture(map, s, field.id, layer, path);
+      const pic = await qualityMapPicture(map, s, field.id, layer, path, styles);
       if (!pic) throw new Error("Không vẽ được ảnh bản đồ để xuất.");
       return { ...query, only: "qmapSvg", maps: { quality: pic } };
     });
@@ -483,6 +503,7 @@ export function QualityMapCards({
                 />
               )}
             </PillMenu>
+            {onStyle ? <MapStylePill styleKey="quality" value={style ?? defaultStyle("quality")} onApply={(st) => onStyle("quality", st)} /> : null}
             <ChartExcelButton
               chartId="qmapSvg"
               kind="map"
@@ -520,7 +541,7 @@ export function QualityMapCards({
             />
           )}
         </MapBody>
-        <MapLegend items={qualityLegend(inFilter.some((f) => !f))} />
+        <MapLegend items={qualityLegend(inFilter.some((f) => !f), paint)} />
         <MapNotes
           notes={[
             `Dữ liệu thô còn sống tại ngày chốt, theo Bộ lọc chung · tháng đánh giá ${monthLabel(map.latest)}`,

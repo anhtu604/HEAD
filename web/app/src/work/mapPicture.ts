@@ -7,6 +7,7 @@ import {
   epiLayer,
   HATCH,
   PHCR_METRIC_ID,
+  mapPaint,
   mapStrokes,
   metricFill,
   metricLegend,
@@ -23,12 +24,13 @@ import {
   type MapShapes,
   type QualityMap,
 } from "./communeMap";
+import { styleKeyOf, type MapStyles } from "./mapStyle";
 
 /**
  * Chỉ số đang chọn của hai bản đồ (màn Tình hình dịch, Chất lượng dữ liệu), lớp của bản đồ nhiều tỉnh và tầng đang xem (D10,
  * tuyến Trung ương, Viện); ảnh xuất vẽ đúng như vậy.
  */
-export type MapChoice = { epi: string; quality: string; layer: MapLayer; path?: string | undefined };
+export type MapChoice = { epi: string; quality: string; layer: MapLayer; path?: string | undefined; styles?: MapStyles | undefined };
 
 export const DEFAULT_MAP_CHOICE: MapChoice = { epi: "cumulative", quality: "flag", layer: DEFAULT_MAP_LAYER };
 
@@ -213,6 +215,7 @@ export async function epiMapPicture(
   metricId: string,
   layer: MapLayer = "commune",
   path?: string,
+  styles?: MapStyles,
 ): Promise<MapPicture | null> {
   if (!map || !shapes) return null;
   const extra = path ? { path } : {};
@@ -224,8 +227,10 @@ export async function epiMapPicture(
   const { prov, metric, inFilter } = epiLayer(map, metricId, layer);
   if (!metric) return null;
   const groups = prov ? unitProvinces(shapes, prov.provinces) : null;
-  const fills = unitFills(shapes, groups, (i) => metricFill(metric, i, inFilter[i] ?? false));
-  const { svg, width, height } = mapSvg(shapes, fills, metricLegend(metric, inFilter.some((f) => !f)), !groups, path);
+  const key = styleKeyOf("epi", metric.kind);
+  const paint = mapPaint(key, styles?.[key], metric.values, inFilter, metric.kind === "percent");
+  const fills = unitFills(shapes, groups, (i) => metricFill(metric, i, inFilter[i] ?? false, paint));
+  const { svg, width, height } = mapSvg(shapes, fills, metricLegend(metric, inFilter.some((f) => !f), paint), !groups, path);
   return { metric: metric.id, ...(await svgToPng(svg, width, height)), layer: prov ? "province" : "commune", ...extra };
 }
 
@@ -236,12 +241,14 @@ export async function qualityMapPicture(
   fieldId: string,
   layer: MapLayer = "commune",
   path?: string,
+  styles?: MapStyles,
 ): Promise<MapPicture | null> {
   if (!map || !shapes) return null;
   const { prov, field, inFilter } = qualityLayer(map, fieldId, layer, true);
   if (!field) return null;
   const groups = prov ? unitProvinces(shapes, prov.provinces) : null;
-  const fills = unitFills(shapes, groups, (i) => qualityFill(field, i, inFilter[i] ?? false));
-  const { svg, width, height } = mapSvg(shapes, fills, qualityLegend(inFilter.some((f) => !f)), !groups, path);
+  const paint = mapPaint("quality", styles?.quality, field.values, inFilter, true);
+  const fills = unitFills(shapes, groups, (i) => qualityFill(field, i, inFilter[i] ?? false, paint));
+  const { svg, width, height } = mapSvg(shapes, fills, qualityLegend(inFilter.some((f) => !f), paint), !groups, path);
   return { metric: field.id, ...(await svgToPng(svg, width, height)), layer: prov ? "province" : "commune", ...(path ? { path } : {}) };
 }

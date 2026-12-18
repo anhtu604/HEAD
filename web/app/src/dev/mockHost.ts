@@ -10,6 +10,7 @@ import { createMockDedup } from "./mockDedup";
 import { checkHmedPictures, mockHmed } from "./mockHmed";
 import type { HmedQuery } from "../work/hmed";
 import { mockIssues } from "./mockIssues";
+import { MAP_STYLE_KEYS, mapStylePref, styleError, type MapStyle } from "../work/mapStyle";
 import { mockCascade, mockLink, mockLinkRows } from "./mockLink";
 import { LINK_EXPORTS, type LinkExportKind } from "../work/link";
 import { checkMapPictures, mockExport, mockReports, mockTt07 } from "./mockReports";
@@ -353,6 +354,20 @@ export function mockTransport(): Transport {
       const key = String(p.key);
       if (key === "ui.chartLabels" && p.value !== "on" && p.value !== "off") {
         throw new SessionError("invalid_params", `Giá trị không hợp lệ cho ${key}.`);
+      }
+      // Màu, thang của bản đồ (D11): chuỗi JSON, kiểm như C# (MapStyles.Normalize); lưu và trả về đối tượng.
+      const styleKey = MAP_STYLE_KEYS.find((k) => mapStylePref(k) === key);
+      if (styleKey) {
+        let style: MapStyle;
+        try {
+          style = JSON.parse(String(p.value)) as MapStyle;
+        } catch {
+          throw new SessionError("invalid_params", `Giá trị không hợp lệ cho ${key}.`);
+        }
+        const error = style && Array.isArray(style.thresholds) ? styleError(styleKey, style) : "Giá trị không hợp lệ.";
+        if (error) throw new SessionError("invalid_params", error);
+        prefs.set(key, { palette: style.palette, method: style.method, levels: style.levels, thresholds: style.thresholds });
+        return null;
       }
       prefs.set(key, p.value);
       return null;

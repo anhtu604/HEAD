@@ -36,6 +36,7 @@ import { useCascade, useLink } from "../work/useLink";
 import { DEFAULT_MAP_CHOICE, type MapChoice } from "../work/mapPicture";
 import { drillCrumbs, drillPath, drillRoot, drillSteps, drillTier, type DrillStep } from "../work/mapDrill";
 import type { MapDrill } from "../screens/analysis/MapCards";
+import { useMapStyles } from "../work/useMapStyles";
 import type { MapLayer } from "../work/communeMap";
 import { AccountMenu, type AccountAction } from "./AccountMenu";
 import { Settings, type SettingsRequest } from "./Settings";
@@ -248,11 +249,14 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
     () => (drillTier(tier.id) ? { root: drillRoot(tier.id, tier.areaLabel), steps: drillList, setSteps: setDrillList } : undefined),
     [tier.id, tier.areaLabel, drillList],
   );
+  // Màu, thang của bản đồ theo tài khoản (D11).
+  const mapStyles = useMapStyles(bridge);
   const reportMapChoice = useMemo<MapChoice>(() => {
     const provinces = analysis.result?.map.epi?.provinces;
-    if (!drill || !provinces) return mapChoice;
-    return { ...mapChoice, path: drillPath(drillCrumbs(drill.root, drillSteps(drill.steps, analysis.query.filter, provinces))) };
-  }, [drill, mapChoice, analysis.result, analysis.query.filter]);
+    const styled = { ...mapChoice, styles: mapStyles.styles };
+    if (!drill || !provinces) return styled;
+    return { ...styled, path: drillPath(drillCrumbs(drill.root, drillSteps(drill.steps, analysis.query.filter, provinces))) };
+  }, [drill, mapChoice, analysis.result, analysis.query.filter, mapStyles.styles]);
   const setMapLayer = useCallback(
     (layer: MapLayer) => {
       setMapChoice((c) => ({ ...c, layer }));
@@ -524,6 +528,8 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   layer={mapChoice.layer}
                   onLayer={setMapLayer}
                   drill={drill}
+                  styles={mapStyles.styles}
+                  onStyle={mapStyles.set}
                 />
               ) : screen === "issues" ? (
                 <Issues bridge={bridge} tier={tier} query={analysis.query} onPhcrChanged={analysis.refresh} />
@@ -542,6 +548,8 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                   layer={mapChoice.layer}
                   onLayer={setMapLayer}
                   drill={drill}
+                  styles={mapStyles.styles}
+                  onStyle={mapStyles.set}
                 />
               )
             ) : null}

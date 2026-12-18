@@ -10,6 +10,7 @@ import { Meter, Ring } from "../../ui/charts";
 import { Card, Segmented } from "../../ui/controls";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
 import { percent, setFilter, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
+import type { MapStyle, MapStyleKey, MapStyles } from "../../work/mapStyle";
 import { DEFAULT_MAP_LAYER, toggleCommune, type MapLayer } from "../../work/communeMap";
 import { qualityTint, sitePivot, xnnmSteps } from "../../work/quality";
 import { canListRecords } from "../../work/records";
@@ -57,9 +58,12 @@ type Props = {
   onLayer?: (layer: MapLayer) => void;
   /** Tầng của bản đồ ở tuyến Trung ương, Viện (giữ ở AppShell, D10). */
   drill?: MapDrill | undefined;
+  /** Màu, thang của bản đồ theo tài khoản (giữ ở AppShell, D11). */
+  styles?: MapStyles | undefined;
+  onStyle?: ((key: MapStyleKey, style: MapStyle) => void) | undefined;
 };
 
-export function Quality({ bridge, result, tier, query, update, refresh, mapField, onMapField, layer = DEFAULT_MAP_LAYER, onLayer = () => {}, drill }: Props) {
+export function Quality({ bridge, result, tier, query, update, refresh, mapField, onMapField, layer = DEFAULT_MAP_LAYER, onLayer = () => {}, drill, styles, onStyle }: Props) {
   const q = result.quality;
   const chartExport = useChartExport(bridge);
   const excel = (id: ChartExportId) => (
@@ -216,6 +220,8 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
           layer={layer}
           onLayer={onLayer}
           drill={drill}
+          styles={styles}
+          onStyle={onStyle}
         />
         <CommunesCard
           result={result}

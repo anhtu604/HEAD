@@ -28,6 +28,7 @@ import type { ChartExportId } from "../../work/reports";
 import { ChartExcelButton, ChartExportToast, useChartExport } from "./ChartExcelButton";
 import { CompareCard } from "./CompareCard";
 import { EpiMapCard, EpiMapTopCard, type MapDrill } from "./MapCards";
+import type { MapStyle, MapStyleKey, MapStyles } from "../../work/mapStyle";
 import { DEFAULT_MAP_LAYER, type MapLayer } from "../../work/communeMap";
 
 type Props = {
@@ -49,6 +50,9 @@ type Props = {
   onLayer?: (layer: MapLayer) => void;
   /** Tầng của bản đồ ở tuyến Trung ương, Viện (giữ ở AppShell, D10). */
   drill?: MapDrill | undefined;
+  /** Màu, thang của bản đồ theo tài khoản (giữ ở AppShell, D11). */
+  styles?: MapStyles | undefined;
+  onStyle?: ((key: MapStyleKey, style: MapStyle) => void) | undefined;
 };
 
 const COL7 = "min-[1180px]:col-span-7";
@@ -127,6 +131,8 @@ export function Epidemic({
   layer = DEFAULT_MAP_LAYER,
   onLayer = () => {},
   drill,
+  styles,
+  onStyle,
 }: Props) {
   const e = result.epi;
   const av = e.availability;
@@ -268,6 +274,8 @@ export function Epidemic({
           layer={layer}
           onLayer={onLayer}
           drill={drill}
+          styles={styles}
+          onStyle={onStyle}
           className={COL7}
         />
         {xa ? (

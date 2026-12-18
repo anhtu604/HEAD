@@ -777,6 +777,20 @@ Kiểm thử: `tests/Head.App.Tests/LinkBridgeTests.cs` nạp các tệp HIV INF
 Tập tỉnh của tệp Excel biểu đồ giữ như HEAD 1.0 (chỉ tỉnh có hồ sơ, `DrawsAllProvinces`), kể cả khi bản đồ trên màn ở tuyến Trung ương vẽ đủ 34 tỉnh: bảng lớp tỉnh của tệp chỉ có các tỉnh có hồ sơ. Câu hỏi mở cho chủ dự án (báo cáo đợt 4).
 
 Kiểm thử: `web/app/src/work/mapDrill.test.ts` (tuyến có tầng, khớp và bỏ tầng khi bộ lọc đổi, lên một tầng trả lại bộ lọc cũ), `AnalysisBridgeTests.D10_map_sheet_follows_layer_and_level_being_viewed` (lớp tỉnh theo tỉnh, lớp xã theo xã kèm tầng, bản cũ không đổi, PHCR luôn theo xã, tham số sai bị từ chối).
+
+### 12.17. Bản đồ: tự chỉnh màu và thang đo (D11, 2.0.3, 18/12/2026)
+
+Viên "Màu, thang" cạnh viên Chỉ số của bản đồ dịch tễ và bản đồ chất lượng mở khung chỉnh: bảng màu (4 bảng mỗi bản đồ), cách chia thang (Mặc định, Chia đều, Phân vị, Tự nhập), số mức 4–7, các ngưỡng khi tự nhập; nút "Mặc định" trả về màu và thang như trước. Chế độ Cảnh báo dịch (PHCR) không có viên này: màu đỏ, vàng, xám mang nghĩa nghiệp vụ.
+
+| Phần | Tệp | Ghi chú |
+|---|---|---|
+| Kiểu và thang | `web/app/src/work/mapStyle.ts`, `communeMap.ts` (`mapPaint`, `metricFill`, `qualityFill`, `metricLegend`, `qualityLegend`) | Ba kiểu riêng: bản đồ dịch tễ chỉ số đếm ca (`epiCount`), chỉ số tỷ lệ (`epiPercent`), bản đồ chất lượng (`quality`). Kiểu mặc định (cách chia Mặc định, bảng màu đầu) giữ đúng biến màu và thang như HEAD 1.0; kiểu khác là `LECH-37`. Cách chia Mặc định với bảng màu khác: giữ thang 5 mức, đổi màu. Chia đều: tỷ lệ chia 0–100%, đếm ca chia 0 tới số lớn nhất đang vẽ. Phân vị: ngưỡng tại các phân vị của giá trị đang vẽ (trong bộ lọc; đếm ca bỏ số 0 vì 0 ca có màu riêng); ngưỡng trùng được gộp nên có thể ít mức hơn. Tự nhập: ngưỡng dưới của mức 2 trở đi. Nhãn chú giải "<a", "a–<b", "≥c" |
+| Bảng màu | `mapStyle.ts` (`PALETTES`) | Xanh dương, Xanh lá, Cam đỏ, Tím (theo ColorBrewer Blues, Greens, OrRd, Purples), Xanh – vàng – đỏ (mặc định của bản đồ chất lượng). Mã màu cố định, dùng chung cho giao diện sáng, tối và ảnh xuất. Phép thử kiểm: độ sáng giảm dần, hai mức kề nhau có tỷ lệ tương phản ≥ 1,15, mức đậm nhất ≥ 4,5 với nền trắng, ở mọi số mức 4–7 |
+| Lưu theo tài khoản | `SessionBridge.cs`, `MapStyles.cs`, `work/useMapStyles.ts` | `prefs.set` khóa `ui.mapStyle.epiCount`, `ui.mapStyle.epiPercent`, `ui.mapStyle.quality` với chuỗi JSON `{ palette, method, levels, thresholds }`, lưu trong CSDL mã hóa của tài khoản. C# kiểm cùng quy tắc với giao diện (`styleError`): bảng màu của bản đồ, cách chia, số mức 4–7; tự nhập thì đủ số mức − 1 ngưỡng không âm (tỷ lệ không quá 100), **tăng dần**; sai thì `invalid_params` kèm lý do |
+| Giao diện | `screens/analysis/MapStylePanel.tsx`, `MapCards.tsx` | Khung chỉnh báo lỗi ngay khi ngưỡng không tăng dần và tắt nút "Áp dụng" |
+| Ảnh xuất | `work/mapPicture.ts` | Ảnh bản đồ (Excel biểu đồ, trình chiếu, màn Báo cáo) vẽ màu và chú giải theo kiểu đã chọn |
+
+Kiểm thử: `web/app/src/work/mapStyle.test.ts` (ngưỡng không tăng dần bị từ chối ở giao diện và máy chủ giả, bảng màu đọc được, chia đều, phân vị, tự nhập, màu và chú giải theo kiểu, mặc định không đổi), `SessionPreferenceTests.D11_*` (lưu theo tài khoản; 12 trường hợp sai bị từ chối, trong đó ngưỡng không tăng dần).
 ---
 
 ## 13. Xuất tệp (Head.Export)
@@ -1302,6 +1316,7 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-34 | Thẻ Chuỗi 95-95-95 ở Tình hình dịch cho Tỉnh, Viện và TW dùng HIV INFO sau gộp trùng, bộ lọc chung và ngày chốt. Số ước tính nhập tay lưu riêng theo địa bàn trong `plhiv.estimates`. Tệp Excel chỉ có số tổng hợp. | HEAD 1.0 chỉ có chuỗi ở Ghép nối. |
 | LECH-35 | Kỳ trong một năm ở cả hai chế độ so sánh hiển thị miền chồng theo tháng cho năm biểu đồ ca mới và tử vong theo tuổi. Ca tử vong thiếu ngày được ghi chú riêng. Ẩn xu hướng năm trùng biểu đồ tháng, xếp hạng xã bằng cột ngang. Áp dụng trên màn hình, Excel, PowerPoint và HTML nhúng. | HEAD 1.0 vẫn vẽ theo năm khi kỳ chỉ có một năm. |
 | LECH-36 | Trang bản đồ của tệp Excel biểu đồ theo lớp và tầng đang xem (D10, 2.0.3): ảnh gửi kèm lớp tỉnh thì bảng một dòng mỗi Tỉnh/TP (tính theo Tỉnh/TP của hồ sơ, gồm hồ sơ chưa ghép được xã) thay vì một dòng mỗi xã; dòng ghi chú bắt đầu bằng "Tầng: Toàn quốc › …" ở tuyến Trung ương, Viện. Lớp xã, chế độ PHCR và bản gửi không có hai trường này giữ như HEAD 1.0 | `chartExcelMap` (luôn theo xã; HEAD 1.0 không có lớp tỉnh, tầng) |
+| LECH-37 | Người dùng tự chọn bảng màu, cách chia thang (chia đều, phân vị, tự nhập) và số mức 4–7 cho bản đồ dịch tễ và bản đồ chất lượng (D11, 2.0.3), lưu theo tài khoản; màn hình, chú giải và ảnh xuất vẽ theo lựa chọn. Kiểu mặc định và chế độ PHCR giữ màu, thang như HEAD 1.0 | `communeMap` (màu và thang cố định) |
 
 ### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp và chuẩn hóa bản ghi
 
