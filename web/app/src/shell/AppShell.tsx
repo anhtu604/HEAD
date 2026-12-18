@@ -159,8 +159,10 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   const current = items.find((i) => i.id === chosen) ?? items[0]!;
   const screen = current.id;
   const badge = tierBadge(tier);
-  const activeId = data.datasets.find((d) => d.kind === "hivinfo" && d.active)?.id ?? null;
-  const analysis = useAnalysis(bridge, activeId);
+  const activeHiv = data.datasets.find((d) => d.kind === "hivinfo" && d.active);
+  const activeId = activeHiv?.id ?? null;
+  const columnRevision = activeHiv?.columnRevision;
+  const analysis = useAnalysis(bridge, activeId, columnRevision);
   // Tập tệp HMED đang dùng: đổi tệp thì phân tích lại từ đầu. Chỉ chạy khi đang mở màn Phân tích HMED.
   const hmedFiles = data.datasets
     .filter((d) => d.kind === "hmed" && d.active)
@@ -172,7 +174,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   // của HIV INFO là ngày chốt đang chọn ở các màn phân tích (như HEAD 1.0).
   const a6List = data.datasets.filter((d) => d.kind === "a6" && d.active);
   const linkScreen = screen === "link" || screen === "a6";
-  const linkKey = [activeId, hmedFiles, a6List.map((d) => d.id).sort((a, b) => a - b).join(","), tier.id, tier.areaLabel].join("|");
+  const linkKey = [activeId, columnRevision, hmedFiles, a6List.map((d) => d.id).sort((a, b) => a - b).join(","), tier.id, tier.areaLabel].join("|");
   const dataCutoff = analysis.query.cutoff ?? "";
   const link = useLink(bridge, linkKey, linkScreen && activeId !== null, dataCutoff);
   const cascade = useCascade(bridge, screen === "link" ? link.result : null, link.query, dataCutoff);
@@ -251,7 +253,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   }, [bridge]);
   // Tầng của bản đồ ở tuyến Trung ương, Viện (D10): giữ ở đây nên còn khi đổi màn; đổi tệp hoặc tuyến thì về gốc.
   const [drillList, setDrillList] = useState<DrillStep[]>([]);
-  useEffect(() => setDrillList([]), [activeId, tier.id, tier.areaLabel]);
+  useEffect(() => setDrillList([]), [activeId, columnRevision, tier.id, tier.areaLabel]);
   const drill = useMemo<MapDrill | undefined>(
     () => (drillTier(tier.id) ? { root: drillRoot(tier.id, tier.areaLabel), steps: drillList, setSteps: setDrillList } : undefined),
     [tier.id, tier.areaLabel, drillList],

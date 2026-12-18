@@ -485,6 +485,7 @@ internal static class SessionCoordinator
         AnalysisBridge analysis)
     {
         scope.EnsureValid(token);
+        work.ClearPending(token);
         var paths = pickFiles();
         scope.EnsureValid(token);
 
@@ -519,20 +520,7 @@ internal static class SessionCoordinator
             };
         }
 
-        var hivPlan = work.PrepareImport(kind, paths[0]);
-        scope.EnsureValid(token);
-        return () =>
-        {
-            scope.EnsureValid(token);
-            analysis.Forget();
-            var result = work.CommitImport(hivPlan);
-            if (result["dataset"]?["id"]?.GetValue<long>() is { } datasetId)
-            {
-                analysis.Adopt(token, datasetId, hivPlan.CurrentYear, hivPlan.Intake);
-            }
-
-            return result;
-        };
+        return work.BeginHivImport(token, paths[0], analysis);
     }
 
     private static void TryDeleteFile(string path)

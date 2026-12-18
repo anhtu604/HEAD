@@ -27,6 +27,8 @@ public sealed class DatabaseReader : IDisposable
     public bool IsRevoked => revoked.IsCancellationRequested;
 
     /// <summary>Kho bộ dữ liệu trên kết nối đọc này (chỉ dùng các hàm đọc).</summary>
+    public SettingsStore Settings => new(connection ?? throw new ObjectDisposedException(nameof(DatabaseReader)));
+
     public DatasetStore Datasets => new(connection ?? throw new ObjectDisposedException(nameof(DatabaseReader)));
 
     /// <summary>Gọi từ luồng khác: báo dừng và ngắt câu lệnh đang chạy. An toàn khi gọi nhiều lần, kể cả khi đã đóng.</summary>

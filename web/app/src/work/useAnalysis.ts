@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Bridge } from "../bridge";
 import { emptyQuery, type AnalysisQuery, type AnalysisResult } from "./analysis";
 
-export function useAnalysis(bridge: Bridge, datasetId: number | null) {
+export function useAnalysis(bridge: Bridge, datasetId: number | null, columnRevision?: string) {
   const [query, setQuery] = useState<AnalysisQuery>(emptyQuery);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -16,7 +16,7 @@ export function useAnalysis(bridge: Bridge, datasetId: number | null) {
   useEffect(() => {
     setQuery(emptyQuery());
     setResult(null);
-  }, [datasetId]);
+  }, [datasetId, columnRevision]);
 
   useEffect(() => {
     if (datasetId === null) return;
@@ -27,7 +27,7 @@ export function useAnalysis(bridge: Bridge, datasetId: number | null) {
       if (mine === seq.current) run(mine);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [bridge, datasetId, query, nonce]);
+  }, [bridge, datasetId, columnRevision, query, nonce]);
 
   function run(mine: number) {
     bridge

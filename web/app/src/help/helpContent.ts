@@ -103,6 +103,14 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
   },
   {
+    id: "ghep-cot",
+    title: "Ghép cột HIV INFO",
+    blocks: [
+      { p: "Khi tệp HIV INFO thiếu cột bắt buộc, chọn cột tương ứng ở khung Ghép cột. Gợi ý chỉ hiển thị số ô có giá trị và tỷ lệ khớp. Nếu tệp không có Ngày XNKĐ, có thể nạp tiếp và để trống các chỉ số dùng ngày này." },
+      { p: "Chọn lưu để HEAD dùng lại cách ghép cho tệp có cùng bộ tiêu đề. Mở Cách nhận cột ở Nguồn dữ liệu để sửa bộ đang dùng, hoặc xóa cách ghép dùng lại tại Cài đặt." },
+    ],
+  },
+  {
     id: "bo-loc",
     title: "Bộ lọc chung và kỳ báo cáo",
     blocks: [

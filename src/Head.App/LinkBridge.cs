@@ -356,7 +356,7 @@ internal sealed partial class LinkBridge
         var defaultCutoff = maxVisitDate.Length > 0 ? maxVisitDate : dataCutoff;
         var cutoff = request.Cutoff ?? defaultCutoff;
         var key = string.Join(
-            "|", hivData.DatasetId, today.Year, merged?.Key ?? "", a6?.Key ?? "", cutoff, request.LocalProvince, dataCutoff, tierKey);
+            "|", hivData.DatasetId, hivData.Info.ColumnMap, today.Year, merged?.Key ?? "", a6?.Key ?? "", cutoff, request.LocalProvince, dataCutoff, tierKey);
         LinkSnapshot? hit = null;
         if (!scope.TryRunLocked(token, () =>
         {

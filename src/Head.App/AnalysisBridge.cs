@@ -281,13 +281,13 @@ internal sealed partial class AnalysisBridge
         {
             var current = loaded.ValueLocked;
             cached = current is { } l && l.DatasetId == info.Id && l.Year == today.Year && TierScope.Key(l.Tier) == TierScope.Key(tier)
-                && l.Stamp == dedup.Stamp ? l : null;
+                && l.Stamp == dedup.Stamp && l.Info.ColumnMap == info.ColumnMap ? l : null;
             if (cached is null)
             {
                 // Cùng bộ dữ liệu, khác tuyến: giữ kết quả nạp, chỉ tính lại phần theo tuyến. Kết quả nạp lúc nhập tệp không có
                 // quyết định gỡ trùng và không giữ ca phụ.
                 var a = adopted.ValueLocked;
-                reuse = current is { } same && same.DatasetId == info.Id && same.Year == today.Year && same.Stamp == dedup.Stamp ? same.Intake
+                reuse = current is { } same && same.DatasetId == info.Id && same.Year == today.Year && same.Stamp == dedup.Stamp && same.Info.ColumnMap == info.ColumnMap ? same.Intake
                     : a is { } ad && ad.DatasetId == info.Id && ad.Year == today.Year && dedup.Stamp.Length == 0 ? ad.Intake
                     : null;
             }
@@ -350,8 +350,10 @@ internal sealed partial class AnalysisBridge
     {
         try
         {
-            return CaseIntake.Prepare(
-                table, new IntakeOptions(ExportDate(info, today), today.Year, keepSecondary, Progress: stage, Decisions: decisions));
+            var manual = WorkBridge.StoredManual(info.ColumnMap);
+            return CaseIntake.Prepare(ManualColumns.Apply(table, manual),
+                new IntakeOptions(ExportDate(info, today), today.Year, keepSecondary, Progress: stage, Decisions: decisions,
+                    UseTableHeaders: manual.Count != 0));
         }
         catch (IntakeException ex)
         {

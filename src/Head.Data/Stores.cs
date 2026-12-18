@@ -36,6 +36,21 @@ public sealed class SettingsStore(SqliteConnection connection)
         command.ExecuteNonQuery();
     }
 
+    public IReadOnlyList<(string Key, string Value)> ListPrefix(string prefix)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT key, value FROM settings WHERE substr(key, 1, length($prefix)) = $prefix ORDER BY updated_at, key;";
+        command.Parameters.AddWithValue("$prefix", prefix);
+        using var reader = command.ExecuteReader();
+        var values = new List<(string, string)>();
+        while (reader.Read())
+        {
+            values.Add((reader.GetString(0), reader.GetString(1)));
+        }
+
+        return values;
+    }
+
     public void Remove(string key)
     {
         using var command = connection.CreateCommand();
@@ -152,6 +167,15 @@ public static class DatasetKinds
 /// </summary>
 public sealed class DatasetStore(SqliteConnection connection, DatabaseReaders? readers = null)
 {
+    public bool SetColumnMap(long id, string json)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE datasets SET column_map = $map WHERE id = $id AND kind = 'hivinfo' AND active = 1;";
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$map", json);
+        return command.ExecuteNonQuery() == 1;
+    }
+
     /// <summary>Băm SHA-256 (hex chữ thường) của nội dung tệp.</summary>
     public static string Hash(ReadOnlySpan<byte> content) => Convert.ToHexStringLower(SHA256.HashData(content));
 

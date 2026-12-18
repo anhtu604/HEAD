@@ -1,6 +1,6 @@
-# D13. Màn Ghép cột: đặc tả (chờ duyệt)
+# D13. Màn Ghép cột: đặc tả đã duyệt
 
-Phiên bản 2.0.3, đợt 4. Đây là đặc tả. Chưa viết mã. Mã chỉ bắt đầu sau khi đặc tả và các câu hỏi ở mục 8 được duyệt.
+Phiên bản 2.0.3. Đặc tả được duyệt ngày 18/12/2026.
 
 ## 1. Mục tiêu
 
@@ -119,12 +119,12 @@ Chi tiết:
 - **Oracle:** 15 oracle chạy như cũ, vì tệp đủ cột không đi qua bước ghép.
 - **Ảnh:** `docs/ke-hoach/2.0.3/anh/D13_ghep_cot.png` (dữ liệu giả).
 
-## 8. Câu hỏi cần duyệt
+## 8. Quyết định đã duyệt
 
-- **Q1. Ngày XNKĐ có thành cột bắt buộc không?** Hiện nay, thiếu cột này vẫn nạp được nhưng chỉ số trống. Phép thử nghiệm thu ngầm hiểu là không ghép thì không nạp được.
-  - Đề xuất: thiếu cột thì mở màn Ghép cột, nhưng vẫn cho "Nạp tiếp, không có cột này".
-  - Nếu duyệt, đây là một mã LECH mới, vì HEAD 1.0 nạp thẳng.
-- **Q2. Chỉ mở màn khi thiếu cột bắt buộc?** Đề xuất: đúng vậy. Cột lạ khác chỉ xem được qua liên kết "Cách nhận cột". Nếu muốn mở màn cả khi có cột lạ: mẫu query có nhiều cột HEAD không dùng, nên màn sẽ mở ở gần như mọi lần nạp.
-- **Q3. Cho ghép đè một cột HEAD đã nhận đúng không?** Ví dụ tệp có cả "Ngày XNKĐ" lẫn "Ngày XN khẳng định đầu tiên". Đề xuất: cho, ở chế độ xem và sửa.
-- **Q4. Lưu cách ghép theo tài khoản hay theo máy?** Đề xuất: theo tài khoản, giống D11.
-- **Q5. Mẫu query 76 cột hay 71 cột?** Việc D14 ghi 76 cột. Mã và tài liệu của nhánh này (KB-06) là 71 cột. Nếu đợt 3 (D05–D09, chưa có trên nhánh) đã thêm cột, danh sách trường của màn Ghép cột cần lấy theo bản đó.
+Ngày 18/12/2026.
+
+- **Q1. Ngày XNKĐ là cột bắt buộc.** Khi thiếu, mở màn Ghép cột. Nút “Nạp tiếp, không có cột này” gửi `allowMissingDx: true` để nạp như HEAD 1.0, để trống các chỉ số dùng Ngày XNKĐ. Ghi LECH-40.
+- **Q2. Chỉ mở màn khi thiếu cột bắt buộc.** Tệp có cột lạ nhưng đủ cột bắt buộc vẫn nạp bình thường. Liên kết “Cách nhận cột” mở bảng xem và sửa.
+- **Q3. Cho ghép đè cột HEAD đã nhận đúng.** Chỉ thực hiện ở chế độ xem và sửa. Trong bảng tạm, đổi tên cột gốc thành “‹tên› (gốc)”.
+- **Q4. Lưu cách ghép theo tài khoản.** Lưu trong CSDL mã hóa, cùng chỗ với `prefs` (D11). Không lưu vào tệp cấu hình của máy.
+- **Q5. Danh sách trường lấy theo mẫu query 76 cột.** Dùng mẫu D07 (`Query76ScreeningTests`), xếp `screeningFacility` và `screeningProvince` vào nhóm “Khác”.

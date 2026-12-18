@@ -452,6 +452,30 @@ internal sealed class BridgeHost(
             return;
         }
 
+        if (method == "data.importMapped")
+        {
+            ImportMapped(id, method, p);
+            return;
+        }
+
+        if (method == "data.columns")
+        {
+            Analyze(id, method, () => work.BeginColumns(p));
+            return;
+        }
+
+        if (method == "data.setColumns")
+        {
+            Respond(id, method, () =>
+            {
+                var result = work.Invoke(method, p);
+                analysis.Forget();
+                link.Forget();
+                return result;
+            });
+            return;
+        }
+
         if (UpdateBridge.BackgroundMethods.Contains(method))
         {
             UpdateBackground(id, method);
@@ -779,6 +803,56 @@ internal sealed class BridgeHost(
     /// <c>analysis.*</c>, <c>hmed.*</c>, <c>link.*</c>: đọc tuyến và dữ liệu đã lưu trên luồng giao diện (<paramref name="begin"/>), tính ở
     /// luồng nền, gửi kết quả trên luồng giao diện. Các lần gọi độc lập với nhau; giao diện chỉ dùng kết quả của lần gọi mới nhất.
     /// </summary>
+    private void ImportMapped(int id, string method, JsonNode? p)
+    {
+        SessionToken token;
+        try
+        {
+            token = scope.Capture();
+        }
+        catch (BridgeException ex)
+        {
+            Respond(id, method, () => throw ex);
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref importing, 1, 0) != 0)
+        {
+            Respond(id, method, () => throw new BridgeException("data.busy", "Đang nạp một tệp khác."));
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            Func<JsonNode?> finish;
+            try
+            {
+                finish = work.PrepareMapped(token, p, analysis);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                finish = () => throw ex;
+            }
+
+            try
+            {
+                window.Invoke(() =>
+                {
+                    Respond(id, method, finish);
+                    link.Forget();
+                });
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+            {
+                // Cửa sổ đang đóng.
+            }
+            finally
+            {
+                Volatile.Write(ref importing, 0);
+            }
+        });
+    }
+
     private void Analyze(int id, string method, Func<(SessionToken Token, Func<JsonNode?> Compute)> begin)
     {
         SessionToken token;
