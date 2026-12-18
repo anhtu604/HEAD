@@ -224,14 +224,18 @@ export function phcrFill(phcr: EpiMapPhcr, i: number, inFilter: boolean): string
 }
 
 /** Chú giải chế độ Cảnh báo dịch (PHCR) trên bản đồ dịch tễ. */
-export function phcrLegend(phcr: EpiMapPhcr, outside: boolean): LegendItem[] {
+export function phcrLegend(phcr: EpiMapPhcr, inFilter: readonly boolean[]): LegendItem[] {
   const k = Number.isInteger(phcr.excessOverMean) ? String(phcr.excessOverMean) : decimal(phcr.excessOverMean).replace(/,?0+$/, "");
   const items: LegendItem[] = [
     { fill: ALERT_COLORS.red, label: `Đỏ: X > μ+2σ & X > μ+${k}` },
     { fill: ALERT_COLORS.yellow, label: "Vàng: tháng T ≥ ngưỡng tỉnh" },
     { fill: ALERT_COLORS.ok, label: "Không vượt ngưỡng" },
   ];
-  if (!phcr.hasSufficientBaseline) items.push({ fill: ALERT_COLORS.noBase, label: "Không đủ 48 tháng nền" });
+  const hasNoBase = !phcr.hasSufficientBaseline || inFilter.some((f, i) => f && phcr.units[i]?.level === "noBase");
+  const hasNoData = inFilter.some((f, i) => f && phcrFill(phcr, i, true) === NO_DATA);
+  const outside = inFilter.some((f) => !f);
+  if (hasNoBase) items.push({ fill: ALERT_COLORS.noBase, label: "Không đủ 48 tháng nền" });
+  if (hasNoData) items.push({ fill: NO_DATA, label: "Không có dữ liệu" });
   if (outside) items.push({ fill: HATCH, label: "Ngoài bộ lọc địa bàn", pattern: true });
   return items;
 }

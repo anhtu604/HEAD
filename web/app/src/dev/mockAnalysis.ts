@@ -459,12 +459,14 @@ function mockMap(province: string, k: number, communeKeys: string[] | undefined,
   const excessOverMean = phcr?.minExcess ?? 2;
   const sdLabel = phcr?.sdMode === "population" ? "SD tổng thể (n)" : "SD mẫu (n−1)";
   const hasSufficientBaseline = cutoff >= "2024-01-01";
+  const phcrNoBaseDemo = typeof location !== "undefined" && new URLSearchParams(location.search).get("phcrNoBase") === "1";
   const provKey = province.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/^(?:tinh|thanh pho|tp\.?)\s+/, "").trim();
   const minMonthly = phcr?.minMonthlyByProvince && provKey in phcr.minMonthlyByProvince ? (phcr.minMonthlyByProvince[provKey] ?? null) : 3;
 
   const units = COMMUNES.map((_, idx) => {
     const isRed = hasSufficientBaseline && idx === 0;
     const isYellow = !isRed && minMonthly !== null && idx === 2;
+    const isNoBase = !hasSufficientBaseline || (phcrNoBaseDemo && (idx === 4 || idx === 9));
     const a = isRed ? 5 : isYellow ? 3 : Math.max(1, Math.round(ALIVE[idx]! * 0.03 * k));
     const b = isRed ? 6 : isYellow ? 4 : Math.max(1, Math.round(ALIVE[idx]! * 0.032 * k));
     const c = isRed ? 8 : isYellow ? 3 : Math.max(1, Math.round(ALIVE[idx]! * 0.034 * k));
@@ -475,14 +477,14 @@ function mockMap(province: string, k: number, communeKeys: string[] | undefined,
     const meanPlusK = mean + excessOverMean;
     const x = isRed ? 14 : isYellow ? 5 : Math.round(mean);
     const monthT = isRed ? 2 : isYellow ? Math.max(3, minMonthly ?? 3) : 1;
-    const level: "red" | "yellow" | "ok" | "noBase" = isRed ? "red" : isYellow ? "yellow" : hasSufficientBaseline ? "ok" : "noBase";
+    const level: "red" | "yellow" | "ok" | "noBase" = isRed ? "red" : isYellow ? "yellow" : isNoBase ? "noBase" : "ok";
     const criteriaStatus = isRed
       ? `Chính`
       : isYellow
         ? `Bổ sung`
-        : hasSufficientBaseline
-          ? "Không"
-          : `Không đủ nền`;
+        : isNoBase
+          ? `Không đủ nền`
+          : "Không";
     return {
       level,
       a,

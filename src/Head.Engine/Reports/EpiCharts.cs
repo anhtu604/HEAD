@@ -43,6 +43,9 @@ public static partial class EpiCharts
     public const string QualityChartId = "qualityRecentChart";
     public const string EpiMapId = "mapSvg";
     public const string QualityMapId = "qmapSvg";
+    public const string NewSexPeriodId = "newSexPeriod";
+    public const string NewAgePeriodId = "newAgePeriod";
+    public const string NewRoutePeriodId = "newRoutePeriod";
 
     /// <summary><c>Yn</c>: các nhóm biểu đồ của tab Tình hình dịch theo thứ tự hiển thị.</summary>
     public static readonly IReadOnlyList<(string Group, string[] Ids)> Groups =
@@ -60,6 +63,10 @@ public static partial class EpiCharts
     /// <summary>Tập 24 mã <c>only</c> hợp lệ của <c>analysis.exportCharts</c> (22 biểu đồ và 2 bản đồ).</summary>
     public static readonly IReadOnlySet<string> ValidExportIds =
         new HashSet<string>(ValidChartIds.Concat([EpiMapId, QualityMapId]), StringComparer.Ordinal);
+
+    /// <summary>Ba mã xuất riêng cho 3 thẻ "Ca mới phát hiện" ở chế độ "Trong kỳ" (tách riêng khỏi <see cref="ValidExportIds"/>).</summary>
+    public static readonly IReadOnlySet<string> PeriodCardIds =
+        new HashSet<string>([NewSexPeriodId, NewAgePeriodId, NewRoutePeriodId], StringComparer.Ordinal);
 
     /// <summary><c>O</c> (giao diện sáng).</summary>
     private static class O

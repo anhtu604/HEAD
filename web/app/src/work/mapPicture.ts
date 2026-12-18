@@ -186,7 +186,7 @@ export async function epiMapPicture(map: EpiMap | null, shapes: MapShapes | null
   if (!map || !shapes) return null;
   if (metricId === PHCR_METRIC_ID && map.phcr) {
     const fills = map.inFilter.map((f, i) => phcrFill(map.phcr!, i, f));
-    const { svg, width, height } = mapSvg(shapes, fills, phcrLegend(map.phcr, map.inFilter.some((f) => !f)));
+    const { svg, width, height } = mapSvg(shapes, fills, phcrLegend(map.phcr, map.inFilter));
     return { metric: PHCR_METRIC_ID, ...(await svgToPng(svg, width, height)) };
   }
   const metric = map.metrics.find((m) => m.id === metricId) ?? map.metrics[0];

@@ -89,7 +89,7 @@ describe("bản đồ theo xã", () => {
     expect(phcrFill(phcr, 3, true)).toBe("var(--color-map-alert-nobase)");
     expect(phcrFill(phcr, 2, false)).toBe(HATCH);
 
-    expect(phcrLegend(phcr, true).map((l) => l.label)).toEqual([
+    expect(phcrLegend(phcr, [true, true, true, false]).map((l) => l.label)).toEqual([
       "Đỏ: X > μ+2σ & X > μ+2",
       "Vàng: tháng T ≥ ngưỡng tỉnh",
       "Không vượt ngưỡng",
@@ -103,5 +103,142 @@ describe("bản đồ theo xã", () => {
     expect(l1).toContain("X=8 ca");
     expect(l1).toContain("A/B/C=1/1/1");
     expect(l2).toContain("tháng 11/2026=2 ca (≥3)");
+  });
+
+  it("C14b: tỉnh đủ nền có xã noBase trong bộ lọc thì hiện chú giải Không đủ 48 tháng nền (ngoài bộ lọc thì không hiện)", () => {
+    const unit = (level: "red" | "yellow" | "ok" | "noBase") => ({
+      level,
+      a: 1,
+      b: 1,
+      c: 1,
+      x: 1,
+      mean: 1,
+      sd: 0,
+      threshold: 1,
+      meanPlusK: 3,
+      excess: 0,
+      monthT: 1,
+      minMonthly: 3,
+      primaryMet: level === "red",
+      supplementMet: level === "yellow",
+      criteriaStatus: level === "noBase" ? "Không đủ nền" : "Không",
+    });
+    const phcr: EpiMapPhcr = {
+      evalMonth: "11/2026",
+      evalYm: "2026-11",
+      windowAStart: "12/2022",
+      sdLabel: "SD mẫu (n−1)",
+      excessOverMean: 2,
+      hasSufficientBaseline: true,
+      baselineMessage: "",
+      red: 1,
+      yellow: 0,
+      units: [unit("red"), unit("ok"), unit("noBase")],
+    };
+
+    const withNoBaseInFilter = phcrLegend(phcr, [true, true, true]);
+    expect(withNoBaseInFilter.map((l) => l.label)).toEqual([
+      "Đỏ: X > μ+2σ & X > μ+2",
+      "Vàng: tháng T ≥ ngưỡng tỉnh",
+      "Không vượt ngưỡng",
+      "Không đủ 48 tháng nền",
+    ]);
+    expect(withNoBaseInFilter[3]!.fill).toBe("var(--color-map-alert-nobase)");
+
+    // Xã noBase nằm ngoài bộ lọc địa bàn -> không hiện "Không đủ 48 tháng nền", chỉ hiện "Ngoài bộ lọc địa bàn".
+    const noBaseOutsideFilter = phcrLegend(phcr, [true, true, false]);
+    expect(noBaseOutsideFilter.map((l) => l.label)).toEqual([
+      "Đỏ: X > μ+2σ & X > μ+2",
+      "Vàng: tháng T ≥ ngưỡng tỉnh",
+      "Không vượt ngưỡng",
+      "Ngoài bộ lọc địa bàn",
+    ]);
+  });
+
+  it("C14b: có xã trong bộ lọc rơi vào NO_DATA thì hiện chú giải Không có dữ liệu", () => {
+    const unit = (level: "red" | "yellow" | "ok" | "noBase") => ({
+      level,
+      a: 1,
+      b: 1,
+      c: 1,
+      x: 1,
+      mean: 1,
+      sd: 0,
+      threshold: 1,
+      meanPlusK: 3,
+      excess: 0,
+      monthT: 1,
+      minMonthly: 3,
+      primaryMet: level === "red",
+      supplementMet: level === "yellow",
+      criteriaStatus: "Không",
+    });
+    const phcr: EpiMapPhcr = {
+      evalMonth: "11/2026",
+      evalYm: "2026-11",
+      windowAStart: "12/2022",
+      sdLabel: "SD mẫu (n−1)",
+      excessOverMean: 2,
+      hasSufficientBaseline: true,
+      baselineMessage: "",
+      red: 0,
+      yellow: 0,
+      // Chỉ có 2 xã trong units; xã thứ 3 (index 2) không có bản ghi PHCR -> phcrFill trả NO_DATA.
+      units: [unit("ok"), unit("yellow")],
+    };
+
+    expect(phcrFill(phcr, 2, true)).toBe(NO_DATA);
+    const legend = phcrLegend(phcr, [true, true, true]);
+    expect(legend.map((l) => l.label)).toEqual([
+      "Đỏ: X > μ+2σ & X > μ+2",
+      "Vàng: tháng T ≥ ngưỡng tỉnh",
+      "Không vượt ngưỡng",
+      "Không có dữ liệu",
+    ]);
+    expect(legend[3]!.fill).toBe(NO_DATA);
+
+    // Nếu xã thiếu dữ liệu nằm ngoài bộ lọc -> không hiện "Không có dữ liệu".
+    expect(phcrLegend(phcr, [true, true, false]).map((l) => l.label)).not.toContain("Không có dữ liệu");
+  });
+
+  it("C14b: tỉnh đủ nền và mọi xã trong bộ lọc đều đủ dữ liệu thì không hiện 2 mục xám", () => {
+    const unit = (level: "red" | "yellow" | "ok") => ({
+      level,
+      a: 2,
+      b: 2,
+      c: 2,
+      x: 2,
+      mean: 2,
+      sd: 0,
+      threshold: 2,
+      meanPlusK: 4,
+      excess: 0,
+      monthT: 1,
+      minMonthly: 3,
+      primaryMet: level === "red",
+      supplementMet: level === "yellow",
+      criteriaStatus: "Không",
+    });
+    const phcr: EpiMapPhcr = {
+      evalMonth: "11/2026",
+      evalYm: "2026-11",
+      windowAStart: "12/2022",
+      sdLabel: "SD mẫu (n−1)",
+      excessOverMean: 2,
+      hasSufficientBaseline: true,
+      baselineMessage: "",
+      red: 1,
+      yellow: 1,
+      units: [unit("red"), unit("yellow"), unit("ok")],
+    };
+
+    const labels = phcrLegend(phcr, [true, true, true]).map((l) => l.label);
+    expect(labels).toEqual([
+      "Đỏ: X > μ+2σ & X > μ+2",
+      "Vàng: tháng T ≥ ngưỡng tỉnh",
+      "Không vượt ngưỡng",
+    ]);
+    expect(labels).not.toContain("Không đủ 48 tháng nền");
+    expect(labels).not.toContain("Không có dữ liệu");
   });
 });

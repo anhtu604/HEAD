@@ -210,12 +210,12 @@ internal sealed partial class AnalysisBridge
             }
         }
 
-        // Biểu đồ Excel: tùy chọn only lọc đúng 1 biểu đồ (22 mã) hoặc 1 bản đồ (mapSvg / qmapSvg).
+        // Biểu đồ Excel: tùy chọn only lọc đúng 1 biểu đồ (22 mã), 1 bản đồ (mapSvg / qmapSvg) hoặc 1 trong 3 thẻ chế độ "Trong kỳ".
         string? onlyChart = null;
         if (method == "analysis.exportCharts" && p?["only"] is { } onlyNode)
         {
             onlyChart = onlyNode is JsonValue ov && ov.TryGetValue<string>(out var onlyId)
-                && EpiCharts.ValidExportIds.Contains(onlyId)
+                && (EpiCharts.ValidExportIds.Contains(onlyId) || EpiCharts.PeriodCardIds.Contains(onlyId))
                 ? onlyId
                 : throw new BridgeException("invalid_params", "Mã biểu đồ không hợp lệ.");
         }

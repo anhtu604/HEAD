@@ -1882,4 +1882,242 @@ public sealed class AnalysisBridgeTests : IDisposable
             BridgeHost.AppCopyright);
         Assert.Equal("Vương Đình Anh Tú", BridgeHost.AppAuthors);
     }
+
+    [Fact]
+    public void C14_ExportCharts_PeriodCards_MatchEpiAggregator_ExportAllRoutes_And_ReflectFilters()
+    {
+        // Giữ nguyên tập 22 biểu đồ và 24 mã xuất cũ của C09; 3 mã thẻ "Trong kỳ" nằm riêng ở PeriodCardIds.
+        Assert.Equal(22, Head.Engine.Reports.EpiCharts.ValidChartIds.Count);
+        Assert.Equal(24, Head.Engine.Reports.EpiCharts.ValidExportIds.Count);
+        Assert.Equal(3, Head.Engine.Reports.EpiCharts.PeriodCardIds.Count);
+        foreach (var pid in Head.Engine.Reports.EpiCharts.PeriodCardIds)
+        {
+            Assert.DoesNotContain(pid, Head.Engine.Reports.EpiCharts.ValidChartIds);
+            Assert.DoesNotContain(pid, Head.Engine.Reports.EpiCharts.ValidExportIds);
+        }
+
+        // Dữ liệu giả định nhiều giới tính, đủ 5 nhóm tuổi + "Không rõ", đủ 4 nhóm đường lây thực tế của HivClassifier.RouteGroup,
+        // 2 xã khác nhau và nhiều kỳ/năm để kiểm tra lọc giới tính, lọc xã, lọc kỳ và trường hợp periodNew == 0.
+        var c0 = province.Communes[0].Name;
+        var c1 = province.Communes[1].Name;
+        var fakeNames = new[]
+        {
+            "Họ Tên Thử C14-01", "Họ Tên Thử C14-02", "Họ Tên Thử C14-03", "Họ Tên Thử C14-04",
+            "Họ Tên Thử C14-05", "Họ Tên Thử C14-06", "Họ Tên Thử C14-07", "Họ Tên Thử C14-08",
+            "Họ Tên Thử C14-09", "Họ Tên Thử C14-10",
+        };
+        string[] lines =
+        [
+            "Mã bệnh nhân,Họ và tên,Năm sinh,Giới tính,Tỉnh/TP hiện tại,Xã/Phường hiện tại,Ngày XNKĐ,Đối tượng,Đường lây,Số CCCD",
+            $"C14P01,{fakeNames[0]},2015,Nam,{province.Name},{c0},15/02/2025,Con của người nhiễm,Mẹ truyền sang con,079215000101",
+            $"C14P02,{fakeNames[1]},2008,Nữ,{province.Name},{c0},18/03/2025,MSM,Tình dục đồng giới nam,079208000102",
+            $"C14P03,{fakeNames[2]},2003,Nam,{province.Name},{c0},20/04/2025,Nghiện chích ma túy,Tiêm chích ma túy,079203000103",
+            $"C14P04,{fakeNames[3]},1992,Nam,{province.Name},{c0},22/05/2025,MSM,Tình dục khác giới,079192000104",
+            $"C14P05,{fakeNames[4]},1965,Nữ,{province.Name},{c1},10/06/2025,Khác,Không rõ,079165000105",
+            $"C14P06,{fakeNames[5]},,Không rõ,{province.Name},{c1},12/07/2025,Khác,Truyền máu,079190000106",
+            $"C14P07,{fakeNames[6]},1995,Nam,{province.Name},{c1},08/08/2025,Vợ/chồng/bạn tình của người nhiễm,Tình dục khác giới,079195000107",
+            $"C14P08,{fakeNames[7]},1990,Nữ,{province.Name},{c0},14/03/2024,Nghiện chích ma túy,Tiêm chích ma túy,079190000108",
+            $"C14P09,{fakeNames[8]},1988,Nam,{province.Name},{c1},19/04/2024,MSM,Tình dục đồng giới nam,079188000109",
+            $"C14P10,{fakeNames[9]},1985,Nam,{province.Name},{c0},05/11/2025,Khác,,079185000110",
+        ];
+        var path = Path.Combine(dir.FullName, "hivinfo_c14.csv");
+        File.WriteAllText(path, string.Join("\r\n", lines), new UTF8Encoding(true));
+        var plan = work.PrepareImport(DatasetKinds.HivInfo, path);
+        work.CommitImport(plan);
+        SetProvinceTier();
+
+        var tier = work.CurrentTier()!;
+
+        static Dictionary<string, string> ReadCells(string sheetXml)
+        {
+            var doc = System.Xml.Linq.XDocument.Parse(sheetXml);
+            System.Xml.Linq.XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            var map = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var c in doc.Descendants(ns + "c"))
+            {
+                var r = c.Attribute("r")?.Value;
+                var v = c.Element(ns + "v")?.Value;
+                if (r is not null && v is not null)
+                {
+                    map[r] = v;
+                }
+            }
+
+            return map;
+        }
+
+        static double NumCell(Dictionary<string, string> cells, string addr) =>
+            double.Parse(cells[addr], System.Globalization.CultureInfo.InvariantCulture);
+
+        void AssertNoPiiInWorkbook(ExportFile file)
+        {
+            using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(file.Bytes));
+            foreach (var entry in zip.Entries)
+            {
+                if (!entry.FullName.EndsWith(".xml", StringComparison.Ordinal) && !entry.FullName.EndsWith(".rels", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                using var sr = new StreamReader(entry.Open());
+                var text = sr.ReadToEnd();
+                foreach (var n in fakeNames)
+                {
+                    Assert.DoesNotContain(n, text, StringComparison.Ordinal);
+                }
+
+                Assert.DoesNotContain("C14P0", text, StringComparison.Ordinal);
+                Assert.DoesNotContain("079215000101", text, StringComparison.Ordinal);
+            }
+        }
+
+        void VerifyPeriodExports(JsonObject baseQuery, bool expectNoExtraFilter, string? expectedFilterSubstring = null)
+        {
+            var run = Run(baseQuery.DeepClone().AsObject());
+            var epi = run["epi"]!.AsObject();
+            var periodNew = epi["periodNew"]!.GetValue<int>();
+
+            var cases = new[]
+            {
+                (Id: Head.Engine.Reports.EpiCharts.NewSexPeriodId, Field: "newSex", Title: "Ca mới phát hiện trong kỳ — Giới tính", BarDir: "col"),
+                (Id: Head.Engine.Reports.EpiCharts.NewAgePeriodId, Field: "newAge", Title: "Ca mới phát hiện trong kỳ — Nhóm tuổi", BarDir: "col"),
+                (Id: Head.Engine.Reports.EpiCharts.NewRoutePeriodId, Field: "newRoute", Title: "Ca mới phát hiện trong kỳ — Đường lây", BarDir: "bar"),
+            };
+
+            foreach (var c in cases)
+            {
+                var payload = baseQuery.DeepClone().AsObject();
+                payload["only"] = c.Id;
+                var file = analysis.BeginExport("analysis.exportCharts", payload, tier)();
+                Assert.Equal("charts", file.Kind);
+                Assert.False(file.Identified);
+                Assert.Equal(2, file.Sheets);
+                Assert.Equal(1, file.Rows);
+                Assert.Matches(@"^HEAD_BieuDo_TINH_\d{8}\.xlsx$", file.FileName);
+
+                var expectedGroups = epi[c.Field]!.AsArray()
+                    .Select(x => (Label: x!["label"]!.GetValue<string>(), Count: x["value"]!.GetValue<int>()))
+                    .ToList();
+
+                var sheetXml = Sheet(file, 2);
+                var cells = ReadCells(sheetXml);
+
+                Assert.Equal(c.Title, cells["A1"]);
+                var note = cells["A2"];
+                Assert.Contains("Tuyến Tỉnh / Thành phố", note, StringComparison.Ordinal);
+                if (expectNoExtraFilter)
+                {
+                    Assert.Contains("Không lọc thêm", note, StringComparison.Ordinal);
+                }
+                else if (expectedFilterSubstring is not null)
+                {
+                    Assert.DoesNotContain("Không lọc thêm", note, StringComparison.Ordinal);
+                    Assert.Contains(expectedFilterSubstring, note, StringComparison.Ordinal);
+                }
+
+                if (c.Id == Head.Engine.Reports.EpiCharts.NewRoutePeriodId)
+                {
+                    Assert.Contains("Màn hình chỉ hiện 5 nhóm đầu; bảng này xuất đủ các nhóm.", note, StringComparison.Ordinal);
+                }
+                else
+                {
+                    Assert.DoesNotContain("Màn hình chỉ hiện 5 nhóm đầu", note, StringComparison.Ordinal);
+                }
+
+                Assert.Equal("Nhóm", cells["A3"]);
+                Assert.Equal("Số ca", cells["B3"]);
+                Assert.Equal("Tỷ lệ %", cells["C3"]);
+
+                for (var i = 0; i < expectedGroups.Count; i++)
+                {
+                    var rowNum = 4 + i;
+                    Assert.Equal(expectedGroups[i].Label, cells[$"A{rowNum}"]);
+                    Assert.Equal(expectedGroups[i].Count, NumCell(cells, $"B{rowNum}"), precision: 6);
+                    var expectedPct = periodNew > 0 ? (double)expectedGroups[i].Count / periodNew : 0.0;
+                    Assert.Equal(expectedPct, NumCell(cells, $"C{rowNum}"), precision: 6);
+                }
+
+                var totalRow = 4 + expectedGroups.Count;
+                Assert.Equal("Tổng", cells[$"A{totalRow}"]);
+                Assert.Equal(periodNew, NumCell(cells, $"B{totalRow}"), precision: 6);
+                Assert.Equal(periodNew > 0 ? 1.0 : 0.0, NumCell(cells, $"C{totalRow}"), precision: 6);
+
+                using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(file.Bytes)))
+                {
+                    Assert.Equal(2, zip.Entries.Count(e => e.FullName.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)));
+                    Assert.DoesNotContain(zip.Entries, e => e.FullName.EndsWith(".png", StringComparison.Ordinal));
+                    if (expectedGroups.Count > 0)
+                    {
+                        var chartEntry = zip.GetEntry("xl/charts/chart1.xml");
+                        Assert.NotNull(chartEntry);
+                        Assert.NotNull(zip.GetEntry("xl/drawings/drawing1.xml"));
+                        var chartXml = Part(file, "xl/charts/chart1.xml");
+                        Assert.Contains($"!$A$4:$A${3 + expectedGroups.Count}</c:f>", chartXml, StringComparison.Ordinal);
+                        Assert.Contains($"!$B$4:$B${3 + expectedGroups.Count}</c:f>", chartXml, StringComparison.Ordinal);
+                        Assert.Contains($"<c:barDir val=\"{c.BarDir}\"/>", chartXml, StringComparison.Ordinal);
+                        Assert.DoesNotContain("Tổng", chartXml, StringComparison.Ordinal);
+                    }
+                    else
+                    {
+                        Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
+                        Assert.Null(zip.GetEntry("xl/drawings/drawing1.xml"));
+                        Assert.DoesNotContain("<drawing", sheetXml, StringComparison.Ordinal);
+                    }
+                }
+
+                AssertNoPiiInWorkbook(file);
+            }
+        }
+
+        // 1. Mặc định không lọc thêm: đối chiếu trực tiếp với EpiAggregator + kiểm tra đủ 4 nhóm đường lây và thứ tự nhóm tuổi.
+        var defaultQuery = new JsonObject();
+        var defaultRun = Run(defaultQuery);
+        var defaultEpiJson = defaultRun["epi"]!.AsObject();
+        var directEpi = new Head.Engine.Epi.EpiAggregator(plan.Intake.Columns, plan.Intake.Map, instituteBuild: false).Compute(
+            plan.Intake.DedupedRecords,
+            Head.Engine.Quality.QualityContext.Create(
+                plan.Intake.DefaultCutoff,
+                Head.Engine.Filters.ReportPeriods.Default(Head.Engine.Filters.ReportPeriods.DataYears(plan.Intake.DedupedRecords), plan.Intake.DefaultCutoff, plan.CurrentYear),
+                DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7))));
+        Assert.Equal(directEpi.PeriodNew, defaultEpiJson["periodNew"]!.GetValue<int>());
+        Assert.Equal(10, directEpi.PeriodNew);
+        Assert.Equal(
+            directEpi.OrderedPeriodAge().Select(x => $"{x.Label}:{x.Count}"),
+            defaultEpiJson["newAge"]!.AsArray().Select(x => $"{x!["label"]!.GetValue<string>()}:{x["value"]!.GetValue<int>()}"));
+        Assert.Equal(
+            ["<15", "15–19", "20–24", "25–49", "50+", "Không rõ"],
+            directEpi.OrderedPeriodAge().Select(x => x.Label));
+        Assert.Equal(
+            new HashSet<string>(["Tình dục", "Đường máu", "Mẹ truyền sang con", "Không rõ"]),
+            directEpi.OrderedPeriodRoute().Select(x => x.Label).ToHashSet(StringComparer.Ordinal));
+
+        VerifyPeriodExports(defaultQuery, expectNoExtraFilter: true);
+
+        // 2. Bộ lọc giới tính ("Nam") làm đổi số và bảng xuất khớp đúng.
+        var sexFilter = new JsonObject { ["filter"] = new JsonObject { ["sex"] = new JsonArray("Nam") } };
+        Assert.True(Run(sexFilter)["epi"]!["periodNew"]!.GetValue<int>() < defaultEpiJson["periodNew"]!.GetValue<int>());
+        VerifyPeriodExports(sexFilter, expectNoExtraFilter: false, expectedFilterSubstring: "Nam");
+
+        // 3. Bộ lọc xã (communeKey) làm đổi số và bảng xuất khớp đúng.
+        var communeFilter = new JsonObject { ["filter"] = new JsonObject { ["communeKey"] = new JsonArray($"{province.Name}|{c1}") } };
+        Assert.Equal(4, Run(communeFilter)["epi"]!["periodNew"]!.GetValue<int>());
+        VerifyPeriodExports(communeFilter, expectNoExtraFilter: false, expectedFilterSubstring: c1);
+
+        // 4. Bộ lọc kỳ (chỉ 2025 tháng 1–6) + ngày chốt làm đổi số và bảng xuất khớp đúng.
+        var narrowPeriod = new JsonObject
+        {
+            ["period"] = new JsonObject { ["y1"] = 2025, ["y2"] = 2025, ["m1"] = 1, ["m2"] = 6, ["full"] = false },
+            ["cutoff"] = "2025-06-30",
+        };
+        Assert.Equal(5, Run(narrowPeriod)["epi"]!["periodNew"]!.GetValue<int>());
+        VerifyPeriodExports(narrowPeriod, expectNoExtraFilter: true);
+
+        // 5. Trường hợp periodNew == 0 (kỳ không có ca mới): vẫn xuất tệp 2 sheet hợp lệ không có chart/drawing rỗng.
+        var emptyPeriod = new JsonObject
+        {
+            ["period"] = new JsonObject { ["y1"] = 2020, ["y2"] = 2020, ["m1"] = 1, ["m2"] = 12, ["full"] = true },
+        };
+        Assert.Equal(0, Run(emptyPeriod)["epi"]!["periodNew"]!.GetValue<int>());
+        VerifyPeriodExports(emptyPeriod, expectNoExtraFilter: true);
+    }
 }

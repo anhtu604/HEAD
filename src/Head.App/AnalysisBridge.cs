@@ -771,7 +771,6 @@ internal sealed partial class AnalysisBridge
             };
         }
 
-        var periodNew = records.PeriodNew;
         var pyramid = Order(AliveAgeGroups, a.AlivePyramid.Select(e => e.Key.Split('|')[0]).Distinct())
             .Select(g => (JsonNode?)new JsonObject
             {
@@ -800,17 +799,17 @@ internal sealed partial class AnalysisBridge
             ["firstYear"] = data.DataYears.Count > 0 ? data.DataYears[0] : null,
             ["population"] = population,
             ["populationInfo"] = populationInfo,
-            ["periodNew"] = periodNew.Count,
+            ["periodNew"] = a.PeriodNew,
             ["periodDeaths"] = records.PeriodDeaths.Count,
             ["change"] = change,
             ["years"] = Array(yearRows),
             ["communes"] = Array(communes),
             ["provinces"] = Array(provinces),
             ["bench"] = bench,
-            ["newAge"] = Counts(periodNew, r => r.Age, HivClassifier.AgeGroups),
-            ["newSex"] = Counts(periodNew, r => r.Sex, []),
-            ["newRoute"] = Counts(periodNew, r => r.Route, []),
-            ["newRisk"] = Counts(periodNew, r => r.Risk, []),
+            ["newAge"] = CountPairs(a.OrderedPeriodAge()),
+            ["newSex"] = CountPairs(a.OrderedPeriodSex()),
+            ["newRoute"] = CountPairs(a.OrderedPeriodRoute()),
+            ["newRisk"] = CountPairs(a.OrderedPeriodRisk()),
             ["pyramid"] = Array(pyramid),
             ["ethnicity"] = Array(a.AliveEthnicity.OrderByDescending(e => e.Value).Select(e => (JsonNode?)Pair(e.Key, e.Value))),
         };
@@ -944,14 +943,8 @@ internal sealed partial class AnalysisBridge
         ["comparisonLabel"] = ReportPeriods.ComparisonLabel(period, cutoff),
     };
 
-    /// <summary>Đếm theo nhóm; nhóm có thứ tự cố định đứng trước theo thứ tự đó, còn lại theo số giảm dần.</summary>
-    private static JsonArray Counts(IEnumerable<CaseRecord> rows, Func<CaseRecord, string> key, IReadOnlyList<string> order)
-    {
-        var counts = rows.GroupBy(key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
-        var known = order.Where(counts.ContainsKey);
-        var rest = counts.Keys.Where(k => !order.Contains(k)).OrderByDescending(k => counts[k]).ThenBy(k => k, StringComparer.Ordinal);
-        return Array(known.Concat(rest).Select(k => (JsonNode?)Pair(k, counts[k])));
-    }
+    private static JsonArray CountPairs(IReadOnlyList<(string Label, int Count)> counts) =>
+        Array(counts.Select(c => (JsonNode?)Pair(c.Label, c.Count)));
 
     private static IEnumerable<string> Order(IReadOnlyList<string> order, IEnumerable<string> present)
     {

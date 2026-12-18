@@ -186,7 +186,7 @@ export function EpiMapCard({ bridge, result, query, update, canFilter, className
             />
           )}
         </MapBody>
-        <MapLegend items={isPhcr && phcr ? phcrLegend(phcr, outside) : metricLegend(metric, outside)} />
+        <MapLegend items={isPhcr && phcr ? phcrLegend(phcr, map.inFilter) : metricLegend(metric, outside)} />
         <MapNotes
           notes={[
             isPhcr && phcr

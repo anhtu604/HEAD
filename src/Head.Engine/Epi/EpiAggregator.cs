@@ -123,6 +123,37 @@ public sealed class EpiAggregate
 
     /// <summary><c>secTotal</c>: tổng số ca phụ đã loại.</summary>
     public int? SecondaryTotal { get; internal set; }
+
+    /// <summary>Số ca mới phát hiện trong kỳ báo cáo (khớp <see cref="FilteredRecords.PeriodNew"/>).</summary>
+    public int PeriodNew { get; internal set; }
+
+    /// <summary>Ca mới phát hiện trong kỳ theo giới tính.</summary>
+    public JsObject<int> PeriodSex { get; } = new();
+
+    /// <summary>Ca mới phát hiện trong kỳ theo nhóm tuổi phát hiện.</summary>
+    public JsObject<int> PeriodAge { get; } = new();
+
+    /// <summary>Ca mới phát hiện trong kỳ theo nhóm đường lây.</summary>
+    public JsObject<int> PeriodRoute { get; } = new();
+
+    /// <summary>Ca mới phát hiện trong kỳ theo nhóm đối tượng.</summary>
+    public JsObject<int> PeriodRisk { get; } = new();
+
+    /// <summary>Ca mới trong kỳ theo nhóm tuổi, giữ thứ tự <see cref="HivClassifier.AgeGroups"/> trước.</summary>
+    public IReadOnlyList<(string Label, int Count)> OrderedPeriodAge() =>
+        EpiAggregator.OrderCounts(PeriodAge, HivClassifier.AgeGroups);
+
+    /// <summary>Ca mới trong kỳ theo giới tính, sắp giảm dần theo số ca rồi tăng dần theo tên.</summary>
+    public IReadOnlyList<(string Label, int Count)> OrderedPeriodSex() =>
+        EpiAggregator.OrderCounts(PeriodSex, []);
+
+    /// <summary>Ca mới trong kỳ theo đường lây, sắp giảm dần theo số ca rồi tăng dần theo tên.</summary>
+    public IReadOnlyList<(string Label, int Count)> OrderedPeriodRoute() =>
+        EpiAggregator.OrderCounts(PeriodRoute, []);
+
+    /// <summary>Ca mới trong kỳ theo đối tượng, sắp giảm dần theo số ca rồi tăng dần theo tên.</summary>
+    public IReadOnlyList<(string Label, int Count)> OrderedPeriodRisk() =>
+        EpiAggregator.OrderCounts(PeriodRisk, []);
 }
 
 /// <summary>Tổng hợp dịch tễ của HEAD 1.0 (hàm <c>Kn</c>).</summary>
@@ -142,6 +173,34 @@ public sealed class EpiAggregator(IReadOnlyList<string> columns, ColumnMap map, 
     private readonly RawFields raw = new(columns, map);
 
     /// <summary>
+    /// Sắp xếp bảng đếm theo nhóm: các nhóm thuộc <paramref name="order"/> có số ca dương đứng trước theo đúng thứ tự
+    /// <paramref name="order"/>; các nhóm còn lại có số ca dương sắp giảm dần theo số ca rồi tăng dần theo tên
+    /// (<see cref="StringComparer.Ordinal"/>).
+    /// </summary>
+    public static IReadOnlyList<(string Label, int Count)> OrderCounts(JsObject<int> counts, IReadOnlyList<string> order)
+    {
+        var result = new List<(string Label, int Count)>();
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var key in order)
+        {
+            if (known.Add(key) && counts.TryGetValue(key, out var count) && count > 0)
+            {
+                result.Add((key, count));
+            }
+        }
+
+        foreach (var (key, count) in counts
+            .Where(kv => kv.Value > 0 && !known.Contains(kv.Key))
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            result.Add((key, count));
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// <c>Kn(t, e, n)</c>. <paramref name="monthly"/> tổng hợp theo tháng của mọi năm đến ngày chốt (khóa "năm-tháng");
     /// <paramref name="exportSameDay"/> chỉ đếm sự kiện đến cùng ngày của tháng ngày chốt (trang HTML nhúng, cần ngày chốt).
     /// </summary>
@@ -157,6 +216,7 @@ public sealed class EpiAggregator(IReadOnlyList<string> columns, ColumnMap map, 
         var inComparison = monthly
             ? ReportPeriods.Matcher(new ReportPeriod(1, 9999, 1, 12), e.Cutoff)
             : ReportPeriods.Matcher(e.Period, e.Cutoff, annual: true);
+        var inPeriod = ReportPeriods.Matcher(e.Period, e.Cutoff);
         bool AnnualDayAllowed(DateOnly date) =>
             !exportSameDay || date.Month != e.Cutoff!.Value.Month || date.Day <= e.Cutoff.Value.Day;
         string RegionKey(CaseRecord o) =>
@@ -249,6 +309,15 @@ public sealed class EpiAggregator(IReadOnlyList<string> columns, ColumnMap map, 
                 {
                     i.NewMsm.Add(c);
                 }
+            }
+
+            if (!monthly && inPeriod(o.Year, o.Month, o.DxDate) && (o.DxDate is null || AnnualDayAllowed(o.DxDate.Value)))
+            {
+                i.PeriodNew++;
+                i.PeriodSex.Add(o.Sex);
+                i.PeriodAge.Add(o.Age);
+                i.PeriodRoute.Add(o.Route);
+                i.PeriodRisk.Add(o.Risk);
             }
 
             if (CaseLife.ValidDeathEvent(o) && o.DeathYear.Length > 0 && o.DeathMonth is > 0

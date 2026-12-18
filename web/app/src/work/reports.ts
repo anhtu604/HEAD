@@ -44,7 +44,7 @@ export type EmbedCode = { code: string; communes: number; units: number; kb: num
 
 export type ExportResult = { cancelled: true } | { saved: true; fileName: string; folder: string };
 
-/** 24 mã only hợp lệ của analysis.exportCharts (22 biểu đồ và 2 bản đồ mapSvg/qmapSvg, khớp EpiCharts.ValidExportIds). */
+/** 27 mã only hợp lệ của analysis.exportCharts (22 biểu đồ, 2 bản đồ mapSvg/qmapSvg và 3 thẻ chế độ "Trong kỳ"). */
 export const CHART_EXPORT_IDS = [
   "overviewChart",
   "kvpnChart",
@@ -61,6 +61,9 @@ export const CHART_EXPORT_IDS = [
   "riskTrend2",
   "routeChart",
   "riskChart",
+  "newSexPeriod",
+  "newAgePeriod",
+  "newRoutePeriod",
   "aliveAgeSex",
   "aliveEthnicity",
   "aliveRisk",

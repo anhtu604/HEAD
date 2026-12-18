@@ -216,34 +216,105 @@ internal sealed partial class AnalysisBridge
         return new ChartSheet(spec, new ChartImage(picture.Png, picture.Ratio));
     }
 
-    /// <summary>Tệp Excel biểu đồ của tuyến hiện tại (toàn bộ hoặc lọc đúng 1 biểu đồ/bản đồ qua <paramref name="only"/>).</summary>
+    /// <summary>
+    /// Trang riêng cho 3 thẻ "Ca mới phát hiện" ở chế độ "Trong kỳ" (<c>newSexPeriod</c>, <c>newAgePeriod</c>,
+    /// <c>newRoutePeriod</c>): bảng gồm Nhóm, Số ca, Tỷ lệ % và dòng Tổng; biểu đồ vẽ phần nhóm (không vẽ dòng Tổng).
+    /// </summary>
+    private static ChartSheet PeriodCardSheet(
+        string id, EpiAggregate epi, ReportPeriod period, DateOnly? cutoff, TierMeta meta,
+        IReadOnlyList<(string Label, string Value)> filterRows)
+    {
+        var (title, groups, type) = id switch
+        {
+            EpiCharts.NewSexPeriodId => ("Ca mới phát hiện trong kỳ — Giới tính", epi.OrderedPeriodSex(), "bar"),
+            EpiCharts.NewAgePeriodId => ("Ca mới phát hiện trong kỳ — Nhóm tuổi", epi.OrderedPeriodAge(), "bar"),
+            EpiCharts.NewRoutePeriodId => ("Ca mới phát hiện trong kỳ — Đường lây", epi.OrderedPeriodRoute(), "hbar"),
+            _ => throw new BridgeException("invalid_params", "Mã biểu đồ không hợp lệ."),
+        };
+
+        var filterText = filterRows.Count > 0
+            ? string.Join("; ", filterRows.Select(f => $"{f.Label}: {f.Value}"))
+            : "Không lọc thêm";
+        var note = $"Kỳ báo cáo: {ReportPeriods.PeriodLabel(period, cutoff)} · Ngày chốt: {Kvpn.DateLabel(cutoff)} · Tuyến/địa bàn: {meta.FullLabel} · Bộ lọc: {filterText}"
+            + (id == EpiCharts.NewRoutePeriodId ? " · Ghi chú: Màn hình chỉ hiện 5 nhóm đầu; bảng này xuất đủ các nhóm." : "");
+
+        var rows = new JsonArray();
+        foreach (var (label, count) in groups)
+        {
+            rows.Add(new JsonArray(label, (double)count, epi.PeriodNew > 0 ? (double)count / epi.PeriodNew : 0.0));
+        }
+
+        rows.Add(new JsonArray("Tổng", (double)epi.PeriodNew, epi.PeriodNew > 0 ? 1.0 : 0.0));
+
+        var series = groups.Count > 0
+            ? new JsonArray(new JsonObject
+            {
+                ["name"] = "Số ca",
+                ["color"] = "#2a78d6",
+                ["data"] = new JsonArray([.. groups.Select(g => (JsonNode?)(double)g.Count)]),
+            })
+            : new JsonArray();
+
+        var spec = new JsonObject
+        {
+            ["id"] = id,
+            ["type"] = type,
+            ["title"] = title,
+            ["tab"] = EpiCharts.EpiTab,
+            ["note"] = note,
+            ["yTitle"] = "Số ca",
+            ["plotRows"] = groups.Count,
+            ["series"] = series,
+            ["table"] = new JsonObject
+            {
+                ["headers"] = new JsonArray("Nhóm", "Số ca", "Tỷ lệ %"),
+                ["rows"] = rows,
+                ["percentages"] = new JsonArray(2),
+            },
+        };
+        return new ChartSheet(spec);
+    }
+
+    /// <summary>Tệp Excel biểu đồ của tuyến hiện tại (toàn bộ hoặc lọc đúng 1 biểu đồ/bản đồ/thẻ trong kỳ qua <paramref name="only"/>).</summary>
     private static ExportFile ChartsExport(
         LoadedAnalysis data, AnalysisRequest request, PhcrSettings phcr, string? only, MapPicture? epiPicture, MapPicture? qualityPicture,
         DateOnly today, double createdUtcMs, string? folder)
     {
         var (input, records, cutoff, period, selection, areaKeys) = ChartData(data, request, today);
-        var sheets = EpiCharts.ExcelSpecs(input, only).Select(s => new ChartSheet(s)).ToList();
+        var vien = TierScope.InstituteVariant(data.Tier, instituteBuild: false);
+        var meta = TierScope.Meta(data.Tier, vien);
+        var filterRows = FilterRows(data, selection, areaKeys);
 
-        var deduped = data.Intake.DedupedRecords;
-        var epiMap = only is null or EpiCharts.EpiMapId && epiPicture is not null
-            ? MapSheet(
-                CommuneMap.Epidemic(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, today),
-                epiPicture, false, today, records, phcr)
-            : null;
-        var qualityMap = only is null or EpiCharts.QualityMapId && qualityPicture is not null
-            ? MapSheet(
-                CommuneMap.Quality(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, data.Quality, data.State),
-                qualityPicture, true, today)
-            : null;
-        if (qualityMap is not null)
+        List<ChartSheet> sheets;
+        if (only is not null && EpiCharts.PeriodCardIds.Contains(only))
         {
-            var at = sheets.FindIndex(s => s.Spec["tab"]?.GetValue<string>() == EpiCharts.QualityTab);
-            sheets.Insert(at < 0 ? sheets.Count : at, qualityMap);
+            sheets = [PeriodCardSheet(only, input.Analysis, period, cutoff, meta, filterRows)];
         }
-
-        if (epiMap is not null)
+        else
         {
-            sheets.Insert(0, epiMap);
+            sheets = EpiCharts.ExcelSpecs(input, only).Select(s => new ChartSheet(s)).ToList();
+
+            var deduped = data.Intake.DedupedRecords;
+            var epiMap = only is null or EpiCharts.EpiMapId && epiPicture is not null
+                ? MapSheet(
+                    CommuneMap.Epidemic(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, today),
+                    epiPicture, false, today, records, phcr)
+                : null;
+            var qualityMap = only is null or EpiCharts.QualityMapId && qualityPicture is not null
+                ? MapSheet(
+                    CommuneMap.Quality(records, selection, deduped, CommuneShapes.Default, CommuneLookup.Default, data.Quality, data.State),
+                    qualityPicture, true, today)
+                : null;
+            if (qualityMap is not null)
+            {
+                var at = sheets.FindIndex(s => s.Spec["tab"]?.GetValue<string>() == EpiCharts.QualityTab);
+                sheets.Insert(at < 0 ? sheets.Count : at, qualityMap);
+            }
+
+            if (epiMap is not null)
+            {
+                sheets.Insert(0, epiMap);
+            }
         }
 
         if (sheets.Count == 0)
@@ -256,10 +327,8 @@ internal sealed partial class AnalysisBridge
         }
 
         // Dòng bộ lọc như chartExcelExport: tuyến, các bộ lọc đang áp dụng, kỳ báo cáo, so sánh theo năm, ngày chốt dữ liệu.
-        var vien = TierScope.InstituteVariant(data.Tier, instituteBuild: false);
-        var meta = TierScope.Meta(data.Tier, vien);
         var filters = new List<IReadOnlyList<string>> { new[] { "Tuyến / Địa bàn", meta.FullLabel } };
-        filters.AddRange(FilterRows(data, selection, areaKeys).Select(f => (IReadOnlyList<string>)[f.Label, f.Value]));
+        filters.AddRange(filterRows.Select(f => (IReadOnlyList<string>)[f.Label, f.Value]));
         filters.Add(["Kỳ báo cáo", ReportPeriods.PeriodLabel(period, cutoff)]);
         filters.Add(["So sánh theo năm", ChartText.PeriodText(ReportPeriods.ComparisonLabel(period, cutoff), input.Context.Years, cutoff)]);
         filters.Add(["Ngày chốt dữ liệu", Kvpn.DateLabel(cutoff)]);
