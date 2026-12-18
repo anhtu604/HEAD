@@ -50,6 +50,18 @@ public static class EmbedPage
     private static readonly Lazy<string> Runtime = new(() => Patch(Head10Runtime.Value, RuntimePatches));
     private static readonly Lazy<string> Style = new(() => Patch(Head10Style.Value, StylePatches));
 
+    // LECH-27: các trang xuất từ HEAD 2.0 áp dụng mẫu số theo địa bàn đã xuất.
+    private const string PopulationHead10 = "zzPop=(n,o)=>{if(!n.pop)return 0;";
+    private const string PopulationByScope = PopulationHead10
+        + "if(o.rg.active()||o.k.active())return 0;"
+        + "if(n.pop.scopeValue!=null)return o.p.active()?0:n.pop.scopeValue;";
+    private static readonly Lazy<string> ScopedPopulationRuntime = new(() =>
+        Patch(Runtime.Value, [
+            (PopulationHead10, PopulationByScope),
+            ("Mẫu số: dân số các Tỉnh/TP đang chọn — dân số trung bình 2025 (Cục Thống kê) hoặc số đã nhập tay trong phần mềm khi xuất.",
+             "Mẫu số: dân số của địa bàn đang chọn. Dưới cấp tỉnh chỉ dùng dân số nhập tay đúng địa bàn. Thiếu dân số thì hiển thị —."),
+        ]));
+
     /// <summary>Mã chạy nguyên văn của HEAD 1.0 (so khớp).</summary>
     public static string Head10RuntimeScript => Head10Runtime.Value;
 
@@ -110,9 +122,10 @@ public static class EmbedPage
     }
 
     /// <summary>Mã nhúng (<c>ft</c>): dán vào khối HTML của trang web; trang phải cho phép JavaScript.</summary>
-    public static string Snippet(JsonObject data) =>
+    public static string Snippet(JsonObject data, bool enforcePopulationScope = false) =>
         "<div class=\"hivx\" data-hivx><style>" + StyleSheet + "</style><div class=\"hx-body\"></div>"
-        + "<script type=\"application/octet-stream\" class=\"hivx-gz\">" + Pack(data) + "</script><script>" + RuntimeScript + "</script></div>";
+        + "<script type=\"application/octet-stream\" class=\"hivx-gz\">" + Pack(data) + "</script><script>"
+        + (enforcePopulationScope ? ScopedPopulationRuntime.Value : RuntimeScript) + "</script></div>";
 
     /// <summary>Trang HTML đứng riêng (<c>ba</c>): mở trực tiếp hoặc nhúng bằng iframe.</summary>
     public static string Html(string title, string snippet) =>

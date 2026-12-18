@@ -45,6 +45,11 @@ public static class FilterSummary
     internal static (string Label, string Value) Row(
         string label, IReadOnlyList<FilterChoice> options, IReadOnlySet<string> selected, bool isEthnicity)
     {
+        if (selected.Count == 0)
+        {
+            return (label, "0 mục");
+        }
+
         var hasMinority = isEthnicity && selected.Contains(FilterKeys.MinorityOption);
         static bool IsMinorityMember(string v) => v != "Kinh" && v != FilterKeys.MinorityOption && v != HivClassifier.Unknown;
         var chosen = options

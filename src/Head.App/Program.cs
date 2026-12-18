@@ -695,6 +695,7 @@ internal sealed class BridgeHost(
         _ = Task.Run(() =>
         {
             Func<JsonNode?> finish;
+            Action? abandon = null;
             try
             {
                 finish = SessionCoordinator.PrepareExport(
@@ -709,7 +710,8 @@ internal sealed class BridgeHost(
                         var folders = window.ShowOpenFolder("Chọn thư mục lưu " + file.FileName, start, false);
                         return folders is { Length: > 0 } && !string.IsNullOrEmpty(folders[0]) ? folders[0] : null;
                     },
-                    analysis.Exported);
+                    analysis.Exported,
+                    cleanup => abandon = cleanup);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -733,6 +735,7 @@ internal sealed class BridgeHost(
             catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
             {
                 // Cửa sổ đang đóng.
+                abandon?.Invoke();
                 Volatile.Write(ref exporting, 0);
             }
         });

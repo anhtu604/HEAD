@@ -1,18 +1,22 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Head.Data;
 using Head.Engine.Reports;
+using Head.Engine.Filters;
+using Head.Engine.Tiers;
 
 namespace Head.App;
 
 /// <summary>
-/// Dân số nhập tay theo khóa tập tỉnh (<c>zzPopOv</c>): <c>analysis.populationSet</c> lưu/xóa trong <c>db.Settings</c>
+/// Dân số nhập tay theo phạm vi địa bàn (<c>zzPopOv</c>): <c>analysis.populationSet</c> lưu/xóa trong <c>db.Settings</c>
 /// (<see cref="PopulationSettingKey"/>), đọc lại cho KPI, sổ báo cáo, biểu đồ/trình chiếu, NĐ30 và trang HTML nhúng.
 /// </summary>
 internal sealed partial class AnalysisBridge
 {
     /// <summary>Khóa cài đặt lưu từ điển dân số nhập tay (<c>{ "Tỉnh A|Tỉnh B": 3500000 }</c>).</summary>
+    // Cùng từ điển cho khóa tập tỉnh cũ và khóa dia-ban: của xã, khu vực.
     internal const string PopulationSettingKey = "population.overrides";
 
     private const double MaxPopulation = 1_000_000_000_000d;
@@ -66,7 +70,7 @@ internal sealed partial class AnalysisBridge
         var key = o["key"] is JsonValue kv && kv.TryGetValue<string>(out var rawKey) ? rawKey : null;
         if (string.IsNullOrWhiteSpace(key) || key.Length > 500)
         {
-            throw new BridgeException("invalid_params", "Khóa tập tỉnh của dân số không hợp lệ.");
+            throw new BridgeException("invalid_params", "Khóa địa bàn của dân số không hợp lệ.");
         }
 
         var valueNode = o["value"];
@@ -116,6 +120,33 @@ internal sealed partial class AnalysisBridge
             ["key"] = key,
             ["value"] = value is { } saved ? JsonValue.Create(saved) : null,
         };
+    }
+
+    private static (PopulationEstimate Estimate, bool SubProvince) PopulationFor(
+        LoadedAnalysis data,
+        IReadOnlyDictionary<string, IReadOnlySet<string>> selection,
+        IReadOnlyDictionary<string, double>? overrides)
+    {
+        var provinces = Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped);
+        var regions = selection.GetValueOrDefault(FilterKeys.Region);
+        var communes = selection.GetValueOrDefault(FilterKeys.CommuneKey);
+        var subProvince = data.Tier?.Id == TierIds.Commune || regions is not null || communes is not null;
+        if (!subProvince)
+        {
+            var estimate = Population.Estimate(provinces, overrides);
+            return (estimate.Overridden || estimate.Missing.Count == 0 ? estimate : estimate with { Value = 0 }, false);
+        }
+
+        var scope = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            Tier = TierScope.Key(data.Tier),
+            Provinces = provinces,
+            Regions = regions?.Order(StringComparer.Ordinal).ToArray(),
+            Communes = communes?.Order(StringComparer.Ordinal).ToArray(),
+        });
+        var key = "dia-ban:" + Convert.ToHexString(SHA256.HashData(scope));
+        var value = overrides?.GetValueOrDefault(key) ?? 0;
+        return (new PopulationEstimate(provinces, key, 0, [], value > 0, value), true);
     }
 
     private static JsonObject PopulationMetaJson(PopulationEstimate estimate, bool subProvince) => new()

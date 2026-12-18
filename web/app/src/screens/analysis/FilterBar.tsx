@@ -29,21 +29,21 @@ type Props = {
 export function FilterBar({ result, query, update, withPeriod }: Props) {
   const [advOpen, setAdvOpen] = useState(false);
   const options = result.filters.options;
-  const applied = result.filters.applied;
   const availableAdvanced = ADVANCED_FILTERS.filter((f) => (options[f.key]?.length ?? 0) > 0);
-  const advCount = activeAdvancedFilterCount(query.filter);
-  const any = activeFilterCount(query.filter) > 0 || (withPeriod === true && query.period !== null);
+  const advCount = activeAdvancedFilterCount(query.filter, true);
+  const any = activeFilterCount(query.filter, true) > 0 || (withPeriod === true && query.period !== null);
 
   const renderPill = (f: FilterDefinition) => {
-    const selected = applied[f.key] ?? [];
+    const selected = query.filter[f.key];
+    const noneSelected = selected?.length === 0;
     const groupOption = f.key === "ethnicity" ? ETHNICITY_GROUP : undefined;
     return (
       <PillMenu
         key={f.key}
         caption={f.label}
         title={f.title}
-        value={filterValue(selected, options[f.key], groupOption)}
-        set={selected.length > 0}
+        value={noneSelected ? "0 mục" : filterValue(selected, options[f.key], groupOption)}
+        set={selected !== undefined}
         width={f.searchAlways ? 340 : 300}
       >
         {() => (
@@ -51,10 +51,11 @@ export function FilterBar({ result, query, update, withPeriod }: Props) {
             label={f.label}
             note={f.title}
             options={options[f.key] ?? []}
-            selected={query.filter[f.key] ?? []}
+            selected={selected ?? []}
+            noneSelected={noneSelected}
             searchAlways={f.searchAlways}
             groupOption={groupOption}
-            onChange={(values) => update({ filter: setFilter(query.filter, f.key, values) })}
+            onChange={(values, none) => update({ filter: setFilter(query.filter, f.key, values, none) })}
           />
         )}
       </PillMenu>

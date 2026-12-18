@@ -129,6 +129,28 @@ public sealed class Query71ColumnTests
     }
 
     [Fact]
+    public void LECH25_CaPhuOnlyExcludesRowsWithALinkCode()
+    {
+        var seed = new Random(202617);
+        string LinkCode() => $"SYN{seed.Next(100_000, 1_000_000)}";
+        var fields = new[] { "", LinkCode(), "Không", "0", "-", "Có", "1" };
+        var xlsx = ImportDateFormatTests.BuildXlsx(
+            customNumFmts: [],
+            xfNumFmtIds: [0, 14],
+            headers: ["IDQL", "Tinh HT", "Xa HT", "Ngay XNKD", "Ca phụ"],
+            rows: fields.Select((field, i) => new[]
+            {
+                CellSpec.Str(LinkCode()), CellSpec.Str("Hà Nội"), CellSpec.Str("Ba Đình"),
+                CellSpec.Num(Serial(new DateOnly(2024, 4, i + 1)), 1), CellSpec.Str(field),
+            }).ToArray());
+
+        var intake = CaseIntake.Prepare(SpreadsheetImport.Read(xlsx, "co-ca-phu-gia.xlsx"),
+            new IntakeOptions(new DateOnly(2026, 12, 17), 2026));
+        Assert.Equal([3], intake.SecondarySrcs);
+        Assert.Equal(6, intake.KeptRows.Count);
+    }
+
+    [Fact]
     public void KB07_CaPhuWithPrimaryId_SeparatesSecondaryCases_WhilePhanLoaiCaKeepsLegacyRule()
     {
         // Trường hợp 1: cột "Ca phụ" ghi mã ca chính → khác rỗng là ca phụ, rỗng/khoảng trắng là ca chính.

@@ -19,6 +19,12 @@ internal sealed record HmedRequest(string? Cutoff, HmedFilters Filters, string? 
         var filter = p?["filter"] as JsonObject;
         IReadOnlySet<string>? Set(string key)
         {
+            // LECH-24: false mang nghĩa chọn 0 mục; mảng rỗng vẫn là tất cả theo hợp đồng cũ.
+            if (filter?[key] is JsonValue value && value.TryGetValue<bool>(out var enabled) && !enabled)
+            {
+                return new HashSet<string>(StringComparer.Ordinal);
+            }
+
             if (filter?[key] is not JsonArray a)
             {
                 return null;
@@ -30,7 +36,6 @@ internal sealed record HmedRequest(string? Cutoff, HmedFilters Filters, string? 
                 values.Add(item is JsonValue v && v.TryGetValue<string>(out var s) ? s : throw Invalid("Bộ lọc không hợp lệ."));
             }
 
-            // Không chọn mục nào nghĩa là tất cả, như viên lọc của HEAD 1.0.
             return values.Count > 0 ? values : null;
         }
 
@@ -182,7 +187,7 @@ internal sealed class HmedBridge
             var info = new HmedExportInfo(
                 report,
                 item.Merged.Meta,
-                HmedExportText.FilterRows(options, request.Filters),
+                HmedExportText.FilterRows(options, request.Filters, emptyMeansNone: true),
                 version,
                 "HEAD",
                 tierLabel.Length > 0 ? tierLabel : "HEAD",

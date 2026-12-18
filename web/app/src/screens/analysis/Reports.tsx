@@ -3,7 +3,7 @@
 // NĐ30 (Word, Excel) của tuyến hiện tại; báo cáo tuyến mở hộp thoại thể thức trước khi xuất (như HEAD 1.0). Excel biểu đồ và
 // trình chiếu gửi kèm ảnh bản đồ do giao diện vẽ theo chỉ số đang chọn trên màn Tình hình dịch, Chất lượng dữ liệu. Trang
 // nhúng web (hộp thoại "Xuất HTML" của HEAD 1.0) mở hộp thoại tiêu đề và bốn phần: lưu tệp .html hoặc chép mã nhúng.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Bridge } from "../../bridge";
 import { loadMapShapes } from "../../ui/CommuneMap";
 import { Button, Card, Dialog, Field, Segmented, Switch } from "../../ui/controls";
@@ -420,35 +420,43 @@ function TableCard({ bridge, table }: { bridge: Bridge; table: ReportTable }) {
  */
 function Tt07Card({ bridge, query, exporting }: { bridge: Bridge; query: AnalysisQuery; exporting: ReturnType<typeof useExport> }) {
   const [period, setPeriod] = useState<Tt07Period | null>(null);
-  const [result, setResult] = useState<Tt07Result | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ request: object; result: Tt07Result | null; error: string | null } | null>(null);
   const [savingFormula, setSavingFormula] = useState(false);
   const [formulaNote, setFormulaNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [copied, setCopied] = useState<{ ok: boolean; text: string } | null>(null);
   const [headerOpen, setHeaderOpen] = useState(false);
   const [customHeader, setCustomHeader] = useState<Nd30Header | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
-  const seq = useRef(0);
+  const request = useMemo(
+    () => ({ bridge, params: period ? { ...query, tt07Period: period } : query, reloadTick }),
+    [bridge, query, period, reloadTick],
+  );
 
   useEffect(() => {
-    const mine = ++seq.current;
-    const params = period ? { ...query, tt07Period: period } : query;
-    bridge
-      .call<Tt07Result>("analysis.tt07", params, { wait: "unbounded" })
+    let active = true;
+    request.bridge
+      .call<Tt07Result>("analysis.tt07", request.params, { wait: "unbounded" })
       .then((r) => {
-        if (mine !== seq.current) return;
-        setResult(r);
-        setError(null);
+        if (active) setPreview({ request, result: r, error: null });
       })
       .catch((e: unknown) => {
-        if (mine === seq.current) setError(e instanceof Error ? e.message : String(e));
+        if (active) {
+          const error = e instanceof Error ? e.message : String(e);
+          setPreview((previous) => ({ request, result: previous?.result ?? null, error }));
+        }
       });
-  }, [bridge, query, period, reloadTick]);
+    return () => { active = false; };
+  }, [request]);
 
-  const activePeriod: Tt07Period = period ?? (result
-    ? result.period.kind === "year"
-      ? { kind: "year", year: result.period.year }
-      : { kind: "quarter", year: result.period.year, quarter: (result.period.quarter ?? 1) as 1 | 2 | 3 | 4 }
+  const current = preview?.request === request ? preview : null;
+  const result = current?.error === null ? current.result : null;
+  const error = current?.error;
+  const lastResult = preview?.result;
+  const canUsePreview = result !== null && !savingFormula;
+  const activePeriod: Tt07Period = period ?? (lastResult
+    ? lastResult.period.kind === "year"
+      ? { kind: "year", year: lastResult.period.year }
+      : { kind: "quarter", year: lastResult.period.year, quarter: (lastResult.period.quarter ?? 1) as 1 | 2 | 3 | 4 }
     : { kind: "quarter", year: new Date().getFullYear(), quarter: 1 });
 
   const setKind = (kind: Tt07PeriodKind) => {
@@ -456,7 +464,7 @@ function Tt07Card({ bridge, query, exporting }: { bridge: Bridge; query: Analysi
     if (kind === "year") {
       setPeriod({ kind: "year", year: activePeriod.year });
     } else {
-      const q = activePeriod.kind === "quarter" ? activePeriod.quarter : ((result?.period.quarter ?? 3) as 1 | 2 | 3 | 4);
+      const q = activePeriod.kind === "quarter" ? activePeriod.quarter : ((lastResult?.period.quarter ?? 3) as 1 | 2 | 3 | 4);
       setPeriod({ kind: "quarter", year: activePeriod.year, quarter: q });
     }
   };
@@ -488,6 +496,7 @@ function Tt07Card({ bridge, query, exporting }: { bridge: Bridge; query: Analysi
   };
 
   const exportFile = (format: "docx" | "xlsx") => {
+    if (!canUsePreview) return;
     const payload = {
       ...query,
       tt07Period: activePeriod,
@@ -498,7 +507,7 @@ function Tt07Card({ bridge, query, exporting }: { bridge: Bridge; query: Analysi
   };
 
   const copyTable = () => {
-    if (!result) return;
+    if (!result || !canUsePreview) return;
     void bridge
       .call("app.copyText", { text: tt07TableText(result) })
       .then(() => setCopied({ ok: true, text: "Đã chép bảng Phụ lục 4, dán được vào Word hoặc Excel." }))
@@ -527,18 +536,23 @@ function Tt07Card({ bridge, query, exporting }: { bridge: Bridge; query: Analysi
           ) : (
             <p className="text-footnote text-muted">Báo cáo tổng hợp giám sát ca bệnh HIV/AIDS theo quý hoặc năm.</p>
           )}
+          {result && result.filters.length > 0 ? (
+            <p className="text-footnote text-muted">
+              {result.filters.map(({ label, value }) => <span key={label} className="mr-3">{label} · <strong className="font-medium text-ink">{value}</strong></span>)}
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button disabled={!result || exporting.state.busy !== null} onClick={() => setHeaderOpen(true)}>
+          <Button disabled={!canUsePreview || exporting.state.busy !== null} onClick={() => setHeaderOpen(true)}>
             Sửa thể thức
           </Button>
-          <Button disabled={!result} onClick={copyTable}>
+          <Button disabled={!canUsePreview} onClick={copyTable}>
             Chép bảng
           </Button>
           <Button
             kind="compact"
             busy={exporting.state.busy === "tt07.docx"}
-            disabled={!result || exporting.state.busy !== null}
+            disabled={!canUsePreview || exporting.state.busy !== null}
             onClick={() => exportFile("docx")}
           >
             Xuất Word (.docx)
@@ -546,7 +560,7 @@ function Tt07Card({ bridge, query, exporting }: { bridge: Bridge; query: Analysi
           <Button
             kind="secondary"
             busy={exporting.state.busy === "tt07.xlsx"}
-            disabled={!result || exporting.state.busy !== null}
+            disabled={!canUsePreview || exporting.state.busy !== null}
             onClick={() => exportFile("xlsx")}
           >
             Xuất Excel (.xlsx)
@@ -588,7 +602,7 @@ function Tt07Card({ bridge, query, exporting }: { bridge: Bridge; query: Analysi
             value={activePeriod.year}
             onChange={(e) => setYear(Number(e.target.value))}
           >
-            {(result?.availableYears ?? [activePeriod.year]).map((y) => (
+            {(lastResult?.availableYears ?? [activePeriod.year]).map((y) => (
               <option key={y} value={y}>
                 {y}
               </option>
@@ -603,16 +617,16 @@ function Tt07Card({ bridge, query, exporting }: { bridge: Bridge; query: Analysi
         ) : null}
       </div>
 
+      <div className="grid grid-cols-1 items-start gap-5 min-[1180px]:grid-cols-12">
       {error ? (
-        <div role="alert" className="rounded-[12px] bg-alarm-wash px-4 py-3 text-body text-alarm">
+        <div role="alert" className="rounded-[12px] bg-alarm-wash px-4 py-3 text-body text-alarm min-[1180px]:col-span-7">
           Không tính được Phụ lục 4: {error}
         </div>
       ) : !result ? (
-        <div role="status" className="py-6 text-body text-muted">
+        <div role="status" className="py-6 text-body text-muted min-[1180px]:col-span-7">
           Đang tính bảng Phụ lục 4…
         </div>
       ) : (
-        <div className="grid grid-cols-1 items-start gap-5 min-[1180px]:grid-cols-12">
           <div className="flex flex-col gap-3 min-[1180px]:col-span-7">
             <div className="overflow-x-auto rounded-[12px] border border-divider">
               <table className="w-full border-separate border-spacing-0 text-body tabular-nums">
@@ -662,12 +676,14 @@ function Tt07Card({ bridge, query, exporting }: { bridge: Bridge; query: Analysi
             </div>
           </div>
 
+      )}
+      {lastResult ? (
           <section aria-label="Công thức" className="flex flex-col gap-3 rounded-[14px] bg-surface-2 p-4 min-[1180px]:col-span-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-callout font-semibold">Công thức</h3>
               <Button
                 kind="link"
-                disabled={savingFormula || !isCustomTt07Options(result.options)}
+                disabled={!canUsePreview || !isCustomTt07Options(lastResult.options)}
                 onClick={() => updateOption(DEFAULT_TT07_OPTIONS)}
               >
                 Khôi phục mặc định
@@ -685,8 +701,8 @@ function Tt07Card({ bridge, query, exporting }: { bridge: Bridge; query: Analysi
                   <select
                     aria-label={`${field.code}. ${field.label}`}
                     className={`${selectCls} w-full`}
-                    disabled={savingFormula}
-                    value={result.options[field.key]}
+                    disabled={!canUsePreview}
+                    value={lastResult.options[field.key]}
                     onChange={(e) => updateOption({ [field.key]: e.target.value } as Partial<Tt07Options>)}
                   >
                     {field.choices.map((c) => (
@@ -704,8 +720,8 @@ function Tt07Card({ bridge, query, exporting }: { bridge: Bridge; query: Analysi
               </span>
             ) : null}
           </section>
-        </div>
-      )}
+      ) : null}
+      </div>
 
       {headerOpen && result ? (
         <Tt07HeaderDialog

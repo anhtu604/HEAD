@@ -96,7 +96,8 @@ public static class HmedExportText
     /// <c>getFilterSummaryRows</c>: một dòng cho mỗi bộ lọc đang thu hẹp (chọn một phần các lựa chọn), tên lựa chọn theo thứ
     /// tự của bộ lọc, quá ba mục thì hai mục đầu và "(+n)"; rồi khoảng ngày bắt đầu ARV.
     /// </summary>
-    public static IReadOnlyList<(string Label, string Value)> FilterRows(HmedFilterOptions options, HmedFilters filters)
+    public static IReadOnlyList<(string Label, string Value)> FilterRows(
+        HmedFilterOptions options, HmedFilters filters, bool emptyMeansNone = false)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(filters);
@@ -111,6 +112,13 @@ public static class HmedExportText
             ("Đối tượng", options.Risks, filters.Risks),
         })
         {
+            // LECH-32: ghi rõ phạm vi rỗng do người dùng bỏ chọn toàn bộ.
+            if (emptyMeansNone && selected is { Count: 0 })
+            {
+                rows.Add((label, "0 mục"));
+                continue;
+            }
+
             if (selected is null || opts.Count == 0 || opts.All(o => selected.Contains(o.Value)))
             {
                 continue;

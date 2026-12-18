@@ -73,7 +73,7 @@ export function mockAnalysis(
   const province = tier?.area.provinceName ?? "Tỉnh An Hòa";
   const keys = Object.keys(filter) as FilterKey[];
   // Mỗi bộ lọc đang dùng giảm số liệu một nửa; ngày chốt sớm hơn giảm thêm.
-  let k = keys.reduce((s, key) => s * (key === "communeKey" ? (filter.communeKey?.length ?? 1) * 0.1 : 0.5), 1);
+  let k = keys.reduce((s, key) => s * (filter[key]?.length === 0 ? 0 : key === "communeKey" ? (filter.communeKey?.length ?? 1) * 0.1 : 0.5), 1);
   if (tier?.id === "XA") k *= 0.08;
   const cutoff = q.cutoff ?? "2026-11-30";
   if (cutoff < "2026-01-01") k *= 0.85;
@@ -107,7 +107,7 @@ export function mockAnalysis(
     { id: "funnel.outOfCutoff", label: "Ngoài kỳ, ngày chốt", title: "Ngoài kỳ, sau ngày chốt", count: outOfCutoff, kind: "drop" },
     { id: "funnel.counted", label: "Số tính", title: "Số hồ sơ tính (lũy tích)", count: total, kind: "result" },
   ];
-  const communeCount = filter.communeKey?.length ?? (xa ? 1 : COMMUNES.length);
+  const communeCount = k === 0 ? 0 : (filter.communeKey?.length ?? (xa ? 1 : COMMUNES.length));
   const unmapped = xa ? 0 : scale(37, k);
 
   const options: AnalysisResult["filters"]["options"] = {};
@@ -138,16 +138,18 @@ export function mockAnalysis(
       : tier?.id === "VIEN" || tier?.id === "TW"
         ? ["Thành phố Hải Đông", "Tỉnh An Hòa", "Tỉnh Bình Sơn"]
         : [province];
-  const popKey = popProvinces.join("|");
-  const popDefault = popProvinces.length * 3_000_000;
-  const subProvince = xa || Boolean(filter.communeKey?.length) || Boolean(filter.region?.length);
+  const subProvince = xa || filter.communeKey !== undefined || filter.region !== undefined;
+  const popKey = subProvince
+    ? JSON.stringify([tier?.id, tier?.area, popProvinces, filter.region?.slice().sort(), filter.communeKey?.slice().sort()])
+    : popProvinces.join("|");
+  const popDefault = subProvince ? 0 : popProvinces.length * 3_000_000;
   const overridden = Boolean(popOverrides?.has(popKey));
   const popValue = overridden ? popOverrides!.get(popKey)! : popDefault;
   const populationInfo = { key: popKey, default: popDefault, value: popValue, overridden, missing: [] as string[], subProvince };
 
   return {
     dataset,
-    inScope: scale(8214, k),
+    inScope: scale(8214, xa ? 0.08 : 1),
     cutoff,
     defaultCutoff: "2026-11-30",
     lifeCutoff: cutoff,
@@ -185,9 +187,9 @@ export function mockAnalysis(
       populationInfo,
       periodNew,
       periodDeaths: availability.periodDeaths.available ? yearRows.reduce((s, y) => s + y.deaths, 0) : 0,
-      change: yearRows.length >= 2 ? { year: yearRows.at(-1)!.year, previous: yearRows.at(-2)!.year, percent: (yearRows.at(-1)!.newCases / Math.max(1, yearRows.at(-2)!.newCases) - 1) * 100 } : null,
+      change: yearRows.length >= 2 && k > 0 ? { year: yearRows.at(-1)!.year, previous: yearRows.at(-2)!.year, percent: (yearRows.at(-1)!.newCases / Math.max(1, yearRows.at(-2)!.newCases) - 1) * 100 } : null,
       years: yearRows,
-      communes: xa ? [] : COMMUNES.map((c, i) => ({ key: `${province}|${c}`, name: c, province, total: scale(ALIVE[i]! * 1.36, k), alive: scale(ALIVE[i]!, k), dead: scale(ALIVE[i]! * 0.36, k) })),
+      communes: xa || k === 0 ? [] : COMMUNES.map((c, i) => ({ key: `${province}|${c}`, name: c, province, total: scale(ALIVE[i]! * 1.36, k), alive: scale(ALIVE[i]!, k), dead: scale(ALIVE[i]! * 0.36, k) })),
       bench: xa ? { label: province, total: 8214, alive: 6035, dead: 2179 } : null,
       newAge: counts([["<15", 8], ["15–19", 21], ["20–24", 61], ["25–49", 264], ["50+", 58]], (k * periodNew) / 412),
       newSex: counts([["Nam", 294], ["Nữ", 118]], (k * periodNew) / 412),
@@ -196,7 +198,7 @@ export function mockAnalysis(
       pyramid: [["<18", 21, 14], ["18–29", 402, 141], ["30–44", 1810, 688], ["45–59", 1688, 771], ["60–74", 284, 164], ["75+", 31, 21]].map(([label, m, f]) => ({ label: String(label), male: scale(Number(m), k), female: scale(Number(f), k), unknown: 0 })),
       ethnicity: counts([["Kinh", 5402], ["Khmer", 318], ["Hoa", 164], ["Chăm", 41], ["Không rõ", 72], ["Tày", 38], ["Nùng", 21], ["Mường", 17], ["Thái", 12], ["Ê Đê", 9], ["Gia Rai", 6], ["Ba Na", 4], ["Xơ Đăng", 2]], k),
       provinces:
-        tier?.id === "VIEN" || tier?.id === "TW"
+        (tier?.id === "VIEN" || tier?.id === "TW") && k > 0
           ? PROVINCES.map((name, i) => ({ key: name, name, province: "", total: scale(PROV_ALIVE[i]! * 1.4, k), alive: scale(PROV_ALIVE[i]!, k), dead: scale(PROV_ALIVE[i]! * 0.4, k) }))
           : [],
       charts: mockCharts(yearRows, k, tier?.id ?? "TINH", period),
@@ -492,8 +494,9 @@ function mockMap(places: { key: string; names: string[] }, k: number, communeKey
   const weight = names.map((n) => (PROV_ALIVE[Math.max(0, PROVINCES.indexOf(n))] ?? 1) / PROV_ALIVE[0]!);
   const units = names.flatMap((prov, p) => COMMUNES.map((c, n) => ({ prov, p, n, key: `${prov}|${c}`, alive: ALIVE[n]! * weight[p]! })));
   const keys = units.map((u) => [u.key]);
-  const inFilter = units.map((u) => !communeKeys || communeKeys.length === 0 || communeKeys.includes(u.key));
-  const per = (f: number) => units.map((u, i) => (inFilter[i] ? Math.round(u.alive * f * Math.max(k, 0.05)) : null));
+  const inFilter = units.map((u) => !communeKeys || communeKeys.includes(u.key));
+  const sampleFactor = k === 0 ? 0 : Math.max(k, 0.05);
+  const per = (f: number) => units.map((u, i) => (inFilter[i] ? Math.round(u.alive * f * sampleFactor) : null));
   const counts = (id: string, label: string, values: (number | null)[]) => ({
     id,
     label,
@@ -504,11 +507,11 @@ function mockMap(places: { key: string; names: string[] }, k: number, communeKey
   const arv = (n: number) => 62 + ((n * 7) % 35);
   const metrics = EPI_METRICS.map(([id, label, f]) =>
     id === "arvPct"
-      ? { id, label, kind: "percent" as const, values: units.map((u, i) => (inFilter[i] ? arv(u.n) : null)) }
+      ? { id, label, kind: "percent" as const, values: units.map((u, i) => (inFilter[i] && sampleFactor > 0 ? arv(u.n) : null)) }
       : counts(id, label, per(f)),
   );
   const fields = QUALITY_FIELDS.map(([id, label, f]) => {
-    const den = units.map((u, i) => (inFilter[i] ? Math.round(u.alive * Math.max(k, 0.05)) : 0));
+    const den = units.map((u, i) => (inFilter[i] ? Math.round(u.alive * sampleFactor) : 0));
     const bad = den.map((d, i) => Math.round(d * f * (0.3 + (((units[i]!.n + units[i]!.p * 5) * 37) % 17) / 10)));
     return { id, label, available: true, values: den.map((d, i) => (inFilter[i] && d > 0 ? (100 * bad[i]!) / d : null)), denominators: den, bad };
   });

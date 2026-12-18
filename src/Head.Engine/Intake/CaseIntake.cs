@@ -68,6 +68,14 @@ public sealed record IntakeOptions(
 /// </summary>
 public static class CaseIntake
 {
+    private static bool IsPrimaryCaseLink(string? value)
+    {
+        var code = Text.TextNormalizer.Clean(value);
+        return code.Length > 1 && char.IsAsciiLetterOrDigit(code[0])
+            && code.Any(char.IsAsciiDigit)
+            && code.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '/');
+    }
+
     /// <param name="table">Bảng đọc từ tệp.</param>
     /// <param name="options">Ngày xuất dữ liệu, năm hiện tại, chế độ giữ ca phụ, danh mục xã.</param>
     public static IntakeResult Prepare(ImportedTable table, IntakeOptions options)
@@ -98,11 +106,10 @@ public static class CaseIntake
         for (var idx = 0; idx < table.Rows.Count; idx++)
         {
             var row = table.Rows[idx];
-            // KB-07: cột "Ca phụ" của mẫu query ghi mã ca chính (ô khác rỗng là ca phụ, rỗng là ca chính);
-            // các cột "Phân loại ca…" giữ nguyên quy tắc chữ "Ca phụ" của ViDateParser.IsSecondaryCase.
+            // LECH-25: cột "Ca phụ" của mẫu query mang mã liên kết. Cột phân loại vẫn đọc theo quy tắc ca chính/phụ.
             var rawCaseType = map.CaseType.Length > 0 ? lookup.Get(row, map.CaseType) : null;
             var isSecondary = map.CaseType.Length > 0 && (map.IsPrimaryIdCaseType
-                ? Text.TextNormalizer.Clean(rawCaseType).Length > 0
+                ? IsPrimaryCaseLink(rawCaseType)
                 : ViDateParser.IsSecondaryCase(rawCaseType));
             if (isSecondary && !options.KeepSecondary)
             {

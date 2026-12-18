@@ -243,15 +243,16 @@ export function filterValue(selected: string[] | undefined, options: FilterOptio
   return `${selected.length} mục`;
 }
 
-export const activeFilterCount = (f: FilterSelection) => Object.values(f).filter((v) => v && v.length > 0).length;
+export const activeFilterCount = (f: FilterSelection, includeEmpty = false) =>
+  Object.values(f).filter((v) => v && (includeEmpty || v.length > 0)).length;
 
-export const activeAdvancedFilterCount = (f: FilterSelection) =>
-  Object.entries(f).filter(([k, v]) => ADVANCED_KEY_SET.has(k) && v && v.length > 0).length;
+export const activeAdvancedFilterCount = (f: FilterSelection, includeEmpty = false) =>
+  Object.entries(f).filter(([k, v]) => ADVANCED_KEY_SET.has(k) && v && (includeEmpty || v.length > 0)).length;
 
 /** Đổi tập giá trị của một bộ lọc; bỏ chọn hết thì xóa khóa. Đổi tỉnh, khu vực thì bỏ xã đã chọn (danh sách xã đổi theo). */
-export function setFilter(f: FilterSelection, key: FilterKey, values: string[]): FilterSelection {
+export function setFilter(f: FilterSelection, key: FilterKey, values: string[], noneSelected = false): FilterSelection {
   const next: FilterSelection = { ...f };
-  if (values.length === 0) delete next[key];
+  if (values.length === 0 && !noneSelected) delete next[key];
   else next[key] = values;
   if (key === "province" || key === "region") delete next.communeKey;
   return next;

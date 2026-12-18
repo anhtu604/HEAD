@@ -1,4 +1,6 @@
 using Head.Domain.Tables;
+using Head.Import;
+using static Head.Parity.Tests.ImportDateFormatTests;
 using Head.Engine.Columns;
 using Head.Engine.Epi;
 using Head.Engine.Filters;
@@ -18,6 +20,17 @@ namespace Head.Parity.Tests;
 /// </summary>
 public sealed class Tt07Appendix4Tests
 {
+    [Theory]
+    [InlineData("Non-recent", "Không ngoại tỉnh", false)]
+    [InlineData("Not recent", "Không chuyển đi tỉnh khác", false)]
+    [InlineData("Recent", "Ngoại tỉnh", true)]
+    [InlineData("Nhiễm mới", "Đang tạm trú", true)]
+    public void LECH29_Tt07_RecognizesPositiveConclusions(string rita, string htct, bool expected)
+    {
+        Assert.Equal((expected, expected),
+            (Tt07Appendix4.IsRitaRecent(rita), Tt07Appendix4.IsOutOfProvinceByHtct(htct)));
+    }
+
     private static readonly DateOnly ExportDate = new(2026, 12, 31);
 
     private static readonly Tier HcmProvince = new(
@@ -530,6 +543,63 @@ public sealed class Tt07Appendix4Tests
                 AssertRowMissing(row, "Xã/Phường nơi XNKĐ");
             }
         }
+    }
+
+    [Theory]
+    [InlineData(Tt07Scope.Permanent, true)]
+    [InlineData(Tt07Scope.DiagnosisPlace, true)]
+    [InlineData(Tt07Scope.Permanent, false)]
+    [InlineData(Tt07Scope.DiagnosisPlace, false)]
+    public void LECH23_AlternateScopeFiltersUseTheSelectedArea(Tt07Scope scope, bool hasCommuneColumn)
+    {
+        const string province = "Thành phố Hồ Chí Minh";
+        const string region = "KV Bình Dương";
+        var headers = new List<string>
+        {
+            "Tinh HT", "Xa HT", "Ngay XNKD", "Tinh TT", "ID Tinh TT", "Tinh XNKĐ", "ID Tinh XNKĐ",
+        };
+        if (hasCommuneColumn)
+        {
+            headers.AddRange(["ID Xa TT", "ID Xa XNKĐ"]);
+        }
+
+        CellSpec[] Row(string name, string code, string commune, int day)
+        {
+            var cells = new List<CellSpec>
+            {
+                CellSpec.Str(province), CellSpec.Str("Phường Bà Rịa"), CellSpec.Str($"2026-03-{day:00}"),
+                CellSpec.Str(name), CellSpec.Str(code), CellSpec.Str(name), CellSpec.Str(code),
+            };
+            if (hasCommuneColumn)
+            {
+                cells.AddRange([CellSpec.Str(commune), CellSpec.Str(commune)]);
+            }
+            return cells.ToArray();
+        }
+
+        var xlsx = BuildXlsx([], [0], headers, [
+            Row(province, "79", "25975", 17), // KV Bình Dương
+            Row("", "79", "25975", 18),       // KV Bình Dương, chỉ có mã tỉnh
+            Row(province, "79", "26560", 19), // KV Bà Rịa - Vũng Tàu
+            Row("", "", "", 20),             // Không rõ tỉnh
+        ]);
+        var intake = CaseIntake.Prepare(SpreadsheetImport.Read(xlsx, "khu-vuc-gia.xlsx"),
+            new IntakeOptions(ExportDate, 2026));
+
+        Tt07Result Report(string key, string value) => Tt07Appendix4.Compute(
+            intake.DedupedRecords, intake.Columns, intake.Map, CentralTier,
+            new CaseFilter(new Dictionary<string, IReadOnlySet<string>>
+            {
+                [key] = new HashSet<string>(StringComparer.Ordinal) { value },
+            }),
+            Tt07Period.ForQuarter(2026, 1), new DateOnly(2026, 3, 31),
+            Tt07Options.Default with { Scope = scope });
+
+        var byRegion = Report(FilterKeys.Region, region);
+        Assert.Equal(hasCommuneColumn, byRegion.ScopeAvailable);
+        Assert.Equal(hasCommuneColumn ? (int?)2 : null, byRegion.SectionIII.Row("III.1").Total);
+        Assert.Equal(3, Report(FilterKeys.Province, province).SectionIII.Row("III.1").Total);
+        Assert.Equal(1, Report(FilterKeys.Province, "Không rõ").SectionIII.Row("III.1").Total);
     }
 
     [Fact]

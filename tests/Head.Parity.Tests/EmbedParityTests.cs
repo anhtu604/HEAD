@@ -125,6 +125,17 @@ public sealed partial class IntakeParityTests
     }
 
     [Fact]
+    public void LECH27_EmbeddedPopulationPolicyIsSeparateFromLegacySnippet()
+    {
+        var data = new JsonObject { ["pop"] = new JsonObject { ["scopeValue"] = 12000 } };
+        const string areaGuard = "if(o.rg.active()||o.k.active())return 0;";
+        Assert.DoesNotContain(areaGuard, Head.Export.Embed.EmbedPage.Snippet(data), StringComparison.Ordinal);
+        var scoped = Head.Export.Embed.EmbedPage.Snippet(data, enforcePopulationScope: true);
+        Assert.Contains(areaGuard, scoped, StringComparison.Ordinal);
+        Assert.Contains("if(n.pop.scopeValue!=null)return o.p.active()?0:n.pop.scopeValue;", scoped, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EmbedPageWrapsPackedDataLikeHead10()
     {
         var data = new JsonObject { ["title"] = "Tình hình <HIV>", ["units"] = new JsonArray(1, 2.5, "Xã Ả"), ["map"] = null };

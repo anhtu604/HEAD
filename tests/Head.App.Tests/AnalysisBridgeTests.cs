@@ -1387,6 +1387,163 @@ public sealed class AnalysisBridgeTests : IDisposable
     }
 
     [Fact]
+    public void LECH24_EmptySelectionReturnsZeroCasesAndAppearsInReport()
+    {
+        var path = Path.Combine(dir.FullName, "bo-loc-gia.csv");
+        File.WriteAllText(path, $"Tinh HT,Xa HT,Ngay XNKD,Gioi tinh\r\n{province.Name},{province.Communes[0].Name},30/06/2026,Nam",
+            new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var all = Run();
+        Assert.Equal(1, all["epi"]!["total"]!.GetValue<int>());
+        var query = new JsonObject { ["filter"] = new JsonObject { ["sex"] = new JsonArray() } };
+        var none = Run(query);
+        Assert.Equal(0, none["epi"]!["total"]!.GetValue<int>());
+        Assert.Empty(none["filters"]!["applied"]!["sex"]!.AsArray());
+        var report = analysis.Begin("analysis.tt07", query, work.CurrentTier())()!;
+        Assert.Contains(report["filters"]!.AsArray(), row => row?["value"]?.GetValue<string>() == "0 mục");
+    }
+
+    [Fact]
+    public void LECH27_ExistingProvinceAndSubProvinceOverridesShareSettings()
+    {
+        var path = Path.Combine(dir.FullName, "dan-so-tinh.csv");
+        File.WriteAllLines(path, [
+            "Tinh HT,Xa HT,Ngay XNKD,Gioi tinh",
+            "Tỉnh A,Xã X,10/06/2026,Nam",
+            "Tỉnh A,Xã Y,11/06/2026,Nữ",
+        ], new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        session.Database.Settings.Set("population.overrides", """{"Tỉnh A":3500000}""", DateTimeOffset.UtcNow);
+
+        JsonNode For(params string[] communes)
+        {
+            var filter = new JsonObject { ["province"] = new JsonArray("Tỉnh A") };
+            if (communes.Length > 0)
+            {
+                filter["communeKey"] = new JsonArray([.. communes.Select(c => (JsonNode?)("Tỉnh A|" + c))]);
+            }
+
+            return Run(new JsonObject { ["filter"] = filter })["epi"]!;
+        }
+
+        Assert.Equal(3500000, For()["population"]!["value"]!.GetValue<double>());
+        var x = For("Xã X");
+        Assert.Equal(1, x["alive"]!.GetValue<int>());
+        Assert.Null(x["population"]);
+        var key = x["populationInfo"]!["key"]!.GetValue<string>();
+        Assert.Matches("^dia-ban:[0-9A-F]{64}$", key);
+        analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = key, ["value"] = 10000 }, work.CurrentTier())();
+        var stored = JsonNode.Parse(session.Database.Settings.Get("population.overrides")!)!;
+        Assert.Equal(3500000, stored["Tỉnh A"]!.GetValue<double>());
+        Assert.Equal(10000, stored[key]!.GetValue<double>());
+        Assert.Equal(10000, For("Xã X")["population"]!["value"]!.GetValue<double>());
+        Assert.Null(For("Xã Y")["population"]);
+        var pair = For("Xã X", "Xã Y")["populationInfo"]!["key"]!.GetValue<string>();
+        Assert.NotEqual(key, pair);
+        Assert.Equal(pair, For("Xã Y", "Xã X")["populationInfo"]!["key"]!.GetValue<string>());
+        var region = Run(new JsonObject { ["filter"] = new JsonObject { ["region"] = new JsonArray("A") } });
+        Assert.Null(region["epi"]!["population"]);
+    }
+
+    private const string RateLabel = "Tỷ lệ nhiễm HIV/100.000 dân";
+
+    private static void AssertRate(string xml, string expected)
+    {
+        var cells = System.Xml.Linq.XDocument.Parse(xml).Descendants()
+            .Where(e => e.Name.LocalName is "t" or "v").Select(e => e.Value).ToArray();
+        var index = Array.FindIndex(cells, cell => cell.StartsWith(RateLabel, StringComparison.Ordinal));
+        Assert.InRange(index, 0, cells.Length - 2);
+        Assert.Equal(expected, cells[index + 1]);
+    }
+
+    private void AssertPopulationExports(JsonObject query, string rate, double population)
+    {
+        ExportFile Export(string method, string? format = null)
+        {
+            var options = query.DeepClone().AsObject();
+            if (format is not null)
+            {
+                options["format"] = format;
+            }
+
+            return analysis.BeginExport(method, options, work.CurrentTier())();
+        }
+
+        AssertRate(Sheet(Export("analysis.exportReport"), 2), rate);
+        AssertRate(Sheet(Export("analysis.exportCharts"), 1), rate);
+        AssertRate(Part(Export("analysis.exportSlides"), "ppt/slides/slide2.xml"), rate);
+        AssertRate(Part(Export("analysis.exportNd30", "docx"), "word/document.xml"), rate);
+        AssertRate(Sheet(Export("analysis.exportNd30", "xlsx"), 1), rate);
+
+        var html = Encoding.UTF8.GetString(Export("analysis.exportEmbed").Bytes);
+        const string marker = "class=\"hivx-gz\">";
+        var start = html.IndexOf(marker, StringComparison.Ordinal) + marker.Length;
+        var end = html.IndexOf("</script>", start, StringComparison.Ordinal);
+        var payload = Head.Export.Embed.EmbedPage.Unpack(html[start..end]);
+        Assert.Equal(population, payload["pop"]!["scopeValue"]!.GetValue<double>());
+        Assert.Contains("if(n.pop.scopeValue!=null)return o.p.active()?0:n.pop.scopeValue;", html, StringComparison.Ordinal);
+        Assert.Contains("Z>0?I(1e5*m.alive/Z):\"—\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LECH27_PopulationDoesNotFollowAnotherCommuneOrFallBackToProvince()
+    {
+        var communes = province.Communes.Take(2).ToArray();
+        var path = Path.Combine(dir.FullName, "dan-so-gia.csv");
+        var rows = communes.Select((c, i) => $"{province.Name},{c.Name},{i + 10}/06/2026,Nam");
+        File.WriteAllLines(path, new[] { "Tinh HT,Xa HT,Ngay XNKD,Gioi tinh" }.Concat(rows), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        JsonObject Query(int index) => new()
+        {
+            ["filter"] = new JsonObject { ["communeKey"] = new JsonArray($"{province.Name}|{communes[index].Name}") },
+        };
+
+        var first = Query(0);
+        var second = Query(1);
+        var baseline = Run(first);
+        var key = baseline["epi"]!["populationInfo"]!["key"]!.GetValue<string>();
+        analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = key, ["value"] = 10000 }, work.CurrentTier())();
+
+        Assert.Equal(10, Run(first)["epi"]!["population"]!["perHundredK"]!.GetValue<double>());
+        var embed = analysis.Begin("analysis.embedCode", first, work.CurrentTier())()!;
+        var code = embed["code"]!.GetValue<string>();
+        Assert.Contains("if(o.rg.active()||o.k.active())return 0;", code, StringComparison.Ordinal);
+        const string dataMarker = "class=\"hivx-gz\">";
+        var payloadStart = code.IndexOf(dataMarker, StringComparison.Ordinal) + dataMarker.Length;
+        var payloadEnd = code.IndexOf("</script>", payloadStart, StringComparison.Ordinal);
+        var payload = Head.Export.Embed.EmbedPage.Unpack(code[payloadStart..payloadEnd]);
+        Assert.Equal(10000, payload["pop"]!["scopeValue"]!.GetValue<double>());
+        var other = Run(second);
+        Assert.NotEqual(key, other["epi"]!["populationInfo"]!["key"]!.GetValue<string>());
+        Assert.Null(other["epi"]!["population"]);
+        var report = analysis.Begin("analysis.reports", second, work.CurrentTier())()!;
+        Assert.Contains(report["tables"]![0]!["rows"]!.AsArray(), row =>
+            row![0]!.GetValue<string>().StartsWith("Dân số dùng tính tỷ lệ", StringComparison.Ordinal)
+            && row[1]!.GetValue<string>() == "—");
+        Assert.Contains(report["tables"]![0]!["rows"]!.AsArray(), row =>
+            row![0]!.GetValue<string>().StartsWith(RateLabel, StringComparison.Ordinal)
+            && row[1]!.GetValue<string>() == "—");
+        AssertPopulationExports(second, "—", 0);
+        AssertPopulationExports(first, "10,0", 10000);
+
+        work.Invoke("tier.set", new JsonObject
+        {
+            ["id"] = "XA",
+            ["area"] = new JsonObject { ["provinceCode"] = province.Code, ["communeCode"] = communes[0].Code },
+        });
+        Assert.Null(Run()["epi"]!["population"]);
+        var xa = analysis.BeginExport("analysis.exportNd30", new JsonObject { ["format"] = "docx" }, work.CurrentTier())();
+        Assert.Contains(RateLabel + ": —", Part(xa, "word/document.xml"), StringComparison.Ordinal);
+        var xaExcel = analysis.BeginExport("analysis.exportNd30", new JsonObject { ["format"] = "xlsx" }, work.CurrentTier())();
+        Assert.Contains(RateLabel + ": —", Sheet(xaExcel, 1), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void C07_ManualPopulationOverride_PersistsInSettings_UpdatesKpiAndAllExports_And_ResetsToDefault()
     {
         ImportSample();
@@ -1735,6 +1892,29 @@ public sealed class AnalysisBridgeTests : IDisposable
             Assert.Equal("invalid_params", Assert.Throws<BridgeException>(
                 () => analysis.BeginExport("analysis.exportCharts", bad, work.CurrentTier())).Code);
         }
+    }
+
+    [Fact]
+    public void LECH28_Tt07_RejectsAPeriodAfterCutoffForPreviewAndExport()
+    {
+        var path = Path.Combine(dir.FullName, "ky-bao-cao-gia.csv");
+        File.WriteAllText(path, $"Tinh HT,Xa HT,Ngay XNKD\r\n{province.Name},{province.Communes[0].Name},30/06/2026",
+            new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var tier = work.CurrentTier();
+        var quarter = new JsonObject { ["kind"] = "quarter", ["year"] = 2026, ["quarter"] = 3 };
+        var query = new JsonObject { ["cutoff"] = "2026-06-30", ["tt07Period"] = quarter, ["format"] = "xlsx" };
+        var preview = Record.Exception(() => analysis.Begin("analysis.tt07", query, tier)());
+        var export = Record.Exception(() => analysis.BeginExport("analysis.exportTt07", query, tier)());
+        Assert.Equal("analysis.tt07PeriodAfterCutoff", Assert.IsType<BridgeException>(preview).Code);
+        Assert.Equal("analysis.tt07PeriodAfterCutoff", Assert.IsType<BridgeException>(export).Code);
+
+        quarter["quarter"] = 2;
+        query["cutoff"] = "2026-06-15";
+        var inProgress = analysis.Begin("analysis.tt07", query, tier)()!;
+        Assert.Equal("2026-06-15", inProgress["effectiveCutoff"]!.GetValue<string>());
     }
 
     [Fact]

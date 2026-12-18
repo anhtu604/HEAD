@@ -470,6 +470,41 @@ public sealed class SessionCacheTests : IDisposable
         Assert.Single(session.Database.Audit.Recent(), a => a.Kind == AuditKinds.IdentifiedExport);
     }
 
+    [Fact]
+    public void LECH31_ExportAuditFailureRemovesTheWrittenFile()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(dir.FullName, "xuat-nhat-ky-loi")).FullName;
+        var scopeToken = scope.Capture();
+        var finish = SessionCoordinator.PrepareExport(scope, scopeToken,
+            () => new ExportFile("test", "so-lieu-gia.txt", [1, 2], 0, 0, folder),
+            _ => folder,
+            (_, _, _, _) => throw new InvalidOperationException("Lỗi nhật ký giả lập."));
+        Assert.Single(Directory.GetFiles(folder));
+        Assert.Throws<InvalidOperationException>(() => finish());
+        Assert.Empty(Directory.GetFiles(folder));
+    }
+
+    [Fact]
+    public void LECH31_ClosingTheWindowBeforeFinishingExportRemovesTheWrittenFile()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(dir.FullName, "xuat-cua-so-dong")).FullName;
+        var scopeToken = scope.Capture();
+        Action? abandon = null;
+        var auditCalls = 0;
+        var finish = SessionCoordinator.PrepareExport(scope, scopeToken,
+            () => new ExportFile("test", "so-lieu-gia.txt", [1, 2], 0, 0, folder),
+            _ => folder,
+            (_, _, _, _) => auditCalls++,
+            cleanup => abandon = cleanup);
+        Assert.Single(Directory.GetFiles(folder));
+
+        Assert.NotNull(abandon);
+        abandon();
+        Assert.Empty(Directory.GetFiles(folder));
+        Assert.Throws<BridgeException>(() => finish());
+        Assert.Equal(0, auditCalls);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

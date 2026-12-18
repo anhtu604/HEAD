@@ -43,16 +43,17 @@ const selectClass =
 /** Thanh lọc riêng của màn: sáu bộ lọc nhiều mục, khoảng ngày bắt đầu ARV. */
 export function HmedFilterBar({ result, query, update }: { result: HmedResult; query: HmedQuery; update: Update }) {
   const f = query.filter;
-  const any = hmedFilterCount(f) > 0;
+  const any = hmedFilterCount(f, true) > 0;
   return (
     <div className="flex flex-wrap items-center gap-2">
       {HMED_FILTERS.map((x) => {
         const options = result.options[x.key] ?? [];
-        const selected = f[x.key] ?? [];
+        const selected = f[x.key] || [];
+        const noneSelected = f[x.key] === false;
         return (
-          <PillMenu key={x.key} caption={x.label} value={filterValue(selected, options)} set={selected.length > 0} disabled={options.length === 0 && selected.length === 0}>
+          <PillMenu key={x.key} caption={x.label} value={noneSelected ? "0 mục" : filterValue(selected, options)} set={noneSelected || selected.length > 0} disabled={options.length === 0 && !noneSelected && selected.length === 0}>
             {() => (
-              <CheckList label={x.label} options={options} selected={selected} onChange={(values) => update({ filter: setHmedFilter(f, x.key, values) })} />
+              <CheckList label={x.label} options={options} selected={selected} noneSelected={noneSelected} onChange={(values, none) => update({ filter: setHmedFilter(f, x.key, values, none) })} />
             )}
           </PillMenu>
         );

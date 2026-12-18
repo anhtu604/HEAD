@@ -319,7 +319,8 @@ internal static class SessionCoordinator
         SessionToken token,
         Func<ExportFile> build,
         Func<ExportFile, string?> pickFolder,
-        Action<SessionToken, ExportFile, string, string> onExported)
+        Action<SessionToken, ExportFile, string, string> onExported,
+        Action<Action>? registerAbandon = null)
     {
         scope.EnsureValid(token);
         var file = build();
@@ -348,23 +349,42 @@ internal static class SessionCoordinator
             throw new BridgeException("export.failed", "Không ghi được tệp vào thư mục này. Chọn thư mục khác.");
         }
 
-        // Chốt ngay sau ExportTarget.Write (CreateNew): nếu phiên vừa khóa trong lúc đang ghi đĩa thì xóa tệp mới tạo.
+        // LECH-31: tệp chỉ được giữ lại khi việc hoàn tất và ghi nhật ký thành công.
+        var path = Path.Combine(folder, saved);
+        var pending = 1;
+        void Abandon()
+        {
+            if (Interlocked.Exchange(ref pending, 0) == 1)
+            {
+                TryDeleteFile(path);
+            }
+        }
+
         if (!scope.IsValid(token))
         {
-            TryDeleteFile(Path.Combine(folder, saved));
+            Abandon();
             throw SessionScope.Locked();
         }
 
+        registerAbandon?.Invoke(Abandon);
         return () =>
         {
-            if (!scope.IsValid(token))
+            if (Interlocked.Exchange(ref pending, 0) != 1)
             {
-                TryDeleteFile(Path.Combine(folder, saved));
-                throw SessionScope.Locked();
+                throw new BridgeException("export.failed", "Thao tác lưu tệp đã kết thúc.");
             }
 
-            onExported(token, file, folder, saved);
-            return new JsonObject { ["saved"] = true, ["fileName"] = saved, ["folder"] = folder };
+            try
+            {
+                scope.EnsureValid(token);
+                onExported(token, file, folder, saved);
+                return new JsonObject { ["saved"] = true, ["fileName"] = saved, ["folder"] = folder };
+            }
+            catch
+            {
+                TryDeleteFile(path);
+                throw;
+            }
         };
     }
 

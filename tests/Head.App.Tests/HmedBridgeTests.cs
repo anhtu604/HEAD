@@ -123,6 +123,21 @@ public sealed class HmedBridgeTests : IDisposable
     }
 
     [Fact]
+    public void LECH24_HmedDistinguishesExplicitEmptySelectionFromLegacyEmptyArray()
+    {
+        Import(replace: true, "HMED_BinhDuong_T11.xlsx");
+        int Count(JsonNode? selection) => Run(new JsonObject
+        {
+            ["filter"] = new JsonObject { ["sexes"] = selection },
+        })["report"]!["kpi"]!["total"]!.GetValue<int>();
+
+        var all = Count(null);
+        Assert.True(all > 0);
+        Assert.Equal(0, Count(JsonValue.Create(false)));
+        Assert.Equal(all, Count(new JsonArray()));
+    }
+
+    [Fact]
     public void Filters_cutoff_and_map_province_follow_the_request()
     {
         Import(replace: true, "HMED_BinhDuong_T11.xlsx", "HMED_HoChiMinh_T11.xlsx");

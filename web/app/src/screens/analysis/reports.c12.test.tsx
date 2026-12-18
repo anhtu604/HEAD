@@ -86,6 +86,49 @@ async function flushUi() {
   });
 }
 
+it("C17-A5 chỉ cho chép và xuất kết quả của kỳ xem trước hiện tại", async () => {
+  vi.useFakeTimers();
+  const { bridge, call } = createReportsBridge(TIER_TINH);
+  const original = call.getMockImplementation()!;
+  let rejectPreview: ((error: Error) => void) | undefined;
+  call.mockImplementation((method, params) => {
+    const p = params as { tt07Period?: Tt07Period } | undefined;
+    if (method === "analysis.tt07" && p?.tt07Period?.kind === "quarter" && p.tt07Period.quarter === 2) {
+      return new Promise<never>((_, reject) => { rejectPreview = reject; });
+    }
+    return original(method, params);
+  });
+
+  const analysis = mockAnalysis({}, TIER_TINH, DATASET);
+  const el = await render(<Reports bridge={bridge} result={analysis} query={emptyQuery()} mapChoice={{ epi: "cumulative", quality: "flag", layer: "province" }} />);
+  await flushUi();
+  const card = el.querySelector('[aria-label="Phụ lục 4 – TT07"]')!;
+  const actions = () => Array.from(card.querySelectorAll("button")).filter((button) =>
+    ["Chép bảng", "Xuất Word (.docx)", "Xuất Excel (.xlsx)"].includes(button.textContent!.trim()));
+  expect(actions()).toHaveLength(3);
+  expect(actions().every((button) => !button.disabled)).toBe(true);
+
+  const select = card.querySelector<HTMLSelectElement>('select[aria-label="Quý báo cáo Phụ lục 4"]')!;
+  await act(async () => {
+    select.value = "2";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(rejectPreview).toBeDefined();
+  expect(actions().every((button) => button.disabled)).toBe(true);
+  expect(card.querySelector("table")).toBeNull();
+
+  await act(async () => rejectPreview?.(new Error("Lỗi thử nghiệm.")));
+  expect(card.querySelector('[role="alert"]')?.textContent).toContain("Lỗi thử nghiệm.");
+  expect(actions().every((button) => button.disabled)).toBe(true);
+
+  await act(async () => {
+    select.value = "1";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  expect(card.querySelector("table")).not.toBeNull();
+  expect(actions().every((button) => !button.disabled)).toBe(true);
+});
+
 describe("C12: Thẻ Phụ lục 4 – TT07 trên màn Báo cáo", () => {
   it("hiện bảng Quý (Mục I–III), Kính gửi, thời gian chốt và bỏ Mục I khi chuyển sang Theo năm", async () => {
     vi.useFakeTimers();

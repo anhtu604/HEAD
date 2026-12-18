@@ -187,6 +187,13 @@ internal sealed partial class AnalysisBridge
     {
         var (_, cutoff, _, selection, areaKeys) = Filter(data, request, today);
         var period = requestedPeriod ?? DefaultTt07Period(cutoff ?? today);
+
+        // LECH-28: kỳ bắt đầu sau ngày chốt chưa có ngày nào để lập báo cáo.
+        if (period.PeriodStart > (cutoff ?? today))
+        {
+            throw new BridgeException("analysis.tt07PeriodAfterCutoff", "Kỳ báo cáo bắt đầu sau ngày chốt số liệu.");
+        }
+
         var result = Tt07Appendix4.Compute(
             data.Intake.DedupedRecords,
             data.Intake.Columns,

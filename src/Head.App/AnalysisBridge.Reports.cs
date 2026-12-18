@@ -42,9 +42,7 @@ internal sealed partial class AnalysisBridge
         var vien = TierScope.InstituteVariant(tier, instituteBuild: false);
 
         // Dân số theo tỉnh của địa bàn (zzPopVal, gồm dân số nhập tay); bảng 12b so sánh 4 Viện chỉ ở tuyến trung ương.
-        var population = Population.Estimate(
-            Population.Provinces(selection.GetValueOrDefault(FilterKeys.Province), data.Scoped),
-            request.PopulationOverrides);
+        var population = PopulationFor(data, selection, request.PopulationOverrides).Estimate;
         var instituteRows = tier?.Id == TierIds.Central ? InstituteComparison.Rows(summary.Epi.Provinces) : null;
         var context = EpiReportContext.Create(period, cutoff, vien, intake.Map, population.Value, instituteRows);
         var epi = ReportTables.Epidemic(summary.Epi, context);
@@ -324,6 +322,7 @@ internal sealed partial class AnalysisBridge
     {
         var db = scope.Database(token);
         var now = time.GetUtcNow();
+        db.Settings.Set(ExportFolderKey, JsonValue.Create(folder).ToJsonString(), now);
         if (file.Identified)
         {
             // Đúng 1 dòng nhật ký xuất định danh (5 trường: thời điểm ở cột at; tuyến, tài khoản, loại tệp, số dòng).
@@ -344,7 +343,6 @@ internal sealed partial class AnalysisBridge
             db.Audit.Append(AuditKinds.Export, detail.ToJsonString(), now);
         }
 
-        db.Settings.Set(ExportFolderKey, JsonValue.Create(folder).ToJsonString(), now);
     }
 
     internal static string? ReadFolder(string? stored)

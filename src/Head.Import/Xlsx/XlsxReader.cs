@@ -1630,7 +1630,8 @@ internal sealed class XlsxReader
             if (fmt is not null)
             {
                 var serial = isDate ? (double)cell.V! : DateToNumber(((JsDate)cell.V!).Ms);
-                if (IsMonthFirst(fmt, serial) && Ssf.Ssf.FormatDdMmYyyy(serial, date1904) is { } dmy)
+                // LECH-26: mốc 1904 chỉ áp dụng cho ô số. Ô ISO đã mang ngày lịch.
+                if (IsMonthFirst(fmt, serial) && Ssf.Ssf.FormatDdMmYyyy(serial, isDate && date1904) is { } dmy)
                 {
                     cell.W = dmy;
                 }
