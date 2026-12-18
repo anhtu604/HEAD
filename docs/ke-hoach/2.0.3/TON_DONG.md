@@ -7,7 +7,7 @@
 | Mã | Việc | Bằng chứng | Mức |
 |---|---|---|---|
 | T1 | Treo giao diện khi nạp phân tích bộ dữ liệu lớn | `AnalysisBridge.cs:294` gọi `db.Datasets.Load(info)` trong bước `begin`, mà bước này chạy trên luồng giao diện (`Program.cs:745`). Với khoảng 233 nghìn hồ sơ × 71 cột, Windows báo "Not Responding". Các lệnh khác, kể cả `session.unlock`, bị hết thời gian chờ 30 giây. Mỗi lần khóa phiên, bộ nhớ đệm bị xóa nên lần mở khóa sau lại treo. | Cao |
-| T2 | Bộ dữ liệu nạp bằng bản cũ vẫn giữ ngày sai | `source_rows` lưu chữ của ô đã đọc, không lưu tệp gốc. Bộ dữ liệu nạp bằng 2.0.1 (trước LECH-21) giữ ngày dạng `m/d/yy`. Nâng lên 2.0.2 không đọc lại, và màn "Thiếu/sai ngày XNKĐ" báo hàng loạt hồ sơ. | Cao |
+| T2 | ~~Bộ dữ liệu nạp bằng bản cũ vẫn giữ ngày sai~~ **Không làm** (người dùng quyết 18/12: gỡ rồi nạp lại bằng 2.0.2 thì hết lỗi) | `source_rows` lưu chữ của ô đã đọc, không lưu tệp gốc. Bộ dữ liệu nạp bằng 2.0.1 (trước LECH-21) giữ ngày dạng `m/d/yy`. Nâng lên 2.0.2 không đọc lại, và màn "Thiếu/sai ngày XNKĐ" báo hàng loạt hồ sơ. | Cao |
 | T3 | Tệp CSV có ngày ISO bị đọc sai | `CsvReader.ClassifyCell` đổi `2013-01-15` thành chữ `1/15/13` (định dạng `m/d/yy`). LECH-21 chỉ áp dụng cho xlsx. Ngày dạng `dd/mm/yyyy` có ngày ≤ 12 chỉ đúng nhờ trùng hợp. | Trung bình |
 | T4 | Tuyến Trung ương không có Ghép nối HMED | `AppShell.tsx:66` chỉ cho `["XA", "TINH"]`, theo HEAD 1.0. Từ 2.0.2, TW đã được dùng dữ liệu định danh (LECH-22), nên cổng tuyến này không còn hợp lý. | Trung bình |
 | T5 | Các action của CI chạy trên Node 20 đã ngừng hỗ trợ | Annotation trên GitHub: `actions/checkout@v4`, `setup-dotnet@v4`, `setup-node@v4`, `upload-artifact` đang bị ép chạy trên Node 24. | Thấp |
@@ -27,7 +27,7 @@
 - **T3:**
   - Trong CSV, giữ chữ gốc của ô ngày, hoặc áp dụng cùng quy tắc dd/mm/yyyy như LECH-21.
   - Ghi mã LECH mới nếu khác HEAD 1.0. Không sửa kỳ vọng oracle.
-- **T4:** mở Ghép nối cho TW. Các điểm cần chốt:
+- **T4:** xem kế hoạch riêng `T4_GHEP_NOI_TW.md`. Mở Ghép nối cho TW. Các điểm cần chốt:
   - Ghép theo tỉnh tham chiếu hay cả nước: chờ người dùng chọn.
   - Ghi nhật ký `export.identified` cho 3 tệp xuất.
   - Đo hiệu năng ở cỡ 250 nghìn ca.
