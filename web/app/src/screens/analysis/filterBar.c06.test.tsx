@@ -87,6 +87,38 @@ function ControlledFilterBar({ initial }: { initial?: AnalysisQuery }) {
   );
 }
 
+it("LECH24 giữ lựa chọn rỗng qua đóng mở và gửi đúng tập chọn", async () => {
+  const sent: AnalysisQuery[] = [];
+  function Controlled() {
+    const [query, setQuery] = useState(emptyQuery);
+    return <FilterBar result={mockAnalysis(query, TIER, DATASET)} query={query} update={(change) => {
+      const next = { ...query, ...change };
+      sent.push(JSON.parse(JSON.stringify(next)) as AnalysisQuery);
+      setQuery(next);
+    }} />;
+  }
+
+  const el = await render(<Controlled />);
+  const pill = () => el.querySelector<HTMLButtonElement>('button[aria-label^="Giới tính:"]')!;
+  const boxes = () => Array.from(el.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'));
+  await act(async () => pill().click());
+  expect(boxes().length).toBeGreaterThan(2);
+  await act(async () => boxes()[0]!.click());
+  expect(sent.at(-1)?.filter.sex).toEqual([]);
+  expect(pill().getAttribute("aria-label")).toBe("Giới tính: 0 mục");
+  expect(boxes().every((box) => !box.checked)).toBe(true);
+  await act(async () => pill().click());
+  expect(boxes()).toHaveLength(0);
+  await act(async () => pill().click());
+  expect(boxes().every((box) => !box.checked)).toBe(true);
+
+  const one = boxes().find((box) => box.getAttribute("aria-label") === "Nam")!;
+  await act(async () => one.click());
+  expect(sent.at(-1)?.filter.sex).toEqual(["Nam"]);
+  expect(boxes().slice(1).filter((box) => box.checked)).toHaveLength(1);
+  expect(pill().getAttribute("aria-label")).toBe("Giới tính: Nam");
+});
+
 describe("C06: CheckList Chọn tất cả, HTCT và Bộ lọc nâng cao", () => {
   it("CheckList có ô Chọn tất cả ở đầu, trạng thái nửa chọn, bỏ chọn từng mục và gửi [] khi đủ hoặc rỗng", async () => {
     const emits: string[][] = [];

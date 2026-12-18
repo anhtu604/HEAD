@@ -26,6 +26,14 @@ describe("bộ lọc HMED", () => {
     expect(setHmedFilter({ sexes: ["Nam"] }, "sexes", [])).toEqual({});
   });
 
+  it("LECH24 gửi tín hiệu riêng khi bỏ chọn toàn bộ", () => {
+    const query = setHmedFilter({}, "sexes", [], true);
+    expect(query).toEqual({ sexes: false });
+    expect(hmedFilterCount(query, true)).toBe(1);
+    expect(setHmedFilter(query, "sexes", ["Nam"])).toEqual({ sexes: ["Nam"] });
+    expect(setHmedFilter(query, "sexes", [])).toEqual({});
+  });
+
   it("viên khoảng ngày bắt đầu ARV", () => {
     expect(arvRangePill({})).toBe("Tất cả");
     expect(arvRangePill({ arvFrom: "2020-01-01", arvTo: "2023-12-31" })).toBe("01/01/2020 – 31/12/2023");

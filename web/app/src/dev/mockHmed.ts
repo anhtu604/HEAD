@@ -22,7 +22,12 @@ const ratio = (a: number, b: number) => (b ? a / b : null);
 
 function factor(f: HmedFilter): number {
   let k = 1;
-  for (const key of ["facilities", "provinces", "communes", "sexes", "ages", "risks"] as const) if (f[key]?.length) k *= key === "facilities" ? 0.3 * f[key]!.length : 0.5;
+  for (const key of ["facilities", "provinces", "communes", "sexes", "ages", "risks"] as const) {
+    const selection = f[key];
+    if (selection === false) return 0;
+    if (!selection?.length) continue;
+    k *= key === "facilities" ? 0.3 * selection.length : 0.5;
+  }
   if (f.arvFrom || f.arvTo) k *= 0.4;
   return Math.min(1, k);
 }
@@ -31,7 +36,7 @@ export function mockHmed(q: Partial<HmedQuery>, files: number): HmedResult {
   const f = q.filter ?? {};
   const cutoff = q.cutoff ?? "2026-11-28";
   const k = factor(f) * (cutoff < "2026-01-01" ? 0.85 : 1);
-  const facilityRows = FACILITIES.map((name, i) => ({ name, values: STATUS[i]!.map((v) => scale(v, k)) })).filter((r) => !f.facilities?.length || f.facilities.includes(r.name));
+  const facilityRows = k === 0 ? [] : FACILITIES.map((name, i) => ({ name, values: STATUS[i]!.map((v) => scale(v, k)) })).filter((r) => !f.facilities || f.facilities.length === 0 || f.facilities.includes(r.name));
   const status6 = Object.fromEntries(LABELS.map((l, i) => [l, facilityRows.reduce((n, r) => n + r.values[i]!, 0)]));
   const total = Object.values(status6).reduce((a, b) => a + b, 0);
   const managed = status6["Đang điều trị"]! + status6["Chuyển đến"]!;

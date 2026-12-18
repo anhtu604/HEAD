@@ -1016,7 +1016,8 @@ internal sealed record AnalysisRequest(
                     throw new BridgeException("invalid_params", "Bộ lọc không hỗ trợ: " + key);
                 }
 
-                if (value is JsonArray values && values.Count > 0)
+                // LECH-24: khóa vắng nghĩa là tất cả, mảng rỗng nghĩa là không chọn mục nào.
+                if (value is JsonArray values)
                 {
                     filter[key] = values.Select(v => v?.GetValue<string>() ?? "").ToHashSet(StringComparer.Ordinal);
                 }

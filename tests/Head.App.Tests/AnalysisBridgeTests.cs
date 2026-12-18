@@ -1387,6 +1387,25 @@ public sealed class AnalysisBridgeTests : IDisposable
     }
 
     [Fact]
+    public void LECH24_EmptySelectionReturnsZeroCasesAndAppearsInReport()
+    {
+        var path = Path.Combine(dir.FullName, "bo-loc-gia.csv");
+        File.WriteAllText(path, $"Tinh HT,Xa HT,Ngay XNKD,Gioi tinh\r\n{province.Name},{province.Communes[0].Name},30/06/2026,Nam",
+            new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+
+        var all = Run();
+        Assert.Equal(1, all["epi"]!["total"]!.GetValue<int>());
+        var query = new JsonObject { ["filter"] = new JsonObject { ["sex"] = new JsonArray() } };
+        var none = Run(query);
+        Assert.Equal(0, none["epi"]!["total"]!.GetValue<int>());
+        Assert.Empty(none["filters"]!["applied"]!["sex"]!.AsArray());
+        var report = analysis.Begin("analysis.tt07", query, work.CurrentTier())()!;
+        Assert.Contains(report["filters"]!.AsArray(), row => row?["value"]?.GetValue<string>() == "0 mục");
+    }
+
+    [Fact]
     public void C07_ManualPopulationOverride_PersistsInSettings_UpdatesKpiAndAllExports_And_ResetsToDefault()
     {
         ImportSample();

@@ -101,13 +101,14 @@ export type CheckGroupOption = { value: string; isMember: (value: string) => boo
 
 /**
  * Danh sách đánh dấu nhiều mục có ô "Chọn tất cả" (kèm trạng thái nửa chọn) ở đầu danh sách và ô tìm (bỏ dấu) khi dài
- * hoặc khi searchAlways bật. Khi chọn toàn bộ hoặc 0 mục thì trả [] để cầu nối không thu hẹp (tránh làm rơi LifeState.Out).
+ * hoặc khi searchAlways bật. Tham số thứ hai của onChange phân biệt bỏ chọn hết với chọn tất cả.
  */
-export function CheckList({ label, options, selected, onChange, searchAlways, groupOption, note }: {
+export function CheckList({ label, options, selected, onChange, noneSelected, searchAlways, groupOption, note }: {
   label: string;
   options: CheckOption[];
   selected: string[];
-  onChange: (values: string[]) => void;
+  onChange: (values: string[], noneSelected?: boolean) => void;
+  noneSelected?: boolean | undefined;
   searchAlways?: boolean | undefined;
   groupOption?: CheckGroupOption | undefined;
   note?: string | undefined;
@@ -123,7 +124,7 @@ export function CheckList({ label, options, selected, onChange, searchAlways, gr
     return q ? options.filter((o) => fold(`${o.label} ${o.hint ?? ""}`).includes(q)) : options;
   }, [options, query]);
 
-  const effectiveNone = selected.length === 0 && noneMode;
+  const effectiveNone = selected.length === 0 && (noneSelected ?? noneMode);
   const groupMembers = useMemo(
     () => (groupOption ? options.map((o) => o.value).filter((v) => groupOption.isMember(v)) : []),
     [options, groupOption],
@@ -175,7 +176,7 @@ export function CheckList({ label, options, selected, onChange, searchAlways, gr
     const ordered = options.map((o) => o.value).filter((v) => next.has(v));
     if (ordered.length === 0) {
       setNoneMode(true);
-      onChange([]);
+      onChange([], true);
       return;
     }
     setNoneMode(false);
@@ -256,7 +257,7 @@ export function CheckList({ label, options, selected, onChange, searchAlways, gr
       </div>
       <div className="flex items-center justify-between border-t border-divider px-4 py-2.5">
         <span className="text-footnote text-muted">
-          {selected.length === 0 ? (effectiveNone ? "Chưa chọn — đang lấy tất cả" : "Đang lấy tất cả") : `Đã chọn ${displayCount}`}
+          {selected.length === 0 ? (effectiveNone ? "0 mục được chọn" : "Đang lấy tất cả") : `Đã chọn ${displayCount}`}
         </span>
         <button
           type="button"
