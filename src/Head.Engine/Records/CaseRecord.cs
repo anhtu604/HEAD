@@ -1,4 +1,5 @@
 using Head.Domain.Tables;
+using Head.Engine.Classification;
 
 namespace Head.Engine.Records;
 
@@ -98,6 +99,15 @@ public sealed class CaseRecord
 
     /// <summary>"Có AIDS" hoặc "Không ghi nhận AIDS".</summary>
     public required string Aids { get; init; }
+
+    // LECH-39 (D07): nơi sàng lọc và tỉnh sàng lọc / tỉnh XN khẳng định (có giá trị mặc định an toàn cho bộ kiểm thử khác).
+    public string ScreeningFacility { get; init; } = HivClassifier.Unknown;
+
+    public string ScreeningDistrict { get; init; } = "";
+
+    public string ScreeningProvince { get; init; } = RecordNormalizer.UnknownPlace;
+
+    public string DiagnosisProvince { get; init; } = RecordNormalizer.UnknownPlace;
 
     /// <summary>15 cờ lỗi logic (<see cref="LogicFlags"/>); chỉ bản ghi của dữ liệu thô có, null với dữ liệu đã gộp trùng.</summary>
     public IReadOnlyList<bool>? Flags { get; set; }

@@ -65,6 +65,16 @@ public sealed class ColumnMap
     internal static readonly string[] RecentTestDateNames =
         ["Ngày XNNM", "Ngay XNNM", "Ngày làm XNNM", "Ngay lam XNNM", "Ngày xét nghiệm nhiễm mới", "Ngay xet nghiem nhiem moi"];
 
+    // LECH-39 (D07): các cột nơi sàng lọc, tỉnh/huyện lấy máu và mã tỉnh XNSL/XNKĐ (không phát vào Entries() để giữ nguyên oracle).
+    internal static readonly string[] ScreeningFacilityNames =
+        ["Nơi sàng lọc", "Cơ sở XN sàng lọc", "Cơ sở xét nghiệm sàng lọc", "Nơi XN sàng lọc", "Nơi XNSL", "Noi lay mau", "Nơi lấy máu", "Cơ sở lấy máu"];
+    internal static readonly string[] ProvinceNlmNames = ["Tỉnh NLM", "Tinh NLM", "Tỉnh/TP nơi lấy máu"];
+    internal static readonly string[] DistrictScreeningNames =
+        ["Huyện NLM", "Huyen NLM", "Quận/Huyện NLM", "Huyện nơi lấy máu", "Quận/Huyện nơi lấy máu", "Huyện XNSL", "Huyện sàng lọc"];
+    internal static readonly string[] ProvinceXnslNames = ["Tinh XNSL", "Tỉnh XNSL", "Tỉnh XN sàng lọc", "Tỉnh/TP XN sàng lọc"];
+    internal static readonly string[] ProvinceXnslCodeNames = ["ID Tinh XNSL", "Mã Tỉnh XNSL", "Mã tỉnh XN sàng lọc", "Mã tỉnh sàng lọc"];
+    internal static readonly string[] ProvinceDxCodeNames = ["ID Tinh XNKĐ", "ID Tinh XNKD", "Mã Tỉnh XNKĐ", "Mã tỉnh XN khẳng định"];
+
     private readonly Dictionary<string, string> values;
     private readonly string rawDataEntryDate;
 
@@ -75,10 +85,24 @@ public sealed class ColumnMap
         this.rawDataEntryDate = rawDataEntryDate;
     }
 
+    /// <summary>Tìm cột theo khóa chữ-số không bỏ tiền tố "Tỉnh" để tránh đụng "Nơi lấy máu" / "Sàng lọc".</summary>
+    private static string FindByAlnumKey(IReadOnlyList<string> headers, string alnumKey)
+    {
+        foreach (var h in headers)
+        {
+            if (TextNormalizer.AlnumKey(h) == alnumKey)
+            {
+                return h;
+            }
+        }
+
+        return "";
+    }
+
     /// <summary><c>Ti</c>: nhận diện cột từ tiêu đề.</summary>
     public static ColumnMap Detect(IReadOnlyList<string> headers)
     {
-        var values = new Dictionary<string, string>(Fields.Length + 3);
+        var values = new Dictionary<string, string>(Fields.Length + 9);
         foreach (var (key, names) in Fields)
         {
             values[key] = TextNormalizer.FindColumn(headers, names);
@@ -89,6 +113,16 @@ public sealed class ColumnMap
         var rawDataEntryDate = TextNormalizer.FindColumn(headers, DataEntryDateNames);
         values["dataEntryDate"] = rawDataEntryDate.Length > 0 ? rawDataEntryDate : values["transferSurveillanceDate"];
         values["recentTestDate"] = TextNormalizer.FindColumn(headers, RecentTestDateNames);
+
+        // LECH-39 (D07): nhận diện nơi sàng lọc, tỉnh/huyện lấy máu và mã tỉnh XNSL/XNKĐ.
+        values["screeningFacility"] = TextNormalizer.FindColumn(headers, ScreeningFacilityNames);
+        var provinceNlm = TextNormalizer.FindColumn(headers, ProvinceNlmNames);
+        values["provinceNlm"] = provinceNlm.Length > 0 ? provinceNlm : FindByAlnumKey(headers, "tinhnoilaymau");
+        values["districtScreening"] = TextNormalizer.FindColumn(headers, DistrictScreeningNames);
+        var provinceXnsl = TextNormalizer.FindColumn(headers, ProvinceXnslNames);
+        values["provinceXnsl"] = provinceXnsl.Length > 0 ? provinceXnsl : FindByAlnumKey(headers, "tinhsangloc");
+        values["provinceXnslCode"] = TextNormalizer.FindColumn(headers, ProvinceXnslCodeNames);
+        values["provinceDxCode"] = TextNormalizer.FindColumn(headers, ProvinceDxCodeNames);
 
         var arvEnd = ArvEndNames.Select(n => TextNormalizer.FindColumn(headers, [n])).Where(c => c.Length > 0).ToArray();
         return new ColumnMap(values, arvEnd, rawDataEntryDate);
@@ -273,4 +307,31 @@ public sealed class ColumnMap
 
     /// <summary>KB-08: có cột CCCD riêng (khác cột giấy tờ dùng chung "Số giấy tờ" chứa lẫn CCCD và CMND 9/12 số).</summary>
     public bool HasDedicatedCccd => Cccd.Length > 0 && TextNormalizer.HeaderKey(Cccd) != "sogiayto";
+
+    /// <summary>LECH-39 (D07): cột nơi sàng lọc / lấy máu.</summary>
+    public string ScreeningFacility => values["screeningFacility"];
+
+    /// <summary>LECH-39 (D07): cột tỉnh nơi lấy máu.</summary>
+    public string ProvinceNlm => values["provinceNlm"];
+
+    /// <summary>LECH-39 (D07): cột huyện nơi lấy máu / sàng lọc.</summary>
+    public string DistrictScreening => values["districtScreening"];
+
+    /// <summary>LECH-39 (D07): cột tỉnh XN sàng lọc.</summary>
+    public string ProvinceXnsl => values["provinceXnsl"];
+
+    /// <summary>LECH-39 (D07): cột mã tỉnh XN sàng lọc.</summary>
+    public string ProvinceXnslCode => values["provinceXnslCode"];
+
+    /// <summary>LECH-39 (D07): cột mã tỉnh XN khẳng định.</summary>
+    public string ProvinceDxCode => values["provinceDxCode"];
+
+    /// <summary>LECH-39 (D07): cột tỉnh sàng lọc ưu tiên (Tỉnh NLM nếu có, không thì Tỉnh XNSL).</summary>
+    public string ProvinceScreening => ProvinceNlm.Length > 0 ? ProvinceNlm : ProvinceXnsl;
+
+    /// <summary>LECH-39 (D07): tệp có ít nhất một cột tỉnh hoặc mã tỉnh sàng lọc.</summary>
+    public bool HasScreeningProvince => ProvinceNlm.Length > 0 || ProvinceXnsl.Length > 0 || ProvinceXnslCode.Length > 0;
+
+    /// <summary>LECH-39 (D07): tệp có ít nhất một cột tỉnh hoặc mã tỉnh XN khẳng định.</summary>
+    public bool HasDiagnosisProvince => ProvinceDx.Length > 0 || ProvinceDxCode.Length > 0;
 }

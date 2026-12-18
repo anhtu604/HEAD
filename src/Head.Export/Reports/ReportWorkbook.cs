@@ -33,6 +33,8 @@ public static class FilterSummary
         (FilterKeys.Aids, "AIDS"),
         (FilterKeys.DiagnosisFacility, "Cơ sở xét nghiệm khẳng định / nơi phát hiện"),
         (FilterKeys.TreatmentFacility, "Cơ sở điều trị hiện tại"),
+        (FilterKeys.ScreeningFacility, "Nơi sàng lọc"),
+        (FilterKeys.ScreeningProvince, "Tỉnh sàng lọc"),
     ];
 
     /// <summary>

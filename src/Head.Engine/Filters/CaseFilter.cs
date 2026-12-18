@@ -21,13 +21,19 @@ public static class FilterKeys
     public const string Aids = "aids";
     public const string DiagnosisFacility = "diagnosisFacility";
     public const string TreatmentFacility = "treatmentFacility";
+    public const string ScreeningFacility = "screeningFacility";
+    public const string ScreeningProvince = "screeningProvince";
 
     /// <summary>Bộ lọc chung, theo thứ tự hiển thị.</summary>
     public static readonly IReadOnlyList<string> General = [Province, Region, CommuneKey, Residence, Sex, Age, Risk];
 
+    /// <summary>7 bộ lọc nâng cao gốc của HEAD 1.0 (dùng cho đối chiếu oracle).</summary>
+    public static readonly IReadOnlyList<string> LegacyAdvanced =
+        [Route, Ethnicity, LifeStatus, ArtStatus, Aids, DiagnosisFacility, TreatmentFacility];
+
     /// <summary>Bộ lọc nâng cao dựa trên cột của HIV INFO, theo thứ tự hiển thị.</summary>
     public static readonly IReadOnlyList<string> Advanced =
-        [Route, Ethnicity, LifeStatus, ArtStatus, Aids, DiagnosisFacility, TreatmentFacility];
+        [.. LegacyAdvanced, ScreeningFacility, ScreeningProvince];
 
     /// <summary>Bộ lọc địa bàn, bỏ qua khi lấy dữ liệu so sánh (<c>Xi</c>).</summary>
     public static readonly IReadOnlySet<string> Area = new HashSet<string>([Province, Region, CommuneKey], StringComparer.Ordinal);
@@ -91,6 +97,8 @@ public sealed class CaseFilter
         FilterKeys.Aids => r.Aids,
         FilterKeys.DiagnosisFacility => r.DiagnosisFacility,
         FilterKeys.TreatmentFacility => r.TreatmentFacility,
+        FilterKeys.ScreeningFacility => r.ScreeningFacility,
+        FilterKeys.ScreeningProvince => r.ScreeningProvince,
         _ => throw new ArgumentException("Bộ lọc không hỗ trợ: " + key, nameof(key)),
     };
 

@@ -3,7 +3,16 @@ import type { MapData } from "./communeMap";
 import { formatDate, formatNumber } from "./work";
 
 export type GeneralFilterKey = "province" | "region" | "communeKey" | "residence" | "sex" | "age" | "risk";
-export type AdvancedFilterKey = "route" | "ethnicity" | "lifeStatus" | "artStatus" | "aids" | "diagnosisFacility" | "treatmentFacility";
+export type AdvancedFilterKey =
+  | "route"
+  | "ethnicity"
+  | "lifeStatus"
+  | "artStatus"
+  | "aids"
+  | "diagnosisFacility"
+  | "treatmentFacility"
+  | "screeningFacility"
+  | "screeningProvince";
 export type FilterKey = GeneralFilterKey | AdvancedFilterKey;
 export type FilterSelection = Partial<Record<FilterKey, string[]>>;
 export type FilterOption = { value: string; label: string; hint?: string | null };
@@ -170,6 +179,23 @@ export type QualityResult = {
   transfer: { base: number; labels: string[]; counts: number[] } | null;
   /** 10 xã có hồ sơ có cờ nhiều nhất (bảng C1); null khi tệp không có cột Xã/Phường hiện tại. */
   communes: QualityCommune[] | null;
+  /** Đối chiếu tỉnh sàng lọc với tỉnh XN khẳng định (LECH-39); null khi thiếu cột tỉnh sàng lọc hoặc tỉnh XNKĐ. */
+  screeningVsDx?: ScreeningVsDx | null;
+};
+
+export type ScreeningDxPair = {
+  screening: string;
+  dx: string;
+  count: number;
+  different: boolean;
+};
+
+export type ScreeningVsDx = {
+  total: number;
+  same: number;
+  different: number;
+  unknown: number;
+  pairs: ScreeningDxPair[];
 };
 
 export type QualityCommune = {
@@ -210,7 +236,7 @@ export const FILTERS: FilterDefinition[] = [
   { key: "risk", label: "Đối tượng" },
 ];
 
-/** Bảy bộ lọc nâng cao dựa trên cột của HIV INFO (hai bộ lọc cơ sở luôn có ô tìm). */
+/** Chín bộ lọc nâng cao dựa trên cột của HIV INFO (cơ sở và nơi/tỉnh sàng lọc luôn có ô tìm). */
 export const ADVANCED_FILTERS: FilterDefinition[] = [
   { key: "route", label: "Đường lây" },
   { key: "ethnicity", label: "Dân tộc" },
@@ -219,6 +245,8 @@ export const ADVANCED_FILTERS: FilterDefinition[] = [
   { key: "aids", label: "AIDS" },
   { key: "diagnosisFacility", label: "Cơ sở XNKĐ", title: "Cơ sở xét nghiệm khẳng định / nơi phát hiện", searchAlways: true },
   { key: "treatmentFacility", label: "Cơ sở điều trị", title: "Cơ sở điều trị hiện tại", searchAlways: true },
+  { key: "screeningFacility", label: "Nơi sàng lọc", title: "Cơ sở xét nghiệm sàng lọc / nơi lấy máu", searchAlways: true },
+  { key: "screeningProvince", label: "Tỉnh sàng lọc", title: "Tỉnh/TP nơi lấy máu / xét nghiệm sàng lọc", searchAlways: true },
 ];
 
 export const MINORITY_ETHNICITY = "Dân tộc thiểu số";

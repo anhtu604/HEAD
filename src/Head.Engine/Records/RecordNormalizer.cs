@@ -51,6 +51,55 @@ public sealed class RecordNormalizer(IReadOnlyList<string> columns, ColumnMap ma
 
     private static double LocalMs(DateOnly d) => JsLocalTime.FromLocal(d.Year, d.Month - 1, d.Day);
 
+    private static readonly Dictionary<string, string> ProvinceByKey = BuildProvinceByKey();
+    private static readonly Dictionary<string, string> ProvinceByCode = BuildProvinceByCode();
+
+    private static Dictionary<string, string> BuildProvinceByKey()
+    {
+        var mapByKey = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var p in AreaCatalog.Default.Provinces)
+        {
+            mapByKey.TryAdd(TextNormalizer.ProvinceKey(p.Name), p.Name);
+        }
+
+        return mapByKey;
+    }
+
+    private static Dictionary<string, string> BuildProvinceByCode()
+    {
+        var mapByCode = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var p in AreaCatalog.Default.Provinces)
+        {
+            mapByCode.TryAdd(NormalizeProvinceCode(p.Code), p.Name);
+        }
+
+        return mapByCode;
+    }
+
+    private static string NormalizeProvinceCode(string code)
+    {
+        var trimmed = code.TrimStart('0');
+        return trimmed.Length == 0 ? "00" : trimmed.PadLeft(2, '0');
+    }
+
+    /// <summary>LECH-39 (D07): chuẩn hóa tên tỉnh theo <see cref="AreaCatalog"/>, lùi về mã tỉnh 2 chữ số nếu thiếu tên.</summary>
+    internal static string ResolveProvince(string? rawName, string? rawCode)
+    {
+        var name = TextNormalizer.Clean(rawName);
+        if (name.Length > 0 && name != UnknownPlace && !HivClassifier.IsUnknownValue(name))
+        {
+            return ProvinceByKey.GetValueOrDefault(TextNormalizer.ProvinceKey(name)) ?? name;
+        }
+
+        var code = TextNormalizer.Clean(rawCode);
+        if (code.Length > 0 && !HivClassifier.IsUnknownValue(code))
+        {
+            return ProvinceByCode.GetValueOrDefault(NormalizeProvinceCode(code)) ?? ("Mã " + code);
+        }
+
+        return UnknownPlace;
+    }
+
     public CaseRecord Normalize(ImportedRow t, int src)
     {
         var i = TextNormalizer.Clean(Cell(t, map.Province));
@@ -104,6 +153,27 @@ public sealed class RecordNormalizer(IReadOnlyList<string> columns, ColumnMap ma
         var aidsDate = Date(t, map.AidsDate);
         var aidsStatus = map.AidsStatus.Length > 0 ? TextNormalizer.Clean(Cell(t, map.AidsStatus)) : "";
 
+        // LECH-39 (D07): nơi sàng lọc và đối chiếu tỉnh sàng lọc (Tỉnh NLM → Tỉnh XNSL → Mã Tỉnh XNSL) với tỉnh XNKĐ.
+        var rawScreeningFacility = map.ScreeningFacility.Length > 0 ? Cell(t, map.ScreeningFacility) : null;
+        var screeningFacility = !HivClassifier.IsUnknownValue(rawScreeningFacility)
+            ? TextNormalizer.Clean(rawScreeningFacility)
+            : HivClassifier.Unknown;
+        var rawScreeningDistrict = map.DistrictScreening.Length > 0 ? Cell(t, map.DistrictScreening) : null;
+        var screeningDistrict = !HivClassifier.IsUnknownValue(rawScreeningDistrict)
+            ? TextNormalizer.Clean(rawScreeningDistrict)
+            : "";
+        var screeningProvince = ResolveProvince(map.ProvinceNlm.Length > 0 ? Cell(t, map.ProvinceNlm) : null, null);
+        if (screeningProvince == UnknownPlace)
+        {
+            screeningProvince = ResolveProvince(
+                map.ProvinceXnsl.Length > 0 ? Cell(t, map.ProvinceXnsl) : null,
+                map.ProvinceXnslCode.Length > 0 ? Cell(t, map.ProvinceXnslCode) : null);
+        }
+
+        var diagnosisProvince = ResolveProvince(
+            map.ProvinceDx.Length > 0 ? Cell(t, map.ProvinceDx) : null,
+            map.ProvinceDxCode.Length > 0 ? Cell(t, map.ProvinceDxCode) : null);
+
         return new CaseRecord
         {
             Raw = t,
@@ -153,6 +223,10 @@ public sealed class RecordNormalizer(IReadOnlyList<string> columns, ColumnMap ma
             AidsDate = aidsDate,
             AidsStatus = aidsStatus,
             Aids = HivClassifier.AidsFilterValue(aidsStatus, aidsDate),
+            ScreeningFacility = screeningFacility,
+            ScreeningDistrict = screeningDistrict,
+            ScreeningProvince = screeningProvince,
+            DiagnosisProvince = diagnosisProvince,
         };
     }
 

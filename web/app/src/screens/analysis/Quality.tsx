@@ -208,6 +208,8 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
         <SitesCard result={result} />
       </div>
 
+      <ScreeningVsDxCard result={result} />
+
       <h2 className="mt-2.5 text-title2 font-semibold">{result.map.quality?.byProvince && layer === "province" ? "Theo địa bàn" : "Theo xã, phường"}</h2>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <QualityMapCards
@@ -689,6 +691,96 @@ function SitesCard({ result }: { result: AnalysisResult }) {
             </button>
           ) : null}
           <span className="text-footnote text-muted">Hồ sơ còn sống, XNKĐ từ năm 2017, đối tượng lao hoặc nghi ngờ AIDS, đồng ý làm XNNM. Năm là năm XNKĐ.</span>
+        </>
+      )}
+    </Card>
+  );
+}
+
+const UNKNOWN_PROVINCE = "Không xác định";
+
+/** LECH-39 (D07): đối chiếu tỉnh sàng lọc với tỉnh XN khẳng định; ẩn hoàn toàn khi tệp thiếu cột. */
+function ScreeningVsDxCard({ result }: { result: AnalysisResult }) {
+  const [all, setAll] = useState(false);
+  const data = result.quality.screeningVsDx;
+  if (!data) return null;
+
+  const shown = all ? data.pairs : data.pairs.slice(0, 10);
+  const kindOf = (screening: string, dx: string, different: boolean) => {
+    if (different) {
+      return {
+        label: "Khác tỉnh",
+        badge: "bg-warn-wash text-warn font-semibold",
+      };
+    }
+    if (screening === UNKNOWN_PROVINCE || dx === UNKNOWN_PROVINCE) {
+      return {
+        label: "Chưa đủ tỉnh",
+        badge: "bg-surface-2 text-muted",
+      };
+    }
+    return {
+      label: "Cùng tỉnh",
+      badge: "bg-ok-wash text-ok font-semibold",
+    };
+  };
+
+  return (
+    <Card title="Nơi sàng lọc và nơi xét nghiệm khẳng định" className="min-[1180px]:col-span-12">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-[12px] bg-surface-2 px-3.5 py-2.5 text-body">
+        <span>
+          Khác tỉnh:{" "}
+          <b className={data.different > 0 ? "font-semibold text-warn" : "font-semibold"}>
+            {formatNumber(data.different)}
+          </b>{" "}
+          / {formatNumber(data.total)} ca ({percent(data.different, data.total)})
+        </span>
+        <span className="text-muted">Cùng tỉnh: {formatNumber(data.same)}</span>
+        {data.unknown > 0 ? <span className="text-muted">Chưa đủ tỉnh: {formatNumber(data.unknown)}</span> : null}
+      </div>
+      {data.pairs.length === 0 ? (
+        <span className="text-body text-muted">Không có hồ sơ trong dữ liệu đang đánh giá.</span>
+      ) : (
+        <>
+          <table className="w-full border-separate border-spacing-0 text-body">
+            <thead>
+              <tr className="text-footnote text-muted">
+                <th scope="col" className={`${cell} text-left font-medium`}>Tỉnh sàng lọc</th>
+                <th scope="col" className={`${cell} text-left font-medium`}>Tỉnh XNKĐ</th>
+                <th scope="col" className={`${cell} text-left font-medium`}>Phân loại</th>
+                <th scope="col" className={`${cell} text-right font-medium`}>Số ca</th>
+                <th scope="col" className={`${cell} text-right font-medium`}>Tỷ lệ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((p) => {
+                const kind = kindOf(p.screening, p.dx, p.different);
+                return (
+                  <tr key={`${p.screening}|${p.dx}`}>
+                    <th scope="row" className={`${cell} text-left font-normal ${p.screening === UNKNOWN_PROVINCE ? "text-muted" : ""}`}>
+                      {p.screening}
+                    </th>
+                    <td className={`${cell} ${p.dx === UNKNOWN_PROVINCE ? "text-muted" : ""}`}>{p.dx}</td>
+                    <td className={cell}>
+                      <span className={`inline-block rounded-pill px-2 py-0.5 text-footnote ${kind.badge}`}>
+                        {kind.label}
+                      </span>
+                    </td>
+                    <td className={`${cell} text-right font-semibold tabular-nums`}>{formatNumber(p.count)}</td>
+                    <td className={`${cell} text-right tabular-nums`}>{percent(p.count, data.total)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {data.pairs.length > 10 ? (
+            <button type="button" onClick={() => setAll((v) => !v)} className="press cursor-pointer self-start text-body font-semibold text-brand hover:text-accent">
+              {all ? "Thu gọn" : `Xem tất cả ${formatNumber(data.pairs.length)} cặp`}
+            </button>
+          ) : null}
+          <span className="text-footnote text-muted">
+            Đối chiếu tỉnh sàng lọc (Tỉnh NLM, nếu trống thì Tỉnh XNSL / mã tỉnh) với tỉnh XN khẳng định trên hồ sơ đã gộp trùng.
+          </span>
         </>
       )}
     </Card>
