@@ -40,6 +40,39 @@ public sealed class AnalysisBridgeTests : IDisposable
     /// BN005 nên bị gộp.
     /// </summary>
     private void ImportSample() => Adopt(false);
+    [Fact]
+    public void E01_NationalKeysRoundTripThroughBothSettings()
+    {
+        var rng = new Random(20301);
+        var provinces = AreaCatalog.Default.Provinces;
+        Assert.Equal(34, provinces.Count);
+        var names = provinces.Select(p => p.Name).Concat(["Tỉnh Hà Tây", "Tỉnh Bình Dương", "Tỉnh Long An", "Tỉnh Bến Tre"]);
+        var path = Path.Combine(dir.FullName, "national.csv");
+        File.WriteAllLines(path, names.Select(n => $"{n},Xã Mẫu,05/03/2025,{rng.Next(1960, 2000)}")
+            .Prepend("Tỉnh/TP hiện tại,Xã HT,Ngày XNKĐ,Năm sinh"), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        var before = Run()["epi"]!;
+        var key = before["cascade"]!["key"]!.GetValue<string>();
+        var populationKey = (before["population"] ?? before["populationInfo"])!["key"]!.GetValue<string>();
+        Assert.True(key.Length > 500);
+        Assert.Equal(key, populationKey);
+        Assert.Null(before["cascade"]!["rates"]![0]);
+        void Set(string method, string area, int value) =>
+            analysis.Begin(method, new JsonObject { ["key"] = area, ["value"] = value }, work.CurrentTier())();
+        Set("analysis.estimateSet", key, 100);
+        Set("analysis.populationSet", populationKey, 1000000);
+        var after = Run()["epi"]!;
+        var alive = after["alive"]!.GetValue<int>();
+        Assert.Equal(38, alive);
+        Assert.Equal(100, after["cascade"]!["estimate"]!.GetValue<double>());
+        Assert.Equal(alive / 100d, after["cascade"]!["rates"]![0]!.GetValue<double>());
+        Assert.Equal(1000000, after["population"]!["value"]!.GetValue<double>());
+        Assert.Equal(alive / 10d, after["population"]!["perHundredK"]!.GetValue<double>());
+        Set("analysis.populationSet", after["population"]!["key"]!.GetValue<string>(), 2000000);
+        Assert.Equal(alive / 20d, Run()["epi"]!["population"]!["perHundredK"]!.GetValue<double>());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
