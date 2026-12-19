@@ -39,7 +39,7 @@ public sealed class ColumnMap
         ("artStatus", ["Trạng thái điều trị hiện tại", "Trạng thái điều trị"]),
         ("deathCause", ["Nguyên nhân tử vong", "Nguyên nhân TV", "Lý do tử vong"]),
         ("screen", ["Kết quả sàng lọc nhiễm mới", "Kết quả sàng lọc nhiễm mới (RTRI)"]),
-        ("vl", ["TLVR gần nhất", "Tải lượng virus", "Kết quả tải lượng virut", "Kết quả tải lượng virus", "KQXN TLVR"]),
+        ("vl", ["TLVR gần nhất", "Tải lượng virus", "Kết quả tải lượng virut", "Kết quả tải lượng virus", "KQXN TLVR", "Nong do virus"]),
         ("recentConclusion", ["Kết luận nhiễm mới", "Nhiễm mới", "Kết luận", "RITA"]),
         ("aidsStatus", ["Tình trạng AIDS", "Trạng thái AIDS", "AIDS"]),
         ("aidsDate", ["Ngày chẩn đoán AIDS", "Ngày CĐ AIDS"]),

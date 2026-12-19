@@ -17,6 +17,46 @@ namespace Head.Parity.Tests;
 public sealed class Query76ScreeningTests
 {
     private static readonly DateOnly ExcelEpoch = new(1899, 12, 30);
+    [Fact]
+    public void E05_Query76_MapsTreatmentAndViralLoadInWorkbook()
+    {
+        var random = new Random(20305);
+        var province = AreaCatalog.Default.Provinces[random.Next(34)];
+        var values = new Dictionary<string, string>
+        {
+            ["Tinh HT"] = province.Name, ["Xa HT"] = province.Communes[0].Name,
+            ["Ngay XNKD"] = "10/03/2021", ["Ngày ARV đầu tiên"] = "15/03/2021",
+            ["Trạng thái điều trị"] = "Đang điều trị", ["Ngày kết thúc điều trị"] = "20/11/2026",
+            ["Ngay lam XN TLVR"] = "16/07/2026", ["Nong do virus"] = "50", ["KQXN TLVR"] = "< 200 bản sao/ml",
+        };
+        var row = Query76Headers.Select(h => CellSpec.Str(values.GetValueOrDefault(h, ""))).ToArray();
+        var bytes = ImportDateFormatTests.BuildXlsx([], [0, 14], Query76Headers, [row]);
+        var table = SpreadsheetImport.Read(bytes, "query-76.xlsx");
+        Assert.Equal(76, table.Columns.Count);
+        var intake = CaseIntake.Prepare(table, new IntakeOptions(new DateOnly(2026, 12, 18), 2026));
+        Assert.Equal("Ngày ARV đầu tiên", intake.Map.Arv);
+        Assert.Equal("Trạng thái điều trị", intake.Map.ArtStatus);
+        Assert.Contains("Ngày kết thúc điều trị", intake.Map.ArvEnd);
+        Assert.Equal("KQXN TLVR", intake.Map.Vl);
+        Assert.Equal("Ngay lam XN TLVR", intake.Map.VlDate);
+        var record = Assert.Single(intake.DedupedRecords);
+        Assert.Equal(new DateOnly(2021, 3, 15), record.ArvDate);
+        Assert.Equal("Đang điều trị", record.ArtStatus);
+        Assert.Equal(new DateOnly(2026, 11, 20), record.ArvEndDate);
+        Assert.Equal("< 200 bản sao/ml", record.Vl);
+        Assert.Equal(new DateOnly(2026, 7, 16), record.VlDate);
+        var link = Head.Engine.Linkage.HivLinkRecord.Map(intake.Columns, record.Raw, 2026);
+        Assert.Equal(record.Vl, link.Vl);
+        Assert.Equal("2026-07-16", link.VlDate);
+    }
+
+    [Fact]
+    public void E05_ViralConcentrationIsALastResortHeader()
+    {
+        Assert.Equal("Nong do virus", ColumnMap.Detect(Query76Headers.Where(h => h != "KQXN TLVR").ToArray()).Vl);
+        Assert.Equal("KQXN TLVR", ColumnMap.Detect(Query76Headers).Vl);
+    }
+
 
     private static double Serial(DateOnly d) => d.DayNumber - ExcelEpoch.DayNumber;
 

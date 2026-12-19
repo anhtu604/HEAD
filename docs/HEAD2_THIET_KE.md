@@ -1388,6 +1388,7 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-40 | Tệp HIV INFO thiếu Ngày XNKĐ mở Ghép cột. Người dùng có thể tiếp tục với `allowMissingDx: true`, giữ chỉ số phụ thuộc Ngày XNKĐ trống như HEAD 1.0. | Nạp HIV INFO |
 | LECH-41 | TW có thể tắt gộp trùng HEAD theo tài khoản. Vẫn loại ca phụ, giữ danh sách nghi trùng, ghi rõ chế độ trên màn hình và tệp xuất. | HEAD 1.0 luôn gộp trùng. |
 | LECH-42 | Thẻ Rà soát theo trách nhiệm và sổ Excel theo địa bàn dùng các quy tắc chất lượng và cảnh báo hiện có. Viện chỉ nhận số tổng hợp. | HEAD 1.0 không có gói rà soát. |
+| LECH-43 | Nhận thêm Nong do virus sau KQXN TLVR trong ColumnMap. Ghép nối nhận KQXN TLVR, Nong do virus và Ngay lam XN TLVR. | HEAD 1.0 thiếu các bí danh này. Không thay đổi công thức 95. |
 
 ### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp và chuẩn hóa bản ghi
 
