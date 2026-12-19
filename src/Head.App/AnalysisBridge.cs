@@ -113,7 +113,7 @@ internal sealed partial class AnalysisBridge
     /// <summary>Như <see cref="Begin"/>, trả thêm <see cref="SessionToken"/> để cầu nối kiểm tra lại khi chốt trên luồng giao diện.</summary>
     internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p, Tier? tier)
     {
-        if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record" or "analysis.issues"
+        if (method is not ("analysis.run" or "analysis.review" or "analysis.mapShapes" or "analysis.records" or "analysis.record" or "analysis.issues"
             or "analysis.twDedupSet" or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.populationSet" or "analysis.estimateSet" or "analysis.reports" or "analysis.embedCode"
             or "analysis.dedupGroups" or "analysis.dedupUndo" or "analysis.tt07" or "analysis.tt07Set"))
         {
@@ -243,6 +243,7 @@ internal sealed partial class AnalysisBridge
             var data = load();
             var result = method switch
             {
+                "analysis.review" => ReviewJson(data, request, phcr, today, p),
                 "analysis.records" => Records(data, request, list!, phcr, today),
                 "analysis.record" => Record(data, request, list!, phcr, today),
                 "analysis.issues" => Issues(data, request, phcr, today),

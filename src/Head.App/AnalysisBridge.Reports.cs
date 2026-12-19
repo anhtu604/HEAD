@@ -19,7 +19,10 @@ namespace Head.App;
 /// <param name="TierLabel">Tên ngắn của tuyến lúc khởi chạy lệnh xuất.</param>
 internal sealed record ExportFile(
     string Kind, string FileName, byte[] Bytes, int Sheets, int Rows, string? Folder,
-    bool Identified = false, string? TierId = null, string? TierLabel = null);
+    bool Identified = false, string? TierId = null, string? TierLabel = null)
+{
+    public IReadOnlyList<ExportFile> Additional { get; init; } = [];
+}
 
 /// <summary>
 /// Màn Báo cáo: <c>analysis.reports</c> trả 19 bảng (bảng 1–12 tình hình dịch, 13–19 chất lượng dữ liệu) theo bộ lọc, kỳ và
@@ -155,7 +158,7 @@ internal sealed partial class AnalysisBridge
     internal static readonly IReadOnlySet<string> ExportMethods =
         new HashSet<string>(StringComparer.Ordinal)
         {
-            "analysis.exportReport", "analysis.exportQuality", "analysis.exportDedup", "analysis.exportNd30", "analysis.exportCharts",
+            "analysis.exportReview", "analysis.exportReport", "analysis.exportQuality", "analysis.exportDedup", "analysis.exportNd30", "analysis.exportCharts",
             "analysis.exportSlides", "analysis.exportEmbed", "analysis.exportDedupDecisions", "analysis.exportTt07",
         };
 
@@ -277,6 +280,8 @@ internal sealed partial class AnalysisBridge
             ExportFile file;
             switch (method)
             {
+                case "analysis.exportReview":
+                    return ReviewExport(data, request, phcr, today, p, folder);
                 case "analysis.exportQuality":
                     file = QualityExport(data, request, onlyItem, today, created, folder);
                     break;

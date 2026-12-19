@@ -1,3 +1,4 @@
+import { mockReview } from "./mockReview";
 // Máy chủ giả cho `npm run dev`: mô phỏng các phương thức host.*, session.*, prefs.* của C# trong bộ nhớ, đủ để xem và thử
 // giao diện trong trình duyệt. Không có mã hóa hay lưu trữ thật. Chỉ được nạp khi import.meta.env.DEV.
 // Thêm ?state=locked hoặc ?state=unlocked vào địa chỉ để bắt đầu ở trạng thái đó (mật khẩu thử: matkhau-thu-1).
@@ -416,6 +417,8 @@ export function mockTransport(): Transport {
       return { datasets: datasets.map((d) => ({ ...d })), storageBytes: 1_200_000 + datasets.filter((d) => d.active).reduce((n, d) => n + d.rowCount * 4400, 0) };
     },
     "analysis.twDedupSet": p => (twDedup = (p as { enabled: boolean }).enabled),
+    "analysis.review": p => mockReview((tier as { id: string }).id, (p as { unit?: string }).unit),
+    "analysis.exportReview": () => mockExport("Ra_soat_"),
     "analysis.run": (p) => {
       requireOpen();
       const d = datasets.find((x) => x.kind === "hivinfo" && x.active);

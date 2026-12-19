@@ -41,6 +41,66 @@ public sealed class AnalysisBridgeTests : IDisposable
     /// </summary>
     private void ImportSample() => Adopt(false);
     [Fact]
+    public void E04_TwMatchesQualityAndAuditsEachSelectedUnit()
+    {
+        ImportSample();
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        analysis.Begin("analysis.twDedupSet", new JsonObject { ["enabled"] = false }, work.CurrentTier())();
+        var query = new JsonObject { ["cutoff"] = "2025-10-01" };
+        var quality = Run(query)["quality"]!;
+        var report = analysis.Begin("analysis.review", query, work.CurrentTier())()!;
+        var units = report["units"]!.AsArray();
+        Assert.Equal(2, units.Count);
+        Assert.Equal(quality["records"]!.GetValue<int>(), units.Sum(u => u!["total"]!.GetValue<int>()));
+        Assert.Equal(quality["suspect"]!.GetValue<int>(), units.Sum(u => u!["counts"]![5]!.GetValue<int>()));
+        Assert.Equal(2, units.Sum(u => u!["counts"]![5]!.GetValue<int>()));
+        var (token, build) = analysis.BeginExportScoped("analysis.exportReview", query, work.CurrentTier());
+        var finish = SessionCoordinator.PrepareExport(analysis.Scope, token, build, _ => dir.FullName, analysis.Exported);
+        finish();
+        Assert.Equal(2, dir.GetFiles("Ra_soat_*.xlsx").Length);
+        var logs = session.Database.Audit.RecentByKind(AuditKinds.IdentifiedExport);
+        Assert.Equal(2, logs.Count);
+        Assert.All(logs, entry => Assert.Equal(5, JsonNode.Parse(entry.Detail!)!.AsObject().Count));
+        query["units"] = new JsonArray(province.Name);
+        var file = analysis.BeginExport("analysis.exportReview", query, work.CurrentTier())();
+        Assert.Empty(file.Additional);
+        Assert.Contains(AnalysisBridge.RawNote, Sheet(file, 1));
+        Assert.Contains("dòng liên quan", Sheet(file, 2));
+        Assert.Contains("Kết quả rà soát", Sheet(file, 2));
+    }
+
+    [Fact]
+    public void E04_InstituteHasNoIdentifiedRoute()
+    {
+        ImportSample();
+        work.Invoke("tier.set", new JsonObject { ["id"] = "VIEN", ["area"] = new JsonObject { ["institute"] = "IPHCM" } });
+        var request = new JsonObject { ["unit"] = province.Name, ["identified"] = true };
+        Assert.Throws<BridgeException>(() => analysis.Begin("analysis.review", request, work.CurrentTier())());
+        Assert.Throws<BridgeException>(() => analysis.BeginExport("analysis.exportReview", request, work.CurrentTier())());
+        var file = analysis.BeginExport("analysis.exportReview", null, work.CurrentTier())();
+        Assert.False(file.Identified);
+        Assert.DoesNotContain("Mã HIV INFO", Sheet(file, 1));
+        Assert.Contains("Năm phát hiện", Sheet(file, 2));
+    }
+
+    [Fact]
+    public void E04_ProvinceSplitsByCommuneAndCommuneGetsOneList()
+    {
+        ImportSample();
+        SetProvinceTier();
+        var file = analysis.BeginExport("analysis.exportReview", null, work.CurrentTier())();
+        Assert.Single(file.Additional);
+        Assert.Equal(2, file.Sheets);
+        work.Invoke("tier.set", new JsonObject { ["id"] = "XA", ["area"] = new JsonObject
+            { ["provinceCode"] = province.Code, ["communeCode"] = province.Communes[0].Code } });
+        file = analysis.BeginExport("analysis.exportReview", null, work.CurrentTier())();
+        Assert.True(file.Identified);
+        Assert.Empty(file.Additional);
+        Assert.Equal(1, file.Sheets);
+        Assert.Contains("Kết quả rà soát", Sheet(file, 1));
+    }
+
+    [Fact]
     public void E03_OriginalTwPreservesDuplicatesAndSurvivesLock()
     {
         var path = Path.Combine(dir.FullName, "original.csv");

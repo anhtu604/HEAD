@@ -1387,6 +1387,7 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-39 | Nhận diện nơi sàng lọc, bộ lọc nâng cao và đối chiếu tỉnh sàng lọc – XNKĐ: `ColumnMap` bổ sung bí danh cột sàng lọc (`Noi lay mau`, `Tỉnh NLM`, `Huyện NLM`, `Tinh XNSL`/`ID Tinh XNSL`, `ID Tinh XNKĐ`) nhưng không phát vào `Entries()` để giữ nguyên đối chiếu oracle; bổ sung hai bộ lọc nâng cao `"Nơi sàng lọc"` (`screeningFacility`) và `"Tỉnh sàng lọc"` (`screeningProvince`, ưu tiên `Tỉnh NLM` rồi đến `Tinh XNSL`/`ID Tinh XNSL`); thêm thẻ `"Nơi sàng lọc và nơi xét nghiệm khẳng định"` ở màn Chất lượng dữ liệu đối chiếu các cặp `Tỉnh sàng lọc – Tỉnh XNKĐ` (nêu rõ số và tỷ lệ ca khác tỉnh, tự ẩn không báo lỗi khi tệp thiếu cột). | Chỉ có Bảng 16 (`Nơi lấy máu` cho nhóm lao/nghi AIDS đồng ý làm RTRI); chưa có lọc và bảng đối chiếu tỉnh sàng lọc – XNKĐ |
 | LECH-40 | Tệp HIV INFO thiếu Ngày XNKĐ mở Ghép cột. Người dùng có thể tiếp tục với `allowMissingDx: true`, giữ chỉ số phụ thuộc Ngày XNKĐ trống như HEAD 1.0. | Nạp HIV INFO |
 | LECH-41 | TW có thể tắt gộp trùng HEAD theo tài khoản. Vẫn loại ca phụ, giữ danh sách nghi trùng, ghi rõ chế độ trên màn hình và tệp xuất. | HEAD 1.0 luôn gộp trùng. |
+| LECH-42 | Thẻ Rà soát theo trách nhiệm và sổ Excel theo địa bàn dùng các quy tắc chất lượng và cảnh báo hiện có. Viện chỉ nhận số tổng hợp. | HEAD 1.0 không có gói rà soát. |
 
 ### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp và chuẩn hóa bản ghi
 
