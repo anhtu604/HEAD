@@ -60,7 +60,7 @@ public sealed record IntakeResult(
 /// <param name="UseTableHeaders">Bảng đã ghép tay nhận diện theo tiêu đề, kể cả khi ô đầu tiên trống.</param>
 public sealed record IntakeOptions(
     DateOnly ExportDate, int CurrentYear, bool KeepSecondary = false, CommuneLookup? Communes = null, Action<string>? Progress = null,
-    DedupDecisions? Decisions = null, bool UseTableHeaders = false);
+    DedupDecisions? Decisions = null, bool UseTableHeaders = false, bool SkipDedup = false);
 
 /// <summary>
 /// Các bước đầu của hàm <c>Bi</c> trong HEAD 1.0: nhận diện cột, kiểm tra cột bắt buộc, loại ca phụ, cảnh báo định dạng
@@ -127,7 +127,9 @@ public static class CaseIntake
         // Các bước dưới chỉ đọc dòng đầu vào (gộp trùng chép giá trị trước khi sửa) nên chạy đồng thời; Await lấy kết quả
         // theo đúng thứ tự của HEAD 1.0, nên nếu có bước lỗi thì lỗi được ném lại như khi chạy tuần tự.
         var tWarnings = Task.Run(() => DateColumnCheck.Inspect(table.Columns, keptRows, map));
-        var tResolution = Task.Run(() => options.Decisions is { } decisions
+        var tResolution = Task.Run(() => options.SkipDedup
+            ? DedupResolution.Plain(new DedupResult(keptRows, keptSrcs, []))
+            : options.Decisions is { } decisions
             ? DedupResolution.Resolve(
                 ex => Deduplicator.Run(table.Columns, cols, keptRows, map, keptSrcs, ex), table.Columns, keptRows, keptSrcs, map, decisions)
             : DedupResolution.Plain(Deduplicator.Run(table.Columns, cols, keptRows, map, keptSrcs)));

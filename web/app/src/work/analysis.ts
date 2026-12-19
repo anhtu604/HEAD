@@ -211,6 +211,7 @@ export type QualityCommune = {
 };
 
 export type AnalysisResult = {
+  dedupEnabled?: boolean;
   dataset: { fileName: string; exportDate: string | null; rowCount: number };
   inScope: number;
   cutoff: string | null;

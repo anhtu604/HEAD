@@ -167,7 +167,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   // của HIV INFO là ngày chốt đang chọn ở các màn phân tích (như HEAD 1.0).
   const a6List = data.datasets.filter((d) => d.kind === "a6" && d.active);
   const linkScreen = screen === "link" || screen === "a6";
-  const linkKey = [activeId, columnRevision, hmedFiles, a6List.map((d) => d.id).sort((a, b) => a - b).join(","), tier.id, tier.areaLabel].join("|");
+  const linkKey = [analysis.result?.dedupEnabled, activeId, columnRevision, hmedFiles, a6List.map((d) => d.id).sort((a, b) => a - b).join(","), tier.id, tier.areaLabel].join("|");
   const dataCutoff = analysis.query.cutoff ?? "";
   const link = useLink(bridge, linkKey, linkScreen && activeId !== null, dataCutoff);
   const cascade = useCascade(bridge, screen === "link" ? link.result : null, link.query, dataCutoff);
@@ -186,6 +186,20 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
   };
   const analytic = screen === "epi" || screen === "quality" || screen === "issues" || screen === "reports";
   const result = analysis.result;
+  const [dedupSaving, setDedupSaving] = useState(false);
+  const [dedupError, setDedupError] = useState(false);
+  async function changeDedup(enabled: boolean) {
+    setDedupSaving(true);
+    setDedupError(false);
+    try {
+      await bridge.call("analysis.twDedupSet", { enabled });
+      analysis.refresh();
+    } catch {
+      setDedupError(true);
+    } finally {
+      setDedupSaving(false);
+    }
+  }
   // Ghi chú "Đã gỡ … bản ghi khỏi gộp trùng" trên chip dữ liệu, như HEAD 1.0.
   const unmerged = result?.quality.unmerged ?? 0;
   // Chỉ báo khi mở dữ liệu (concept DangTai, duyệt 15/12/2026): lần mở đầu của từng việc, theo các bước C# báo. Đang thử
@@ -424,8 +438,18 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
             ) : null}
           </div>
           {screen === "epi" && result && result.inScope > 0 ? (
-            <DataFunnelBar steps={result.epi.funnel} fileRowCount={result.dataset.rowCount} canOpen={canListRecords(tier.id)} onOpen={setFunnelItem} />
+            <DataFunnelBar steps={result.epi.funnel} fileRowCount={result.dataset.rowCount} canOpen={canListRecords(tier.id)} onOpen={setFunnelItem}>
+              {tier.id === "TW" && <label className="flex items-center gap-2 font-semibold">
+                <input type="checkbox" role="switch" checked={result.dedupEnabled !== false}
+                  disabled={analysis.busy || dedupSaving} onChange={e => void changeDedup(e.target.checked)} />
+                Gộp trùng bằng HEAD
+              </label>}
+              {dedupError && <span role="alert">Không lưu được thiết lập gộp trùng.</span>}
+            </DataFunnelBar>
           ) : null}
+          {tier.id === "TW" && result?.dedupEnabled === false && (
+            <p className="text-footnote font-semibold text-brand">Gộp trùng: tắt (dữ liệu nguyên bản)</p>
+          )}
         </header>
         {screen === "hmed" && hmed.result ? <HmedFilterBar result={hmed.result} query={hmed.query} update={hmed.update} /> : null}
         {analytic && result ? (

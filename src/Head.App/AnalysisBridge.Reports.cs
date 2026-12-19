@@ -311,7 +311,7 @@ internal sealed partial class AnalysisBridge
             }
 
             scope.EnsureValid(token);
-            return file;
+            return data.Stamp == RawStamp ? MarkOriginal(file) : file;
         });
     }
 

@@ -610,7 +610,7 @@ internal sealed partial class AnalysisBridge
             version.IndexOf('+', StringComparison.Ordinal) is var plus and >= 0 ? version[..plus] : version,
             Kvpn.DateLabel(today),
             new DeckKpi(kpi.Total, kpi.Alive, kpi.Dead, kpi.Ratio, kpi.ArtPercent, rate, kpi.Communes, kpi.Dedup.Total),
-            kpi.Notes(),
+            kpi.Notes() + (data.Stamp == RawStamp ? " · " + RawNote : ""),
             map,
             [.. EpiCharts.Slides(input, monthly: true).Select(s => new DeckSlide(s.Title, s.Warn, s.Spec))]);
         var bytes = SlideDeck.Write(deck, createdUtcMs);

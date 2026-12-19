@@ -114,7 +114,7 @@ internal sealed partial class AnalysisBridge
     internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p, Tier? tier)
     {
         if (method is not ("analysis.run" or "analysis.mapShapes" or "analysis.records" or "analysis.record" or "analysis.issues"
-            or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.populationSet" or "analysis.estimateSet" or "analysis.reports" or "analysis.embedCode"
+            or "analysis.twDedupSet" or "analysis.phcrSet" or "analysis.kvpnSet" or "analysis.populationSet" or "analysis.estimateSet" or "analysis.reports" or "analysis.embedCode"
             or "analysis.dedupGroups" or "analysis.dedupUndo" or "analysis.tt07" or "analysis.tt07Set"))
         {
             throw new BridgeException("unknown_method", $"Phương thức không tồn tại: {method}");
@@ -122,6 +122,16 @@ internal sealed partial class AnalysisBridge
 
         var token = scope.Capture();
         var db = scope.Database(token);
+
+        if (method == "analysis.twDedupSet")
+        {
+            if (tier?.Id != TierIds.Central)
+                throw new BridgeException("analysis.forbidden", "Chỉ tuyến Trung ương được đổi cách gộp trùng.");
+            if (p?["enabled"] is not JsonValue value || !value.TryGetValue<bool>(out var enabled))
+                throw new BridgeException("invalid_params", "Thiếu trạng thái gộp trùng.");
+            db.Settings.Set(TwDedupKey, enabled ? "true" : "false", time.GetUtcNow());
+            return (token, () => { scope.EnsureValid(token); return JsonValue.Create(enabled); });
+        }
 
         if (method == "analysis.mapShapes")
         {
@@ -274,7 +284,9 @@ internal sealed partial class AnalysisBridge
     private Func<LoadedAnalysis> Loader(HeadDatabase db, SessionToken token, Tier? tier, DateOnly today, Action<string>? stage = null)
     {
         var info = db.Datasets.Active(DatasetKinds.HivInfo) ?? throw new BridgeException("analysis.noData", "Chưa có tệp HIV INFO.");
+        var original = tier?.Id == TierIds.Central && db.Settings.Get(TwDedupKey) == "false";
         var dedup = DedupSettings.Read(db);
+        if (original) dedup = dedup with { Stamp = RawStamp, KeepSecondary = false };
         LoadedAnalysis? cached = null;
         IntakeResult? reuse = null;
         if (!scope.TryRunLocked(token, () =>
@@ -321,7 +333,7 @@ internal sealed partial class AnalysisBridge
                 var table = scope.Read(token, r => r.Datasets.ReadTable(info, r.Revoked));
                 safeStage?.Invoke("dedup");
                 scope.EnsureValid(token);
-                intake = Intake(info, table, today, safeStage, dedup.KeepSecondary, decisions);
+                intake = Intake(info, table, today, safeStage, dedup.KeepSecondary, decisions, original);
                 scope.EnsureValid(token);
             }
 
@@ -346,14 +358,14 @@ internal sealed partial class AnalysisBridge
         DateOnly.TryParseExact(info.ExportDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : today;
 
     private static IntakeResult Intake(
-        DatasetInfo info, ImportedTable table, DateOnly today, Action<string>? stage, bool keepSecondary, DedupDecisions? decisions)
+        DatasetInfo info, ImportedTable table, DateOnly today, Action<string>? stage, bool keepSecondary, DedupDecisions? decisions, bool original)
     {
         try
         {
             var manual = WorkBridge.StoredManual(info.ColumnMap);
             return CaseIntake.Prepare(ManualColumns.Apply(table, manual),
                 new IntakeOptions(ExportDate(info, today), today.Year, keepSecondary, Progress: stage, Decisions: decisions,
-                    UseTableHeaders: manual.Count != 0));
+                    UseTableHeaders: manual.Count != 0, SkipDedup: original));
         }
         catch (IntakeException ex)
         {
@@ -443,6 +455,7 @@ internal sealed partial class AnalysisBridge
                 ["exportDate"] = data.Info.ExportDate,
                 ["rowCount"] = data.Info.RowCount,
             },
+            ["dedupEnabled"] = data.Stamp != RawStamp,
             ["inScope"] = data.Scoped.Count,
             ["cutoff"] = Iso(cutoff),
             ["defaultCutoff"] = Iso(intake.DefaultCutoff),

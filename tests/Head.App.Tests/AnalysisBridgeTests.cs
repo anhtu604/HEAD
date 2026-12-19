@@ -41,6 +41,47 @@ public sealed class AnalysisBridgeTests : IDisposable
     /// </summary>
     private void ImportSample() => Adopt(false);
     [Fact]
+    public void E03_OriginalTwPreservesDuplicatesAndSurvivesLock()
+    {
+        var path = Path.Combine(dir.FullName, "original.csv");
+        File.WriteAllLines(path, new[]
+        {
+            "IDQL,Họ tên,Nam sinh,Gioi tinh,Số giấy tờ,Tinh HT,Xa HT,Ngay XNKD,Ca phụ",
+            "A01,Người Thử Một,1990,Nam,079090000001,Tỉnh A,Xã A,05/03/2024,",
+            "A02,Người Thử Một,1990,Nam,079090000001,Tỉnh A,Xã A,05/03/2024,",
+            "A03,,,,,Tỉnh A,Xã A,05/03/2024,A01",
+            "A04,,,,,Tỉnh A,Xã A,,",
+            "A05,,,,,Tỉnh A,Xã A,31/02/2024,",
+            "A06,,,,,Tỉnh A,Xã A,01/06/2025,",
+        }, new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        var query = new JsonObject { ["cutoff"] = "2024-12-31" };
+        void Set(bool enabled) => analysis.Begin("analysis.twDedupSet", new JsonObject { ["enabled"] = enabled }, work.CurrentTier())();
+        Assert.Equal(1, Run(query)["epi"]!["total"]!.GetValue<int>());
+        Set(false);
+        var raw = Run(query);
+        Assert.Equal(2, raw["epi"]!["total"]!.GetValue<int>());
+        Assert.Equal(0, raw["epi"]!["funnel"]![2]!["count"]!.GetValue<int>());
+        Assert.Equal(2, raw["quality"]!["suspect"]!.GetValue<int>());
+        var report = analysis.BeginExport("analysis.exportReport", query, work.CurrentTier())();
+        Assert.Contains(AnalysisBridge.RawNote, Sheet(report, 1));
+        session.Lock(LockReason.Manual);
+        session.Unlock("mat-khau-thu-nghiem-1");
+        Assert.False(Run(query)["dedupEnabled"]!.GetValue<bool>());
+        Set(true);
+        Assert.Equal(1, Run(query)["epi"]!["total"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void E03_OnlyCentralMayChangeDedup()
+    {
+        SetProvinceTier();
+        Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(() =>
+            analysis.Begin("analysis.twDedupSet", new JsonObject { ["enabled"] = false, ["tier"] = "TW" }, work.CurrentTier())).Code);
+    }
+
+    [Fact]
     public void E01_NationalKeysRoundTripThroughBothSettings()
     {
         var rng = new Random(20301);
