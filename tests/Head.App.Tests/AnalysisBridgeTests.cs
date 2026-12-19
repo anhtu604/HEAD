@@ -1799,6 +1799,17 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = "", ["value"] = 100 }, work.CurrentTier())).Code);
         Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = key, ["value"] = -5 }, work.CurrentTier())).Code);
         Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = key, ["value"] = 0 }, work.CurrentTier())).Code);
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = new string('x', AnalysisBridge.MaxPopulationKeyLength + 1), ["value"] = 100 }, work.CurrentTier())).Code);
+
+        // Khóa tập tỉnh toàn quốc (34 tỉnh, hơn 500 ký tự) lưu được cho cả dân số và số ước tính.
+        var nationalKey = string.Join("|", Enumerable.Range(1, 63).Select(i => $"Thành phố Tỉnh giả số {i:00}"));
+        Assert.True(nationalKey.Length > 500);
+        foreach (var (method, setting) in new[] { ("analysis.populationSet", AnalysisBridge.PopulationSettingKey), ("analysis.estimateSet", "plhiv.estimates") })
+        {
+            analysis.Begin(method, new JsonObject { ["key"] = nationalKey, ["value"] = 265000 }, work.CurrentTier())();
+            Assert.Equal(265000, AnalysisBridge.ReadPopulationOverrides(session.Database, setting)[nationalKey]);
+            analysis.Begin(method, new JsonObject { ["key"] = nationalKey, ["value"] = null }, work.CurrentTier())();
+        }
 
         // 2. Xóa về mặc định (value: null): xóa setting và khôi phục đúng số mặc định khớp oracle.
         analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = key, ["value"] = null }, work.CurrentTier())();
