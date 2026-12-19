@@ -22,5 +22,5 @@ Viện chỉ nhận tổng hợp tỉnh và năm phát hiện, cùng các cột 
 ## Điểm đã tự quyết
 
 - Mẫu số chung là hợp các dòng thô và dòng phân tích sau lọc theo số dòng nguồn để giữ được cờ trên dữ liệu thô. Lỗi logic và nghi trùng vẫn theo tập nền của Chất lượng. Cột Vấn đề đếm hợp các cảnh báo có hồ sơ.
-- Trung bình khu vực là trung bình cộng tỷ lệ các tỉnh có dữ liệu. Dùng độ lệch chuẩn tổng thể. Cảnh báo nếu tỷ lệ bất kỳ vấn đề nào vượt trung bình cộng một độ lệch chuẩn.
+- Một tỉnh cần hỗ trợ khi tỷ lệ chung hồ sơ có ít nhất một vấn đề của tỉnh cao hơn ngưỡng của khu vực. Ngưỡng này bằng trung bình cộng tỷ lệ chung của các tỉnh có dữ liệu trong khu vực cộng một độ lệch chuẩn tổng thể. Không xét riêng từng nhóm vấn đề.
 - Nhóm năm thiếu ngày đặt riêng. Xã có nhiều lỗi trên một hồ sơ thì liệt kê theo nhóm. Mỗi sổ có định danh ghi một dòng nhật ký để đếm được số tệp và số hồ sơ mà không thêm trường định danh.
