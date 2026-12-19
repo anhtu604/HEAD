@@ -17,7 +17,7 @@ namespace Head.App.Tests;
 /// 95-95-95 theo bộ lọc), và bốn sổ đối soát của <c>link.export</c> (bước G5) với tệp HEAD 1.0 ghi ra. Thêm: tệp Sổ A6 lỗi bị
 /// từ chối khi nạp kèm lý do của HEAD 1.0, tuyến kiểm tra ở C#, thiếu nguồn, tham số sai, khóa phiên.
 /// </summary>
-public sealed class LinkBridgeTests : IDisposable
+public sealed partial class LinkBridgeTests : IDisposable
 {
     private static readonly KdfParameters Fast = new(8 * 1024, 1);
 

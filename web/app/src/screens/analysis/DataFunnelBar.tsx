@@ -6,13 +6,14 @@ import type { FunnelStep, FunnelStepId } from "../../work/analysis";
 import { formatNumber } from "../../work/work";
 
 type Props = {
+  children?: React.ReactNode;
   steps: FunnelStep[];
   fileRowCount?: number | undefined;
   canOpen: boolean;
   onOpen: (id: FunnelStepId) => void;
 };
 
-export function DataFunnelBar({ steps, fileRowCount, canOpen, onOpen }: Props) {
+export function DataFunnelBar({ children, steps, fileRowCount, canOpen, onOpen }: Props) {
   if (steps.length === 0) return null;
   return (
     <div
@@ -21,6 +22,7 @@ export function DataFunnelBar({ steps, fileRowCount, canOpen, onOpen }: Props) {
       className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 rounded-[12px] bg-surface px-3.5 py-2 text-footnote shadow-[inset_0_0_0_1px_var(--color-divider)]"
     >
       <span className="mr-1 font-semibold text-muted">Phễu dữ liệu</span>
+      {children}
       {steps.map((step, i) => {
         const result = step.kind === "result";
         const read = step.kind === "read";

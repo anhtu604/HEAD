@@ -62,6 +62,7 @@ internal sealed partial class AnalysisBridge
             request.PopulationOverrides ?? new Dictionary<string, double>(StringComparer.Ordinal), data.Intake.Unmerged.Count,
             version.IndexOf('+', StringComparison.Ordinal) is var plus and >= 0 ? version[..plus] : version,
             TierScope.Meta(data.Tier, vien).FullLabel, today, createdUtcMs);
+        if (data.Stamp == RawStamp) title += " · " + RawNote;
         var json = EmbedData.Build(inputs, title, options, CommuneShapes.Default, CommuneLookup.Default);
         var (population, subProvince) = PopulationFor(data, selection, request.PopulationOverrides);
         if (subProvince && json["pop"] is JsonObject embedPopulation)

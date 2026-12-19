@@ -1,3 +1,4 @@
+import { ReviewCard } from "./ReviewCard";
 // Màn Chất lượng dữ liệu (concept đã duyệt 12/12/2026): hồ sơ không có vấn đề, gộp trùng, CCCD, thiếu thông tin, cờ lỗi
 // logic, xét nghiệm nhiễm mới, bản đồ chất lượng theo xã. Ở tuyến xã, tỉnh và Trung ương, bấm một mục có hồ sơ để mở danh sách hồ sơ;
 // cuối màn có thẻ xuất danh sách chất lượng dữ liệu và danh sách gộp trùng (có định danh). Từ 15/12/2026 (concept
@@ -108,6 +109,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
 
   return (
     <>
+      <ReviewCard key={JSON.stringify([tier.id, query, result.dedupEnabled])} bridge={bridge} query={query} tier={tier.id} />
       {q.dateWarnings.length > 0 ? (
         <div role="status" className="flex flex-col gap-1 rounded-card bg-warn-wash px-5 py-3.5 text-body">
           <b className="font-semibold text-warn">Cột ngày sai định dạng</b>

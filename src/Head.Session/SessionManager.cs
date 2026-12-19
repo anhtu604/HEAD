@@ -445,7 +445,7 @@ public sealed class SessionManager : IDisposable
     }
 
     /// <summary>
-    /// Khóa phiên: bỏ dữ liệu phân tích trong bộ nhớ, ghi sự kiện, đóng CSDL và xóa pool kết nối, ghi đè DEK và khóa con bằng
+    /// Khóa phiên: bỏ dữ liệu phân tích trong bộ nhớ, ghi sự kiện, đóng mọi kết nối CSDL, ghi đè DEK và khóa con bằng
     /// số 0. Phiên đã khóa thì không làm gì. Trả về true khi phiên vừa được khóa.
     /// </summary>
     public bool Lock(LockReason reason)
@@ -635,7 +635,7 @@ public sealed class SessionManager : IDisposable
 
 /// <summary>
 /// Số đo của một lần khóa phiên (<see cref="SessionManager.Lock"/>): ghi nhật ký khóa, thu hồi và chờ các kết nối đọc đóng
-/// (chờ lần đọc dừng sau <c>sqlite3_interrupt</c>, rồi <c>Close</c> của chúng), đóng kết nối chính (checkpoint WAL, xóa pool),
+/// (chờ lần đọc dừng sau <c>sqlite3_interrupt</c>, rồi <c>Close</c> của chúng), đóng kết nối chính (checkpoint WAL, giải phóng tệp),
 /// và cả lần khóa (gồm ghi đè khóa bằng số 0).
 /// </summary>
 public sealed record LockTimings(TimeSpan Audit, ReaderRevokeTimings Readers, TimeSpan MainClose, TimeSpan Total)

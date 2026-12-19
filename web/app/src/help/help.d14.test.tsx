@@ -1,3 +1,4 @@
+import { HelpEntry } from "./HelpEntry";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -106,4 +107,19 @@ describe("D14: Hướng dẫn sử dụng", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(bridge.call).not.toHaveBeenCalled();
   });
+});
+
+it.each(["tier", "rail", "feedback", "F1"])("E02 mở hướng dẫn từ %s", async source => {
+  const bridge = { call: vi.fn(), on: () => () => {} } as unknown as Bridge;
+  const el = await render(source === "tier" ? <HelpEntry /> : <HelpEntry bridge={bridge} wide={false} tier="TW" screen="reports" />);
+  if (source === "F1") {
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "F1" })); });
+  } else if (source === "feedback") {
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Góp ý"]')!.click());
+    await act(async () => [...document.querySelectorAll("button")].find(b => b.textContent === "Hướng dẫn sử dụng")!.click());
+  } else {
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Hướng dẫn"]')!.click());
+  }
+  expect(document.querySelector('[data-help-id="bat-dau"]')).toBeTruthy();
+  expect(document.body.textContent).toContain("Hướng dẫn sử dụng");
 });

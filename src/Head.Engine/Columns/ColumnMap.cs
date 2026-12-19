@@ -8,6 +8,8 @@ namespace Head.Engine.Columns;
 /// </summary>
 public sealed class ColumnMap
 {
+    internal const string MixedDocument = "Số giấy tờ";
+
     /// <summary>Tên chấp nhận của từng trường, theo thứ tự khai báo của <c>Ti</c> (trừ <c>arvEnd</c>).</summary>
     // KB-06: tên cột mẫu query HIV INFO 71 cột được thêm vào cuối mỗi danh sách chấp nhận (KB-07, KB-08 đánh dấu riêng).
     internal static readonly (string Key, string[] Names)[] Fields =
@@ -30,7 +32,7 @@ public sealed class ColumnMap
         ("name", ["Họ và tên", "Họ tên"]),
         ("patientCode", ["Mã bệnh nhân", "Mã BN", "Mã HIV Info 3.1", "Mã người nhiễm", "IDQL"]),
         ("updatedAt", ["Ngày cập nhật", "Ngày cập nhật gần nhất", "Ngày sửa đổi", "Ngày cập nhật hồ sơ"]),
-        ("cccd", ["Số CCCD", "CCCD", "Số giấy tờ"]), // KB-08
+        ("cccd", ["Số CCCD", "CCCD", MixedDocument]), // KB-08
         ("cmnd", ["Số CMND", "CMND"]),
         ("bhyt", ["Số thẻ BHYT"]),
         ("status", ["Trạng thái người nhiễm", "Trạng thái 2", "Trang Thai NN"]),
@@ -39,7 +41,7 @@ public sealed class ColumnMap
         ("artStatus", ["Trạng thái điều trị hiện tại", "Trạng thái điều trị"]),
         ("deathCause", ["Nguyên nhân tử vong", "Nguyên nhân TV", "Lý do tử vong"]),
         ("screen", ["Kết quả sàng lọc nhiễm mới", "Kết quả sàng lọc nhiễm mới (RTRI)"]),
-        ("vl", ["TLVR gần nhất", "Tải lượng virus", "Kết quả tải lượng virut", "Kết quả tải lượng virus", "KQXN TLVR"]),
+        ("vl", ["TLVR gần nhất", "Tải lượng virus", "Kết quả tải lượng virut", "Kết quả tải lượng virus", "KQXN TLVR", "Nong do virus"]),
         ("recentConclusion", ["Kết luận nhiễm mới", "Nhiễm mới", "Kết luận", "RITA"]),
         ("aidsStatus", ["Tình trạng AIDS", "Trạng thái AIDS", "AIDS"]),
         ("aidsDate", ["Ngày chẩn đoán AIDS", "Ngày CĐ AIDS"]),

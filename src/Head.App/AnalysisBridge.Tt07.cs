@@ -294,7 +294,9 @@ internal sealed partial class AnalysisBridge
     {
         var (result, years, filters) = ComputeTt07(data, request, period, options, today);
         var created = time.GetUtcNow().ToUnixTimeMilliseconds();
-        return Tt07ResultJson(result, years, filters, data.Tier, SavedHeader(token, data.Tier), created);
+        var json = Tt07ResultJson(result, years, filters, data.Tier, SavedHeader(token, data.Tier), created);
+        if (data.Stamp == RawStamp) json["notes"]!.AsArray().Add(RawNote);
+        return json;
     }
 
     private static ExportFile Tt07ExportFile(
