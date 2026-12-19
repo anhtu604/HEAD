@@ -1,4 +1,5 @@
 using Head.Domain.Tables;
+using Head.Engine.Columns;
 using static Head.Engine.Hmed.HmedText;
 
 namespace Head.Engine.Linkage;
@@ -45,40 +46,43 @@ public sealed record HivLinkRecord
     /// <summary>Ô ngày tử vong có chữ nhưng không đọc được ngày.</summary>
     public bool DeathDateInvalid { get; init; }
 
+    // LECH-43. Dùng chung bí danh với ColumnMap. Giữ thứ tự ưu tiên cũ của Ghép nối
+    // ở các trường có thêm tên riêng. Số giấy tờ được xử lý theo tiêu đề cả tệp ở Cells.
+    private static string[] Names(string key) => ColumnMap.Fields.First(f => f.Key == key).Names;
+
     private static readonly (string Field, string[] Aliases)[] Columns =
     [
-        ("patientCode", ["Mã bệnh nhân", "Mã BN", "Mã HIV Info 3.1"]),
-        ("name", ["Họ và tên", "Họ tên"]),
-        ("sex", ["Giới", "Giới tính"]),
-        ("birthYear", ["Năm sinh"]),
+        ("patientCode", Names("patientCode")),
+        ("name", Names("name")),
+        ("sex", Names("sex")),
+        ("birthYear", Names("birth")),
         ("birthDate", ["Ngày sinh", "Ngày tháng năm sinh"]),
-        ("cccd", ["Số CCCD", "CCCD"]),
-        ("cmnd", ["Số CMND", "CMND"]),
-        ("bhyt", ["Số thẻ BHYT", "Thẻ BHYT"]),
-        ("dxDate", ["Ngày XNKĐ", "Ngày XN khẳng định đầu tiên"]),
-        ("arvDate", ["Ngày ARV", "Ngày điều trị ARV lần đầu"]),
-        ("permProvince", ["Tỉnh/TP thường trú", "Tỉnh thường trú"]),
-        ("permCommune", ["Xã/Phường thường trú", "Xã thường trú", "Phường/Xã thường trú"]),
+        ("cccd", [.. Names("cccd").Where(n => n != ColumnMap.MixedDocument)]),
+        ("cmnd", Names("cmnd")),
+        ("bhyt", [.. Names("bhyt"), "Thẻ BHYT"]),
+        ("dxDate", Names("dx")),
+        ("arvDate", Names("arv")),
+        ("permProvince", Names("provincePermanent")),
+        ("permCommune", Names("communePermanent")),
         ("permAddress", ["Địa chỉ thường trú chi tiết"]),
-        ("curProvince", ["Tỉnh HT", "Tỉnh/TP hiện tại", "Tỉnh hiện tại"]),
-        ("curCommune", ["Xã HT", "Xã/Phường hiện tại", "Phường/Xã hiện tại", "Xã hiện tại", "Phường xã hiện tại"]),
+        ("curProvince", Names("province")),
+        ("curCommune", Names("commune")),
         ("curAddress", ["Địa chỉ hiện tại chi tiết"]),
-        ("status", ["Trạng thái người nhiễm", "Trạng thái 2"]),
-        ("treatStatus", ["Trạng thái điều trị hiện tại", "Trạng thái điều trị", "artStatus"]),
-        ("facility", ["Cơ sở điều trị hiện tại"]),
-        ("risk", ["Đối tượng 2", "Đối tượng"]),
+        ("status", Names("status")),
+        ("treatStatus", [.. Names("artStatus"), "artStatus"]),
+        ("facility", Names("treatmentFacility")),
+        ("risk", Names("risk")),
         ("vl", ["TLVR gần nhất", "Tải lượng virus", "Tải lượng virut", "Tải lượng virus gần nhất", "Tải lượng virut gần nhất",
-            "Kết quả tải lượng virus", "Kết quả tải lượng virut", "KQXN TLVR", "Nong do virus"]),
-        ("vlDate", ["Ngày XN TLVR", "Ngày TLVR gần nhất", "Ngày xét nghiệm tải lượng virus", "Ngày xét nghiệm tải lượng virut",
-            "Ngày xét nghiệm tải lượng virus gần nhất", "Ngay lam XN TLVR"]),
-        ("arvEndDate", ["Ngày kết thúc điều trị", "Ngày kết thúc điều trị ARV", "Ngày bỏ trị", "Ngày chuyển đi", "Ngày ngừng điều trị"]),
-        ("deathDate", ["Ngày tử vong"]),
-        ("deathCause", ["Nguyên nhân tử vong", "Nguyên nhân TV", "Lý do tử vong"]),
+            "Kết quả tải lượng virus", "Kết quả tải lượng virut", .. Names("vl")]),
+        ("vlDate", Names("vlDate")),
+        ("arvEndDate", ColumnMap.ArvEndNames),
+        ("deathDate", Names("death")),
+        ("deathCause", Names("deathCause")),
     ];
 
     // Tên trường và các tên cột của nó, đã qua key() (tên trường đứng đầu, như hivAliases).
     private static readonly Dictionary<string, string[]> Keys = Columns.ToDictionary(
-        c => c.Field, c => c.Aliases.Prepend(c.Field).Select(Key).ToArray(), StringComparer.Ordinal);
+        c => c.Field, c => c.Aliases.Prepend(c.Field).Select(Key).Distinct(StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
 
     /// <summary>
     /// <c>mapHivRecord(row)</c> trên một dòng gốc đã gộp trùng (<c>_raw</c> của bản ghi app): ô của cột trùng khóa thì
@@ -116,14 +120,29 @@ public sealed record HivLinkRecord
         return Build(Cells(columns, record.Raw), fallback, record.DeathDateInvalid, currentYear);
     }
 
+    private static readonly string MixedKey = Key(ColumnMap.MixedDocument);
+    private static readonly HashSet<string> DedicatedKeys = new(Keys["cccd"].Concat(Keys["cmnd"]), StringComparer.Ordinal);
+
     private static Dictionary<string, object?> Cells(IReadOnlyList<string> columns, ImportedRow row)
     {
         var cells = new Dictionary<string, object?>(StringComparer.Ordinal);
+        var dedicated = false;
         for (var i = 0; i < columns.Count; i++)
         {
+            var key = Key(columns[i]);
+            dedicated |= DedicatedKeys.Contains(key);
             if (row.Has(i))
             {
-                cells[Key(columns[i])] = row.Get(i);
+                cells[key] = row.Get(i);
+            }
+        }
+
+        if (!dedicated && cells.TryGetValue(MixedKey, out var value))
+        {
+            var id = NormalizeId(value);
+            if (id.Length is 9 or 12 && id.All(char.IsAsciiDigit))
+            {
+                cells[id.Length == 12 ? "cccd" : "cmnd"] = id;
             }
         }
 
