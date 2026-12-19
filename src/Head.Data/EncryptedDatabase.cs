@@ -123,12 +123,12 @@ public static class EncryptedDatabase
         Execute(connection, "PRAGMA journal_mode = WAL;");
     }
 
-    /// <summary>Đóng kết nối và giải phóng pool (khi khóa phiên).</summary>
+    /// <summary>Đóng đồng bộ kết nối chính. SQLite checkpoint và giải phóng tệp trước khi trả về.</summary>
     public static void Close(SqliteConnection connection)
     {
-        connection.Close();
+        // ConnectionString luôn đặt Pooling=false. Dispose đóng hẳn kết nối gốc, kể cả khi có lỗi.
+        // Không duyệt và xóa pool của các CSDL khác trên luồng khóa phiên.
         connection.Dispose();
-        SqliteConnection.ClearAllPools();
     }
 
     /// <summary>Kiểm tra phần đầu tệp có phải SQLite chưa mã hóa hay không.</summary>

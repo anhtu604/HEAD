@@ -64,7 +64,7 @@ internal sealed record LinkSnapshot(
     int HmedFiles,
     int A6Files,
     double ElapsedMs,
-    string HivFile);
+    string HivFile, bool Original = false);
 
 /// <summary>Các dòng Sổ A6 đã gộp giữ trong bộ nhớ đệm của phiên.</summary>
 internal sealed record CachedA6Rows(string Key, List<A6Row> Rows);
@@ -237,7 +237,7 @@ internal sealed partial class LinkBridge
                 "link-" + kind, LinkWorkbooks.FileName(kind, created), XlsxWriter.Write(sheets), sheets.Count,
                 dataRows, folder, Identified: true, TierId: tier?.Id, TierLabel: tierLabel);
             scope.EnsureValid(token);
-            return file;
+            return s.Original ? AnalysisBridge.MarkOriginal(file) : file;
         });
     }
 
@@ -356,7 +356,7 @@ internal sealed partial class LinkBridge
         var defaultCutoff = maxVisitDate.Length > 0 ? maxVisitDate : dataCutoff;
         var cutoff = request.Cutoff ?? defaultCutoff;
         var key = string.Join(
-            "|", hivData.DatasetId, hivData.Info.ColumnMap, today.Year, merged?.Key ?? "", a6?.Key ?? "", cutoff, request.LocalProvince, dataCutoff, tierKey);
+            "|", hivData.Stamp, hivData.DatasetId, hivData.Info.ColumnMap, today.Year, merged?.Key ?? "", a6?.Key ?? "", cutoff, request.LocalProvince, dataCutoff, tierKey);
         LinkSnapshot? hit = null;
         if (!scope.TryRunLocked(token, () =>
         {
@@ -388,7 +388,7 @@ internal sealed partial class LinkBridge
         var result = new LinkSnapshot(
             key, hiv, patients, a6Rows, link, combined, deaths, comparisons, population, opc, cutoff, defaultCutoff, dataCutoff,
             request.LocalProvince, merged?.Merged.Meta.Provinces ?? [], merged?.Files ?? 0, a6?.Files ?? 0, watch.Elapsed.TotalMilliseconds,
-            hivData.Info.FileName);
+            hivData.Info.FileName, hivData.Stamp == AnalysisBridge.RawStamp);
         if (!snapshot.TrySet(token, result))
         {
             throw SessionScope.Locked();

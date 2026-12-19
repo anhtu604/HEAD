@@ -445,7 +445,7 @@ Nhận biết máy ngủ và khóa màn hình (`SystemLockMonitor`, không dùng
 Khóa phiên gồm:
 1. Giao diện xóa toàn bộ dữ liệu đang hiển thị và chuyển sang màn mở khóa.
 2. Engine bỏ tham chiếu tới dữ liệu ca trong bộ nhớ.
-3. Đóng kết nối CSDL, xóa pool kết nối.
+3. Đóng mọi kết nối CSDL. Các kết nối đều tắt pooling.
 4. Ghi đè DEK và KEK bằng số 0 (`CryptographicOperations.ZeroMemory`).
 
 Giới hạn cần nêu rõ: chuỗi .NET (họ tên, số giấy tờ) không ghi đè được ngay; bộ thu gom rác sẽ thu hồi sau. Vì vậy khuyến nghị người dùng bật mã hóa toàn ổ đĩa (BitLocker, FileVault, LUKS) để che cả tệp hoán đổi bộ nhớ.
@@ -1216,7 +1216,7 @@ và dùng lại cho hai lần ghép Sổ A6; đo bộ nhớ (760 MB, phần lớ
 `session.lock` không trả về ngay. Nó phải:
 - thu hồi mọi kết nối đọc (`sqlite3_interrupt`, cờ hủy);
 - chờ chúng tự đóng;
-- đóng kết nối chính: SQLite checkpoint rồi xóa tệp WAL, sau đó xóa pool;
+- đóng kết nối chính: SQLite checkpoint rồi xóa tệp WAL, không giữ kết nối trong pool;
 - ghi đè khóa CSDL bằng số 0.
 
 Không chuyển bước nào sang chạy nền, vì khi `session.lock` trả về thì khóa không còn trong bộ nhớ và không còn kết nối nào mở tệp. Số đo từng phần nằm ở `SessionManager.LastLockTimings`; phép thử in số này khi trượt.
@@ -1233,7 +1233,7 @@ Không chuyển bước nào sang chạy nền, vì khi `session.lock` trả v�
 - **Phần chậm là đóng kết nối chính** (checkpoint WAL, xóa tệp WAL; trên Windows là thao tác tệp), cộng thêm GC dừng mọi luồng khi các lớp phép thử khác chạy song song. Chờ câu lệnh bị ngắt và `Close` kết nối đọc chỉ dưới 1 ms trong phép thử. Các lần trượt 205–243 ms trước đây trên CI Windows thuộc phần đóng kết nối chính.
 - **Đã rút ở phía kết nối đọc.** Với dữ liệu thật, lần đọc có thể đang giải mã một khối 4.096 dòng, lúc chưa kiểm cờ hủy. `ReadTable` nay cho bước giải mã song song của khối dừng theo cờ hủy (`ParallelOptions.CancellationToken`).
   - Đo trên bảng giả 120.000 dòng, 60 cột, máy dev: từ lúc thu hồi tới lúc lần đọc dừng, lớn nhất 38,7 ms trước khi sửa (16 lần), 9,3 ms sau khi sửa (32 lần).
-- **Chưa rút phần đóng kết nối chính.** Muốn rút thì phải bỏ checkpoint khi đóng (`SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE`) hoặc đóng ở luồng nền. Cả hai đổi thiết kế §10.4.1: tệp WAL sẽ còn lại sau khi khóa, và tệp vẫn bị giữ khi đặt lại ứng dụng. Vì vậy không làm.
+- **E03 bổ sung, 19/12/2026.** CI Windows tại c9d9133 ghi nhận 3.986,1 ms ở bước đóng chính, trong đó số đo gộp cả việc quét pool toàn tiến trình. Chờ đọc dừng và đóng kết nối đọc mỗi bước 0,1 ms. Cả hai loại kết nối đã đặt `Pooling=false`, nên chỉ cần `Dispose` đồng bộ. Bỏ `ClearAllPools` để tránh tranh chấp với các CSDL khác. Vẫn checkpoint và xóa WAL trước khi trả về. Kiểm tra mở độc quyền tệp sau khi đóng và đọc lại bản ghi. Chạy nhóm đo riêng với các lớp khác trong Head.App.Tests để tránh tranh chấp I/O. Vẫn tạo luồng đọc đồng thời và khóa ngay trong lúc đọc. Không thay đổi ngân sách thời gian.
 - **Ngân sách thời gian trong phép thử.** `BackgroundReadTests` dùng hai ngân sách:
   - 200 ms (`UiBudgetMs`) cho `session.status`, bước `begin` và `analysis.mapShapes`: các lệnh này không chờ luồng nào khác.
   - 1.000 ms (`LockBudgetMs`) cho `session.lock` và `SessionManager.Lock`, bằng ngân sách của `session.unlock`.
@@ -1386,6 +1386,9 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-38 | CSV: trong `CsvReader.ClassifyCell` (`normalizeDates = true`), ô dạng ngày `yyyy-mm-dd` hoặc khớp `FuzzyDate` được chuẩn hóa sang `dd/mm/yyyy` qua `Ssf.FormatDdMmYyyy` (tương đồng `LECH-21`), còn chuỗi dạng ngày Việt Nam `d/m/y` (`dd/mm/yyyy`, `d-m-yyyy`, `d/m/yy`, kể cả phần giờ) được phân tích chặt theo thứ tự ngày/tháng/năm (`05/06/2013` là 5/6/2013, không đảo thành 6/5); chuỗi có dạng `d/m/y` nhưng sai lịch hoặc đảo tháng/ngày (như `01/15/2013`, `31/02/2024`) được giữ nguyên dạng chữ để `DateColumnCheck` tiếp tục cảnh báo. Tham số `normalizeDates: false` giữ nguyên hành vi `LECH-14` để đối chiếu oracle. | `CsvReader.ClassifyCell` tái hiện `ki` / SheetJS `fuzzydate` (`m/d/yy`) |
 | LECH-39 | Nhận diện nơi sàng lọc, bộ lọc nâng cao và đối chiếu tỉnh sàng lọc – XNKĐ: `ColumnMap` bổ sung bí danh cột sàng lọc (`Noi lay mau`, `Tỉnh NLM`, `Huyện NLM`, `Tinh XNSL`/`ID Tinh XNSL`, `ID Tinh XNKĐ`) nhưng không phát vào `Entries()` để giữ nguyên đối chiếu oracle; bổ sung hai bộ lọc nâng cao `"Nơi sàng lọc"` (`screeningFacility`) và `"Tỉnh sàng lọc"` (`screeningProvince`, ưu tiên `Tỉnh NLM` rồi đến `Tinh XNSL`/`ID Tinh XNSL`); thêm thẻ `"Nơi sàng lọc và nơi xét nghiệm khẳng định"` ở màn Chất lượng dữ liệu đối chiếu các cặp `Tỉnh sàng lọc – Tỉnh XNKĐ` (nêu rõ số và tỷ lệ ca khác tỉnh, tự ẩn không báo lỗi khi tệp thiếu cột). | Chỉ có Bảng 16 (`Nơi lấy máu` cho nhóm lao/nghi AIDS đồng ý làm RTRI); chưa có lọc và bảng đối chiếu tỉnh sàng lọc – XNKĐ |
 | LECH-40 | Tệp HIV INFO thiếu Ngày XNKĐ mở Ghép cột. Người dùng có thể tiếp tục với `allowMissingDx: true`, giữ chỉ số phụ thuộc Ngày XNKĐ trống như HEAD 1.0. | Nạp HIV INFO |
+| LECH-41 | TW có thể tắt gộp trùng HEAD theo tài khoản. Vẫn loại ca phụ, giữ danh sách nghi trùng, ghi rõ chế độ trên màn hình và tệp xuất. | HEAD 1.0 luôn gộp trùng. |
+| LECH-42 | Thẻ Rà soát theo trách nhiệm và sổ Excel theo địa bàn dùng các quy tắc chất lượng và cảnh báo hiện có. Viện chỉ nhận số tổng hợp. | HEAD 1.0 không có gói rà soát. |
+| LECH-43 | Nhận thêm Nong do virus sau KQXN TLVR trong ColumnMap. Ghép nối dùng chung bí danh với ColumnMap cho mẫu query 76 cột, gồm IDQL, ngày ARV, TLVR, thường trú, trạng thái và cơ sở điều trị. Khi không có cột CCCD hay CMND riêng, Ghép nối tách Số giấy tờ thành CCCD (12 số) hoặc CMND (9 số), giữ tắt kiểm tra định dạng CCCD cho cột hỗn hợp (KB-08). Xem E05_QUERY76.md (E06). | HEAD 1.0 thiếu các bí danh này. Không thay đổi công thức 95. |
 
 ### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp và chuẩn hóa bản ghi
 

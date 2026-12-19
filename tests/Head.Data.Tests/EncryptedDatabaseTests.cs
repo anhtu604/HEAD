@@ -34,6 +34,28 @@ public sealed class EncryptedDatabaseTests : IDisposable
     }
 
     [Fact]
+    public void E03_SessionConnectionsNeverPoolAndCloseReleasesWalAndFile()
+    {
+        var key = EncryptedDatabase.RandomKey();
+        using var main = EncryptedDatabase.Open(DbPath, key);
+        Assert.False(new SqliteConnectionStringBuilder(main.ConnectionString).Pooling);
+        Exec(main, "CREATE TABLE t(v INTEGER); INSERT INTO t VALUES (7);");
+        using (var reader = EncryptedDatabase.OpenReader(DbPath, key))
+        {
+            Assert.False(new SqliteConnectionStringBuilder(reader.ConnectionString).Pooling);
+            Assert.Equal(7L, Scalar(reader, "SELECT v FROM t;"));
+        }
+
+        EncryptedDatabase.Close(main);
+        Assert.Equal(System.Data.ConnectionState.Closed, main.State);
+        Assert.False(File.Exists(DbPath + "-wal"));
+        Assert.False(File.Exists(DbPath + "-shm"));
+        using (File.Open(DbPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+        using var reopened = EncryptedDatabase.Open(DbPath, key);
+        Assert.Equal(7L, Scalar(reopened, "SELECT v FROM t;"));
+    }
+
+    [Fact]
     public void Wrong_key_is_rejected()
     {
         using (var db = EncryptedDatabase.Open(DbPath, EncryptedDatabase.RandomKey()))

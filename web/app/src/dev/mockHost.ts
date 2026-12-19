@@ -1,3 +1,4 @@
+import { mockReview } from "./mockReview";
 // Máy chủ giả cho `npm run dev`: mô phỏng các phương thức host.*, session.*, prefs.* của C# trong bộ nhớ, đủ để xem và thử
 // giao diện trong trình duyệt. Không có mã hóa hay lưu trữ thật. Chỉ được nạp khi import.meta.env.DEV.
 // Thêm ?state=locked hoặc ?state=unlocked vào địa chỉ để bắt đầu ở trạng thái đó (mật khẩu thử: matkhau-thu-1).
@@ -102,6 +103,7 @@ export function mockTransport(): Transport {
   const tt07Store: Record<string, Tt07Options> = {};
   const tt07HeaderStore: Record<string, Nd30Header> = {};
   const estimates = new Map<string, number>();
+  let twDedup = true;
   const popOverrides = new Map<string, number>();
   let phcr: PhcrParams = { minExcess: 2, sdMode: "sample", evalMonth: "", minMonthlyByProvince: {} };
   const datasets: MockDataset[] = [];
@@ -414,6 +416,9 @@ export function mockTransport(): Transport {
       requireOpen();
       return { datasets: datasets.map((d) => ({ ...d })), storageBytes: 1_200_000 + datasets.filter((d) => d.active).reduce((n, d) => n + d.rowCount * 4400, 0) };
     },
+    "analysis.twDedupSet": p => (twDedup = (p as { enabled: boolean }).enabled),
+    "analysis.review": p => mockReview((tier as { id: string }).id, (p as { unit?: string }).unit),
+    "analysis.exportReview": () => mockExport("Ra_soat_"),
     "analysis.run": (p) => {
       requireOpen();
       const d = datasets.find((x) => x.kind === "hivinfo" && x.active);
@@ -422,6 +427,7 @@ export function mockTransport(): Transport {
       const missingParam = params.get("missing") ?? "";
       const missingCols = new Set(missingParam.split(",").map((s) => s.trim()).filter(Boolean));
       const r = mockAnalysis(p as Partial<AnalysisQuery>, t, d, kvpnStore[t?.id ?? ""], missingCols, popOverrides, phcr, estimates);
+      r.dedupEnabled = t?.id !== "TW" || twDedup;
       return { ...r, quality: dedup.quality(r.quality, prefs.get("analysis.keepSecondary") === "on") };
     },
     "analysis.dedupGroups": (p) => {

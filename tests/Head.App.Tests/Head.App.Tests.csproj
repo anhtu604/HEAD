@@ -8,6 +8,7 @@
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../Head.Parity.Tests/Query76Fixture.cs" Link="Query76Fixture.cs" />
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\Head.App\Head.App.csproj" />
   </ItemGroup>

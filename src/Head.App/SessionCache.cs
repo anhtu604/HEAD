@@ -395,24 +395,34 @@ internal static class SessionCoordinator
             };
         }
 
-        string saved;
+        var saved = new List<(ExportFile File, string Name)>();
+        void Cleanup()
+        {
+            foreach (var item in saved) TryDeleteFile(Path.Combine(folder, item.Name));
+        }
         try
         {
-            saved = ExportTarget.Write(folder, file.FileName, file.Bytes);
+            foreach (var part in file.Additional.Prepend(file))
+            {
+                scope.EnsureValid(token);
+                saved.Add((part, ExportTarget.Write(folder, part.FileName, part.Bytes)));
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
-            throw new BridgeException("export.failed", "Không ghi được tệp vào thư mục này. Chọn thư mục khác.");
+            Cleanup();
+            if (ex is IOException or UnauthorizedAccessException)
+                throw new BridgeException("export.failed", "Không ghi được tệp vào thư mục này. Chọn thư mục khác.");
+            throw;
         }
 
-        // LECH-31: tệp chỉ được giữ lại khi việc hoàn tất và ghi nhật ký thành công.
-        var path = Path.Combine(folder, saved);
+        // LECH-31 áp dụng cho cả gói, kể cả khi khóa phiên giữa hai tệp.
         var pending = 1;
         void Abandon()
         {
             if (Interlocked.Exchange(ref pending, 0) == 1)
             {
-                TryDeleteFile(path);
+                Cleanup();
             }
         }
 
@@ -433,12 +443,12 @@ internal static class SessionCoordinator
             try
             {
                 scope.EnsureValid(token);
-                onExported(token, file, folder, saved);
-                return new JsonObject { ["saved"] = true, ["fileName"] = saved, ["folder"] = folder };
+                foreach (var item in saved) onExported(token, item.File, folder, item.Name);
+                return new JsonObject { ["saved"] = true, ["fileName"] = saved.Count == 1 ? saved[0].Name : $"{saved.Count} tệp", ["folder"] = folder };
             }
             catch
             {
-                TryDeleteFile(path);
+                Cleanup();
                 throw;
             }
         };

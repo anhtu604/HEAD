@@ -21,6 +21,13 @@ internal sealed partial class AnalysisBridge
 
     private const double MaxPopulation = 1_000_000_000_000d;
 
+    /// <summary>
+    /// Độ dài tối đa của khóa dân số. Khóa tập tỉnh nối tên mọi tỉnh bằng "|": ở tuyến Trung ương, toàn quốc, 34 tỉnh đã dài
+    /// khoảng 530 ký tự, dữ liệu còn tên tỉnh cũ (63 tỉnh) thì gần 1.000. Giới hạn cũ 500 làm hỏng ô Dân số và Số ước tính ở
+    /// phạm vi toàn quốc.
+    /// </summary>
+    internal const int MaxPopulationKeyLength = 8192;
+
     /// <summary>Từ điển dân số người dùng đã nhập từ CSDL; chưa đặt hoặc hỏng thì rỗng.</summary>
     internal static Dictionary<string, double> ReadPopulationOverrides(HeadDatabase db, string setting = PopulationSettingKey)
     {
@@ -40,7 +47,7 @@ internal sealed partial class AnalysisBridge
 
             foreach (var (key, node) in obj)
             {
-                if (string.IsNullOrWhiteSpace(key) || key.Length > 500)
+                if (string.IsNullOrWhiteSpace(key) || key.Length > MaxPopulationKeyLength)
                 {
                     continue;
                 }
@@ -68,7 +75,7 @@ internal sealed partial class AnalysisBridge
         }
 
         var key = o["key"] is JsonValue kv && kv.TryGetValue<string>(out var rawKey) ? rawKey : null;
-        if (string.IsNullOrWhiteSpace(key) || key.Length > 500)
+        if (string.IsNullOrWhiteSpace(key) || key.Length > MaxPopulationKeyLength)
         {
             throw new BridgeException("invalid_params", "Khóa địa bàn của dân số không hợp lệ.");
         }

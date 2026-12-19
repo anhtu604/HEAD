@@ -184,6 +184,14 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
   },
   {
+    id: "ra-soat", title: "Rà soát theo trách nhiệm", blocks: [
+      { tiers: ["TW"], p: "Trong Chất lượng dữ liệu, chọn tỉnh rồi xuất Gói rà soát cho tỉnh. Tắt Gộp trùng bằng HEAD trên Phễu để giữ từng dòng sau khi loại ca phụ. Nhóm nghi trùng vẫn được báo." },
+      { tiers: ["TINH"], p: "Bấm tên xã để xem hồ sơ, đánh dấu các xã cần giao và chọn Gói rà soát cho xã. Mỗi xã có một tệp riêng." },
+      { tiers: ["XA"], p: "Mở Hồ sơ cần sửa. Đối chiếu mã HIV INFO, sửa theo hướng dẫn và ghi Kết quả rà soát trong tệp Excel." },
+      { tiers: ["VIEN"], p: "So sánh tỷ lệ có vấn đề với trung bình các tỉnh cộng một độ lệch chuẩn tổng thể. Xem xu hướng theo năm phát hiện. Chỉ xuất được số tổng hợp." },
+    ],
+  },
+  {
     id: "chat-luong",
     title: "Chất lượng dữ liệu và gộp trùng",
     screens: ["quality", "issues"],

@@ -40,6 +40,140 @@ public sealed class AnalysisBridgeTests : IDisposable
     /// BN005 nên bị gộp.
     /// </summary>
     private void ImportSample() => Adopt(false);
+    [Fact]
+    public void E04_TwMatchesQualityAndAuditsEachSelectedUnit()
+    {
+        ImportSample();
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        analysis.Begin("analysis.twDedupSet", new JsonObject { ["enabled"] = false }, work.CurrentTier())();
+        var query = new JsonObject { ["cutoff"] = "2025-10-01" };
+        var quality = Run(query)["quality"]!;
+        var report = analysis.Begin("analysis.review", query, work.CurrentTier())()!;
+        var units = report["units"]!.AsArray();
+        Assert.Equal(2, units.Count);
+        Assert.Equal(quality["records"]!.GetValue<int>(), units.Sum(u => u!["total"]!.GetValue<int>()));
+        Assert.Equal(quality["suspect"]!.GetValue<int>(), units.Sum(u => u!["counts"]![5]!.GetValue<int>()));
+        Assert.Equal(2, units.Sum(u => u!["counts"]![5]!.GetValue<int>()));
+        var (token, build) = analysis.BeginExportScoped("analysis.exportReview", query, work.CurrentTier());
+        var finish = SessionCoordinator.PrepareExport(analysis.Scope, token, build, _ => dir.FullName, analysis.Exported);
+        finish();
+        Assert.Equal(2, dir.GetFiles("Ra_soat_*.xlsx").Length);
+        var logs = session.Database.Audit.RecentByKind(AuditKinds.IdentifiedExport);
+        Assert.Equal(2, logs.Count);
+        Assert.All(logs, entry => Assert.Equal(5, JsonNode.Parse(entry.Detail!)!.AsObject().Count));
+        query["units"] = new JsonArray(province.Name);
+        var file = analysis.BeginExport("analysis.exportReview", query, work.CurrentTier())();
+        Assert.Empty(file.Additional);
+        Assert.Contains(AnalysisBridge.RawNote, Sheet(file, 1));
+        Assert.Contains("dòng liên quan", Sheet(file, 2));
+        Assert.Contains("Kết quả rà soát", Sheet(file, 2));
+    }
+
+    [Fact]
+    public void E04_InstituteHasNoIdentifiedRoute()
+    {
+        ImportSample();
+        work.Invoke("tier.set", new JsonObject { ["id"] = "VIEN", ["area"] = new JsonObject { ["institute"] = "IPHCM" } });
+        var request = new JsonObject { ["unit"] = province.Name, ["identified"] = true };
+        Assert.Throws<BridgeException>(() => analysis.Begin("analysis.review", request, work.CurrentTier())());
+        Assert.Throws<BridgeException>(() => analysis.BeginExport("analysis.exportReview", request, work.CurrentTier())());
+        var file = analysis.BeginExport("analysis.exportReview", null, work.CurrentTier())();
+        Assert.False(file.Identified);
+        Assert.DoesNotContain("Mã HIV INFO", Sheet(file, 1));
+        Assert.Contains("Năm phát hiện", Sheet(file, 2));
+    }
+
+    [Fact]
+    public void E04_ProvinceSplitsByCommuneAndCommuneGetsOneList()
+    {
+        ImportSample();
+        SetProvinceTier();
+        var file = analysis.BeginExport("analysis.exportReview", null, work.CurrentTier())();
+        Assert.Single(file.Additional);
+        Assert.Equal(2, file.Sheets);
+        work.Invoke("tier.set", new JsonObject { ["id"] = "XA", ["area"] = new JsonObject
+            { ["provinceCode"] = province.Code, ["communeCode"] = province.Communes[0].Code } });
+        file = analysis.BeginExport("analysis.exportReview", null, work.CurrentTier())();
+        Assert.True(file.Identified);
+        Assert.Empty(file.Additional);
+        Assert.Equal(1, file.Sheets);
+        Assert.Contains("Kết quả rà soát", Sheet(file, 1));
+    }
+
+    [Fact]
+    public void E03_OriginalTwPreservesDuplicatesAndSurvivesLock()
+    {
+        var path = Path.Combine(dir.FullName, "original.csv");
+        File.WriteAllLines(path, new[]
+        {
+            "IDQL,Họ tên,Nam sinh,Gioi tinh,Số giấy tờ,Tinh HT,Xa HT,Ngay XNKD,Ca phụ",
+            "A01,Người Thử Một,1990,Nam,079090000001,Tỉnh A,Xã A,05/03/2024,",
+            "A02,Người Thử Một,1990,Nam,079090000001,Tỉnh A,Xã A,05/03/2024,",
+            "A03,,,,,Tỉnh A,Xã A,05/03/2024,A01",
+            "A04,,,,,Tỉnh A,Xã A,,",
+            "A05,,,,,Tỉnh A,Xã A,31/02/2024,",
+            "A06,,,,,Tỉnh A,Xã A,01/06/2025,",
+        }, new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        var query = new JsonObject { ["cutoff"] = "2024-12-31" };
+        void Set(bool enabled) => analysis.Begin("analysis.twDedupSet", new JsonObject { ["enabled"] = enabled }, work.CurrentTier())();
+        Assert.Equal(1, Run(query)["epi"]!["total"]!.GetValue<int>());
+        Set(false);
+        var raw = Run(query);
+        Assert.Equal(2, raw["epi"]!["total"]!.GetValue<int>());
+        Assert.Equal(0, raw["epi"]!["funnel"]![2]!["count"]!.GetValue<int>());
+        Assert.Equal(2, raw["quality"]!["suspect"]!.GetValue<int>());
+        var report = analysis.BeginExport("analysis.exportReport", query, work.CurrentTier())();
+        Assert.Contains(AnalysisBridge.RawNote, Sheet(report, 1));
+        session.Lock(LockReason.Manual);
+        session.Unlock("mat-khau-thu-nghiem-1");
+        Assert.False(Run(query)["dedupEnabled"]!.GetValue<bool>());
+        Set(true);
+        Assert.Equal(1, Run(query)["epi"]!["total"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void E03_OnlyCentralMayChangeDedup()
+    {
+        SetProvinceTier();
+        Assert.Equal("analysis.forbidden", Assert.Throws<BridgeException>(() =>
+            analysis.Begin("analysis.twDedupSet", new JsonObject { ["enabled"] = false, ["tier"] = "TW" }, work.CurrentTier())).Code);
+    }
+
+    [Fact]
+    public void E01_NationalKeysRoundTripThroughBothSettings()
+    {
+        var rng = new Random(20301);
+        var provinces = AreaCatalog.Default.Provinces;
+        Assert.Equal(34, provinces.Count);
+        var names = provinces.Select(p => p.Name).Concat(["Tỉnh Hà Tây", "Tỉnh Bình Dương", "Tỉnh Long An", "Tỉnh Bến Tre"]);
+        var path = Path.Combine(dir.FullName, "national.csv");
+        File.WriteAllLines(path, names.Select(n => $"{n},Xã Mẫu,05/03/2025,{rng.Next(1960, 2000)}")
+            .Prepend("Tỉnh/TP hiện tại,Xã HT,Ngày XNKĐ,Năm sinh"), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        var before = Run()["epi"]!;
+        var key = before["cascade"]!["key"]!.GetValue<string>();
+        var populationKey = (before["population"] ?? before["populationInfo"])!["key"]!.GetValue<string>();
+        Assert.True(key.Length > 500);
+        Assert.Equal(key, populationKey);
+        Assert.Null(before["cascade"]!["rates"]![0]);
+        void Set(string method, string area, int value) =>
+            analysis.Begin(method, new JsonObject { ["key"] = area, ["value"] = value }, work.CurrentTier())();
+        Set("analysis.estimateSet", key, 100);
+        Set("analysis.populationSet", populationKey, 1000000);
+        var after = Run()["epi"]!;
+        var alive = after["alive"]!.GetValue<int>();
+        Assert.Equal(38, alive);
+        Assert.Equal(100, after["cascade"]!["estimate"]!.GetValue<double>());
+        Assert.Equal(alive / 100d, after["cascade"]!["rates"]![0]!.GetValue<double>());
+        Assert.Equal(1000000, after["population"]!["value"]!.GetValue<double>());
+        Assert.Equal(alive / 10d, after["population"]!["perHundredK"]!.GetValue<double>());
+        Set("analysis.populationSet", after["population"]!["key"]!.GetValue<string>(), 2000000);
+        Assert.Equal(alive / 20d, Run()["epi"]!["population"]!["perHundredK"]!.GetValue<double>());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -1799,6 +1933,17 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = "", ["value"] = 100 }, work.CurrentTier())).Code);
         Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = key, ["value"] = -5 }, work.CurrentTier())).Code);
         Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = key, ["value"] = 0 }, work.CurrentTier())).Code);
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = new string('x', AnalysisBridge.MaxPopulationKeyLength + 1), ["value"] = 100 }, work.CurrentTier())).Code);
+
+        // Khóa tập tỉnh toàn quốc (34 tỉnh, hơn 500 ký tự) lưu được cho cả dân số và số ước tính.
+        var nationalKey = string.Join("|", Enumerable.Range(1, 63).Select(i => $"Thành phố Tỉnh giả số {i:00}"));
+        Assert.True(nationalKey.Length > 500);
+        foreach (var (method, setting) in new[] { ("analysis.populationSet", AnalysisBridge.PopulationSettingKey), ("analysis.estimateSet", "plhiv.estimates") })
+        {
+            analysis.Begin(method, new JsonObject { ["key"] = nationalKey, ["value"] = 265000 }, work.CurrentTier())();
+            Assert.Equal(265000, AnalysisBridge.ReadPopulationOverrides(session.Database, setting)[nationalKey]);
+            analysis.Begin(method, new JsonObject { ["key"] = nationalKey, ["value"] = null }, work.CurrentTier())();
+        }
 
         // 2. Xóa về mặc định (value: null): xóa setting và khôi phục đúng số mặc định khớp oracle.
         analysis.Begin("analysis.populationSet", new JsonObject { ["key"] = key, ["value"] = null }, work.CurrentTier())();

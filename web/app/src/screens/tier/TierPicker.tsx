@@ -1,5 +1,6 @@
 // Chọn tuyến và địa bàn (concept 3, đã duyệt): thẻ 4 tuyến, địa bàn theo tuyến, tệp HIV INFO đang dùng, nút Vào phân tích.
 // Mở lần đầu sau khi tạo tài khoản, khi chưa có tệp HIV INFO, hoặc khi người dùng đổi tuyến.
+import { HelpEntry } from "../../help/HelpEntry";
 import { displayVersion, FULL_NAME } from "../../ui/brand";
 import { VietnamMap } from "../../ui/VietnamMap";
 import { VN_PROVINCES } from "../../ui/vietnamMapData";
@@ -123,6 +124,7 @@ export function TierPicker({ bridge, status, host, tier, active, onDataChanged, 
           {placeTitle(draft, names)}
         </div>
         <div className="flex-1" />
+        <HelpEntry />
         <div className="flex flex-col gap-1.5 text-footnote text-on-rail-dim">
           <span className="flex items-center gap-2">
             <NavIcon name="shield" size={16} />
