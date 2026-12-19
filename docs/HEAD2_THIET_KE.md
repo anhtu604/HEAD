@@ -445,7 +445,7 @@ Nhận biết máy ngủ và khóa màn hình (`SystemLockMonitor`, không dùng
 Khóa phiên gồm:
 1. Giao diện xóa toàn bộ dữ liệu đang hiển thị và chuyển sang màn mở khóa.
 2. Engine bỏ tham chiếu tới dữ liệu ca trong bộ nhớ.
-3. Đóng kết nối CSDL, xóa pool kết nối.
+3. Đóng mọi kết nối CSDL. Các kết nối đều tắt pooling.
 4. Ghi đè DEK và KEK bằng số 0 (`CryptographicOperations.ZeroMemory`).
 
 Giới hạn cần nêu rõ: chuỗi .NET (họ tên, số giấy tờ) không ghi đè được ngay; bộ thu gom rác sẽ thu hồi sau. Vì vậy khuyến nghị người dùng bật mã hóa toàn ổ đĩa (BitLocker, FileVault, LUKS) để che cả tệp hoán đổi bộ nhớ.
@@ -1216,7 +1216,7 @@ và dùng lại cho hai lần ghép Sổ A6; đo bộ nhớ (760 MB, phần lớ
 `session.lock` không trả về ngay. Nó phải:
 - thu hồi mọi kết nối đọc (`sqlite3_interrupt`, cờ hủy);
 - chờ chúng tự đóng;
-- đóng kết nối chính: SQLite checkpoint rồi xóa tệp WAL, sau đó xóa pool;
+- đóng kết nối chính: SQLite checkpoint rồi xóa tệp WAL, không giữ kết nối trong pool;
 - ghi đè khóa CSDL bằng số 0.
 
 Không chuyển bước nào sang chạy nền, vì khi `session.lock` trả về thì khóa không còn trong bộ nhớ và không còn kết nối nào mở tệp. Số đo từng phần nằm ở `SessionManager.LastLockTimings`; phép thử in số này khi trượt.
@@ -1233,7 +1233,7 @@ Không chuyển bước nào sang chạy nền, vì khi `session.lock` trả v�
 - **Phần chậm là đóng kết nối chính** (checkpoint WAL, xóa tệp WAL; trên Windows là thao tác tệp), cộng thêm GC dừng mọi luồng khi các lớp phép thử khác chạy song song. Chờ câu lệnh bị ngắt và `Close` kết nối đọc chỉ dưới 1 ms trong phép thử. Các lần trượt 205–243 ms trước đây trên CI Windows thuộc phần đóng kết nối chính.
 - **Đã rút ở phía kết nối đọc.** Với dữ liệu thật, lần đọc có thể đang giải mã một khối 4.096 dòng, lúc chưa kiểm cờ hủy. `ReadTable` nay cho bước giải mã song song của khối dừng theo cờ hủy (`ParallelOptions.CancellationToken`).
   - Đo trên bảng giả 120.000 dòng, 60 cột, máy dev: từ lúc thu hồi tới lúc lần đọc dừng, lớn nhất 38,7 ms trước khi sửa (16 lần), 9,3 ms sau khi sửa (32 lần).
-- **Chưa rút phần đóng kết nối chính.** Muốn rút thì phải bỏ checkpoint khi đóng (`SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE`) hoặc đóng ở luồng nền. Cả hai đổi thiết kế §10.4.1: tệp WAL sẽ còn lại sau khi khóa, và tệp vẫn bị giữ khi đặt lại ứng dụng. Vì vậy không làm.
+- **E03 bổ sung, 19/12/2026.** CI Windows tại c9d9133 ghi nhận 3.986,1 ms ở bước đóng chính, trong đó số đo gộp cả việc quét pool toàn tiến trình. Chờ đọc dừng và đóng kết nối đọc mỗi bước 0,1 ms. Cả hai loại kết nối đã đặt `Pooling=false`, nên chỉ cần `Dispose` đồng bộ. Bỏ `ClearAllPools` để tránh tranh chấp với các CSDL khác. Vẫn checkpoint và xóa WAL trước khi trả về. Kiểm tra mở độc quyền tệp sau khi đóng và đọc lại bản ghi. Chạy nhóm đo riêng với các lớp khác trong Head.App.Tests để tránh tranh chấp I/O. Vẫn tạo luồng đọc đồng thời và khóa ngay trong lúc đọc. Không thay đổi ngân sách thời gian.
 - **Ngân sách thời gian trong phép thử.** `BackgroundReadTests` dùng hai ngân sách:
   - 200 ms (`UiBudgetMs`) cho `session.status`, bước `begin` và `analysis.mapShapes`: các lệnh này không chờ luồng nào khác.
   - 1.000 ms (`LockBudgetMs`) cho `session.lock` và `SessionManager.Lock`, bằng ngân sách của `session.unlock`.

@@ -10,11 +10,16 @@ using Microsoft.Data.Sqlite;
 
 namespace Head.App.Tests;
 
+// Tách tải ghi, đóng SQLite của các lớp khác khỏi phép đo. Luồng đọc và khóa trong từng phép thử vẫn chạy đồng thời.
+[CollectionDefinition(DisableParallelization = true)]
+public sealed class BackgroundReadTimings;
+
 /// <summary>
 /// D01 (T1): dữ liệu đã lưu được đọc ở luồng nền qua kết nối đọc riêng. Lần đọc chậm (giả lập bằng
 /// <see cref="SessionScope.BeforeReadForTesting"/>, đọc có hợp tác: dừng khi kết nối bị thu hồi, như vòng đọc thật kiểm tra
 /// mỗi 256 dòng) không được chặn các lệnh khác trên luồng giao diện; khóa phiên giữa lúc đọc thì bỏ kết quả.
 /// </summary>
+[Collection(typeof(BackgroundReadTimings))]
 public sealed class BackgroundReadTests : IDisposable
 {
     private const string Password = "mat-khau-thu-nghiem-1";

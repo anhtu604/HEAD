@@ -219,7 +219,7 @@ public sealed class HeadDatabase : IDisposable
     /// <summary>Thời điểm dạng ISO 8601 UTC, như mọi cột thời gian của CSDL.</summary>
     public static string Stamp(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
-    /// <summary>Đóng kết nối và xóa pool (khi khóa phiên).</summary>
+    /// <summary>Đóng mọi kết nối của phiên, không giữ lại trong pool.</summary>
     public void Dispose()
     {
         if (Connection is { } c)
