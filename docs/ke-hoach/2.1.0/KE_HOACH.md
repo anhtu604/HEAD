@@ -66,7 +66,9 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T55 | Ngưỡng mặc định của Phần VI dùng mẫu số tối thiểu 20. B4-08 dưới 90%, B4-09 trên 3%, B3-06 trên 10%, B2-08 trên 1%, B8-04 dưới 70%, K-01 trên 50% khi quý trước ≥ 30, B9-02 trên 3 lần dân số. Cho chỉnh trong Cài đặt, lưu riêng từng máy và có nút khôi phục mặc định | HL-06 và chủ dự án |
 | QĐ-T56 | CH-T9. Kiểm các quy tắc so sánh ở cột Tổng, Nam, Nữ và từng nhóm tuổi | HL-08 |
 | QĐ-T57 | Tỷ lệ BN ARV mắc lao được điều trị lao (đã giới hạn theo tỉnh-quý). Tại từng tỉnh và quý, lấy số nhỏ hơn giữa số chẩn đoán mắc lao và số bắt đầu điều trị lao. Cộng các số đã giới hạn làm tử số, chia tổng số chẩn đoán mắc lao. Ghi cách tính dưới biểu đồ | HL-09 |
-| QĐ-T58 | Số LTA cả năm là tổng 4 quý, theo TT05 Phụ lục 4, Bảng 5, Phần I, mục 1. Báo cáo năm Phụ lục 5 không có chỉ số LTA. Thay cho ý "lấy từ tệp báo cáo năm" ở HL-10, chờ xác nhận ở HL2-03 | HL-10, Thông tư 05/2023/TT-BYT |
+| QĐ-T58 | Số LTA cả năm là tổng 4 quý, theo TT05 Phụ lục 4, Bảng 5, Phần I, mục 1. Báo cáo năm Phụ lục 5 không có chỉ số LTA. Thay cho ý "lấy từ tệp báo cáo năm" ở HL-10 | HL-10, HL2-03 (tạm chốt), Thông tư 05/2023/TT-BYT |
+| QĐ-T59 | Bảng 4 "cuối kỳ báo cáo trước": số 6, 9, 12 tháng lấy của quý đầu tiên trong kỳ cộng (cả năm là quý I) | HL2-01, chủ dự án tạm chốt theo phương án đề xuất |
+| QĐ-T60 | Bảng 4 "trong đó dưới 1000 cp/ml": cả năm là tổng 4 quý như chỉ số mẹ | HL2-02, chủ dự án tạm chốt theo phương án đề xuất |
 
 Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
 
@@ -89,8 +91,8 @@ Kỳ chốt số liệu (Điều 3): quý tính từ ngày 15 tháng trước qu
 | B3 Methadone | Bỏ điều trị trong kỳ | Tổng 4 quý | QĐ-T19 |
 | B4 ARV | Bắt đầu lần đầu, điều trị lại, chuyển đến, chuyển đi, bỏ trị, tử vong | Tổng 4 quý | |
 | B4 ARV | Hiện đang điều trị cuối kỳ | Quý IV | |
-| B4 ARV | Cuối kỳ báo cáo trước | Thông tư không ghi. Đề xuất lấy quý I (đầu năm) | Chờ HL2-01 |
-| B4 Tải lượng | Xét nghiệm 6 tháng, hằng năm. Số dưới 1000 cp/ml tạm đi theo chỉ số mẹ (Thông tư không ghi riêng) | Tổng 4 quý | QĐ-T23, chờ HL2-02 |
+| B4 ARV | Cuối kỳ báo cáo trước | Thông tư không ghi. Lấy quý I (đầu năm) | QĐ-T59 |
+| B4 Tải lượng | Xét nghiệm 6 tháng, hằng năm. Số dưới 1000 cp/ml tạm đi theo chỉ số mẹ (Thông tư không ghi riêng) | Tổng 4 quý | QĐ-T23, QĐ-T60 |
 | B5 Lao tiềm ẩn | (1) BN mới bắt đầu ARV được điều trị LTA, (2) BN mới hoàn thành LTA, (4) BN đang ARV hoàn thành LTA | Tổng 4 quý | QĐ-T58 |
 | B5 Lao tiềm ẩn | (3) BN đang ARV được điều trị LTA | Quý IV | QĐ-T20 |
 | B5 Đồng nhiễm lao | Chẩn đoán mắc lao, bắt đầu điều trị lao, BN lao bắt đầu ARV | Tổng 4 quý | |
@@ -108,7 +110,7 @@ Khi chưa đủ 4 quý, chỉ số "Quý IV" lấy quý mới nhất có số (Q
 |---|---|---|
 | Đã nhận ý kiến về Bộ quy tắc 0.1 ngày 21/12/2026 | Người phụ trách chuyên môn | Đã nhận |
 | Đã nhận mẫu tệp cũ giai đoạn 2015–2026 | Chủ dự án | Đã nhận |
-| Trả lời Hỏi lại số 02 (HL2-01 đến HL2-03, cách tính cả năm) | Người phụ trách chuyên môn | 1 (G05) |
+| Xác nhận Hỏi lại số 02 (HL2-01 đến HL2-03). Đã tạm chốt theo phương án đề xuất, sửa sau nếu chuyên trách trả lời khác | Người phụ trách chuyên môn | Không chặn |
 | Đã nhận trả lời [bản hỏi lại số 01](HOI_LAI_CHUYEN_TRACH_01.md), gồm CH-T9 | Người phụ trách chuyên môn và chủ dự án | Đã nhận |
 | Chưa có tệp "theo biểu" mới của tuyến Viện | Chủ dự án | Thử bổ sung G01 |
 | Chưa có tệp "Báo cáo 6 tháng" để đối chiếu cộng dồn | Chủ dự án | 1 (G05) |
