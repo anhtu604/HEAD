@@ -62,6 +62,7 @@
 | QĐ-08 | Không dùng khóa khôi phục do đơn vị giữ | 11/12/2026 | Tránh một khóa mở được mọi máy |
 | QĐ-09 | Chưa hỗ trợ tệp `.xls` (Excel 97-2003); HEAD 2.0 báo lỗi và hướng dẫn lưu lại dạng `.xlsx` (KB-01) | 11/12/2026 | HIV INFO xuất `.xlsx`; bộ đọc `.xls` của SheetJS là khối chuyển mã lớn |
 | QĐ-10 | Bộ cập nhật tự viết, không dùng Velopack; bản phát hành ký Ed25519, ứng dụng chỉ cài gói có chữ ký đúng (mục 15.1) | 15/12/2026 | Chưa có chứng thư ký mã; gói phải xác thực được dù đặt ở nguồn nào, kể cả tệp chép tay cho máy không có mạng |
+| QĐ-11 | Module TT05 (HEAD 2.1.0) xây logic mới, không đối chiếu HEAD 1.0; NT1 không áp dụng cho phần này. Quy tắc kiểm tra, loại chỉ tiêu và chỉ số theo "Bộ quy tắc kiểm tra và tính toán số liệu TT05" do người phụ trách chuyên môn duyệt; kết quả chuẩn là tệp giả của `oracle/make-synth-tt05.cjs` | 21/12/2026 | Chủ dự án: mẫu HEAD 1.0 chỉ để tham khảo (kế hoạch `docs/ke-hoach/2.1.0/KE_HOACH.md`) |
 
 ---
 

@@ -22,7 +22,9 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T12 | HEAD gợi ý ghép cơ sở tên cũ và tên mới theo số liệu trùng khớp. Người dùng tuyến Tỉnh xác nhận. Kết quả lưu trong CSDL của máy | Câu 18 |
 | QĐ-T13 | Bỏ qua hai tệp hỏng trong gói gửi ngày 21/12 | Câu 4 |
 
-Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05. Sẽ ghi vào `HEAD2_THIET_KE.md` khi bắt đầu đợt 0. Oracle HEAD 1.0 vẫn dùng được cho phần đọc tệp nếu cần, nhưng không bắt buộc.
+Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
+
+Nhánh: `dev/head-2.1.0`, tạo từ `master` ngày 21/12/2026 (CH-T2).
 
 ## 2. Đang chờ
 
@@ -33,7 +35,6 @@ Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không
 | 1 tệp "Báo cáo 6 tháng" để đối chiếu cách cộng dồn | Chủ dự án | 1 (G05) |
 | 1 tệp BaoCaoBieuQuy theo tỉnh cũ, 1 tệp TongHopQuy | Chủ dự án | 2 |
 | Quyết định về tệp `.xls` (CH-T6) | Chủ dự án | 2 |
-| Tên nhánh (CH-T2) | Chủ dự án | Trước commit mã đầu tiên |
 
 ## 3. Cách tổ chức mã
 
@@ -47,6 +48,14 @@ Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không
 Mỗi đợt xong thì dừng lại chờ nghiệm thu. Mỗi commit gồm đủ mã, kiểm thử và tài liệu. Không đưa số liệu thật vào repo: mọi kiểm thử dùng dữ liệu giả có hạt giống cố định.
 
 ### Đợt 0: làm ngay, không phụ thuộc ý kiến chuyên môn
+
+Tiến độ: G00 xong (21/12/2026).
+
+Điều G00 phát hiện được trên tệp thật, cần đưa vào G01:
+- Ô trống là chuỗi rỗng `""`, không phải ô không có giá trị.
+- Bảng 8 có tiêu đề "NCMT" kèm ký tự tab, nên phải gom khoảng trắng trước khi so tiêu đề.
+- Dòng nhãn kỳ là công thức `SUM` kèm giá trị tính sẵn: không được dùng làm số tổng.
+- Phần sheet trong gói ZIP có tên `sheet20.xml`…`sheet28.xml`: phải tìm sheet qua `workbook.xml` theo tên biểu, không đoán tên phần.
 
 | Commit | Việc | Điều kiện hoàn thành |
 |---|---|---|
@@ -105,7 +114,6 @@ Mỗi đợt xong thì dừng lại chờ nghiệm thu. Mỗi commit gồm đủ
 
 | Mã | Câu hỏi | Đề xuất | Cần trước |
 |---|---|---|---|
-| CH-T2 | Đặt tên nhánh là gì? | `dev/head-2.1.0`, tạo từ `master`, một PR chung như 2.0.3 | Commit mã đầu tiên |
 | CH-T6 | TongHopQuy là tệp `.xls`, mà QĐ-09 chưa đọc `.xls` | Giữ QĐ-09: người dùng mở tệp trong Excel và lưu lại dạng `.xlsx` (đã có thông báo hướng dẫn). Nếu số tệp cũ quá nhiều thì mới viết bộ đọc `.xls` riêng | G09 |
 | CH-T7 | Hai tệp có cùng đơn vị và cùng kỳ (ví dụ nạp lại sau khi tỉnh sửa) | Dùng tệp nạp sau, hiện thông báo kèm danh sách đơn vị-kỳ bị thay | G03 |
 | CH-T8 | Tuyến Tỉnh có cần nạp tệp TW để so với tỉnh khác không? | Không. Tuyến Tỉnh chỉ xem tỉnh mình; so sánh vùng và toàn quốc ở tuyến Viện, TW | G10 |

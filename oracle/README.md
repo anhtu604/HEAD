@@ -409,3 +409,43 @@ Sinh mảng ngẫu nhiên 2 đến 2.000 phần tử, bốn dạng (ngẫu nhiê
 giảm sẵn), sắp bằng `Array.prototype.sort` của Node với một hàm so sánh nhất quán và ba hàm không nhất quán (như "Không rõ"
 luôn đứng sau của HEAD 1.0), ghi thứ tự kết quả vào `oracle/out/sort.oracle.json`. `JsArrayParityTests` so với
 `Head.Domain.Js.JsArray`. TimSort của V8 không đổi từ 2019, nên Node của CI cho cùng thứ tự với Electron của HEAD 1.0.
+
+## Tệp TT05 giả (`make-synth-tt05.cjs`, HEAD 2.1.0)
+
+```
+node oracle/make-synth-tt05.cjs [--seed 20261221] [--out oracle/out/tt05]
+```
+
+Khác các mục trên, phần này **không** đối chiếu với HEAD 1.0: logic TT05 của HEAD 2.0 được xây mới (QĐ-11). Script sinh tệp
+"Xuất theo biểu" của HIV-INFO với số liệu hư cấu. Tên tỉnh lấy từ `legacy/src/data/maprows.json`; tên cơ sở là tên giả.
+Cấu trúc tiêu đề 9 biểu (chữ và ô gộp của dòng 1–8) nằm trong `lib/tt05-layout.json`, chép từ tệp xuất thật. Phần này
+không chứa số liệu, và giữ nguyên các chỗ lạ của mẫu, như ô "NCMT" có ký tự tab ở Bảng 8.
+
+Tệp ghi ra cũng giữ cách HIV-INFO ghi:
+
+- Ô trống là chuỗi rỗng.
+- Khối "trong kỳ báo cáo" của Bảng 4 luôn trống.
+- Cơ sở không có dịch vụ thì trống cả biểu.
+- Dòng nhãn kỳ ("Quý x - Năm yyyy", cột A trống) có công thức `SUM` của mọi dòng bên dưới kèm giá trị tính sẵn.
+- Kỳ không xếp theo thứ tự thời gian.
+
+Số liệu thỏa mọi quy tắc nhóm L (cân đối ARV theo từng ô tuổi-giới, người ≤ lượt, dương tính ≤ xét nghiệm…). Dòng tỉnh
+bằng tổng các cơ sở, nên tệp tỉnh và tệp TW khớp nhau.
+
+| Tệp | Nội dung |
+|---|---|
+| `tinh-<mã>.xlsx` | Một tỉnh, Q2, Q1, Q3 |
+| `tinh-<mã>-lietke.xlsx` | Dòng tỉnh và cơ sở. Có hai cơ sở trùng tên (S-03); dòng nhãn kỳ cộng cả tỉnh lẫn cơ sở (S-04); hai cơ sở tên cũ trùng số với tên mới ở Q1 (S-05, S-08); một cơ sở trống toàn dòng ở Q3 (S-07) |
+| `vien-gia.xlsx`, `tw.xlsx` | 8 tỉnh; 34 tỉnh (Q3, Q1, Q2) |
+| `doi-cot.xlsx` | Bảng 1 đổi chỗ hai cột (cả tiêu đề và số): đọc theo tiêu đề thì không có phát hiện nào |
+| `loi/<mã>.xlsx` | Mỗi tệp cài một lỗi vào bản sao tệp tỉnh, giữ đúng mọi quy tắc khác: S-01 (thiếu biểu, sửa chữ tiêu đề), S-02, S-06, B1-01, B2-01…06, B3-01…05, B4-01, B4-02, B4-04, B4-06, B5-01, B6-01, B7-01, B7-02, B8-01, B8-02, C-01 (so với `tw.xlsx`) |
+| `manifest.json` | Với mỗi tệp: loại (`tinh`, `lietke`, `vien`, `tw`), đơn vị, kỳ, và phát hiện mong đợi (quy tắc, biểu, kỳ, đơn vị, ô) |
+
+`lib/tt05-check.cjs` là bộ kiểm tra tham chiếu. Nó đọc tệp theo đường dẫn tiêu đề, không theo vị trí cột, và chạy các quy
+tắc trên. Ô trống không được coi là 0: phép so nào có ô trống thì bỏ qua.
+
+Script đọc lại mọi tệp vừa ghi. Nếu phát hiện khác `manifest.json` thì script dừng với mã lỗi 1. Cùng seed cho cùng byte
+(ZIP không nén).
+
+Mã quy tắc theo dự thảo "Bộ quy tắc kiểm tra và tính toán số liệu TT05", đang chờ người phụ trách chuyên môn góp ý.
+Khi mức hoặc định nghĩa một quy tắc đổi, sửa ở đây và ở bộ kiểm tra C# cùng lúc.
