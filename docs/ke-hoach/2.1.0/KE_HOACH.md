@@ -1,67 +1,111 @@
-# HEAD 2.1.0: kế hoạch chuyển module Thông tư 05 (dự thảo)
+# HEAD 2.1.0: kế hoạch module Thông tư 05 (dự thảo 2)
 
-Lập ngày 21/12/2026, chờ chủ dự án duyệt. Chưa có mã nào được viết. Các mục **[Cần trả lời]** ở mục 6 phải được chốt trước khi bắt đầu đợt ghi bên cạnh.
+Cập nhật ngày 21/12/2026, thay cho dự thảo 1 cùng ngày. Kế hoạch này chưa được duyệt.
 
-## 1. Mục tiêu và ngoài phạm vi
+Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mới**, không còn chép nguyên trạng từ HEAD 1.0. HEAD 1.0 và bộ rà soát EPIC chỉ là tài liệu tham khảo. Toàn bộ logic nằm trong tài liệu "Bộ quy tắc kiểm tra và tính toán số liệu TT05 – dự thảo 0.1", đang chờ người phụ trách chuyên môn góp ý. Trong lúc chờ, chỉ làm những việc không phụ thuộc vào ý kiến đó (đợt 0).
 
-Mục tiêu: chuyển màn TT05 của HEAD 1.0 (`legacy/src/modules/tt05/`) sang HEAD 2.0. Phần tính toán vào `Head.Engine`, phần đọc tệp vào `Head.Import`, phần lưu trong CSDL mã hóa, giao diện vào `web/app`, các tệp xuất vào `Head.Export`. Kết quả số phải khớp HEAD 1.0 (NT1).
+## 1. Quyết định đã chốt (chủ dự án, 21/12/2026)
 
-Ngoài phạm vi 2.1.0:
-- Sửa logic nghiệp vụ của TT05 HEAD 1.0. Sai lệch phát hiện được ghi mã `LECH-44` trở đi và để sang đợt sau (khớp trước, sửa sau).
-- Biên bản V29 (còn chờ CH-04).
-- Các việc dời từ 2.0.3 (T4 phần B, quy tắc nghi trùng 100–50): để ở 2.0.4.
-
-## 2. Hiện trạng
-
-| Phần | Ở HEAD 1.0 | Ở HEAD 2.0 hiện nay |
+| Mã | Nội dung | Nguồn |
 |---|---|---|
-| Danh mục chỉ tiêu | `tt05-meta.js`: 115 chỉ tiêu ở Bảng 1–9, quy tắc gộp năm `Q4`, `SUM`, `Q1`, `b6h` (nhận cột Bảng 6 theo tiêu đề), `institutes` | Chưa có |
-| Dữ liệu nhúng | `EMPTY_DATA` (rỗng). Người dùng nạp tệp quý xuất từ phần mềm TT05 | Chưa có. Không có dữ liệu thật trong repo |
-| Lõi tính toán | `createEngine` trong `tt05.js` dòng 217–1439, khoảng 1.200 dòng: phạm vi theo tuyến, quy đổi 63 tỉnh cũ sang 34 tỉnh mới, gộp quý/năm, ước tính, KPI, so sánh vùng/toàn quốc, cân đối ARV, 9 nhóm kiểm tra, `parseWorkbook`, `getTreatmentTotals` | Chưa có |
-| Giao diện | `tt05.js` dòng 1440–3932 cùng `tt05.html`, `tt05.css`: bộ lọc tỉnh mới/cũ, kỳ, khoảng kỳ, dịch vụ; KPI; so sánh; bản đồ tỉnh; tab "Kiểm tra, đối chiếu" (bảng kiểm tra, bảng quy đổi, điểm cần xác minh, danh mục tự kiểm) | Đã có mục điều hướng `tt05` (Tỉnh, Viện, TW), thẻ Nguồn dữ liệu chỉ đọc, mục Hướng dẫn |
-| Xuất tệp | Excel, PowerPoint (`exportExcel`, `exportPpt`) | Chưa có |
-| Nối với module khác | Ghép nối dùng `getTreatmentTotals` làm nguồn 95-95-95 | `Cascade.ComputeTt05` đã chuyển và khớp oracle. `LinkBridge.cs:594` ghi "chờ module TT05". `Nd30Payload.cs:448` luôn gán `tt05Loaded = false` |
-| Kiểm thử cũ | `legacy/scripts/test-tt05.cjs` gồm phần hồi quy KVPN và phần dữ liệu giả | Phần KVPN cần `testdata/tt05-kvpn/_original_TT05.html` và `tt05-data.js`, hai tệp này không có trong repo |
+| QĐ-T01 | Tuyến Tỉnh bắt buộc nạp tệp "Xuất theo biểu". Tệp "Liệt kê" theo cơ sở là tùy chọn, dùng cho bảng theo cơ sở. Không nhận tệp "Xuất tổng hợp" (không ghi kỳ, cột STT bị đổi thành ngày) | Câu 1 |
+| QĐ-T02 | Tuyến Viện nạp tệp "theo biểu" gồm các tỉnh trong vùng. Viện cần xem đến cơ sở để báo tỉnh nơi sai, nên Viện được nạp thêm tệp liệt kê | Câu 2, ghi chú câu 3 |
+| QĐ-T03 | Tuyến TW chỉ xem đến tỉnh, không cần tệp liệt kê theo cơ sở | Câu 3 |
+| QĐ-T04 | Chỉ nạp tệp quý. HEAD tự cộng ra 6, 9 và 12 tháng theo loại chỉ tiêu | Câu 5 |
+| QĐ-T05 | Đọc cả số liệu cũ: BaoCaoBieuQuy theo tỉnh cũ, TongHopQuy (Biểu số 04) | Câu 6 |
+| QĐ-T06 | Logic (loại chỉ tiêu, quy tắc kiểm, chỉ số, ngưỡng, ô trống, hiệu chỉnh) do người phụ trách chuyên môn chốt theo tài liệu Bộ quy tắc | Câu 7–12 |
+| QĐ-T07 | Báo cáo Word tuyến Tỉnh theo "Mẫu báo cáo tình hình dịch và hoạt động PC HIV/AIDS" (Phần II–III). Báo cáo Viện và TW do HEAD đề xuất mẫu, chủ dự án duyệt | Câu 13 |
+| QĐ-T08 | Chỉ tiêu năm và số ước tính quần thể nạp từ tệp Excel mẫu do HEAD cung cấp. Các số khác TT05 không có thì để ô trống trong Word | Câu 14 |
+| QĐ-T09 | HEAD tự viết câu nhận xét, chỉ nêu số (so quý trước, so cùng kỳ, nhóm chiếm tỷ lệ lớn) | Câu 15 |
+| QĐ-T10 | Biểu đồ trong Word là biểu đồ Word gốc, sửa được | Câu 16 |
+| QĐ-T11 | Báo cáo TT05 là báo cáo riêng. Số TT05 được điền thêm vào các chỗ đang trống của báo cáo NĐ30 | Câu 17 |
+| QĐ-T12 | HEAD gợi ý ghép cơ sở tên cũ và tên mới theo số liệu trùng khớp. Người dùng tuyến Tỉnh xác nhận. Kết quả lưu trong CSDL của máy | Câu 18 |
+| QĐ-T13 | Bỏ qua hai tệp hỏng trong gói gửi ngày 21/12 | Câu 4 |
 
-## 3. Rủi ro
+Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05. Sẽ ghi vào `HEAD2_THIET_KE.md` khi bắt đầu đợt 0. Oracle HEAD 1.0 vẫn dùng được cho phần đọc tệp nếu cần, nhưng không bắt buộc.
 
-| Mã | Rủi ro | Mức | Cách giảm |
-|---|---|---|---|
-| R1 | Không chạy được hồi quy KVPN vì thiếu tệp gốc. Oracle chỉ dựa trên dữ liệu giả, nên các dạng tệp thật chưa thấy sẽ không được kiểm | Cao | F00 dựng oracle từ `make-synth-tt05.cjs` và cố ý cài thêm ca biên. So khớp trên tệp thật chạy tại máy chủ dự án, chỉ in số lượng và vị trí khác biệt (CH-T1) |
-| R2 | `parseWorkbook` dò tiêu đề bằng heuristic (tên sheet "Bảng 1", biểu thức "n tháng đầu năm", "năm yyyy", tiêu đề Bảng 6). Mẫu xuất của phần mềm TT05 có thể đã đổi | Cao | Tách `Tt05Workbook` thành một bước riêng, có oracle cho từng dạng tiêu đề. Tệp không nhận được thì báo lý do, không trả 0 |
-| R3 | Bảng quy đổi tỉnh `OLD2NEW_ALL` và các bí danh trong `tt05.js` có thể khác bảng địa giới đang dùng ở `Head.Engine/Geo` | Trung bình | F01 so sánh tự động hai bảng. Nếu khác nhau thì giữ bảng của TT05 (NT1) và ghi một mã LECH |
-| R4 | Phần "so Bảng 4 với số sau ghép" ở §12 của thiết kế không có trong `tt05.js` (HEAD 1.0 chỉ đối chiếu ở tab Ghép nối). Đây là chức năng mới, không có oracle | Trung bình | Tách thành F08b, cần đặc tả và mã KB riêng, làm sau khi phần chuyển nguyên trạng đã khớp |
-| R5 | Bản đồ, biểu đồ và PPTX của HEAD 1.0 dùng Chart.js và PptxGenJS. HEAD 2.0 có hạ tầng riêng | Thấp | Dùng lại `Head.Export` (PPTX, `XlsxWriter`) và lớp biểu đồ, bản đồ của 2.0. Oracle so trên dữ liệu đầu ra (đặc tả biểu đồ, ô Excel), không so ảnh |
+## 2. Đang chờ
+
+| Việc | Ai | Chặn đợt |
+|---|---|---|
+| Ý kiến về Bộ quy tắc (Phần III–VIII, 18 câu NV) | Người phụ trách chuyên môn | 1 |
+| 1 tệp "theo biểu" của tuyến Viện | Chủ dự án | 0 (G01 chỉ thử trên tệp này) |
+| 1 tệp "Báo cáo 6 tháng" để đối chiếu cách cộng dồn | Chủ dự án | 1 (G05) |
+| 1 tệp BaoCaoBieuQuy theo tỉnh cũ, 1 tệp TongHopQuy | Chủ dự án | 2 |
+| Quyết định về tệp `.xls` (CH-T6) | Chủ dự án | 2 |
+| Tên nhánh (CH-T2) | Chủ dự án | Trước commit mã đầu tiên |
+
+## 3. Cách tổ chức mã
+
+- Danh mục chỉ tiêu (`Tt05Catalog`) là **dữ liệu**, không viết cứng trong mã. Mỗi cột của 9 biểu có: khóa, đường dẫn tiêu đề, biểu, nhóm tuổi, giới, loại chỉ tiêu (Trong kỳ / Thời điểm / Đầu kỳ / Lũy tích từ đầu năm). Danh mục HEAD 1.0 chỉ có 115 khóa. Tệp thật có khoảng 400 cột (riêng Bảng 2 có 180), nên danh mục phải phủ đủ.
+- Quy tắc kiểm tra cũng là **dữ liệu**: mã, biểu, công thức trên khóa chỉ tiêu, mức (L/R/T), ngưỡng, bật/tắt. Khi người phụ trách đổi mức hoặc ngưỡng, chỉ cần sửa dữ liệu và kiểm thử, không phải viết lại lõi.
+- Mô hình số liệu: (đơn vị, cấp đơn vị, kỳ, khóa chỉ tiêu) → giá trị hoặc **trống**. Ô trống không bao giờ được đổi thành 0 (NT-01 của Bộ quy tắc).
+- Mỗi kết quả kiểm tra ghi: mã quy tắc, đơn vị, kỳ, các ô liên quan (sheet, địa chỉ ô trong tệp gốc), giá trị, điều kiện.
 
 ## 4. Chia đợt
 
-Mỗi đợt xong thì dừng lại chờ nghiệm thu. Mỗi commit gồm đủ mã, kiểm thử và tài liệu (cập nhật `HEAD2_THIET_KE.md`).
+Mỗi đợt xong thì dừng lại chờ nghiệm thu. Mỗi commit gồm đủ mã, kiểm thử và tài liệu. Không đưa số liệu thật vào repo: mọi kiểm thử dùng dữ liệu giả có hạt giống cố định.
 
-| Đợt | Commit | Việc | Điều kiện hoàn thành |
+### Đợt 0: làm ngay, không phụ thuộc ý kiến chuyên môn
+
+| Commit | Việc | Điều kiện hoàn thành |
+|---|---|---|
+| G00 | Bộ sinh dữ liệu giả `oracle/make-synth-tt05v2.cjs`: tệp "theo biểu" cấp tỉnh, Viện, TW; tệp liệt kê; đúng cấu trúc tiêu đề của tệp thật (gộp ô, 3–5 dòng tiêu đề). Quý xếp lộn xộn, ô trống lẫn 0, cơ sở trùng tên, cặp cơ sở tên cũ/mới cùng số liệu, dòng tổng bị cộng trùng. Mỗi quy tắc có một tệp mẫu cố ý vi phạm | Sinh lại 2 lần cho ra cùng tệp. Mỗi quy tắc nhóm L có ít nhất 1 tệp vi phạm và 1 tệp không vi phạm |
+| G01 | `Tt05Catalog` (đủ cột của 9 biểu) và bộ đọc tệp "theo biểu" (`Head.Import/Tt05`): nhận biểu theo tên, nhận cột theo đường dẫn tiêu đề (không theo vị trí), nhận kỳ theo nhãn, phân biệt trống và 0, bỏ dòng tổng của tệp. Biểu không khớp mẫu thì ghi "Chưa kiểm tra" | Đọc đúng mọi tệp giả. Đổi thứ tự 2 cột ở tiêu đề thì vẫn đọc đúng. Đổi chữ một tiêu đề thì báo đúng cột không nhận được |
+| G02 | Đọc tệp liệt kê: dòng tỉnh và dòng cơ sở; phát hiện S-03 (trùng tên), S-04 (dòng tổng cộng trùng), S-05 (cặp cơ sở cùng số liệu). Gợi ý ghép cơ sở, lưu xác nhận theo tỉnh (QĐ-T12) | Kiểm thử cho từng trường hợp. Tỉnh = tổng cơ sở sau khi ghép |
+| G03 | Lưu nhiều tệp trong CSDL mã hóa: dấu vân tệp, thay tệp, gỡ tệp, bỏ qua tệp trùng. Hai tệp cùng đơn vị và cùng kỳ thì dùng tệp nạp sau và báo cho người dùng (CH-T7). Đọc và tính chạy nền, kiểm tra bộ đếm thế hệ phiên | Khóa phiên giữa lúc nạp thì không còn dữ liệu trong bộ nhớ. Giao diện không treo với tệp TW 34 tỉnh × 8 quý |
+| G04 | Khung quy tắc và kết quả kiểm tra. Làm trước các quy tắc thuần toán học, chạy thử không có vi phạm hoặc chắc chắn là lỗi: S-01, S-02, S-06, S-08, B1-01, B2-01…06, B3-01…05, B4-01, B4-02, B4-04, B4-06, B5-01, B6-01, B7-01, B7-02, B8-01, B8-02, C-01. Xuất Excel bản sao tệp gốc, tô màu các ô lỗi | Mỗi quy tắc có kiểm thử báo đỏ khi cài lỗi. Mức và ngưỡng đọc từ dữ liệu, không viết cứng |
+
+### Đợt 1: sau khi có ý kiến chuyên môn
+
+| Commit | Việc | Điều kiện hoàn thành |
+|---|---|---|
+| G05 | Chốt loại chỉ tiêu (Phần III) vào `Tt05Catalog`. Cộng dồn 6/9/12 tháng | Khớp tệp "Báo cáo 6 tháng" mẫu, hoặc giải thích được từng chỗ khác |
+| G06 | Các quy tắc R/T còn lại, ngưỡng (Phần VI), ô trống và hiệu chỉnh (Phần VII; nếu chọn có hiệu chỉnh thì thêm bảng hiệu chỉnh có lý do, người, ngày) | Mỗi quy tắc có kiểm thử. Số vi phạm trên dữ liệu thật (chạy tại máy chủ dự án, chỉ in số lượng) bằng số trong tài liệu đã duyệt |
+| G07 | Chỉ số tính toán (Phần V). Nối nguồn TT05 vào 95-95-95 (`Cascade.ComputeTt05` đã có) và vào các chỗ trống của báo cáo NĐ30 (QĐ-T11) | Kiểm thử từng công thức, kể cả mẫu số trống hoặc 0 |
+
+### Đợt 2: số liệu cũ (cần tệp mẫu)
+
+| Commit | Việc | Điều kiện hoàn thành |
+|---|---|---|
+| G08 | Đọc BaoCaoBieuQuy theo tỉnh cũ; quy đổi 63 tỉnh cũ sang 34 tỉnh mới (dùng bảng địa giới `Head.Engine/Geo`) | Đọc đúng tệp mẫu. Tổng 34 tỉnh mới = tổng 63 tỉnh cũ |
+| G09 | Đọc TongHopQuy (Biểu số 04): ánh xạ chỉ tiêu cũ sang khóa mới, chỉ tiêu nào không có thì ghi "không có ở mẫu cũ" | Phụ thuộc CH-T6 (`.xls`) |
+
+### Đợt 3: giao diện
+
+| Commit | Việc | Điều kiện hoàn thành |
+|---|---|---|
+| G10 | Mockup màn TT05 theo tuyến, 4 tab: Tổng quan, Theo chủ đề, So sánh địa bàn (Tỉnh: theo cơ sở; Viện: theo tỉnh và cơ sở; TW: 34 tỉnh, 4 Viện), Kiểm tra số liệu | Chủ dự án duyệt |
+| G11 | Dựng tab Tổng quan, Theo chủ đề, So sánh địa bàn | Kiểm thử giao diện. Đổi bộ lọc dưới 300 ms |
+| G12 | Dựng tab Kiểm tra: lọc theo mức, biểu, đơn vị, kỳ; xem ô gốc; xuất Excel tô màu; màn ghép cơ sở | Kiểm thử giao diện |
+
+### Đợt 4: báo cáo và phát hành
+
+| Commit | Việc | Điều kiện hoàn thành |
+|---|---|---|
+| G13 | Tệp Excel mẫu nhập chỉ tiêu năm và số ước tính quần thể; nạp, lưu theo năm và tỉnh | Kiểm thử nạp tệp đúng, tệp sai mẫu |
+| G14 | Mở rộng biểu đồ Word gốc: `Nd30Word` hiện chỉ có cột và thanh; thêm đường, cột kết hợp đường (trục phụ cho tỷ lệ), tròn | Mở được trong Word, sửa được số trong biểu đồ |
+| G15 | Báo cáo Word tuyến Tỉnh theo mẫu, Phần II (mục 3–8) và Phần III, có câu nhận xét tự động (QĐ-T09) | Chủ dự án duyệt bản xuất trên dữ liệu giả |
+| G16 | Mockup rồi dựng báo cáo Word tuyến Viện và TW: bảng tỉnh × chỉ số, xếp hạng, danh sách tỉnh hoặc cơ sở cần rà soát | Chủ dự án duyệt mockup trước khi dựng |
+| G17 | Excel số liệu và PowerPoint cho cả 3 tuyến | Mở được trong Office |
+| G18 | Hướng dẫn sử dụng, README, phiên bản 2.1.0, ghi chú phát hành | CI xanh trên Windows, macOS, Ubuntu |
+
+## 5. Rủi ro
+
+| Mã | Rủi ro | Mức | Cách giảm |
 |---|---|---|---|
-| 0 | F00 | Oracle TT05: `oracle/make-synth-tt05.cjs` (hạt giống cố định; có kỳ trước và sau Q3/2025, tỉnh cũ, tỉnh mới, bí danh, ô trống, quý thiếu, ước tính) và `oracle/tt05-probes.cjs` chạy `createEngine` của HEAD 1.0 trong `vm` trên ma trận tuyến × phạm vi × kỳ × chế độ xem. Thêm vào `run.cjs` và `oracle/README.md` | Probe cho cùng kết quả qua 2 lần chạy. Bao phủ mọi hàm được xuất ra của `createEngine` |
-| 1 | F01 | `Tt05Meta` (115 chỉ tiêu, cột, `b6h`, quy tắc gộp, Viện) và `Tt05Workbook` (`parseWorkbook`) | `Tt05ImportParityTests` khớp 100%. Thử cài lỗi: đổi quy tắc `Q4` thành `SUM` thì kiểm thử phải báo đỏ |
-| 1 | F02 | `Tt05Engine`: `resolveScope`, `scopeUnits`, `aggUnits`, `aggYear`, `estFor`, `selQuarters`, `provAgg`, `provPrev`, `arvBalance`, `computeKpis`, `subUnits`, `computeComparison` | `Tt05ParityTests` khớp 100% ở mọi lượt |
-| 1 | F03 | `runChecks` (9 nhóm), bảng quy đổi và điểm cần xác minh, `getTreatmentTotals` | Khớp oracle. Ở cùng một kỳ, `getTreatmentTotals` cho cùng ba số với nguồn mà `Cascade.ComputeTt05` đang dùng |
-| 2 | F04 | Lưu và nạp: nhiều tệp quý trong CSDL mã hóa (thêm, thay, gỡ có hỏi lại, bỏ qua tệp trùng theo dấu vân). Thẻ Nguồn dữ liệu không còn ở chế độ chỉ đọc. `Tt05Bridge` kiểm tra bộ đếm thế hệ phiên trước khi đưa vào bộ nhớ đệm hoặc trả kết quả, và chạy nền | `Tt05BridgeTests`: khóa phiên giữa lúc đang nạp thì không còn dữ liệu trong bộ nhớ. Nạp tệp không làm treo giao diện |
-| 2 | F05 | Nối TT05 vào 95-95-95 (tab Ghép nối và thẻ ở Tình hình dịch), vào `Nd30Payload` (`tt05Loaded`, nguồn Bảng 4) | Khớp phần TT05 trong `linkage-probes.cjs` và `nd30-probes.cjs`. Kiểm tra tay: hai tệp xuất NĐ30 không còn câu "chưa có số liệu TT05" khi đã nạp |
-| 3 | F06 | Mockup màn TT05 (tab Dashboard, tab Kiểm tra, đối chiếu) theo bộ khung giao diện 2.0, lưu ở `docs/ke-hoach/2.1.0/anh/` (thư mục `docs/concept/` mà §12 nhắc tới không có trong repo) | Chủ dự án duyệt (ghi ngày duyệt vào §12) |
-| 3 | F07 | Tab Dashboard: bộ lọc (tỉnh mới/cũ, kỳ, khoảng kỳ, dịch vụ), KPI, so sánh theo tuyến, bản đồ tỉnh | Kiểm thử giao diện (Vitest). Đổi bộ lọc trên dữ liệu giả 34 tỉnh × 8 quý dưới 300 ms |
-| 3 | F08 | Tab Kiểm tra, đối chiếu: bảng kiểm tra, bảng quy đổi, điểm xác minh, danh mục tự kiểm (theo CH-T3) | Khớp các dòng `runChecks` của oracle |
-| 3 | F08b | (Chức năng mới, chỉ làm khi CH-T4 được duyệt) So số đang điều trị ARV ở Bảng 4 với số đang quản lý sau ghép, báo quý thiếu số (tỷ lệ để trống, không tính bằng 0) | Có đặc tả và mã KB-09. Có kiểm thử cho quý thiếu số và cho trường hợp tỷ lệ vượt 100% |
-| 4 | F09 | Xuất Excel và PowerPoint của TT05 (không ghi đè tệp, trùng tên thì thêm " (2)"; ghi tệp tạm rồi đổi tên) | `export-probes` khớp từng ô Excel. PPTX mở được trong Office |
-| 4 | F10 | Hướng dẫn (mục Thông tư 05), bỏ TT05 khỏi mục "Chưa có" của README, đổi phiên bản thành 2.1.0, viết ghi chú phát hành | CI xanh trên Windows, macOS và Ubuntu |
+| R1 | Ý kiến chuyên môn về loại chỉ tiêu (nhất là Bảng 1, PrEP "ít nhất 1 lần") có thể đổi cách cộng dồn và nhiều quy tắc | Cao | Loại chỉ tiêu và quy tắc là dữ liệu (mục 3); đợt 0 chỉ làm các quy tắc thuần toán học |
+| R2 | Phần mềm TT05 đổi mẫu tiêu đề hoặc thêm cột | Trung bình | Nhận cột theo đường dẫn tiêu đề; cột lạ thì báo, không đoán |
+| R3 | Danh sách cơ sở thay đổi theo quý, tên cũ và tên mới lẫn lộn sau sáp nhập | Trung bình | G02 gợi ý ghép, người dùng xác nhận; tổng tỉnh luôn lấy từ dòng tỉnh khi có |
+| R4 | Đọc `.xls` (TongHopQuy) trái với QĐ-09 | Trung bình | Đề xuất ở CH-T6 |
+| R5 | Biểu đồ Word mới (đường, kết hợp, tròn) chưa có trong `Nd30Word` | Trung bình | G14 tách riêng, thử mở trong Word trước khi dùng cho báo cáo |
+| R6 | Thiếu số liệu thật để nghiệm thu vì số liệu thật không được đưa vào repo | Trung bình | Chạy so tại máy chủ dự án, chỉ in số lượng và mã quy tắc, không in số liệu |
 
-## 5. Ước tính
+## 6. Câu hỏi còn mở cho chủ dự án
 
-[Ước đoán] Có 11 commit. Phần lõi (F00–F03) nặng nhất vì cần chuyển khoảng 1.200 dòng JS. Phần giao diện phụ thuộc vào thời gian duyệt mockup. Phần so khớp trên tệp thật phụ thuộc vào máy chủ dự án, không rút ngắn được bằng tốc độ viết mã.
-
-## 6. Câu hỏi cho chủ dự án
-
-| Mã | Câu hỏi | Khuyến nghị | Cần trước |
+| Mã | Câu hỏi | Đề xuất | Cần trước |
 |---|---|---|---|
-| CH-T1 | Có tệp TT05 thật (ví dụ `BaoCaoBieuQuyI.2026.xlsx`) để so khớp tại máy chủ dự án không? Có tìm lại được `_original_TT05.html` và `tt05-data.js` của bộ KVPN không? | Có. Chỉ in số lượng và vị trí khác biệt | F03 nghiệm thu |
-| CH-T2 | Đặt tên nhánh là gì? | `dev/head-2.1.0`, tạo từ `master` (2.0.3), dùng chung một PR như 2.0.3 | F00 |
-| CH-T3 | Danh mục tự kiểm ở HEAD 1.0 chỉ giữ trong bộ nhớ. HEAD 2.0 giữ nguyên như vậy hay lưu theo kỳ trong CSDL? | Giữ nguyên như HEAD 1.0 (NT1). Lưu theo kỳ là cải tiến cho sau này | F08 |
-| CH-T4 | Có làm F08b (so Bảng 4 với số sau ghép) ở 2.1.0 không? Đây là chức năng mới, không có trong HEAD 1.0 | Làm sau F08, có đặc tả riêng | F08b |
-| CH-T5 | Dữ liệu TT05 là số tổng hợp, không có định danh. Vẫn lưu trong CSDL mã hóa như các nguồn khác chứ? | Có, để không phải mở thêm một đường lưu riêng | F04 |
+| CH-T2 | Đặt tên nhánh là gì? | `dev/head-2.1.0`, tạo từ `master`, một PR chung như 2.0.3 | Commit mã đầu tiên |
+| CH-T6 | TongHopQuy là tệp `.xls`, mà QĐ-09 chưa đọc `.xls` | Giữ QĐ-09: người dùng mở tệp trong Excel và lưu lại dạng `.xlsx` (đã có thông báo hướng dẫn). Nếu số tệp cũ quá nhiều thì mới viết bộ đọc `.xls` riêng | G09 |
+| CH-T7 | Hai tệp có cùng đơn vị và cùng kỳ (ví dụ nạp lại sau khi tỉnh sửa) | Dùng tệp nạp sau, hiện thông báo kèm danh sách đơn vị-kỳ bị thay | G03 |
+| CH-T8 | Tuyến Tỉnh có cần nạp tệp TW để so với tỉnh khác không? | Không. Tuyến Tỉnh chỉ xem tỉnh mình; so sánh vùng và toàn quốc ở tuyến Viện, TW | G10 |
