@@ -1,0 +1,17 @@
+# TT05 • Bản hỏi lại số 01
+
+Sau khi nhận ý kiến về Bộ quy tắc 0.1 ngày 21/12/2026, nhóm HEAD xin xác nhận các điểm dưới đây trước khi soạn bản 0.2. Xin đánh dấu ô phù hợp và ghi ý kiến bổ sung ở cột Trả lời. Dấu ★ chỉ phương án đề xuất.
+
+| Mã | Câu hỏi | Phương án đề xuất | Trả lời |
+|---|---|---|---|
+| HL-01 | NT-08 cho Tỉnh xem đến cơ sở, Viện và TW đến tỉnh. Câu 3 trước đây chọn B, cho Viện xem đến cơ sở. Viện cần xem đến đâu? | ☐ Đến tỉnh theo NT-08.<br>☐ Đến cơ sở theo phương án B.<br>Giữ phạm vi của Tỉnh và TW. | |
+| HL-02 | Phần VII chọn cả B và C. NV-16 ghi Viện và Tỉnh. NT-02 yêu cầu sửa trên Excel. Ai được sửa số trong HEAD? | ☐ ★ B. Không tuyến nào. Sửa Excel rồi nạp lại.<br>☐ C. Chỉ Viện và TW.<br>☐ Chỉ Viện và Tỉnh theo NV-16. | |
+| HL-03 | Công thức cân đối Bảng 4 trong góp ý lặp dấu cộng và thiếu số bắt đầu điều trị lần đầu. Có cộng số này như công thức hiện dùng không? | ☐ ★ Có. Cuối kỳ = đầu kỳ + lần đầu + điều trị lại + chuyển đến − chuyển đi − bỏ trị − tử vong.<br>☐ Không. Xin ghi công thức đúng. | |
+| HL-04 | Công thức CS-02 đang trùng CS-01 (người dương tính / người được xét nghiệm). Tỷ trọng xét nghiệm theo nhóm tính thế nào? | ☐ ★ Số người được xét nghiệm của nhóm / tổng số người được xét nghiệm.<br>☐ Khác. Xin ghi tử số và mẫu số. | |
+| HL-05 | B7-01 kiểm từng khối ở Bảng 7, ví dụ PCR lần 1. Cột Tổng có phải bằng âm tính + dương tính + không xác định? | ☐ Giữ đẳng thức và mức hiện tại.<br>☐ Giữ đẳng thức, đổi mức. Xin ghi mức.<br>☐ Bỏ quy tắc. | |
+| HL-06 | Xin chọn một phương án cho mỗi dòng của Phần VI. Ngưỡng nào dùng để cảnh báo? Mẫu số tối thiểu là bao nhiêu? Có cho tự chỉnh trong Cài đặt không? | B4-08 · Ức chế dưới ☐ 90% ★ ☐ 85% ☐ 80%<br>B4-09 · (Bỏ trị + tử vong) / đầu kỳ mỗi quý trên ☐ 2% ☐ 3% ★ ☐ 5%<br>B3-06 · Bỏ Methadone / đang điều trị mỗi quý trên ☐ 5% ☐ 10% ★ ☐ 15%<br>B2-08 · Dương tính ở nhóm nguy cơ thấp trên ☐ 1% ★ ☐ 2%<br>B8-04 · Duy trì PrEP dưới ☐ 70% ★ ☐ 60% ☐ Khác<br>K-01 · Biến động so với quý trước trên ☐ 30% ☐ 50% ★<br>B9-02 · Lượt truyền thông / dân số trên ☐ 3 lần ★ ☐ 1 lần ☐ Khác<br>Mẫu số tối thiểu ☐ 20 ★ ☐ 30 ☐ 50<br>Tự chỉnh ☐ Không, cố định mọi tuyến ★ ☐ Có | |
+| HL-07 | B7-04 so số trẻ đẻ sống với số mẹ nhiễm HIV trước khi mang thai, trong thai kỳ hoặc khi chuyển dạ, đẻ. Lệch bao nhiêu thì cảnh báo? | ☐ ★ Lấy chênh lệch tuyệt đối chia tổng số mẹ. Cảnh báo khi vượt 10% và có ít nhất 20 mẹ.<br>☐ Khác. Xin ghi cả hai ngưỡng. | |
+| HL-08 | CH-T9. B3-02, B4-04 và các quy tắc so sánh có xét từng cột con? Khi thử, phần lớn phát hiện B3-02 ở cột Nữ. | ☐ ★ Kiểm cả Tổng, Nam, Nữ và từng nhóm tuổi.<br>☐ Chỉ kiểm Tổng.<br>☐ Tùy quy tắc. Xin ghi mã. | |
+| HL-09 | Ở BN ARV, cộng thẳng số bắt đầu điều trị lao có thể cho tỷ lệ trên 100%. Biểu đồ khớp khi lấy số nhỏ hơn giữa số chẩn đoán mắc lao và số bắt đầu điều trị lao ở từng tỉnh, từng quý rồi mới cộng. Có dùng cách này trong HEAD? | ☐ ★ Có. Đặt tên “Tỷ lệ BN ARV mắc lao được điều trị lao (đã giới hạn theo tỉnh-quý)” và ghi cách tính dưới biểu đồ.<br>☐ Không. Cộng thẳng.<br>☐ Khác. Xin ghi cách tính. | |
+| HL-10 | Số cả năm trên biểu đồ lao tiềm ẩn (LTA) giai đoạn 2022–2025 lệch nhẹ so với tổng bốn quý. Số cả năm lấy từ đâu? | ☐ Tệp báo cáo năm.<br>☐ Số chốt sau hiệu chỉnh.<br>☐ Nguồn khác. Xin ghi rõ. | |
+| HL-11 | Theo NT-05, có tệp phải tự điền nhãn kỳ. Loại tệp xuất nào thiếu nhãn? Xin ghi loại tệp và chọn cách xử lý khi nạp. | ☐ ★ Nhận kỳ từ tên tệp nếu có (ví dụ q1.24, QuyI.2026). Nếu không nhận được, hỏi người nạp.<br>☐ Yêu cầu điền kỳ trong Excel rồi nạp lại.<br>☐ Cách khác. | |
