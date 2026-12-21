@@ -420,6 +420,8 @@ Khác các mục trên, phần này **không** đối chiếu với HEAD 1.0: lo
 "Xuất theo biểu" của HIV-INFO với số liệu hư cấu. Tên tỉnh lấy từ `legacy/src/data/maprows.json`; tên cơ sở là tên giả.
 Cấu trúc tiêu đề 9 biểu (chữ và ô gộp của dòng 1–8) nằm trong `lib/tt05-layout.json`, chép từ tệp xuất thật. Phần này
 không chứa số liệu, và giữ nguyên các chỗ lạ của mẫu, như ô "NCMT" có ký tự tab ở Bảng 8.
+`src/Head.Engine/Data/tt05-layout.json` là bản sao của `oracle/lib/tt05-layout.json`.
+Phép thử `Tt05ReaderTests.LayoutMatchesOracleCopy` yêu cầu hai tệp giống nhau từng byte.
 
 Tệp ghi ra cũng giữ cách HIV-INFO ghi:
 
@@ -440,6 +442,9 @@ bằng tổng các cơ sở, nên tệp tỉnh và tệp TW khớp nhau.
 | `doi-cot.xlsx` | Bảng 1 đổi chỗ hai cột (cả tiêu đề và số): đọc theo tiêu đề thì không có phát hiện nào |
 | `loi/<mã>.xlsx` | Mỗi tệp cài một lỗi vào bản sao tệp tỉnh, giữ đúng mọi quy tắc khác: S-01 (thiếu biểu, sửa chữ tiêu đề), S-02, S-06, B1-01, B2-01…06, B3-01…05, B4-01, B4-02, B4-04, B4-06, B5-01, B6-01, B7-01, B7-02, B8-01, B8-02, C-01 (so với `tw.xlsx`) |
 | `manifest.json` | Với mỗi tệp: loại (`tinh`, `lietke`, `vien`, `tw`), đơn vị, kỳ, và phát hiện mong đợi (quy tắc, biểu, kỳ, đơn vị, ô) |
+| `parsed.json` | Kết quả bộ đọc tham chiếu JS cho các tệp không cài lỗi (ngoài thư mục `loi/`). `Tt05ReaderTests` dùng kết quả này để so từng ô trong C# |
+
+Với mỗi tệp lỗi, `manifest.json` ghi chính xác những ô phải báo. `Tt05CheckTests` so cả mã quy tắc và địa chỉ ô.
 
 `lib/tt05-check.cjs` là bộ kiểm tra tham chiếu. Nó đọc tệp theo đường dẫn tiêu đề, không theo vị trí cột, và chạy các quy
 tắc trên. Ô trống không được coi là 0: phép so nào có ô trống thì bỏ qua.
