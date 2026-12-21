@@ -2,14 +2,14 @@
 
 Cập nhật ngày 21/12/2026, thay cho dự thảo 1 cùng ngày. Kế hoạch này chưa được duyệt.
 
-Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mới**, không còn chép nguyên trạng từ HEAD 1.0. HEAD 1.0 và bộ rà soát EPIC chỉ là tài liệu tham khảo. Đã nhận ý kiến chuyên môn về Bộ quy tắc 0.1. Đợt 1 dùng các điểm đã rõ để soạn bản 0.2. Các điểm cần xác nhận nằm trong [bản hỏi lại số 01](HOI_LAI_CHUYEN_TRACH_01.md).
+Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mới**, không còn chép nguyên trạng từ HEAD 1.0. HEAD 1.0 và bộ rà soát EPIC chỉ là tài liệu tham khảo. Đã nhận ý kiến chuyên môn về Bộ quy tắc 0.1. Đợt 1 dùng các điểm đã rõ để soạn bản 0.2. Mục 1 ghi các quyết định của chủ dự án sau khi nhận phản hồi về [bản hỏi lại số 01](HOI_LAI_CHUYEN_TRACH_01.md).
 
 ## 1. Quyết định đã chốt (21/12/2026)
 
 | Mã | Nội dung | Nguồn |
 |---|---|---|
 | QĐ-T01 | Tuyến Tỉnh bắt buộc nạp tệp "Xuất theo biểu". Tệp "Liệt kê" theo cơ sở là tùy chọn, dùng cho bảng theo cơ sở. Không nhận tệp "Xuất tổng hợp" (không ghi kỳ, cột STT bị đổi thành ngày) | Câu 1 |
-| QĐ-T02 | Tuyến Viện nạp tệp "theo biểu" gồm các tỉnh trong vùng. Phương án ban đầu cho Viện nạp tệp liệt kê và xem đến cơ sở đang chờ xác nhận lại (HL-01) | Câu 2, ghi chú câu 3 |
+| QĐ-T02 | Viện mặc định xem đến tỉnh. Khi mở chi tiết một tỉnh, Viện có thể xem đến cơ sở nếu đã nạp tệp liệt kê | HL-01 |
 | QĐ-T03 | Tuyến TW chỉ xem đến tỉnh, không cần tệp liệt kê theo cơ sở | Câu 3 |
 | QĐ-T04 | Dùng tệp quý để cộng dồn. Tệp năm bổ sung số ước tính theo QĐ-T34. HEAD tự cộng ra 6, 9 và 12 tháng theo loại chỉ tiêu | Câu 5 |
 | QĐ-T05 | Đọc cả số liệu cũ: BaoCaoBieuQuy theo tỉnh cũ, TongHopQuy (Biểu số 04) | Câu 6 |
@@ -22,8 +22,8 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T12 | HEAD gợi ý ghép cơ sở tên cũ và tên mới theo số liệu trùng khớp. Người dùng tuyến Tỉnh xác nhận. Kết quả lưu trong CSDL của máy | Câu 18 |
 | QĐ-T13 | Bỏ qua hai tệp hỏng trong gói gửi ngày 21/12 | Câu 4 |
 
-| QĐ-T14 | NT-02. Sửa số trên Excel rồi nạp lại. Chưa triển khai quyền hiệu chỉnh trong HEAD do ý kiến khác nhau ở Phần VII và NV-16 (HL-02). | ý kiến người phụ trách chuyên môn, 21/12/2026 |
-| QĐ-T15 | NT-05. Có tệp xuất thiếu nhãn kỳ. Người dùng phải điền kỳ vào tệp. Cách hỗ trợ khi nạp chờ HL-11. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
+| QĐ-T14 | NT-02. Không tuyến nào được sửa số liệu trong HEAD. Sửa Excel rồi nạp lại | HL-02 |
+| QĐ-T15 | NT-05. Khi thiếu nhãn kỳ, lấy kỳ từ tên tệp và báo S-09. Nếu không nhận ra kỳ, hỏi người nạp | HL-11 |
 | QĐ-T16 | NT-07. Khi thiếu kỳ trước, báo "Thiếu kỳ báo cáo Quý x năm yyyy". | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T17 | B1 đếm người duy nhất từ đầu năm (NV-01). Cả năm lấy quý IV. Giữ B1-03, số không giảm giữa các quý trong năm. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T18 | B3 đang điều trị Methadone lấy quý IV cho cả năm. Khi chưa đến quý IV, lấy quý mới nhất. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
@@ -40,17 +40,17 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T29 | B4-03. Đầu kỳ quý này bằng số đang điều trị cuối kỳ của quý liền trước. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T30 | B4-05. Chỉ đối chiếu số bắt đầu điều trị lần đầu, loại số điều trị lại (NV-07). | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T31 | B4-06. Kiểm thêm theo năm. Số xét nghiệm tải lượng hằng năm cả năm ≤ tổng 4 quý của (đầu kỳ + mới + điều trị lại + chuyển đến). | ý kiến người phụ trách chuyên môn, 21/12/2026 |
-| QĐ-T32 | Bỏ B4-07. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
+| QĐ-T32 | Tạm bỏ B4-07. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T33 | B4-08 và CS-06. Tử số tỷ lệ ức chế cộng số có kết quả ức chế ở lần xét nghiệm 6 tháng đầu tiên và lần xét nghiệm 12 tháng hằng năm. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T34 | CS-03 và tỷ lệ tiếp cận dịch vụ B1 chỉ tính theo năm. Tử số lấy quý IV. Mẫu số là số ước tính đối tượng nguy cơ cao trong báo cáo năm của tuyến tỉnh. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T35 | B4-02b. Người tròn 15 tuổi thuộc nhóm từ 15 tuổi trở lên (NV-05). | ý kiến người phụ trách chuyên môn, 21/12/2026 |
-| QĐ-T36 | CS-01. Tỷ lệ dương tính bằng số người dương tính chia số người được xét nghiệm. Bỏ cách tính theo lượt. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
-| QĐ-T37 | Bỏ CS-04 và CS-05. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
-| QĐ-T38 | CS-09. Bỏ tỷ lệ "PCR trong 2 tháng / PCR lần 1". | ý kiến người phụ trách chuyên môn, 21/12/2026 |
-| QĐ-T39 | Mục tiêu điều trị lao tiềm ẩn (LTA) là 90%. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
-| QĐ-T40 | B7-04. Số trẻ đẻ sống xấp xỉ tổng số mẹ nhiễm HIV trước khi mang thai, trong thai kỳ và khi chuyển dạ, đẻ. Ngưỡng chờ HL-07. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
+| QĐ-T36 | Tạm bỏ CS-01 và CS-02 trong bản 0.2 | HL-04 và chủ dự án |
+| QĐ-T37 | Tạm bỏ CS-04 và CS-05. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
+| QĐ-T38 | CS-09. Chỉ tạm bỏ tỷ lệ "PCR trong 2 tháng / PCR lần 1". | ý kiến người phụ trách chuyên môn, 21/12/2026 |
+| QĐ-T39 | Mục tiêu điều trị lao tiềm ẩn (LTA) 90% áp dụng cho CS-08 theo cả quý và năm | HL-13 chọn CS-08, chủ dự án chốt kỳ |
+| QĐ-T40 | B7-04. So số trẻ đẻ sống với tổng số mẹ nhiễm HIV trước khi mang thai, trong thai kỳ và khi chuyển dạ, đẻ. Cảnh báo nếu có ít nhất 20 mẹ và chênh lệch tuyệt đối chia tổng số mẹ vượt 10% | HL-07 |
 | QĐ-T41 | B7-05. Tỷ lệ lây truyền mẹ con dưới 2%. Trong số trẻ sinh từ mẹ nhiễm HIV, lấy số trẻ PCR dương tính chia tổng số trẻ được xét nghiệm PCR. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
-| QĐ-T42 | C-03. So số bắt đầu điều trị ARV lần đầu ở Bảng 4 với số phát hiện mới trong HIV INFO từ ngày 15 tháng đầu đến ngày 14 tháng cuối của quý báo cáo. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
+| QĐ-T42 | C-03. So số bắt đầu điều trị ARV lần đầu ở Bảng 4 với số phát hiện mới trong HIV INFO từ ngày 15 tháng cuối quý trước đến ngày 14 tháng cuối quý báo cáo | HL-12 |
 | QĐ-T43 | Bổ sung tỷ số điều trị lại / bỏ trị mà tuyến Viện đang tính. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T44 | S-05. Dùng tệp đối chiếu tên đơn vị cũ và mới. Khi đối chiếu giữa các tuyến, chia khu vực theo từng giai đoạn trước và sau sáp nhập. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T45 | C-02 khó đối chiếu, giữ mức T. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
@@ -61,6 +61,12 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T50 | B3-04 kiểm bằng đẳng thức (NV-17). | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T51 | B6-02. Trẻ được dự phòng ARV có thể gồm trẻ sinh kỳ trước hoặc sinh nơi khác (NV-11). | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T52 | Chưa có quy tắc khác cần bổ sung theo NV-18. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
+| QĐ-T53 | B4-02. Cuối kỳ = đầu kỳ + lần đầu + điều trị lại + chuyển đến − chuyển đi − bỏ trị − tử vong | HL-03 |
+| QĐ-T54 | Tạm giữ B7-01 ở mức R. Với từng khối PCR, kiểm Tổng = âm tính + dương tính + không xác định | Chủ dự án, HL-05 |
+| QĐ-T55 | Ngưỡng mặc định của Phần VI dùng mẫu số tối thiểu 20. B4-08 dưới 90%, B4-09 trên 3%, B3-06 trên 10%, B2-08 trên 1%, B8-04 dưới 70%, K-01 trên 50% khi quý trước ≥ 30, B9-02 trên 3 lần dân số. Cho chỉnh trong Cài đặt, lưu riêng từng máy và có nút khôi phục mặc định | HL-06 và chủ dự án |
+| QĐ-T56 | CH-T9. Kiểm các quy tắc so sánh ở cột Tổng, Nam, Nữ và từng nhóm tuổi | HL-08 |
+| QĐ-T57 | Tỷ lệ BN ARV mắc lao được điều trị lao (đã giới hạn theo tỉnh-quý). Tại từng tỉnh và quý, lấy số nhỏ hơn giữa số chẩn đoán mắc lao và số bắt đầu điều trị lao. Cộng các số đã giới hạn làm tử số, chia tổng số chẩn đoán mắc lao. Ghi cách tính dưới biểu đồ | HL-09 |
+| QĐ-T58 | Số LTA cả năm lấy từ tệp báo cáo năm | HL-10 |
 
 Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
 
@@ -72,7 +78,7 @@ Nhánh: `dev/head-2.1.0`, tạo từ `master` ngày 21/12/2026 (CH-T2).
 |---|---|---|
 | Đã nhận ý kiến về Bộ quy tắc 0.1 ngày 21/12/2026 | Người phụ trách chuyên môn | Đã nhận |
 | Đã nhận mẫu tệp cũ giai đoạn 2015–2026 | Chủ dự án | Đã nhận |
-| Trả lời [bản hỏi lại số 01](HOI_LAI_CHUYEN_TRACH_01.md), gồm CH-T9 | Người phụ trách chuyên môn và chủ dự án | 1 và các phần liên quan |
+| Đã nhận trả lời [bản hỏi lại số 01](HOI_LAI_CHUYEN_TRACH_01.md), gồm CH-T9 | Người phụ trách chuyên môn và chủ dự án | Đã nhận |
 | Chưa có tệp "theo biểu" mới của tuyến Viện | Chủ dự án | Thử bổ sung G01 |
 | Chưa có tệp "Báo cáo 6 tháng" để đối chiếu cộng dồn | Chủ dự án | 1 (G05) |
 | Duyệt ngoại lệ đọc `.xls` (CH-T6) | Chủ dự án | 2 |
@@ -123,7 +129,7 @@ Mỗi đợt xong thì dừng lại chờ nghiệm thu. Mỗi commit gồm đủ
 | Liệt kê | Có phát hiện ở B8-02, S-03, S-04, S-05, S-08 và có gợi ý ghép cơ sở |
 | Tỉnh | Không có phát hiện |
 
-Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhiều hơn bản thử trước chỉ xét cột tổng. Phần lớn phát hiện B3-02 nằm ở cột nữ. Phát hiện B4-04 nằm ở cột dưới 15 tuổi. Cần ý kiến chuyên môn ở CH-T9.
+Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhiều hơn bản thử trước chỉ xét cột tổng. Phần lớn phát hiện B3-02 nằm ở cột nữ. Phát hiện B4-04 nằm ở cột dưới 15 tuổi. CH-T9 đã chốt tại QĐ-T56.
 
 #### Kế hoạch ban đầu và phần bổ sung G04b
 
@@ -134,20 +140,20 @@ Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhi�
 | G02 | Đọc tệp liệt kê: dòng tỉnh và dòng cơ sở; phát hiện S-03 (trùng tên), S-04 (dòng tổng cộng trùng), S-05 (cặp cơ sở cùng số liệu). Gợi ý ghép cơ sở, lưu xác nhận theo tỉnh (QĐ-T12) | Kiểm thử cho từng trường hợp. Tỉnh = tổng cơ sở sau khi ghép |
 | G03 | Lưu nhiều tệp trong CSDL mã hóa: dấu vân tệp, thay tệp, gỡ tệp, bỏ qua tệp trùng. Hai tệp cùng đơn vị và cùng kỳ thì dùng tệp nạp sau và báo cho người dùng (CH-T7). Đọc và tính chạy nền, kiểm tra bộ đếm thế hệ phiên | Khóa phiên giữa lúc nạp thì không còn dữ liệu trong bộ nhớ. Giao diện không treo với tệp TW 34 tỉnh × 8 quý |
 | G04 | Khung quy tắc và kết quả kiểm tra. Làm trước các quy tắc thuần toán học, chạy thử không có vi phạm hoặc chắc chắn là lỗi: S-01, S-02, S-06, S-08, B1-01, B2-01…06, B3-01…05, B4-01, B4-02, B4-04, B4-06, B5-01, B6-01, B7-01, B7-02, B8-01, B8-02, C-01. Xuất Excel bản sao tệp gốc, tô màu các ô lỗi | Mỗi quy tắc có kiểm thử báo đỏ khi cài lỗi. Mức và ngưỡng đọc từ dữ liệu, không viết cứng |
-| G04b | **Xong** (21/12/2026). Nhận 63 tỉnh trước sáp nhập là tỉnh và quy về tỉnh hiện nay. Tìm dòng bắt đầu số liệu thay vì cố định dòng 9 (có tệp số liệu từ dòng 8). Tệp không có nhãn kỳ: kỳ lấy từ tên tệp, báo S-09 (mức T); không nhận ra thì báo S-02. Ô chỉ có dấu cách vốn đã được coi là ô trống, không phải lỗi. Nhãn "12 tháng năm yyyy" vẫn báo S-02, theo câu 5 (chỉ nhận tệp quý) | Tệp quý "theo biểu" 2023–2026 đọc được; tệp Viện cũ hết các S-08 sai. Có tệp giả và test cho từng trường hợp. Cách lấy kỳ từ tên tệp là phương án đề xuất của HL-11, đổi được khi có trả lời |
+| G04b | **Xong** (21/12/2026). Nhận 63 tỉnh trước sáp nhập là tỉnh và quy về tỉnh hiện nay. Tìm dòng bắt đầu số liệu thay vì cố định dòng 9 (có tệp số liệu từ dòng 8). Tệp không có nhãn kỳ: kỳ lấy từ tên tệp, báo S-09 (mức T); không nhận ra thì báo S-02. Ô chỉ có dấu cách vốn đã được coi là ô trống, không phải lỗi. Nhãn "12 tháng năm yyyy" vẫn báo S-02, theo câu 5 (chỉ nhận tệp quý) | Tệp quý "theo biểu" 2023–2026 đọc được; tệp Viện cũ hết các S-08 sai. Có tệp giả và test cho từng trường hợp. HL-11 đã xác nhận cách lấy kỳ từ tên tệp. G06a bổ sung bước hỏi người nạp khi chưa xác định được kỳ |
 
 ### Đợt 1: bộ quy tắc 0.2 và cộng dồn kỳ
 
-Áp dụng các quyết định từ QĐ-T14 ở mục 1. Chỉ làm phần đã rõ. Các mã HL dưới đây trỏ đến bản hỏi lại số 01. Các quy tắc mức R cần rà soát khi chuyển sang 0.2 gồm S-03, S-05, S-07, B1-04, B2-08, B3-06, B4-02b, B4-05, B4-08, B4-09, B5-03 đến B5-06, B6-02 đến B6-04, B7-03, B8-03, B8-04, B9-01, B9-02 và K-01 đến K-03.
+Áp dụng các quyết định từ QĐ-T14 ở mục 1. Chỉ làm phần đã rõ. Các mã HL dưới đây trỏ đến bản hỏi lại số 01. Các quy tắc mức R cần rà soát khi chuyển sang 0.2 gồm S-03, S-05, S-07, B1-04, B2-08, B3-06, B4-02b, B4-05, B4-08, B4-09, B5-03 đến B5-06, B6-02 đến B6-04, B7-01, B7-03, B8-03, B8-04, B9-01, B9-02 và K-01 đến K-03.
 
 | Commit | Việc | Điều kiện hoàn thành |
 |---|---|---|
 | G05 | Ghi loại chỉ tiêu Phần III vào `Tt05Catalog`. Tính 6/9/12 tháng theo QĐ-T17–T23. Giữ B1-03. Xử lý thiếu kỳ theo NT-07 | Thử số lũy tích, số cuối kỳ, số cộng, kỳ thiếu và năm chưa đủ quý. Đối chiếu tệp 6 tháng khi nhận được |
 | G05a | Đọc riêng báo cáo năm Phụ lục 5 (6 biểu, nhãn "Năm - yyyy"). Ở biểu "Số lượng đối tượng nguy cơ cao", tách số quản lý và số ước tính | Lấy đúng số ước tính theo tỉnh, năm và nhóm cho B1 và CS-03. Không dùng số quản lý thay thế |
 | G05b | Nạp tệp đối chiếu tên đơn vị cũ và mới cho S-05. Xác định khu vực theo kỳ khi đối chiếu giữa các tuyến | Thử cả trước và sau sáp nhập, không cộng trùng đơn vị |
-| G06 | Soạn và áp dụng bộ quy tắc 0.2, gồm các quy tắc mức R trong tài liệu và mức L/T đã chốt. Sửa B4, B5, B7, B3-04, C-02 và C-03 theo mục 1. Bỏ B4-07 | Thử từng mức, từng công thức, hai mốc ngày C-03, tuổi tròn 15 và phạm vi B4-10. Cân đối B4, B7-01, ngưỡng và cột con chờ hỏi lại số 01 (HL-03, HL-05–HL-08) |
-| G06a | Áp dụng NT-02, NT-05 và NT-07. Giữ ô trống khác số 0. Ẩn tiêu đề nhóm B4 theo NV-15 ở đợt 3 | Quyền xem, hiệu chỉnh và cách nhận kỳ thiếu chờ hỏi lại số 01 (HL-01, HL-02, HL-11) |
-| G07 | Cập nhật chỉ số Phần V theo mục 1. Tính CS-08 bằng B5 chỉ số 1 chia số bắt đầu ARV lần đầu. Bổ sung tỷ số điều trị lại / bỏ trị. Nối TT05 vào 95-95-95 và báo cáo NĐ30 | Thử mẫu số trống hoặc 0 và chỉ số chỉ có theo năm. CS-02, cách tính lao và nguồn LTA cả năm chờ hỏi lại số 01 (HL-04, HL-09, HL-10) |
+| G06 | Soạn và áp dụng bộ quy tắc 0.2, gồm các quy tắc mức R trong tài liệu và mức L/T đã chốt. Sửa B4, B5, B7, B3-04, C-02 và C-03 theo mục 1. Tạm bỏ B4-07 | Thử từng mức, từng công thức, hai mốc ngày C-03, tuổi tròn 15 và phạm vi B4-10. Thử QĐ-T53 đến QĐ-T56, gồm cả giá trị đúng bằng ngưỡng |
+| G06a | Áp dụng NT-02, NT-05 và NT-07. Giữ ô trống khác số 0. Ẩn tiêu đề nhóm B4 theo NV-15 ở đợt 3 | Kiểm quyền theo tuyến, chặn sửa số và thử cả hai cách nhận kỳ khi thiếu nhãn |
+| G07 | Cập nhật chỉ số Phần V theo mục 1. Tính CS-08 bằng B5 chỉ số 1 chia số bắt đầu ARV lần đầu. Bổ sung tỷ số điều trị lại / bỏ trị. Nối TT05 vào 95-95-95 và báo cáo NĐ30 | Thử mẫu số trống hoặc 0 và chỉ số chỉ có theo năm. Thử giới hạn trước khi cộng theo QĐ-T57 và nguồn năm theo QĐ-T58 |
 
 ### Đợt 2: số liệu cũ
 
@@ -161,9 +167,9 @@ Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhi�
 
 | Commit | Việc | Điều kiện hoàn thành |
 |---|---|---|
-| G10 | Mockup màn TT05 theo tuyến, 4 tab: Tổng quan, Theo chủ đề, So sánh địa bàn (Tỉnh: theo cơ sở; Viện: theo tỉnh, cấp cơ sở chờ HL-01; TW: 34 tỉnh, 4 Viện), Kiểm tra số liệu | Chủ dự án duyệt |
+| G10 | Mockup màn TT05 theo tuyến, 4 tab: Tổng quan, Theo chủ đề, So sánh địa bàn (Tỉnh: theo cơ sở; Viện: theo tỉnh, mở chi tiết đến cơ sở; TW: 34 tỉnh, 4 Viện), Kiểm tra số liệu | Chủ dự án duyệt |
 | G11 | Dựng tab Tổng quan, Theo chủ đề, So sánh địa bàn | Kiểm thử giao diện. Đổi bộ lọc dưới 300 ms |
-| G12 | Dựng tab Kiểm tra: lọc theo mức, biểu, đơn vị, kỳ; xem ô gốc; xuất Excel tô màu; màn ghép cơ sở | Kiểm thử giao diện |
+| G12 | Dựng tab Kiểm tra: lọc theo mức, biểu, đơn vị, kỳ; xem ô gốc; xuất Excel tô màu; màn ghép cơ sở. Thêm Cài đặt ngưỡng theo QĐ-T55 | Kiểm thử giao diện |
 
 ### Đợt 4: báo cáo và phát hành
 
@@ -171,7 +177,7 @@ Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhi�
 |---|---|---|
 | G13 | Tệp Excel mẫu nhập chỉ tiêu năm còn thiếu. Nạp, lưu theo năm và tỉnh, giữ nguồn ước tính từ G05a | Kiểm thử nạp tệp đúng, tệp sai mẫu |
 | G14 | Mở rộng biểu đồ Word gốc: `Nd30Word` hiện chỉ có cột và thanh; thêm đường, cột kết hợp đường (trục phụ cho tỷ lệ), tròn | Mở được trong Word, sửa được số trong biểu đồ |
-| G14a | Biểu đồ LTA (CS-08) có đường mục tiêu 90% và nhãn "BN mới bắt đầu ARV được điều trị LTA". Nguồn số cả năm chờ hỏi lại số 01 (HL-10). Biểu đồ lao ở BN ARV theo cách xác nhận tại C-9 (HL-09) | Trục tỷ lệ từ 0%. Dùng số kiểu Việt (ví dụ 12.131 và 88,8%). Ghi rõ thời gian khi năm chưa đủ 12 tháng (ví dụ "9 tháng/2026"). Nếu giới hạn theo tỉnh-quý, ghi rõ tên tỷ lệ và cách tính dưới biểu đồ |
+| G14a | Biểu đồ LTA (CS-08) có đường mục tiêu 90% và nhãn "BN mới bắt đầu ARV được điều trị LTA". Dùng tệp năm cho số LTA cả năm. Biểu đồ lao ở BN ARV theo QĐ-T57 | Trục tỷ lệ từ 0%. Dùng số kiểu Việt (ví dụ 12.131 và 88,8%). Ghi rõ thời gian khi năm chưa đủ 12 tháng (ví dụ "9 tháng/2026"). Ghi rõ tên tỷ lệ và cách tính dưới biểu đồ |
 | G15 | Báo cáo Word tuyến Tỉnh theo mẫu, Phần II (mục 3–8) và Phần III, có câu nhận xét tự động (QĐ-T09) | Chủ dự án duyệt bản xuất trên dữ liệu giả |
 | G16 | Mockup rồi dựng báo cáo Word tuyến Viện và TW: bảng tỉnh × chỉ số, xếp hạng, danh sách cần rà soát theo quyền đã xác nhận ở HL-01 | Chủ dự án duyệt mockup trước khi dựng |
 | G17 | Excel số liệu và PowerPoint cho cả 3 tuyến | Mở được trong Office |
@@ -187,7 +193,7 @@ Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhi�
 | R4 | Đọc `.xls` (TongHopQuy) trái với QĐ-09 | Trung bình | Đề xuất ở CH-T6 |
 | R5 | Biểu đồ Word mới (đường, kết hợp, tròn) chưa có trong `Nd30Word` | Trung bình | G14 tách riêng, thử mở trong Word trước khi dùng cho báo cáo |
 | R6 | Thiếu số liệu thật để nghiệm thu vì số liệu thật không được đưa vào repo | Trung bình | Chạy so tại máy chủ dự án, chỉ in số lượng và mã quy tắc, không in số liệu |
-| R7 | Ý kiến chuyên môn mâu thuẫn về phạm vi xem của Viện và quyền hiệu chỉnh | Cao | Hỏi lại số 01 (HL-01, HL-02). Chưa làm phần liên quan cho đến khi có trả lời |
+| R7 | Nhầm quyền xem chi tiết với quyền sửa số liệu | Cao | Thử xem chi tiết tỉnh ở Viện và kiểm tra mọi tuyến đều không được sửa số liệu (HL-01, HL-02) |
 
 ## 6. Câu hỏi còn mở cho chủ dự án
 
@@ -196,4 +202,3 @@ Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhi�
 | CH-T6 | Số tệp `.xls` cũ nhiều hơn dự kiến. Có duyệt ngoại lệ cho QĐ-09 không? | Viết bộ đọc `.xls` cho các mẫu 2015–2023 ở đợt 2, tránh phải chuyển từng tệp | G08a |
 | CH-T7 | Hai tệp có cùng đơn vị và cùng kỳ (ví dụ nạp lại sau khi tỉnh sửa) | Dùng tệp nạp sau, hiện thông báo kèm danh sách đơn vị-kỳ bị thay | G03 |
 | CH-T8 | Tuyến Tỉnh có cần nạp tệp TW để so với tỉnh khác không? | Không. Tuyến Tỉnh chỉ xem tỉnh mình; so sánh vùng và toàn quốc ở tuyến Viện, TW | G10 |
-| CH-T9 | Xem [câu C-8 (HL-08) của bản hỏi lại số 01](HOI_LAI_CHUYEN_TRACH_01.md). Quy tắc so sánh (B3-02, B4-04, …) có áp dụng cho từng cột con Nam/Nữ và nhóm tuổi không, hay chỉ cho cột tổng? | Áp dụng cho cả cột con. Nếu chuyên môn thấy quá chặt, đề xuất cho phép tắt riêng cột con trong `tt05-rules.json` | đợt 1 |
