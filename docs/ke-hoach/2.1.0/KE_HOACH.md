@@ -184,9 +184,25 @@ Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhi�
 | G05 | Ghi loại chỉ tiêu Phần III vào `Tt05Catalog`. Tính 6/9/12 tháng theo bảng mục 1a (QĐ-T17–T23, QĐ-T58). Giữ B1-03. Xử lý thiếu kỳ theo NT-07 | Thử số lũy tích, số cuối kỳ, số cộng, kỳ thiếu và năm chưa đủ quý. Đối chiếu tệp 6 tháng khi nhận được |
 | G05a | Đọc riêng báo cáo năm Phụ lục 5 (6 biểu, nhãn "Năm - yyyy"). Ở biểu "Số lượng đối tượng nguy cơ cao", tách số quản lý và số ước tính | Lấy đúng số ước tính theo tỉnh, năm và nhóm cho B1 và CS-03. Không dùng số quản lý thay thế |
 | G05b | Nạp tệp đối chiếu tên đơn vị cũ và mới cho S-05. Xác định khu vực theo kỳ khi đối chiếu giữa các tuyến | Thử cả trước và sau sáp nhập, không cộng trùng đơn vị |
-| G06 | Soạn và áp dụng bộ quy tắc 0.2, gồm các quy tắc mức R trong tài liệu và mức L/T đã chốt. Sửa B4, B5, B7, B3-04, C-02 và C-03 theo mục 1. Tạm bỏ B4-07 | Thử từng mức, từng công thức, hai mốc ngày C-03, tuổi tròn 15 và phạm vi B4-10. Thử QĐ-T53 đến QĐ-T56, gồm cả giá trị đúng bằng ngưỡng |
+| G06 | **Xong phần kiểm tra TT05 0.2** (`1c889c6`, `d9f2ad6`). [Tra cứu 60 quy tắc và hướng dẫn góp ý](QUY_TAC_TT05_02.md). Kiểm theo ô, giới, nhóm tuổi, biểu và quý. B4-10 chỉ chạy ở tuyến TW. | Đối chiếu mã, kỳ, đơn vị và ô với bộ kiểm tra JS. Thử đúng ngưỡng, vượt ngưỡng, mẫu số nhỏ và quý I qua năm. Xuất phiên bản và các ngưỡng thực dùng. |
 | G06a | Áp dụng NT-02, NT-05 và NT-07. Giữ ô trống khác số 0. Ẩn tiêu đề nhóm B4 theo NV-15 ở đợt 3 | Kiểm quyền theo tuyến, chặn sửa số và thử cả hai cách nhận kỳ khi thiếu nhãn |
 | G07 | Cập nhật chỉ số Phần V theo mục 1. Tính CS-08 bằng B5 chỉ số 1 chia số bắt đầu ARV lần đầu. Bổ sung tỷ số điều trị lại / bỏ trị. Nối TT05 vào 95-95-95 và báo cáo NĐ30 | Thử mẫu số trống hoặc 0 và chỉ số chỉ có theo năm. Thử giới hạn trước khi cộng theo QĐ-T57 và nguồn năm theo QĐ-T58 |
+
+#### G06 · Phạm vi và các điểm đề nghị duyệt
+
+Có 30 quy tắc mức L, 24 mức R và 6 mức T. Trang “Kết quả kiểm tra” có cột góp ý ở cuối danh sách quy tắc. Ngưỡng khác mặc định ghi “đã chỉnh, khác mặc định”. Phần cài đặt trên giao diện thuộc G12.
+
+- Phép so theo kỳ trước chỉ tra trong cùng tệp. Thiếu kỳ hoặc thiếu dòng cùng tên thì bỏ qua phép so. C-01 đối chiếu hai tệp cùng kỳ là phép kiểm riêng.
+- Chưa làm B1-04 (số ước tính từ G05a), B9-02 (dân số), C-02 và C-03 (HIV INFO, G07). Kiểm hai mốc ngày C-03 khi nối HIV INFO. B4-07 tạm bỏ.
+- Cần phân biệt các quyết định nghiệp vụ trong kế hoạch với phạm vi 60 mã đã có. B7-04, B7-05 và phép kiểm cả năm của B4-06 chưa nằm trong bộ kiểm tra theo quý này.
+
+| Mã | Cách áp dụng trong 0.2 để chủ dự án duyệt |
+|---|---|
+| B2-08 | Tối thiểu 20 lượt xét nghiệm theo QĐ-T55, thay cho 100 ở bản 0.1 |
+| B4-10 | Ở tuyến TW, chênh lệch tuyệt đối chia số lớn hơn giữa tổng chuyển đến và tổng chuyển đi. Báo khi vượt 10% và số lớn hơn ≥ 30 |
+| K-03 | Chỉ xét giảm khi số quý trước ≥ 30 |
+| B4-08 | Cộng cả hai mốc 6 tháng và hằng năm ở tử số và mẫu số trước khi chia theo QĐ-T33 |
+| B8-03 | Cận trên của tổng là 110% × (số đang điều trị kỳ trước + số mới), áp dụng khi tổng làm mẫu số ≥ 20. Cận dưới kiểm cả tổng và các nhóm |
 
 ### Đợt 2: số liệu cũ
 

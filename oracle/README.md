@@ -443,7 +443,10 @@ bằng tổng các cơ sở, nên tệp tỉnh và tệp TW khớp nhau.
 | `vien-tinh-cu.xlsx` | Tệp Viện trước sáp nhập 2025: dòng đầu là tỉnh còn giữ tên, các dòng sau là tên tỉnh cũ, viết theo nhiều cách ("Thừa Thiên Huế", "Hoà Bình", "Đăk Nông"). Tỉnh cũ phải được nhận là tỉnh, không phải cơ sở: không có phát hiện nào (G04b) |
 | `tieu-de-ngan.xlsx` | Bảng 3 có tiêu đề đến dòng 7, số liệu bắt đầu từ dòng 8 (gặp ở tệp thật). Phải đọc đủ cột, không có phát hiện nào (G04b) |
 | `khong-nhan_q2.26.xlsx` | Một quý, không có nhãn kỳ (NT-05). Kỳ lấy từ tên tệp, có phát hiện S-09 (mức thông tin) (G04b) |
-| `loi/<mã>.xlsx` | Mỗi tệp cài một lỗi vào bản sao tệp tỉnh, giữ đúng mọi quy tắc khác: S-01 (thiếu biểu, sửa chữ tiêu đề), S-02 (nhãn sai mẫu; không có nhãn và tên tệp không có quý), S-06, B1-01, B2-01…06, B3-01…05, B4-01, B4-02, B4-04, B4-06, B5-01, B6-01, B7-01, B7-02, B8-01, B8-02, C-01 (so với `tw.xlsx`) |
+| `loi/<mã>.xlsx` | Mỗi tệp chỉ vi phạm một mã. Xem [bảng tệp và ô kỳ vọng](../docs/ke-hoach/2.1.0/QUY_TAC_TT05_02.md). B4-10 dùng tệp TW, C-01 so với `tw.xlsx`, K-02 có thêm cùng quý năm trước. |
+| `loi/B4-08-2.xlsx`, `loi/B4-08-3.xlsx` | Không báo khi đúng 90% (18/20) hoặc dưới mẫu số tối thiểu (16/19). |
+| `loi/K-01-2.xlsx`, `loi/K-01-3.xlsx` | Không báo khi tăng đúng 50% (30 lên 45) hoặc kỳ trước dưới 30 (29 lên 46). |
+| `loi/S-01-2.xlsx`, `loi/S-02-2.xlsx`, `loi/S-06-2.xlsx` | Đổi tiêu đề, thiếu cả nhãn kỳ lẫn quý trong tên tệp, ô số chứa chữ. |
 | `manifest.json` | Với mỗi tệp: loại (`tinh`, `lietke`, `vien`, `tw`), đơn vị, kỳ, và phát hiện mong đợi (quy tắc, biểu, kỳ, đơn vị, ô) |
 | `parsed.json` | Kết quả bộ đọc tham chiếu JS cho các tệp không cài lỗi (ngoài thư mục `loi/`). `Tt05ReaderTests` dùng kết quả này để so từng ô trong C# |
 
@@ -458,5 +461,14 @@ thì kỳ lấy từ tên tệp. Bộ C# (`Tt05Parser`, `Tt05Period.FromFileName
 Script đọc lại mọi tệp vừa ghi. Nếu phát hiện khác `manifest.json` thì script dừng với mã lỗi 1. Cùng seed cho cùng byte
 (ZIP không nén).
 
-Mã quy tắc theo dự thảo "Bộ quy tắc kiểm tra và tính toán số liệu TT05", đang chờ người phụ trách chuyên môn góp ý.
-Khi mức hoặc định nghĩa một quy tắc đổi, sửa ở đây và ở bộ kiểm tra C# cùng lúc.
+### TT05 0.2 · Cách đọc quy tắc
+
+Bộ kiểm tra JS tính độc lập với C#. Khi đổi định nghĩa, đối chiếu cả hai và các ô trong tệp giả. Seed mặc định 20261221 sinh 69 tệp Excel. Tệp liệt kê vẫn chỉ có S-03, S-04, S-05, S-07, S-08. Hai tên cũ chỉ có ở quý I nên thiếu dòng đối chiếu cho quý II, không phát sinh B4-03.
+
+| Cú pháp trong `tt05-rules.json` | Cách hiểu |
+|---|---|
+| `17+i`, `Bảng 4!17+i` | Cột theo mẫu, đếm từ 1. Thay `i` bằng từng giá trị của vòng `for`. Có tiền tố biểu thì tra cùng đơn vị ở biểu đó. |
+| `59+i@-1`, `23@-2` | Lùi một hoặc hai quý theo nhãn kỳ trong cùng tệp. `sameYear: true` bỏ phép so qua năm. Thiếu kỳ, dòng hoặc ô cần so thì bỏ phép so. |
+| `report: "rhs"` | Ưu tiên ô trên dòng hiện tại ở vế phải. Ví dụ B8-03 báo ô “ít nhất một lần”. |
+| `ratio`, `change` | Chia tổng vế trái cho tổng vế phải, hoặc so biến động tương đối với kỳ lùi `lag` quý. `gt` xét vượt, `lt` xét dưới, `down` xét giảm. |
+| `threshold`, `minDen` | Ngưỡng dạng phân số và mẫu số tối thiểu. Bằng ngưỡng không báo. Mẫu số bằng mức tối thiểu vẫn được xét. |
