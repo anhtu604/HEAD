@@ -1012,6 +1012,7 @@ internal sealed class BridgeHost(
         var hmed = kind == Head.Data.DatasetKinds.Hmed;
         var a6 = kind == Head.Data.DatasetKinds.A6;
         var tt05 = kind == Head.Data.DatasetKinds.Tt05;
+        var national = false;
         var replace = p?["mode"]?.GetValue<string>() != "append";
         IReadOnlyList<HmedKnownFile> known = [];
         if (hmed || a6 || tt05)
@@ -1026,7 +1027,7 @@ internal sealed class BridgeHost(
 
                 if (tt05)
                 {
-                    work.EnsureTt05Tier();
+                    national = work.EnsureTt05Tier() == "TW";
                 }
 
                 known = work.KnownFiles(kind);
@@ -1058,7 +1059,8 @@ internal sealed class BridgeHost(
                         ? window.ShowOpenFile("Chọn tệp TT05 \"Xuất theo biểu\"", null, true, [("Báo cáo TT05 (.xlsx)", ["*.xlsx"])])
                         : window.ShowOpenFile("Chọn tệp HIV INFO", null, false, [("Bảng tính HIV INFO (.xlsx, .csv)", ["*.xlsx", "*.csv"])]),
                     work,
-                    analysis);
+                    analysis,
+                    national);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {

@@ -35,7 +35,7 @@ public static class Tt05CheckWorkbook
         var rows = new List<IReadOnlyList<XlsxCell?>>
         {
             new XlsxCell?[] { "Kết quả kiểm tra số liệu TT05: " + fileName },
-            new XlsxCell?[] { $"Bộ quy tắc {rules.Version} (dự thảo). L: lỗi logic; R: cần rà soát; T: thông tin. Ô ghi theo tệp gốc." },
+            new XlsxCell?[] { $"Bộ quy tắc {rules.Version}. L = lỗi logic, R = cần rà soát, T = thông tin. Ô theo tệp gốc. Bảng quy tắc ở dưới danh sách." },
             new XlsxCell?[] { "Mã", "Mức", "Biểu", "Kỳ", "Đơn vị", "Ô", "Quy tắc" },
         };
         var order = findings
@@ -63,7 +63,26 @@ public static class Tt05CheckWorkbook
             rows.Add(new XlsxCell?[] { "Không có phát hiện nào." });
         }
 
-        return new XlsxSheet(SummarySheet, rows, [8, 6, 10, 18, 32, 28, 80]) { AutoFilter = "A3:G3", Freeze = (0, 3) };
+        // Giới hạn vùng lọc để khi lọc phát hiện vẫn xem được ngưỡng và ghi góp ý.
+        var lastFinding = rows.Count;
+        rows.Add([]);
+        rows.Add(["Bộ quy tắc " + rules.Version + " – Ngưỡng đã dùng và góp ý"]);
+        rows.Add(["Mã", "Mức", "Áp dụng", "Ngưỡng", "Mẫu số tối thiểu", "So với mặc định", "Nội dung kiểm tra", "Góp ý"]);
+        foreach (var rule in rules.Rules)
+        {
+            rows.Add([
+                rule.Code, rule.Level.ToString(), rule.Enabled ? "Bật" : "Tắt",
+                rule.Threshold is double t ? (XlsxCell?)XlsxCell.Num(t, "0.##%") : null,
+                rule.Threshold.HasValue ? (XlsxCell?)XlsxCell.Num(rule.MinDenominator) : null,
+                rule.ThresholdChanged ? "đã chỉnh, khác mặc định" : rule.Threshold.HasValue ? "Mặc định" : "",
+                rule.Title, "",
+            ]);
+        }
+
+        return new XlsxSheet(SummarySheet, rows, [12, 8, 14, 22, 32, 30, 110, 45])
+        {
+            AutoFilter = $"A3:G{lastFinding}", Freeze = (0, 3),
+        };
     }
 
     private static XlsxSheet Form(Tt05SheetSpec spec, Tt05Sheet sheet, IReadOnlyList<Tt05Finding> findings)

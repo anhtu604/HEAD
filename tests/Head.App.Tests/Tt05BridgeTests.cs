@@ -73,8 +73,8 @@ public sealed class Tt05BridgeTests : IDisposable
     private JsonObject Import(bool replace, params string[] paths)
     {
         work.EnsureCanImport(DatasetKinds.Tt05);
-        work.EnsureTt05Tier();
-        return work.CommitHmedImport(work.PrepareTt05Import(paths, replace, work.KnownFiles(DatasetKinds.Tt05)));
+        var national = work.EnsureTt05Tier() == "TW";
+        return work.CommitHmedImport(work.PrepareTt05Import(paths, replace, work.KnownFiles(DatasetKinds.Tt05), national));
     }
 
     private JsonNode Run(string method, JsonNode? p = null)
@@ -139,7 +139,7 @@ public sealed class Tt05BridgeTests : IDisposable
         Assert.Equal(["Quý 1 - Năm 2026", "Quý 2 - Năm 2026", "Quý 3 - Năm 2026"], overview["periods"]!.AsArray().Select(n => n!.GetValue<string>()));
         Assert.Equal(34, overview["provinces"]!.AsArray().Count);
         Assert.Equal(3, overview["files"]!.AsArray().Count);
-        Assert.Equal("0.1", overview["rulesVersion"]!.GetValue<string>());
+        Assert.Equal("0.2", overview["rulesVersion"]!.GetValue<string>());
 
         var conflicts = overview["conflicts"]!.AsArray();
         Assert.Equal(3, conflicts.Count);
@@ -150,6 +150,32 @@ public sealed class Tt05BridgeTests : IDisposable
             Assert.Equal(3, c["files"]!.AsArray().Count);
         });
         Assert.Contains(conflicts, c => !c!["sameValues"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("TW", 1)]
+    [InlineData("TINH", 0)]
+    public void NationalCheckUsesTierForImportOverviewFindingsAndExport(string tier, int expected)
+    {
+        if (tier == "TINH")
+        {
+            work.Invoke("tier.set", new JsonObject
+            {
+                ["id"] = tier,
+                ["area"] = new JsonObject { ["provinceCode"] = AreaCatalog.Default.Provinces[0].Code },
+            });
+        }
+        Import(true, Copy("loi/B4-10.xlsx"));
+        var active = session.Database.Datasets.List(DatasetKinds.Tt05).Single(d => d.Active);
+        Assert.Equal(expected, JsonNode.Parse(active.ColumnMap!)!["findings"]!["T"]!.GetValue<int>());
+        Assert.Equal(expected, Run("tt05.overview")["files"]![0]!["findings"]!["T"]!.GetValue<int>());
+        var request = new JsonObject { ["id"] = active.Id };
+        var result = Run("tt05.findings", request);
+        Assert.Equal(expected, result["findings"]!.AsArray().Count);
+        Assert.Equal(expected == 1, Codes(result).Contains("B4-10"));
+        var (_, build) = tt05.BeginExportScoped("tt05.exportCheck", request, work.CurrentTier());
+        var summary = SpreadsheetImport.ReadWorkbook(build().Bytes).Sheet("Kết quả kiểm tra")!;
+        Assert.Equal(expected == 1 ? "B4-10" : "Không có phát hiện nào.", summary.Cell(3, 0));
     }
 
     [Fact]

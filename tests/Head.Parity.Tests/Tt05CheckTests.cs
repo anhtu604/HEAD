@@ -29,7 +29,7 @@ public sealed class Tt05CheckTests
     {
         var entry = Tt05Fixture.Files.Single(f => f.GetProperty("file").GetString() == file);
         var wb = Tt05Fixture.Read(file);
-        var found = Tt05Checker.Check(wb).ToList();
+        var found = Tt05Checker.Check(wb, Tt05RuleSet.Default, national: Str(entry, "kind") == "tw").ToList();
         if (entry.TryGetProperty("compareWith", out var other))
         {
             found.AddRange(Tt05Checker.CrossCheck(wb, Tt05Fixture.Read(other.GetString()!)));
@@ -52,7 +52,8 @@ public sealed class Tt05CheckTests
             .Select(e => Str(e, "rule"))
             .ToHashSet(StringComparer.Ordinal);
         Assert.All(rules.Rules, r => Assert.Contains(r.Code, covered));
-        Assert.Equal("0.1", rules.Version);
+        Assert.Equal("0.2", rules.Version);
+        Assert.Equal(60, rules.Rules.Count);
     }
 
     [Fact]
@@ -68,6 +69,92 @@ public sealed class Tt05CheckTests
         Assert.Equal(new Tt05Term(24, 1), b301[7].Lhs[0]); // "3+3*k", k = 7
         Assert.Equal(15 * 4, rules.Rule("B2-01")!.Comparisons.Count);
         Assert.Equal(Tt05Op.Zero, rules.Rule("B2-06")!.Comparisons[0].Op);
+    }
+
+    [Fact]
+    public void LinkedTermsExpandAndReportTheLocalCell()
+    {
+        var rules = Tt05RuleSet.Default;
+        Assert.Equal(new Tt05Term(19, 1, "Bảng 4"), rules.Rule("B5-02")!.Comparisons[2].Rhs[0]);
+        Assert.Equal(new Tt05Term(61, 1, null, 1), rules.Rule("B4-03")!.Comparisons[2].Rhs[0]);
+        var prep = rules.Rule("B8-03")!.Comparisons[2];
+        Assert.True(prep.ReportRhs);
+        Assert.Equal(11, prep.ReportCol);
+        Assert.Equal(5, Assert.Single(rules.Rule("B6-05")!.Comparisons).ReportCol);
+    }
+
+    [Theory]
+    [InlineData("eq", "3@0")]
+    [InlineData("eq", "3@+1")]
+    [InlineData("eq", "3@-x")]
+    [InlineData("ratio", "3")]
+    public void InvalidLagOrMissingThresholdIsRejected(string op, string term)
+    {
+        var check = new { op, lhs = new[] { term }, rhs = new[] { "4" } };
+        var rule = new { code = "A", level = "R", kind = "cells", sheet = "Bảng 1", title = "t", checks = new[] { check } };
+        using var input = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(new { version = "x", rules = new[] { rule } }));
+        Assert.Throws<FormatException>(() => Tt05RuleSet.Load(input));
+    }
+
+    [Fact]
+    public void ThresholdOverridesChangeResultsAndAreVisibleInTheExport()
+    {
+        var original = Tt05RuleSet.Default;
+        var rules = original.WithThresholds(new Dictionary<string, (double?, double?)>
+        {
+            ["B4-08"] = (0.85, null),
+            ["K-01"] = (null, 31),
+        });
+        Assert.Empty(original.ChangedThresholds);
+        Assert.True(rules.Rule("B4-08")!.ThresholdChanged);
+        Assert.Equal(["B4-08", "K-01"], rules.ChangedThresholds.Select(r => r.Code));
+        foreach (var code in new[] { "B4-08", "K-01" })
+        {
+            var wb = Tt05Fixture.Read($"loi/{code}.xlsx");
+            Assert.Equal(code, Assert.Single(Tt05Checker.Check(wb, original)).Code);
+            Assert.Empty(Tt05Checker.Check(wb, rules));
+        }
+
+        var clean = Tt05Fixture.Read("loi/B4-08-2.xlsx");
+        var bytes = Tt05CheckWorkbook.Build(clean, Tt05Checker.Check(clean, rules), "test.xlsx", Tt05Catalog.Default, rules);
+        var summary = SpreadsheetImport.ReadWorkbook(bytes).Sheet(Tt05CheckWorkbook.SummarySheet)!;
+        Assert.Contains("0.2", (string)summary.Cell(1, 0)!, StringComparison.Ordinal);
+        Assert.DoesNotContain("dự thảo", (string)summary.Cell(1, 0)!, StringComparison.Ordinal);
+        for (var i = 0; i < rules.Rules.Count; i++)
+        {
+            var rule = rules.Rules[i];
+            Assert.Equal(rule.Code, summary.Cell(i + 7, 0));
+            if (rule.Threshold.HasValue)
+            {
+                Assert.Equal(rule.Threshold.Value, summary.Cell(i + 7, 3));
+                Assert.Equal(rule.MinDenominator, summary.Cell(i + 7, 4));
+                Assert.Equal(rule.ThresholdChanged ? "đã chỉnh, khác mặc định" : "Mặc định", summary.Cell(i + 7, 5));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("B4-08")]
+    [InlineData("K-01")]
+    public void EqualityAndSmallDenominatorDoNotTrigger(string code)
+    {
+        Assert.Empty(Tt05Checker.Check(Tt05Fixture.Read($"loi/{code}-2.xlsx")));
+        Assert.Empty(Tt05Checker.Check(Tt05Fixture.Read($"loi/{code}-3.xlsx")));
+    }
+
+    [Fact]
+    public void BackCrossesYearsButCumulativeCountsResetInQuarterOne()
+    {
+        var q1 = new Tt05Period(2026, 1);
+        Assert.Equal(new Tt05Period(2025, 4), q1.Back(1));
+        Assert.Equal(new Tt05Period(2024, 4), q1.Back(5));
+        var original = Tt05Fixture.Read("loi/B1-03.xlsx").Sheet("Bảng 1")!;
+        var sheet = original with
+        {
+            Blocks = [original.Blocks[0] with { Label = q1.Label }, original.Blocks[1] with { Label = q1.Previous.Label }],
+        };
+        Assert.Single(Tt05Checker.Check(new Tt05Workbook([original])), f => f.Code == "B1-03");
+        Assert.Empty(Tt05Checker.Check(new Tt05Workbook([sheet])));
     }
 
     [Fact]

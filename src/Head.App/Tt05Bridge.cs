@@ -44,7 +44,7 @@ internal sealed class Tt05Bridge
             {
                 var stored = Stored(db);
                 var merges = ReadMerges(db);
-                return (token, () => Overview(Sources(stored, merges), stored));
+                return (token, () => Overview(Sources(stored, merges), stored, tier?.Id == "TW"));
             }
 
             case "tt05.findings":
@@ -57,7 +57,7 @@ internal sealed class Tt05Bridge
                 }
 
                 var merges = ReadMerges(db);
-                return (token, () => Findings(Sources(stored, merges)[0]));
+                return (token, () => Findings(Sources(stored, merges)[0], tier?.Id == "TW"));
             }
 
             case "tt05.merges":
@@ -104,7 +104,7 @@ internal sealed class Tt05Bridge
         return (token, () =>
         {
             var source = Sources(stored, merges)[0];
-            var findings = Tt05Checker.Check(source.Workbook);
+            var findings = Tt05Checker.Check(source.Workbook, Tt05RuleSet.Default, tier?.Id == "TW");
             var bytes = Tt05CheckWorkbook.Build(source.Workbook, findings, source.FileName);
             scope.EnsureValid(token);
             return new ExportFile("tt05Check", Tt05CheckWorkbook.SuggestedName(source.FileName), bytes, 10, findings.Count, folder);
@@ -152,13 +152,13 @@ internal sealed class Tt05Bridge
             s.Info.FileName,
             Tt05Units.ApplyMerges(WorkBridge.Tt05WorkbookOf(s.Documents), merges))).ToList();
 
-    private static JsonObject Overview(IReadOnlyList<Tt05Source> sources, IReadOnlyList<StoredFile> stored)
+    private static JsonObject Overview(IReadOnlyList<Tt05Source> sources, IReadOnlyList<StoredFile> stored, bool national)
     {
         var combined = Tt05Combined.Combine(sources);
         var files = new JsonArray();
         foreach (var source in sources)
         {
-            var findings = Tt05Checker.Check(source.Workbook);
+            var findings = Tt05Checker.Check(source.Workbook, Tt05RuleSet.Default, national);
             files.Add(new JsonObject
             {
                 ["id"] = source.Id,
@@ -192,10 +192,10 @@ internal sealed class Tt05Bridge
         };
     }
 
-    private static JsonObject Findings(Tt05Source source)
+    private static JsonObject Findings(Tt05Source source, bool national)
     {
         var rules = Tt05RuleSet.Default;
-        var findings = Tt05Checker.Check(source.Workbook);
+        var findings = Tt05Checker.Check(source.Workbook, Tt05RuleSet.Default, national);
         return new JsonObject
         {
             ["id"] = source.Id,
