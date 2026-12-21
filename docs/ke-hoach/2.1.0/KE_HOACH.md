@@ -66,11 +66,41 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T55 | Ngưỡng mặc định của Phần VI dùng mẫu số tối thiểu 20. B4-08 dưới 90%, B4-09 trên 3%, B3-06 trên 10%, B2-08 trên 1%, B8-04 dưới 70%, K-01 trên 50% khi quý trước ≥ 30, B9-02 trên 3 lần dân số. Cho chỉnh trong Cài đặt, lưu riêng từng máy và có nút khôi phục mặc định | HL-06 và chủ dự án |
 | QĐ-T56 | CH-T9. Kiểm các quy tắc so sánh ở cột Tổng, Nam, Nữ và từng nhóm tuổi | HL-08 |
 | QĐ-T57 | Tỷ lệ BN ARV mắc lao được điều trị lao (đã giới hạn theo tỉnh-quý). Tại từng tỉnh và quý, lấy số nhỏ hơn giữa số chẩn đoán mắc lao và số bắt đầu điều trị lao. Cộng các số đã giới hạn làm tử số, chia tổng số chẩn đoán mắc lao. Ghi cách tính dưới biểu đồ | HL-09 |
-| QĐ-T58 | Số LTA cả năm lấy từ tệp báo cáo năm | HL-10 |
+| QĐ-T58 | Số LTA cả năm là tổng 4 quý, theo TT05 Phụ lục 4, Bảng 5, Phần I, mục 1. Báo cáo năm Phụ lục 5 không có chỉ số LTA. Thay cho ý "lấy từ tệp báo cáo năm" ở HL-10 | HL-10, Thông tư 05/2023/TT-BYT |
 
 Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
 
 Nhánh: `dev/head-2.1.0`, tạo từ `master` ngày 21/12/2026 (CH-T2).
+
+### 1a. Cách tính cả năm theo Thông tư 05
+
+Thông tư 05/2023/TT-BYT có hai loại báo cáo của tuyến tỉnh (Điều 2):
+
+- **Báo cáo quý, Phụ lục 4**: 9 bảng. Thông tư ghi rõ cách lấy số cả năm cho từng chỉ số (mục III của từng bảng). Số 6, 9 và 12 tháng của HEAD tính từ các tệp quý theo bảng dưới.
+- **Báo cáo năm, Phụ lục 5**: 6 bảng chỉ có trong báo cáo năm (duy trì PrEP, đồng nhiễm viêm gan C, số đối tượng nguy cơ cao, điểm cung cấp dịch vụ, kinh phí, bảo hiểm y tế). Báo cáo năm không lặp lại số của 9 bảng quý.
+
+Kỳ chốt số liệu (Điều 3): quý tính từ ngày 15 tháng trước quý đến ngày 14 tháng cuối quý; năm tính từ ngày 15/12 năm trước đến ngày 14/12. Bốn quý nối liền nhau thành đúng kỳ năm, nên cộng 4 quý không bị trùng hay hở ngày. Riêng Phụ lục 5 Bảng 1 (duy trì PrEP) tính khách hàng bắt đầu từ 15/9 năm trước đến 14/9 năm báo cáo.
+
+| Bảng (Phụ lục 4) | Chỉ số | Cả năm | Quyết định |
+|---|---|---|---|
+| B1 Giảm tác hại | Mọi chỉ số (số người lũy tích từ đầu năm) | Quý IV | QĐ-T17 |
+| B2 Tư vấn xét nghiệm | Mọi chỉ số | Tổng 4 quý | QĐ-T22 |
+| B3 Methadone | Đang điều trị, trên 6 tháng, trên 12 tháng, HIV (+), nhận thuốc tại cơ sở điều trị, tại cơ sở cấp phát, cấp phát nhiều ngày | Quý IV | QĐ-T18 |
+| B3 Methadone | Bỏ điều trị trong kỳ | Tổng 4 quý | QĐ-T19 |
+| B4 ARV | Bắt đầu lần đầu, điều trị lại, chuyển đến, chuyển đi, bỏ trị, tử vong | Tổng 4 quý | |
+| B4 ARV | Hiện đang điều trị cuối kỳ | Quý IV | |
+| B4 ARV | Cuối kỳ báo cáo trước | Thông tư không ghi. Đề xuất lấy quý I (đầu năm) | Cần chốt |
+| B4 Tải lượng | Xét nghiệm 6 tháng, hằng năm. Số dưới 1000 cp/ml đi theo chỉ số mẹ (Thông tư không ghi riêng) | Tổng 4 quý | QĐ-T23 |
+| B5 Lao tiềm ẩn | (1) BN mới bắt đầu ARV được điều trị LTA, (2) BN mới hoàn thành LTA, (4) BN đang ARV hoàn thành LTA | Tổng 4 quý | QĐ-T58 |
+| B5 Lao tiềm ẩn | (3) BN đang ARV được điều trị LTA | Quý IV | QĐ-T20 |
+| B5 Đồng nhiễm lao | Chẩn đoán mắc lao, bắt đầu điều trị lao, BN lao bắt đầu ARV | Tổng 4 quý | |
+| B6 Mẹ sang con | Mọi chỉ số | Tổng 4 quý | |
+| B7 Chẩn đoán sớm | Mọi chỉ số | Tổng 4 quý | |
+| B8 PrEP | Điều trị lần đầu | Tổng 4 quý | |
+| B8 PrEP | Ít nhất 1 lần trong kỳ, đang điều trị cuối kỳ | Quý IV | QĐ-T21 |
+| B9 Truyền thông | Mọi chỉ số | Tổng 4 quý | |
+
+Khi chưa đủ 4 quý, chỉ số "Quý IV" lấy quý mới nhất có số (QĐ-T18), chỉ số "Tổng 4 quý" cộng các quý đã có và báo thiếu kỳ theo NT-07 (QĐ-T16).
 
 ## 2. Đang chờ
 
@@ -148,7 +178,7 @@ Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhi�
 
 | Commit | Việc | Điều kiện hoàn thành |
 |---|---|---|
-| G05 | Ghi loại chỉ tiêu Phần III vào `Tt05Catalog`. Tính 6/9/12 tháng theo QĐ-T17–T23. Giữ B1-03. Xử lý thiếu kỳ theo NT-07 | Thử số lũy tích, số cuối kỳ, số cộng, kỳ thiếu và năm chưa đủ quý. Đối chiếu tệp 6 tháng khi nhận được |
+| G05 | Ghi loại chỉ tiêu Phần III vào `Tt05Catalog`. Tính 6/9/12 tháng theo bảng mục 1a (QĐ-T17–T23, QĐ-T58). Giữ B1-03. Xử lý thiếu kỳ theo NT-07 | Thử số lũy tích, số cuối kỳ, số cộng, kỳ thiếu và năm chưa đủ quý. Đối chiếu tệp 6 tháng khi nhận được |
 | G05a | Đọc riêng báo cáo năm Phụ lục 5 (6 biểu, nhãn "Năm - yyyy"). Ở biểu "Số lượng đối tượng nguy cơ cao", tách số quản lý và số ước tính | Lấy đúng số ước tính theo tỉnh, năm và nhóm cho B1 và CS-03. Không dùng số quản lý thay thế |
 | G05b | Nạp tệp đối chiếu tên đơn vị cũ và mới cho S-05. Xác định khu vực theo kỳ khi đối chiếu giữa các tuyến | Thử cả trước và sau sáp nhập, không cộng trùng đơn vị |
 | G06 | Soạn và áp dụng bộ quy tắc 0.2, gồm các quy tắc mức R trong tài liệu và mức L/T đã chốt. Sửa B4, B5, B7, B3-04, C-02 và C-03 theo mục 1. Tạm bỏ B4-07 | Thử từng mức, từng công thức, hai mốc ngày C-03, tuổi tròn 15 và phạm vi B4-10. Thử QĐ-T53 đến QĐ-T56, gồm cả giá trị đúng bằng ngưỡng |
