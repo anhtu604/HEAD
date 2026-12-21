@@ -8,7 +8,8 @@ public sealed record Tt05Finding(string Code, Tt05Level Level, string Sheet, str
 
 /// <summary>
 /// Chạy bộ quy tắc TT05 trên một tệp đã đọc. Ô trống không bao giờ được coi là 0: phép so nào có ô trống thì bỏ qua. Biểu
-/// không đọc được (thiếu, sai tiêu đề) chỉ có phát hiện S-01 và không được kiểm thêm.
+/// không đọc được (thiếu, sai tiêu đề) chỉ có phát hiện S-01 và không được kiểm thêm. Phép so với biểu khác hoặc kỳ trước lấy
+/// dòng cùng tên đơn vị trong chính tệp này; không có (biểu không đọc được, tệp không có kỳ đó) thì bỏ qua.
 /// </summary>
 public static class Tt05Checker
 {
@@ -16,9 +17,13 @@ public static class Tt05Checker
 
     public static IReadOnlyList<Tt05Finding> Check(Tt05Workbook workbook) => Check(workbook, Tt05RuleSet.Default);
 
-    public static IReadOnlyList<Tt05Finding> Check(Tt05Workbook workbook, Tt05RuleSet rules)
+    /// <param name="national">
+    /// Tệp gồm mọi tỉnh của cả nước (tuyến TW): xét thêm các quy tắc chỉ có nghĩa ở số toàn quốc (B4-10, QĐ-T28).
+    /// </param>
+    public static IReadOnlyList<Tt05Finding> Check(Tt05Workbook workbook, Tt05RuleSet rules, bool national = false)
     {
         var out_ = new Collector(rules);
+        var index = new RowIndex(workbook);
         foreach (var sheet in workbook.Sheets)
         {
             if (sheet.Status != Tt05SheetStatus.Ok)
@@ -27,7 +32,11 @@ public static class Tt05Checker
                 continue;
             }
 
-            var cellRules = rules.Rules.Where(r => r.Enabled && r.Kind == "cells" && r.Sheet == sheet.Name).ToList();
+            var cellRules = rules.Rules
+                .Where(r => r.Enabled && r.Kind == "cells")
+                .Select(r => (Rule: r, Comparisons: r.Comparisons.Where(c => c.Sheet == sheet.Name).ToList()))
+                .Where(x => x.Comparisons.Count > 0)
+                .ToList();
             foreach (var block in sheet.Blocks)
             {
                 if (block.Period is null)
@@ -50,11 +59,12 @@ public static class Tt05Checker
                         }
                     }
 
-                    foreach (var rule in cellRules)
+                    var at = new Position(index, sheet.Name, block.Period, row);
+                    foreach (var (rule, comparisons) in cellRules)
                     {
-                        foreach (var cmp in rule.Comparisons)
+                        foreach (var cmp in comparisons)
                         {
-                            if (Violates(row, cmp) is { } col)
+                            if (Violates(at, cmp, rule) is { } col)
                             {
                                 out_.Add(rule.Code, sheet.Name, block.Label, row.Name, sheet.Address(col, row.Row));
                             }
@@ -67,6 +77,11 @@ public static class Tt05Checker
         }
 
         UnitChecks(workbook, out_);
+        if (national)
+        {
+            NationalChecks(workbook, rules, out_);
+        }
+
         return out_.List();
     }
 
@@ -118,45 +133,164 @@ public static class Tt05Checker
         return out_.List();
     }
 
-    /// <summary>Cột (vế trái) vi phạm phép so; không vi phạm hoặc có ô trống, ô chữ thì null.</summary>
-    private static int? Violates(Tt05Row row, Tt05Comparison cmp)
+    /// <summary>
+    /// Cột vi phạm phép so (<see cref="Tt05Comparison.ReportCol"/>; phép so bằng 0 và biến động: chính cột vi phạm); không vi
+    /// phạm, có ô trống, ô chữ hoặc thiếu dòng so sánh thì null.
+    /// </summary>
+    private static int? Violates(Position at, Tt05Comparison cmp, Tt05Rule rule)
     {
-        if (cmp.Op == Tt05Op.Zero)
+        if (cmp.SameYear && at.Period is { } p && cmp.Lhs.Concat(cmp.Rhs).Any(t => p.Back(t.Lag).Year != p.Year))
         {
-            foreach (var (col, _) in cmp.Lhs)
-            {
-                if (row.Numbers[col] is { } n && Math.Abs(n) > Epsilon)
+            return null;
+        }
+
+        var cell = cmp.ReportCol;
+        switch (cmp.Op)
+        {
+            case Tt05Op.Zero:
+                foreach (var term in cmp.Lhs)
                 {
-                    return col;
+                    if (at.Value(term) is { } n && Math.Abs(n) > Epsilon)
+                    {
+                        return term.Col;
+                    }
                 }
+
+                return null;
+            case Tt05Op.Ratio:
+            {
+                if (Sum(at, cmp.Lhs) is not { } num || Sum(at, cmp.Rhs) is not { } den || den < rule.MinDenominator || den <= 0)
+                {
+                    return null;
+                }
+
+                var ratio = num / den;
+                var limit = rule.Threshold!.Value;
+                return (cmp.Above ? ratio > limit + Epsilon : ratio < limit - Epsilon) ? cell : null;
             }
 
-            return null;
-        }
+            case Tt05Op.Change:
+            {
+                var term = cmp.Lhs[0];
+                if (at.Value(term) is not { } now || at.Value(term with { Lag = cmp.Lag }) is not { } before
+                    || before < rule.MinDenominator || before <= 0)
+                {
+                    return null;
+                }
 
-        if (Sum(row, cmp.Lhs) is not { } a || Sum(row, cmp.Rhs) is not { } b)
-        {
-            return null;
-        }
+                var change = (now - before) / before;
+                var limit = rule.Threshold!.Value;
+                return (cmp.Above ? Math.Abs(change) > limit + Epsilon : -change > limit + Epsilon) ? term.Col : null;
+            }
 
-        var bad = cmp.Op == Tt05Op.Eq ? Math.Abs(a - b) > Epsilon : a > b + Epsilon;
-        return bad ? cmp.Lhs[0].Col : null;
+            default:
+            {
+                if (Sum(at, cmp.Lhs) is not { } a || Sum(at, cmp.Rhs) is not { } b)
+                {
+                    return null;
+                }
+
+                var bad = cmp.Op == Tt05Op.Eq ? Math.Abs(a - b) > Epsilon : a > b + Epsilon;
+                return bad ? cell : null;
+            }
+        }
     }
 
-    private static double? Sum(Tt05Row row, IReadOnlyList<(int Col, int Sign)> terms)
+    private static double? Sum(Position at, IReadOnlyList<Tt05Term> terms)
     {
         var s = 0.0;
-        foreach (var (col, sign) in terms)
+        foreach (var term in terms)
         {
-            if (row.Numbers[col] is not { } n)
+            if (at.Value(term) is not { } n)
             {
                 return null;
             }
 
-            s += sign * n;
+            s += term.Sign * n;
         }
 
         return s;
+    }
+
+    /// <summary>
+    /// B4-10 (QĐ-T28): ở số toàn quốc của từng kỳ (cộng mọi đơn vị cấp trên cùng), tổng chuyển đến và tổng chuyển đi chênh nhau
+    /// quá ngưỡng (tính trên số lớn hơn). Bỏ qua khi số lớn hơn dưới mẫu số tối thiểu.
+    /// </summary>
+    private static void NationalChecks(Tt05Workbook workbook, Tt05RuleSet rules, Collector out_)
+    {
+        if (rules.Rule("B4-10") is not { Enabled: true, Threshold: { } limit } rule
+            || workbook.Sheet("Bảng 4") is not { Status: Tt05SheetStatus.Ok } sheet)
+        {
+            return;
+        }
+
+        foreach (var block in sheet.Blocks)
+        {
+            double inn = 0, outs = 0;
+            foreach (var g in Tt05Units.Group(block))
+            {
+                inn += g.Province.Numbers[B4TransferIn] ?? 0;
+                outs += g.Province.Numbers[B4TransferOut] ?? 0;
+            }
+
+            var big = Math.Max(inn, outs);
+            if (big > 0 && big >= rule.MinDenominator && Math.Abs(inn - outs) / big > limit + Epsilon)
+            {
+                out_.Add("B4-10", sheet.Name, block.Label, null, sheet.Address(B4TransferIn, block.Row));
+            }
+        }
+    }
+
+    /// <summary>Cột Tổng của "chuyển đến" và "chuyển đi" ở Bảng 4.</summary>
+    private const int B4TransferIn = 37;
+
+    private const int B4TransferOut = 44;
+
+    /// <summary>Dòng đơn vị theo (biểu, kỳ, tên); trùng tên (S-03) lấy dòng đầu tiên.</summary>
+    private sealed class RowIndex
+    {
+        private readonly Dictionary<(string Sheet, Tt05Period Period, string Name), Tt05Row> rows = [];
+
+        public RowIndex(Tt05Workbook workbook)
+        {
+            foreach (var sheet in workbook.Sheets.Where(s => s.Status == Tt05SheetStatus.Ok))
+            {
+                foreach (var block in sheet.Blocks)
+                {
+                    if (block.Period is not { } p)
+                    {
+                        continue;
+                    }
+
+                    foreach (var row in block.Rows)
+                    {
+                        rows.TryAdd((sheet.Name, p, row.Name), row);
+                    }
+                }
+            }
+        }
+
+        public Tt05Row? Find(string sheet, Tt05Period period, string name) => rows.GetValueOrDefault((sheet, period, name));
+    }
+
+    /// <summary>Dòng đang xét và cách lấy giá trị của một mục (ở biểu khác, kỳ trước).</summary>
+    private readonly record struct Position(RowIndex Index, string Sheet, Tt05Period? Period, Tt05Row Row)
+    {
+        public double? Value(Tt05Term term)
+        {
+            if (term.Local)
+            {
+                return Row.Numbers[term.Col];
+            }
+
+            if (Period is not { } p)
+            {
+                return null;
+            }
+
+            var other = Index.Find(term.Sheet ?? Sheet, p.Back(term.Lag), Row.Name);
+            return other is not null && term.Col < other.Numbers.Length ? other.Numbers[term.Col] : null;
+        }
     }
 
     /// <summary>

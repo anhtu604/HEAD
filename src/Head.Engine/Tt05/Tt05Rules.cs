@@ -21,17 +21,61 @@ public enum Tt05Op
 
     /// <summary>Mọi cột vế trái bằng 0.</summary>
     Zero,
+
+    /// <summary>Tỷ lệ tổng vế trái / tổng vế phải vượt ngưỡng (<see cref="Tt05Comparison.Above"/>) hoặc dưới ngưỡng.</summary>
+    Ratio,
+
+    /// <summary>Biến động của cột vế trái so với chính cột đó <see cref="Tt05Comparison.Lag"/> quý trước vượt ngưỡng.</summary>
+    Change,
 }
 
-/// <summary>Một phép so đã khai triển vòng lặp: các cột (cột mẫu, dấu) của hai vế.</summary>
-public sealed record Tt05Comparison(Tt05Op Op, IReadOnlyList<(int Col, int Sign)> Lhs, IReadOnlyList<(int Col, int Sign)> Rhs);
+/// <summary>
+/// Một mục của vế: cột mẫu, dấu, biểu (null là biểu của phép so) và độ trễ (số quý lùi lại, 0 là kỳ đang xét). Mục ở biểu khác
+/// hoặc kỳ khác lấy dòng cùng tên đơn vị; không có dòng đó thì phép so bị bỏ qua như ô trống.
+/// </summary>
+public readonly record struct Tt05Term(int Col, int Sign, string? Sheet = null, int Lag = 0)
+{
+    /// <summary>Mục nằm ở chính ô đang xét (cùng biểu, cùng kỳ).</summary>
+    public bool Local => Sheet is null && Lag == 0;
+}
+
+/// <summary>
+/// Một phép so đã khai triển vòng lặp, chạy trên từng dòng đơn vị của <see cref="Sheet"/>. <see cref="SameYear"/>: bỏ qua khi một
+/// mục lùi sang năm trước. Với <see cref="Tt05Op.Ratio"/>: Lhs là tử số, Rhs là mẫu số, Above là "lớn hơn ngưỡng" (sai thì "nhỏ
+/// hơn ngưỡng"). Với <see cref="Tt05Op.Change"/>: Lhs là một cột, Lag là số quý so lùi, Above false là chỉ xét giảm.
+/// </summary>
+public sealed record Tt05Comparison(
+    Tt05Op Op, string Sheet, IReadOnlyList<Tt05Term> Lhs, IReadOnlyList<Tt05Term> Rhs, bool SameYear = false, bool Above = true, int Lag = 0,
+    bool ReportRhs = false)
+{
+    /// <summary>
+    /// Cột ô báo lỗi trên dòng đang xét: mục đầu tiên nằm ở chính dòng này, xét vế trái trước (vế phải trước nếu
+    /// <see cref="ReportRhs"/>, khai báo "report": "rhs").
+    /// </summary>
+    public int ReportCol =>
+        (ReportRhs ? Rhs.Concat(Lhs) : Lhs.Concat(Rhs)).FirstOrDefault(t => t.Local, Lhs[0]).Col;
+}
 
 /// <summary>
 /// Một quy tắc kiểm tra. <see cref="Kind"/> "cells": các phép so trên từng dòng đơn vị của <see cref="Sheet"/>; "builtin": do
 /// <see cref="Tt05Checker"/> kiểm (cấu trúc tệp, so giữa đơn vị, giữa tệp).
 /// </summary>
+/// <remarks>
+/// <see cref="Threshold"/> và <see cref="MinDenominator"/> dùng cho phép so tỷ lệ, biến động (và quy tắc builtin B4-10): ngưỡng là
+/// phân số (0,1 là 10%), mẫu số (hoặc số kỳ trước) nhỏ hơn MinDenominator thì không xét. Chỉnh được theo máy (QĐ-T55).
+/// </remarks>
 public sealed record Tt05Rule(
-    string Code, Tt05Level Level, string Kind, string? Sheet, string Title, bool Enabled, IReadOnlyList<Tt05Comparison> Comparisons);
+    string Code, Tt05Level Level, string Kind, string? Sheet, string Title, bool Enabled, IReadOnlyList<Tt05Comparison> Comparisons,
+    double? Threshold = null, double MinDenominator = 0)
+{
+    /// <summary>Ngưỡng mặc định trong bộ quy tắc, để so khi người dùng đã chỉnh.</summary>
+    public double? DefaultThreshold { get; init; } = Threshold;
+
+    public double DefaultMinDenominator { get; init; } = MinDenominator;
+
+    /// <summary>Ngưỡng hoặc mẫu số tối thiểu đang khác bộ quy tắc gốc.</summary>
+    public bool ThresholdChanged => Threshold != DefaultThreshold || MinDenominator != DefaultMinDenominator;
+}
 
 /// <summary>
 /// Bộ quy tắc TT05 lấy từ dữ liệu (<c>Data/tt05-rules.json</c>), không viết cứng trong mã: đổi mức, bật tắt hay sửa công thức chỉ
@@ -55,6 +99,15 @@ public sealed class Tt05RuleSet
     public IReadOnlyList<Tt05Rule> Rules { get; }
 
     public Tt05Rule? Rule(string code) => Rules.FirstOrDefault(r => r.Code == code);
+
+    /// <summary>Bản sao với ngưỡng và mẫu số tối thiểu của một số quy tắc đổi (Cài đặt của từng máy, QĐ-T55).</summary>
+    public Tt05RuleSet WithThresholds(IReadOnlyDictionary<string, (double? Threshold, double? MinDenominator)> changes) =>
+        new(Version, Rules.Select(r => changes.TryGetValue(r.Code, out var c) && r.Threshold is not null
+            ? r with { Threshold = c.Threshold ?? r.Threshold, MinDenominator = c.MinDenominator ?? r.MinDenominator }
+            : r).ToList());
+
+    /// <summary>Các quy tắc đang dùng ngưỡng khác bộ quy tắc gốc.</summary>
+    public IEnumerable<Tt05Rule> ChangedThresholds => Rules.Where(r => r.ThresholdChanged);
 
     /// <summary>Bản sao với mức, bật tắt của một số quy tắc đổi (ví dụ theo ý kiến người phụ trách chuyên môn).</summary>
     public Tt05RuleSet With(IReadOnlyDictionary<string, (Tt05Level? Level, bool? Enabled)> changes) =>
@@ -80,35 +133,64 @@ public sealed class Tt05RuleSet
             var kind = r.GetProperty("kind").GetString()!;
             var sheet = r.TryGetProperty("sheet", out var s) ? s.GetString() : null;
             var enabled = !r.TryGetProperty("enabled", out var e) || e.GetBoolean();
+            double? threshold = r.TryGetProperty("threshold", out var th) ? th.GetDouble() : null;
+            var minDen = r.TryGetProperty("minDen", out var md) ? md.GetDouble() : 0;
             var comparisons = new List<Tt05Comparison>();
             if (r.TryGetProperty("checks", out var checks))
             {
                 foreach (var check in checks.EnumerateArray())
                 {
-                    comparisons.AddRange(Expand(code, check));
+                    var checkSheet = check.TryGetProperty("sheet", out var cs) ? cs.GetString() : sheet;
+                    if (checkSheet is null)
+                    {
+                        throw new FormatException($"Quy tắc {code}: phép so không có biểu.");
+                    }
+
+                    comparisons.AddRange(Expand(code, checkSheet, check));
                 }
             }
 
-            if (kind == "cells" && (sheet is null || comparisons.Count == 0))
+            if (kind == "cells" && comparisons.Count == 0)
             {
-                throw new FormatException($"Quy tắc {code}: thiếu biểu hoặc phép so.");
+                throw new FormatException($"Quy tắc {code}: thiếu phép so.");
             }
 
-            rules.Add(new Tt05Rule(code, level, kind, sheet, r.GetProperty("title").GetString()!, enabled, comparisons));
+            if (comparisons.Any(c => c.Op is Tt05Op.Ratio or Tt05Op.Change) && threshold is null)
+            {
+                throw new FormatException($"Quy tắc {code}: phép so tỷ lệ cần ngưỡng.");
+            }
+
+            rules.Add(new Tt05Rule(code, level, kind, sheet, r.GetProperty("title").GetString()!, enabled, comparisons, threshold, minDen));
         }
 
         return new Tt05RuleSet(root.GetProperty("version").GetString()!, rules);
     }
 
-    private static IEnumerable<Tt05Comparison> Expand(string code, JsonElement check)
+    private static IEnumerable<Tt05Comparison> Expand(string code, string sheet, JsonElement check)
     {
         var op = check.GetProperty("op").GetString() switch
         {
             "eq" => Tt05Op.Eq,
             "le" => Tt05Op.Le,
             "zero" => Tt05Op.Zero,
+            "ratio" => Tt05Op.Ratio,
+            "change" => Tt05Op.Change,
             var other => throw new FormatException($"Quy tắc {code}: phép so lạ \"{other}\"."),
         };
+        var sameYear = check.TryGetProperty("sameYear", out var sy) && sy.GetBoolean();
+        var above = !check.TryGetProperty("cmp", out var cmp) || cmp.GetString() switch
+        {
+            "gt" => true,
+            "lt" => false,
+            "down" => false,
+            var other => throw new FormatException($"Quy tắc {code}: so sánh lạ \"{other}\"."),
+        };
+        var lag = check.TryGetProperty("lag", out var lg) ? lg.GetInt32() : 0;
+        var reportRhs = check.TryGetProperty("report", out var rep) && rep.GetString() == "rhs";
+        if (op == Tt05Op.Change && lag < 1)
+        {
+            throw new FormatException($"Quy tắc {code}: phép so biến động cần lag từ 1.");
+        }
         var lhs = check.GetProperty("lhs").EnumerateArray().Select(x => x.GetString()!).ToList();
         var rhs = check.TryGetProperty("rhs", out var rr) ? rr.EnumerateArray().Select(x => x.GetString()!).ToList() : [];
         var loops = new List<(string Name, int[] Values)>();
@@ -124,8 +206,13 @@ public sealed class Tt05RuleSet
         {
             yield return new Tt05Comparison(
                 op,
+                sheet,
                 lhs.Select(x => Term(code, x, env)).ToList(),
-                rhs.Select(x => Term(code, x, env)).ToList());
+                rhs.Select(x => Term(code, x, env)).ToList(),
+                sameYear,
+                above,
+                lag,
+                reportRhs);
         }
     }
 
@@ -147,10 +234,34 @@ public sealed class Tt05RuleSet
         }
     }
 
-    /// <summary>Một mục của vế: dấu (tiền tố "-") và cột tính từ biểu thức.</summary>
-    private static (int Col, int Sign) Term(string code, string text, IReadOnlyDictionary<string, int> env)
+    /// <summary>
+    /// Một mục của vế: dấu (tiền tố "-"), biểu (tiền tố "Bảng n!"), cột tính từ biểu thức và độ trễ (hậu tố "@-k": k quý trước).
+    /// </summary>
+    private static Tt05Term Term(string code, string text, IReadOnlyDictionary<string, int> env)
     {
-        var t = text.Replace(" ", "", StringComparison.Ordinal);
+        var t = text.Trim();
+        string? sheet = null;
+        var bang = t.IndexOf('!', StringComparison.Ordinal);
+        var neg0 = t.StartsWith('-');
+        if (bang >= 0)
+        {
+            sheet = t[(neg0 ? 1 : 0)..bang].Trim();
+            t = (neg0 ? "-" : "") + t[(bang + 1)..];
+        }
+
+        var lag = 0;
+        var at = t.IndexOf('@', StringComparison.Ordinal);
+        if (at >= 0)
+        {
+            lag = -int.Parse(t[(at + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+            t = t[..at];
+            if (lag < 1)
+            {
+                throw new FormatException($"Quy tắc {code}: độ trễ phải là \"@-k\" với k từ 1 (\"{text}\").");
+            }
+        }
+
+        t = t.Replace(" ", "", StringComparison.Ordinal);
         var sign = 1;
         if (t.StartsWith('-'))
         {
@@ -174,7 +285,7 @@ public sealed class Tt05RuleSet
             col += neg ? -value : value;
         }
 
-        return (col, sign);
+        return new Tt05Term(col, sign, sheet, lag);
     }
 
     private static Tt05RuleSet LoadDefault()

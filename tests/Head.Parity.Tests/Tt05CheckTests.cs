@@ -60,12 +60,12 @@ public sealed class Tt05CheckTests
     {
         var rules = Tt05RuleSet.Default;
         var b402 = Assert.Single(rules.Rule("B4-02")!.Comparisons);
-        Assert.Equal([(65, 1)], b402.Lhs);
-        Assert.Equal([(9, 1), (23, 1), (30, 1), (37, 1), (44, -1), (51, -1), (58, -1)], b402.Rhs);
+        Assert.Equal([(65, 1)], b402.Lhs.Select(t => (t.Col, t.Sign)));
+        Assert.Equal([(9, 1), (23, 1), (30, 1), (37, 1), (44, -1), (51, -1), (58, -1)], b402.Rhs.Select(t => (t.Col, t.Sign)));
 
         var b301 = rules.Rule("B3-01")!.Comparisons;
         Assert.Equal(8, b301.Count);
-        Assert.Equal((24, 1), b301[7].Lhs[0]); // "3+3*k", k = 7
+        Assert.Equal(new Tt05Term(24, 1), b301[7].Lhs[0]); // "3+3*k", k = 7
         Assert.Equal(15 * 4, rules.Rule("B2-01")!.Comparisons.Count);
         Assert.Equal(Tt05Op.Zero, rules.Rule("B2-06")!.Comparisons[0].Op);
     }

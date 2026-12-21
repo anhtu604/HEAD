@@ -13,6 +13,13 @@ public readonly partial record struct Tt05Period(int Year, int Quarter) : ICompa
     /// <summary>Kỳ ngay trước (quý 1 → quý 4 năm trước).</summary>
     public Tt05Period Previous => Quarter == 1 ? new(Year - 1, 4) : new(Year, Quarter - 1);
 
+    /// <summary>Kỳ lùi <paramref name="quarters"/> quý (0 là chính kỳ này).</summary>
+    public Tt05Period Back(int quarters)
+    {
+        var index = (Year * 4) + Quarter - 1 - quarters;
+        return new Tt05Period(index / 4, (index % 4) + 1);
+    }
+
     public int CompareTo(Tt05Period other) => Year != other.Year ? Year.CompareTo(other.Year) : Quarter.CompareTo(other.Quarter);
 
     /// <summary>Đọc nhãn kỳ "Quý x - Năm yyyy" (x từ 1 đến 4); sai mẫu thì null (quy tắc S-02).</summary>

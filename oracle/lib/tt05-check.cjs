@@ -171,9 +171,28 @@ function block7(v, base, bad) {
   eq(v, [base + 6], [base, base + 3], bad);
 }
 
+// Ngưỡng mặc định của bộ quy tắc 0.2 (QĐ-T55): [ngưỡng, mẫu số tối thiểu]. Bằng đúng ngưỡng thì không báo.
+const TH = {
+  "B2-08": [0.01, 20],
+  "B3-06": [0.1, 20],
+  "B4-05": [1.5, 20],
+  "B4-08": [0.9, 20],
+  "B4-09": [0.03, 20],
+  "B4-10": [0.1, 30],
+  "B8-03": [1.1, 20],
+  "B8-04": [0.7, 20],
+  "K-01": [0.5, 30],
+  "K-02": [0.5, 30],
+  "K-03": [0.1, 30],
+};
+const EPS = 1e-9;
+const above = (n, d, [t, min]) => num(n) && num(d) && d > 0 && d >= min && n / d > t + EPS;
+const below = (n, d, [t, min]) => num(n) && num(d) && d > 0 && d >= min && n / d < t - EPS;
+
 const RULES = {
   "Bảng 1": {
     "B1-01": (v, bad) => range(0, 3).forEach((k) => eq(v, [21 + k], range(3 + k, 6, 3), bad)),
+    "B1-02": (v, bad) => [6, 9, 12, 15, 18].forEach((c) => num(v[c]) && v[c] !== 0 && bad(c)),
   },
   "Bảng 2": {
     "B2-01": (v, bad) => B2_ALL.forEach((b) => range(0, 4).forEach((o) => eq(v, [b + 3 * o], [b + 3 * o + 1, b + 3 * o + 2], bad))),
@@ -186,6 +205,8 @@ const RULES = {
       B2_ALL.forEach((b) => range(0, 3).forEach((k) => (le(v, [b + 3 + k], [b + k], bad), le(v, [b + 9 + k], [b + 6 + k], bad)))),
     "B2-06": (v, bad) =>
       [63, 75, 87].forEach((b) => range(0, 4).forEach((o) => num(v[b + 3 * o + 1]) && v[b + 3 * o + 1] !== 0 && bad(b + 3 * o + 1))),
+    "B2-07": (v, bad) => [29, 32, 35, 38].forEach((c) => num(v[c]) && v[c] !== 0 && bad(c)),
+    "B2-08": (v, bad) => [63, 135, 147].forEach((b) => above(v[b + 3], v[b], TH["B2-08"]) && bad(b + 3)),
   },
   "Bảng 3": {
     "B3-01": (v, bad) => range(0, 8).forEach((k) => eq(v, [3 + 3 * k], [4 + 3 * k, 5 + 3 * k], bad)),
@@ -193,6 +214,7 @@ const RULES = {
     "B3-03": (v, bad) => range(0, 3).forEach((s) => le(v, [12 + s], [3 + s], bad)),
     "B3-04": (v, bad) => range(0, 3).forEach((s) => eq(v, [3 + s], [15 + s, 18 + s], bad)),
     "B3-05": (v, bad) => range(0, 3).forEach((s) => le(v, [21 + s], [3 + s], bad)),
+    "B3-06": (v, bad) => above(v[24], v[3], TH["B3-06"]) && bad(24),
   },
   "Bảng 4": {
     "B4-01": (v, bad) => B4_BLOCKS.forEach((b) => block7(v, b, bad)),
@@ -202,13 +224,25 @@ const RULES = {
       if (s !== null && o !== null && num(v[65]) && v[65] !== s - o) bad(65);
     },
     "B4-04": (v, bad) => range(0, 7).forEach((i) => (le(v, [73 + i], [66 + i], bad), le(v, [87 + i], [80 + i], bad))),
+    "B4-02b": (v, bad) =>
+      range(0, 6).forEach((a) => {
+        const s = sumOf(v, [3 + a, 17 + a, 24 + a, 31 + a]);
+        const o = sumOf(v, [38 + a, 45 + a, 52 + a]);
+        if (s !== null && o !== null && num(v[59 + a]) && v[59 + a] !== s - o) bad(59 + a);
+      }),
     "B4-06": (v, bad) => le(v, [86], [9, 23, 30, 37], bad),
+    "B4-08": (v, bad) => below(sumOf(v, [79, 93]), sumOf(v, [72, 86]), TH["B4-08"]) && bad(79),
+    "B4-09": (v, bad) => above(sumOf(v, [51, 58]), v[9], TH["B4-09"]) && bad(51),
   },
   "Bảng 5": {
     "B5-01": (v, bad) => B5_BLOCKS.forEach((b) => block7(v, b, bad)),
+    "B5-05": (v, bad) => range(0, 7).forEach((i) => le(v, [24 + i], [17 + i], bad)),
+    "B5-06": (v, bad) => range(0, 7).forEach((i) => le(v, [38 + i], [31 + i], bad)),
   },
   "Bảng 6": {
     "B6-01": (v, bad) => eq(v, [3], [4, 5, 6], bad),
+    "B6-02": (v, bad) => le(v, [8], [7], bad),
+    "B6-03": (v, bad) => le(v, [9], [7], bad),
   },
   "Bảng 7": {
     "B7-01": (v, bad) => [3, 7, 11].forEach((b) => eq(v, [b], [b + 1, b + 2, b + 3], bad)),
@@ -217,8 +251,11 @@ const RULES = {
   "Bảng 8": {
     "B8-01": (v, bad) => [3, 9, 15].forEach((b) => eq(v, [b], range(b + 1, 5), bad)),
     "B8-02": (v, bad) => range(0, 6).forEach((g) => (le(v, [3 + g], [9 + g], bad), le(v, [15 + g], [9 + g], bad))),
+    "B8-04": (v, bad) => below(v[15], v[9], TH["B8-04"]) && bad(15),
   },
-  "Bảng 9": {},
+  "Bảng 9": {
+    "B9-01": (v, bad) => le(v, [3], [4], bad),
+  },
 };
 
 const a1 = (sheet, c, row) => XLSX.utils.encode_cell({ r: row - 1, c: sheet.fileCol[c] - 1 });
@@ -273,8 +310,130 @@ function checkFile(wb, kind) {
       }
     }
   }
+  linkedChecks(wb, out);
   if (kind === "lietke") unitChecks(wb, out);
+  if (kind === "tw") nationalChecks(wb, out);
   return out.list();
+}
+
+const quarterIndex = (label) => {
+  const m = PERIOD.exec(label);
+  return m ? Number(m[2]) * 4 + Number(m[1]) - 1 : null;
+};
+
+// Quy tắc so với biểu khác hoặc kỳ trước của cùng đơn vị (cùng tên) trong cùng tệp. Không có dòng so sánh thì bỏ qua.
+function linkedChecks(wb, out) {
+  const rows = new Map(); // "biểu|chỉ số quý|tên" → dòng (trùng tên: dòng đầu)
+  for (const spec of LAYOUT.sheets) {
+    const sheet = wb.sheets[spec.name];
+    if (!sheet.blocks) continue;
+    for (const block of sheet.blocks) {
+      const q = quarterIndex(block.label);
+      if (q === null) continue;
+      for (const u of block.rows) if (!rows.has(`${spec.name}|${q}|${u.name}`)) rows.set(`${spec.name}|${q}|${u.name}`, u.values);
+    }
+  }
+  for (const spec of LAYOUT.sheets) {
+    const sheet = wb.sheets[spec.name];
+    if (!sheet.blocks) continue;
+    for (const block of sheet.blocks) {
+      const q = quarterIndex(block.label);
+      if (q === null) continue;
+      for (const u of block.rows) {
+        // at(biểu, lùi k quý): giá trị của đơn vị này; không có dòng thì mảng rỗng (mọi ô trống).
+        const at = (name, k = 0) => rows.get(`${name}|${q - k}|${u.name}`) || [];
+        const v = u.values;
+        const bad = (rule, c) => out.add(rule, spec.name, block.label, u.name, a1(sheet, c, u.row));
+        const sum = (cells) => {
+          let s = 0;
+          for (const x of cells) {
+            if (!num(x)) return null;
+            s += x;
+          }
+          return s;
+        };
+        const leq = (rule, a, b, c) => {
+          const x = sum(a);
+          const y = sum(b);
+          if (x !== null && y !== null && x > y) bad(rule, c);
+        };
+        const change = (rule, c, k, down) => {
+          const now = v[c];
+          const before = at(spec.name, k)[c];
+          const [t, min] = TH[rule];
+          if (!num(now) || !num(before) || before <= 0 || before < min) return;
+          const r = (now - before) / before;
+          if (down ? -r > t + EPS : Math.abs(r) > t + EPS) bad(rule, c);
+        };
+        const sameYear = Math.floor(q / 4) === Math.floor((q - 1) / 4);
+        if (spec.name === "Bảng 1" && sameYear) {
+          const p = at("Bảng 1", 1);
+          for (let c = 3; c <= 23; c++) leq("B1-03", [p[c]], [v[c]], c);
+        }
+        if (spec.name === "Bảng 2") {
+          change("K-01", 171, 1, false);
+          change("K-02", 171, 4, false);
+        }
+        if (spec.name === "Bảng 3") {
+          change("K-01", 3, 1, false);
+          change("K-02", 3, 4, false);
+          change("K-03", 3, 1, true);
+        }
+        if (spec.name === "Bảng 4") {
+          const p = at("Bảng 4", 1);
+          for (let i = 0; i < 7; i++) {
+            const x = v[3 + i];
+            const y = p[59 + i];
+            if (num(x) && num(y) && x !== y) bad("B4-03", 3 + i);
+          }
+          if (above(v[72], at("Bảng 4", 2)[23], TH["B4-05"])) bad("B4-05", 72);
+          change("K-01", 23, 1, false);
+          change("K-02", 23, 4, false);
+          change("K-03", 65, 1, true);
+        }
+        if (spec.name === "Bảng 5") {
+          const b4 = at("Bảng 4");
+          for (let i = 0; i < 7; i++) {
+            leq("B5-02", [v[3 + i]], [b4[17 + i]], 3 + i);
+            leq("B5-03", [v[10 + i]], [v[3 + i], at("Bảng 5", 1)[3 + i], at("Bảng 5", 2)[3 + i]], 10 + i);
+            leq("B5-04", [v[17 + i]], [b4[59 + i]], 17 + i);
+          }
+          leq("B5-07", [v[51]], [at("Bảng 2")[108]], 51);
+        }
+        if (spec.name === "Bảng 6") {
+          leq("B6-04", [v[10]], [at("Bảng 7")[5]], 10);
+          leq("B6-05", [at("Bảng 2")[72]], [v[5], v[6]], 5);
+        }
+        if (spec.name === "Bảng 7") leq("B7-03", [v[3]], [at("Bảng 6")[7], at("Bảng 6", 1)[7]], 3);
+        if (spec.name === "Bảng 8") {
+          const p = at("Bảng 8", 1);
+          for (let g = 0; g < 6; g++) leq("B8-03", [p[15 + g], v[3 + g]], [v[9 + g]], 9 + g);
+          const base = sum([p[15], v[3]]);
+          if (above(v[9], base, TH["B8-03"])) bad("B8-03", 9);
+          change("K-01", 15, 1, false);
+          change("K-02", 15, 4, false);
+          change("K-03", 15, 1, true);
+        }
+      }
+    }
+  }
+}
+
+// B4-10: số toàn quốc mỗi kỳ (tệp TW): chuyển đến và chuyển đi chênh nhau quá ngưỡng, tính trên số lớn hơn.
+function nationalChecks(wb, out) {
+  const sheet = wb.sheets["Bảng 4"];
+  if (!sheet.blocks) return;
+  const [t, min] = TH["B4-10"];
+  for (const block of sheet.blocks) {
+    let inn = 0;
+    let outs = 0;
+    for (const u of block.rows) {
+      if (num(u.values[37])) inn += u.values[37];
+      if (num(u.values[44])) outs += u.values[44];
+    }
+    const big = Math.max(inn, outs);
+    if (big > 0 && big >= min && Math.abs(inn - outs) / big > t + EPS) out.add("B4-10", "Bảng 4", block.label, null, a1(sheet, 37, block.row));
+  }
 }
 
 // S-03 trùng tên, S-05 hai cơ sở cùng số liệu, S-07 có số kỳ trước mà kỳ này trống toàn bộ. Xét trên mọi biểu.
