@@ -530,6 +530,17 @@ internal static class SessionCoordinator
             };
         }
 
+        if (kind == DatasetKinds.Tt05)
+        {
+            var plan = work.PrepareTt05Import(paths.Where(x => !string.IsNullOrEmpty(x)).ToList(), replace, known);
+            scope.EnsureValid(token);
+            return () =>
+            {
+                scope.EnsureValid(token);
+                return work.CommitHmedImport(plan);
+            };
+        }
+
         return work.BeginHivImport(token, paths[0], analysis);
     }
 

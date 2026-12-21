@@ -400,7 +400,7 @@ function defects(p, order) {
   add("B2-01", "Nữ +1 mà Tổng không đổi (nhóm khác, lượt XN)", (v) => {
     bump(v["Bảng 2"], [149], 1); // nhóm khác, lượt XN, nữ
     bump(v["Bảng 2"], [173], 1); // dòng Tổng, lượt XN, nữ (giữ B2-02 đúng ở cột Nữ)
-  }, [{ sheet: "Bảng 2", cells: ["ES10"] }, { sheet: "Bảng 2", cells: ["FQ10"] }]);
+  }, [{ sheet: "Bảng 2", cells: ["EQ10", "FO10"] }]); // báo ở cột Tổng số (vế trái của Tổng = Nam + Nữ)
   add("B2-02", "Cột Tổng chung lệch (cả Tổng, Nam)", (v) => bump(v["Bảng 2"], [171, 172], 2), [
     { sheet: "Bảng 2", cells: ["FO10"] },
     { sheet: "Bảng 2", cells: ["FP10"] },
@@ -448,7 +448,7 @@ function defects(p, order) {
     const b = v["Bảng 4"];
     const d = b[71] - b[78] + 1;
     bump(b, [76, 78, 79], d);
-  }, [{ sheet: "Bảng 4", cells: ["BZ10"] }, { sheet: "Bảng 4", cells: ["CA10"] }]);
+  }, [{ sheet: "Bảng 4", cells: ["BZ10"] }]);
   add("B4-06", "XN tải lượng hằng năm > đầu kỳ + nhận mới", (v) => {
     const b = v["Bảng 4"];
     const cap = b[9] + b[23] + b[30] + b[37];
@@ -571,12 +571,38 @@ function main() {
     const got = new Set(found.map(key));
     for (const k of want) if (!got.has(k)) (console.error(`${entry.file}: không thấy ${k}`), failed++);
     for (const f of found) if (!want.has(key(f))) (console.error(`${entry.file}: phát hiện thừa ${JSON.stringify(f)}`), failed++);
+    // Ô đã cài lỗi phải nằm trong các ô bộ kiểm tra báo; manifest ghi đủ các ô bộ kiểm tra báo, để bộ C# so cả ô.
+    for (const e of entry.expect) {
+      const f = found.find((x) => key(x) === key(e));
+      for (const c of e.cells || []) if (f && !f.cells.includes(c)) (console.error(`${entry.file}: ${key(e)} không có ô ${c}`), failed++);
+    }
+    if (!failed) entry.expect = found;
   }
   // C-01 trên tệp tỉnh gốc và tệp TW: phải khớp.
   const same = crossCheck(parsed[`tinh-${P.code}.xlsx`], parsed["tw.xlsx"]);
   if (same.length) (console.error("tinh và tw lệch:", same.slice(0, 3)), failed++);
 
   fs.writeFileSync(path.join(args.out, "manifest.json"), JSON.stringify(manifest, null, 1) + "\n");
+
+  // Kết quả đọc của bộ kiểm tra tham chiếu cho các tệp không cài lỗi, để bộ đọc C# so từng ô (G01).
+  const dump = {};
+  for (const entry of manifest.files.filter((f) => !f.file.startsWith("loi/"))) {
+    const wb = parsed[entry.file];
+    dump[entry.file] = Object.fromEntries(
+      Object.entries(wb.sheets).map(([name, sh]) => [
+        name,
+        sh.blocks
+          ? sh.blocks.map((b) => ({
+              label: b.label,
+              row: b.row,
+              header: b.header.slice(3),
+              rows: b.rows.map((u) => ({ name: u.name, row: u.row, values: u.values.slice(3) })),
+            }))
+          : null,
+      ]),
+    );
+  }
+  fs.writeFileSync(path.join(args.out, "parsed.json"), JSON.stringify(dump) + "\n");
   if (failed) {
     console.error(`make-synth-tt05: ${failed} sai khác so với dự kiến`);
     process.exit(1);

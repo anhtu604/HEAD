@@ -9,5 +9,9 @@
     <EmbeddedResource Include="Data\geo.json" LogicalName="Head.Engine.Data.geo.json" />
     <!-- Cấu hình bốn tuyến và phân công 4 Viện (QĐ 1108/QĐ-BYT), chép nguyên từ legacy/src/tiers/tiers.json. -->
     <EmbeddedResource Include="Data\tiers.json" LogicalName="Head.Engine.Data.tiers.json" />
+    <!-- Mẫu tiêu đề 9 biểu TT05 "Xuất theo biểu" (chữ, ô gộp dòng 1–8, không có số liệu), giống oracle/lib/tt05-layout.json. -->
+    <EmbeddedResource Include="Data\tt05-layout.json" LogicalName="Head.Engine.Data.tt05-layout.json" />
+    <!-- Bộ quy tắc kiểm tra TT05 (dự thảo, chờ người phụ trách chuyên môn duyệt): mức, bật tắt, công thức cột. -->
+    <EmbeddedResource Include="Data\tt05-rules.json" LogicalName="Head.Engine.Data.tt05-rules.json" />
   </ItemGroup>
 </Project>

@@ -76,7 +76,7 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
             throw new BridgeException(ex.Code, ex.Message);
         }
 
-        if (kind is not (DatasetKinds.HivInfo or DatasetKinds.Hmed or DatasetKinds.A6))
+        if (kind is not (DatasetKinds.HivInfo or DatasetKinds.Hmed or DatasetKinds.A6 or DatasetKinds.Tt05))
         {
             throw new BridgeException("data.unsupported", "Bản này chưa nạp được nguồn dữ liệu này.");
         }

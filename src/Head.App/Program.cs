@@ -137,7 +137,7 @@ public static class Program
         var linkBridge = new LinkBridge(session, analysisBridge, hmedBridge);
         var host = new BridgeHost(
             window, options, webviewTemp, sessionBridge, new WorkBridge(session, dataDirectory), analysisBridge, hmedBridge,
-            linkBridge, frame, updateBridge);
+            linkBridge, frame, updateBridge, new Tt05Bridge(session));
         analysisBridge.Progress = hmedBridge.Progress = linkBridge.Progress = host.NotifyProgress;
         host.BeforeRestart = instance.Release;
         session.Locked += host.NotifyLocked;
@@ -403,7 +403,7 @@ internal static class WebAssets
 /// <summary>Xử lý tin nhắn từ giao diện: { id, method, params } → { id, result } hoặc { id, error }.</summary>
 internal sealed class BridgeHost(
     PhotinoWindow window, Options options, string webviewTemp, SessionBridge session, WorkBridge work, AnalysisBridge analysis, HmedBridge hmed,
-    LinkBridge link, WindowFrame frame, UpdateBridge update)
+    LinkBridge link, WindowFrame frame, UpdateBridge update, Tt05Bridge tt05)
 {
     private readonly SessionScope scope = analysis.Scope;
 
@@ -502,6 +502,18 @@ internal sealed class BridgeHost(
             return;
         }
 
+        if (Tt05Bridge.ExportMethods.Contains(method))
+        {
+            SaveExport(id, method, () => tt05.BeginExportScoped(method, p, work.CurrentTier()));
+            return;
+        }
+
+        if (Tt05Bridge.Handles(method))
+        {
+            Analyze(id, method, () => tt05.BeginScoped(method, p, work.CurrentTier()));
+            return;
+        }
+
         if (AnalysisBridge.DedupChangeMethods.Contains(method))
         {
             DedupChange(id, method, p);
@@ -527,7 +539,7 @@ internal sealed class BridgeHost(
         }
 
         if (method is "data.remove" && (p?["id"]?.GetValue<long>() is not { } removing
-            || work.KindOf(removing) is not (Head.Data.DatasetKinds.Hmed or Head.Data.DatasetKinds.A6)))
+            || work.KindOf(removing) is not (Head.Data.DatasetKinds.Hmed or Head.Data.DatasetKinds.A6 or Head.Data.DatasetKinds.Tt05)))
         {
             // Bộ HIV INFO đổi: bỏ dữ liệu phân tích đang giữ trong bộ nhớ. Đổi tuyến thì không cần: analysis.run so tuyến
             // và chỉ tính lại phần theo tuyến. Gỡ tệp HMED không đổi phân tích HIV INFO.
@@ -999,9 +1011,10 @@ internal sealed class BridgeHost(
 
         var hmed = kind == Head.Data.DatasetKinds.Hmed;
         var a6 = kind == Head.Data.DatasetKinds.A6;
+        var tt05 = kind == Head.Data.DatasetKinds.Tt05;
         var replace = p?["mode"]?.GetValue<string>() != "append";
         IReadOnlyList<HmedKnownFile> known = [];
-        if (hmed || a6)
+        if (hmed || a6 || tt05)
         {
             try
             {
@@ -1009,6 +1022,11 @@ internal sealed class BridgeHost(
                 if (a6)
                 {
                     work.EnsureA6Tier();
+                }
+
+                if (tt05)
+                {
+                    work.EnsureTt05Tier();
                 }
 
                 known = work.KnownFiles(kind);
@@ -1036,6 +1054,8 @@ internal sealed class BridgeHost(
                         ? window.ShowOpenFile("Chọn tệp HMED", null, true, [("Bảng tính HMED (.xlsx)", ["*.xlsx"])])
                         : a6
                         ? window.ShowOpenFile("Chọn tệp Sổ A6", null, true, [("Sổ A6 (.xlsx)", ["*.xlsx"])])
+                        : tt05
+                        ? window.ShowOpenFile("Chọn tệp TT05 \"Xuất theo biểu\"", null, true, [("Báo cáo TT05 (.xlsx)", ["*.xlsx"])])
                         : window.ShowOpenFile("Chọn tệp HIV INFO", null, false, [("Bảng tính HIV INFO (.xlsx, .csv)", ["*.xlsx", "*.csv"])]),
                     work,
                     analysis);

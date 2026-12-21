@@ -288,10 +288,10 @@ internal sealed partial class WorkBridge
         }
     }
 
-    /// <summary>Thông tin tệp HMED, Sổ A6 lưu ở cột <c>column_map</c>; bộ khác hoặc giá trị hỏng thì null.</summary>
+    /// <summary>Thông tin tệp HMED, Sổ A6, TT05 lưu ở cột <c>column_map</c>; bộ khác hoặc giá trị hỏng thì null.</summary>
     private static JsonObject? SummaryOf(DatasetInfo d)
     {
-        if (d.Kind is not (DatasetKinds.Hmed or DatasetKinds.A6) || d.ColumnMap is null)
+        if (d.Kind is not (DatasetKinds.Hmed or DatasetKinds.A6 or DatasetKinds.Tt05) || d.ColumnMap is null)
         {
             return null;
         }

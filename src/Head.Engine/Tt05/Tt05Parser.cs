@@ -1,0 +1,157 @@
+using System.Globalization;
+using Head.Domain.Tables;
+
+namespace Head.Engine.Tt05;
+
+/// <summary>Tệp không phải tệp "Xuất theo biểu" của TT05 (không biểu nào khớp mẫu).</summary>
+public sealed class Tt05ParseException(string message) : Exception(message);
+
+/// <summary>
+/// Đọc tệp "Xuất theo biểu" của HIV-INFO (TT05) từ bảng tính đã đọc thô (<see cref="RawWorkbook"/>). Mỗi biểu được tìm theo tên
+/// sheet; cột số liệu được nhận theo đường dẫn tiêu đề của <see cref="Tt05Catalog"/>. Biểu thiếu cột của mẫu thì không đọc
+/// (S-01). Từ dòng 9: dòng có cột A trống và cột B có chữ là dòng nhãn kỳ, dòng có cột A là dòng đơn vị. Ô trống (kể cả chuỗi
+/// rỗng mà HIV-INFO ghi) là null, không phải 0. Giá trị lưu sẵn của dòng nhãn kỳ (công thức SUM) không dùng làm số tổng.
+/// </summary>
+public static class Tt05Parser
+{
+    public static Tt05Workbook Parse(RawWorkbook workbook) => Parse(workbook, Tt05Catalog.Default);
+
+    public static Tt05Workbook Parse(RawWorkbook workbook, Tt05Catalog catalog)
+    {
+        var sheets = catalog.Sheets.Select(spec => ParseSheet(workbook.Sheet(spec.Name), spec)).ToList();
+        if (sheets.All(s => s.Status != Tt05SheetStatus.Ok))
+        {
+            throw new Tt05ParseException(
+                "Không nhận ra tệp TT05. Cần tệp \"Xuất theo biểu\" (Bảng 1 đến Bảng 9) xuất từ HIV-INFO; tệp \"Xuất tổng hợp\" không dùng được.");
+        }
+
+        return new Tt05Workbook(sheets);
+    }
+
+    private static Tt05Sheet ParseSheet(RawSheet? raw, Tt05SheetSpec spec)
+    {
+        if (raw?.Range is not { } range)
+        {
+            return new Tt05Sheet(spec.Name, Tt05SheetStatus.Missing, [], [], []);
+        }
+
+        var cols = range.EndCol + 1;
+        var merges = raw.Merges.Select(m => (m.StartRow + 1, m.StartCol + 1, m.EndRow + 1, m.EndCol + 1));
+        var paths = Tt05Catalog.HeaderPaths(cols, (r, c) => TextOf(raw.Cell(r - 1, c - 1)), merges);
+
+        // Cột mẫu → cột tệp: cột đầu tiên chưa dùng có cùng đường dẫn tiêu đề.
+        var fileCol = new int[spec.Cols + 1];
+        var used = new bool[cols + 1];
+        var missing = new List<string>();
+        foreach (var column in spec.Columns)
+        {
+            var found = 0;
+            for (var k = Tt05Catalog.FirstValueCol; k <= cols; k++)
+            {
+                if (!used[k] && paths[k] == column.Path)
+                {
+                    found = k;
+                    break;
+                }
+            }
+
+            if (found == 0)
+            {
+                missing.Add(column.Path);
+            }
+            else
+            {
+                used[found] = true;
+                fileCol[column.Col] = found;
+            }
+        }
+
+        if (missing.Count > 0)
+        {
+            return new Tt05Sheet(spec.Name, Tt05SheetStatus.Mismatch, missing, fileCol, []);
+        }
+
+        var blocks = new List<Tt05Block>();
+        List<Tt05Row>? rows = null;
+        (string Label, int Row, double?[] Header)? open = null;
+        for (var r = Tt05Catalog.FirstDataRow - 1; r <= range.EndRow; r++)
+        {
+            var a = raw.Cell(r, 0);
+            var b = raw.Cell(r, 1);
+            var aBlank = IsBlank(a);
+            if (aBlank && IsBlank(b))
+            {
+                continue;
+            }
+
+            if (aBlank)
+            {
+                Close();
+                var header = new double?[spec.Cols + 1];
+                for (var c = Tt05Catalog.FirstValueCol; c <= spec.Cols; c++)
+                {
+                    header[c] = raw.Cell(r, fileCol[c] - 1) is double d ? d : null;
+                }
+
+                open = (TextOf(b) ?? "", r + 1, header);
+                rows = [];
+                continue;
+            }
+
+            if (rows is null)
+            {
+                continue; // dòng đơn vị trước dòng nhãn kỳ đầu tiên: không thuộc kỳ nào
+            }
+
+            var numbers = new double?[spec.Cols + 1];
+            Dictionary<int, string>? texts = null;
+            for (var c = Tt05Catalog.FirstValueCol; c <= spec.Cols; c++)
+            {
+                switch (raw.Cell(r, fileCol[c] - 1))
+                {
+                    case double d:
+                        numbers[c] = d;
+                        break;
+                    case string s when s.Trim().Length == 0:
+                    case null:
+                        break;
+                    case var other:
+                        (texts ??= [])[c] = Display(other);
+                        break;
+                }
+            }
+
+            rows.Add(new Tt05Row(TextOf(b) ?? "", r + 1, a is double stt ? stt : null, numbers, texts));
+        }
+
+        Close();
+        return new Tt05Sheet(spec.Name, Tt05SheetStatus.Ok, [], fileCol, blocks);
+
+        void Close()
+        {
+            if (open is { } o && rows is not null)
+            {
+                blocks.Add(new Tt05Block(o.Label, o.Row, o.Header, rows));
+            }
+        }
+    }
+
+    private static bool IsBlank(object? v) => v is null || (v is string s && s.Trim().Length == 0);
+
+    private static string? TextOf(object? v) => v switch
+    {
+        null => null,
+        string s => Tt05Catalog.Normalize(s),
+        double d => d.ToString(CultureInfo.InvariantCulture),
+        _ => Display(v),
+    };
+
+    private static string Display(object v) => v switch
+    {
+        string s => s.Trim(),
+        bool b => b ? "TRUE" : "FALSE",
+        JsNull => "#NULL!",
+        BadCell => "#lỗi",
+        _ => Convert.ToString(v, CultureInfo.InvariantCulture) ?? "",
+    };
+}

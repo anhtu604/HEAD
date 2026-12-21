@@ -1,0 +1,87 @@
+{
+  "version": "0.1",
+  "source": "Dự thảo Bộ quy tắc kiểm tra và tính toán số liệu TT05 (21/12/2026), đợt 0: quy tắc nhóm L thuần toán học. Chờ người phụ trách chuyên môn duyệt.",
+  "notes": [
+    "level: L = lỗi logic, R = cần rà soát, T = thông tin.",
+    "Quy tắc kind 'builtin' do mã nguồn kiểm (cấu trúc tệp, so giữa đơn vị hoặc giữa tệp); kind 'cells' kiểm từng dòng đơn vị.",
+    "Mỗi check: op (eq: tổng lhs = tổng rhs; le: tổng lhs <= tổng rhs; zero: mọi cột lhs bằng 0), for (biến vòng lặp và các giá trị), lhs, rhs (biểu thức cộng trừ số nguyên và biến; tiền tố '-' ở rhs là trừ).",
+    "Ô trống: phép so có ô trống thì bỏ qua (NT-01)."
+  ],
+  "rules": [
+    { "code": "S-01", "level": "L", "kind": "builtin", "title": "Biểu thiếu hoặc tiêu đề cột khác mẫu (biểu không được kiểm)" },
+    { "code": "S-02", "level": "L", "kind": "builtin", "title": "Nhãn kỳ không đúng mẫu \"Quý x - Năm yyyy\"" },
+    { "code": "S-03", "level": "R", "kind": "builtin", "title": "Hai đơn vị trùng tên trong cùng kỳ" },
+    { "code": "S-04", "level": "T", "kind": "builtin", "title": "Dòng tổng có sẵn trong tệp khác tổng các đơn vị (HEAD bỏ dòng tổng, tự cộng)" },
+    { "code": "S-05", "level": "R", "kind": "builtin", "title": "Hai cơ sở có số liệu giống hệt nhau trong cùng kỳ (gợi ý ghép tên cũ, tên mới)" },
+    { "code": "S-06", "level": "L", "kind": "builtin", "title": "Giá trị không phải số nguyên không âm" },
+    { "code": "S-07", "level": "R", "kind": "builtin", "title": "Đơn vị có số liệu kỳ trước nhưng kỳ này trống toàn bộ" },
+    { "code": "S-08", "level": "L", "kind": "builtin", "title": "Số của tỉnh khác tổng các cơ sở" },
+    { "code": "C-01", "level": "L", "kind": "builtin", "title": "Cùng đơn vị, cùng kỳ mà hai tệp khác số" },
+
+    { "code": "B1-01", "level": "L", "kind": "cells", "sheet": "Bảng 1", "title": "Cột Tổng = tổng 6 nhóm đối tượng (từng loại dịch vụ)",
+      "checks": [ { "op": "eq", "for": { "k": [0, 1, 2] }, "lhs": ["21+k"], "rhs": ["3+k", "6+k", "9+k", "12+k", "15+k", "18+k"] } ] },
+
+    { "code": "B2-01", "level": "L", "kind": "cells", "sheet": "Bảng 2", "title": "Tổng số = Nam + Nữ",
+      "checks": [ { "op": "eq", "for": { "b": [3, 15, 27, 39, 51, 63, 75, 87, 99, 111, 123, 135, 147, 159, 171], "o": [0, 3, 6, 9] }, "lhs": ["b+o"], "rhs": ["b+o+1", "b+o+2"] } ] },
+    { "code": "B2-02", "level": "L", "kind": "cells", "sheet": "Bảng 2", "title": "Cột Tổng = 11 nhóm từ 15 tuổi (không cộng 2 nhóm con của PNMT) + trẻ dưới 15 tuổi",
+      "checks": [ { "op": "eq", "for": { "c": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }, "lhs": ["171+c"], "rhs": ["3+c", "15+c", "27+c", "39+c", "51+c", "63+c", "99+c", "111+c", "123+c", "135+c", "147+c", "159+c"] } ] },
+    { "code": "B2-03", "level": "L", "kind": "cells", "sheet": "Bảng 2", "title": "PNMT = thời kỳ mang thai + giai đoạn chuyển dạ, đẻ",
+      "checks": [ { "op": "eq", "for": { "c": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }, "lhs": ["63+c"], "rhs": ["75+c", "87+c"] } ] },
+    { "code": "B2-04", "level": "L", "kind": "cells", "sheet": "Bảng 2", "title": "Số người <= số lượt (xét nghiệm và dương tính)",
+      "checks": [
+        { "op": "le", "for": { "b": [3, 15, 27, 39, 51, 63, 75, 87, 99, 111, 123, 135, 147, 159, 171], "k": [0, 1, 2] }, "lhs": ["b+6+k"], "rhs": ["b+k"] },
+        { "op": "le", "for": { "b": [3, 15, 27, 39, 51, 63, 75, 87, 99, 111, 123, 135, 147, 159, 171], "k": [0, 1, 2] }, "lhs": ["b+9+k"], "rhs": ["b+3+k"] } ] },
+    { "code": "B2-05", "level": "L", "kind": "cells", "sheet": "Bảng 2", "title": "Số dương tính <= số được xét nghiệm (lượt và người)",
+      "checks": [
+        { "op": "le", "for": { "b": [3, 15, 27, 39, 51, 63, 75, 87, 99, 111, 123, 135, 147, 159, 171], "k": [0, 1, 2] }, "lhs": ["b+3+k"], "rhs": ["b+k"] },
+        { "op": "le", "for": { "b": [3, 15, 27, 39, 51, 63, 75, 87, 99, 111, 123, 135, 147, 159, 171], "k": [0, 1, 2] }, "lhs": ["b+9+k"], "rhs": ["b+6+k"] } ] },
+    { "code": "B2-06", "level": "L", "kind": "cells", "sheet": "Bảng 2", "title": "Nhóm phụ nữ mang thai: cột Nam bằng 0",
+      "checks": [ { "op": "zero", "for": { "b": [63, 75, 87], "o": [0, 3, 6, 9] }, "lhs": ["b+o+1"] } ] },
+
+    { "code": "B3-01", "level": "L", "kind": "cells", "sheet": "Bảng 3", "title": "Tổng = Nam + Nữ",
+      "checks": [ { "op": "eq", "for": { "k": [0, 1, 2, 3, 4, 5, 6, 7] }, "lhs": ["3+3*k"], "rhs": ["4+3*k", "5+3*k"] } ] },
+    { "code": "B3-02", "level": "L", "kind": "cells", "sheet": "Bảng 3", "title": "Trên 12 tháng <= trên 6 tháng <= đang điều trị",
+      "checks": [
+        { "op": "le", "for": { "s": [0, 1, 2] }, "lhs": ["9+s"], "rhs": ["6+s"] },
+        { "op": "le", "for": { "s": [0, 1, 2] }, "lhs": ["6+s"], "rhs": ["3+s"] } ] },
+    { "code": "B3-03", "level": "L", "kind": "cells", "sheet": "Bảng 3", "title": "Số HIV(+) <= đang điều trị",
+      "checks": [ { "op": "le", "for": { "s": [0, 1, 2] }, "lhs": ["12+s"], "rhs": ["3+s"] } ] },
+    { "code": "B3-04", "level": "L", "kind": "cells", "sheet": "Bảng 3", "title": "Đang điều trị = nhận thuốc tại cơ sở điều trị + tại cơ sở cấp phát (chờ NV-17)",
+      "checks": [ { "op": "eq", "for": { "s": [0, 1, 2] }, "lhs": ["3+s"], "rhs": ["15+s", "18+s"] } ] },
+    { "code": "B3-05", "level": "L", "kind": "cells", "sheet": "Bảng 3", "title": "Cấp thuốc nhiều ngày <= đang điều trị",
+      "checks": [ { "op": "le", "for": { "s": [0, 1, 2] }, "lhs": ["21+s"], "rhs": ["3+s"] } ] },
+
+    { "code": "B4-01", "level": "L", "kind": "cells", "sheet": "Bảng 4", "title": "Tổng = Nam + Nữ; Tổng = dưới 15 + từ 15 tuổi (13 khối)",
+      "checks": [
+        { "op": "eq", "for": { "b": [3, 10, 17, 24, 31, 38, 45, 52, 59, 66, 73, 80, 87], "a": [0, 3] }, "lhs": ["b+a"], "rhs": ["b+a+1", "b+a+2"] },
+        { "op": "eq", "for": { "b": [3, 10, 17, 24, 31, 38, 45, 52, 59, 66, 73, 80, 87] }, "lhs": ["b+6"], "rhs": ["b", "b+3"] } ] },
+    { "code": "B4-02", "level": "L", "kind": "cells", "sheet": "Bảng 4", "title": "Cuối kỳ = đầu kỳ + bắt đầu lần đầu + điều trị lại + chuyển đến - chuyển đi - bỏ trị - tử vong (cột Tổng)",
+      "checks": [ { "op": "eq", "lhs": ["65"], "rhs": ["9", "23", "30", "37", "-44", "-51", "-58"] } ] },
+    { "code": "B4-04", "level": "L", "kind": "cells", "sheet": "Bảng 4", "title": "Tải lượng dưới 1.000 cp/ml <= có kết quả xét nghiệm (mốc 6 tháng, hằng năm)",
+      "checks": [
+        { "op": "le", "for": { "i": [0, 1, 2, 3, 4, 5, 6] }, "lhs": ["73+i"], "rhs": ["66+i"] },
+        { "op": "le", "for": { "i": [0, 1, 2, 3, 4, 5, 6] }, "lhs": ["87+i"], "rhs": ["80+i"] } ] },
+    { "code": "B4-06", "level": "L", "kind": "cells", "sheet": "Bảng 4", "title": "Xét nghiệm tải lượng hằng năm <= đầu kỳ + mới + điều trị lại + chuyển đến",
+      "checks": [ { "op": "le", "lhs": ["86"], "rhs": ["9", "23", "30", "37"] } ] },
+
+    { "code": "B5-01", "level": "L", "kind": "cells", "sheet": "Bảng 5", "title": "Tổng = Nam + Nữ; Tổng = dưới 15 + từ 15 tuổi (7 khối)",
+      "checks": [
+        { "op": "eq", "for": { "b": [3, 10, 17, 24, 31, 38, 45], "a": [0, 3] }, "lhs": ["b+a"], "rhs": ["b+a+1", "b+a+2"] },
+        { "op": "eq", "for": { "b": [3, 10, 17, 24, 31, 38, 45] }, "lhs": ["b+6"], "rhs": ["b", "b+3"] } ] },
+
+    { "code": "B6-01", "level": "L", "kind": "cells", "sheet": "Bảng 6", "title": "PNMT điều trị ARV = trước khi có thai + trong thai kỳ + khi chuyển dạ, đẻ",
+      "checks": [ { "op": "eq", "lhs": ["3"], "rhs": ["4", "5", "6"] } ] },
+
+    { "code": "B7-01", "level": "L", "kind": "cells", "sheet": "Bảng 7", "title": "Tổng = âm tính + dương tính + không xác định (3 khối)",
+      "checks": [ { "op": "eq", "for": { "b": [3, 7, 11] }, "lhs": ["b"], "rhs": ["b+1", "b+2", "b+3"] } ] },
+    { "code": "B7-02", "level": "L", "kind": "cells", "sheet": "Bảng 7", "title": "PCR lần 1 = dưới 2 tháng + từ 2 đến 18 tháng",
+      "checks": [ { "op": "eq", "for": { "c": [0, 1, 2, 3] }, "lhs": ["3+c"], "rhs": ["7+c", "11+c"] } ] },
+
+    { "code": "B8-01", "level": "L", "kind": "cells", "sheet": "Bảng 8", "title": "Tổng = NCMT + MSM + PNBD + TG + Khác (3 khối)",
+      "checks": [ { "op": "eq", "for": { "b": [3, 9, 15] }, "lhs": ["b"], "rhs": ["b+1", "b+2", "b+3", "b+4", "b+5"] } ] },
+    { "code": "B8-02", "level": "L", "kind": "cells", "sheet": "Bảng 8", "title": "Mới <= ít nhất 1 lần; đang điều trị <= ít nhất 1 lần",
+      "checks": [
+        { "op": "le", "for": { "g": [0, 1, 2, 3, 4, 5] }, "lhs": ["3+g"], "rhs": ["9+g"] },
+        { "op": "le", "for": { "g": [0, 1, 2, 3, 4, 5] }, "lhs": ["15+g"], "rhs": ["9+g"] } ] }
+  ]
+}
