@@ -18,11 +18,39 @@ public sealed record Tt05FacilityMerge(string Province, string OldName, string N
 /// </summary>
 public static class Tt05Units
 {
-    private static readonly Lazy<HashSet<string>> ProvinceKeys = new(() =>
-        AreaCatalog.Default.Provinces.Select(p => TextNormalizer.ProvinceKey(p.Name)).ToHashSet(StringComparer.Ordinal));
+    /// <summary>Khóa tên tỉnh (bỏ dấu, tiền tố, dấu câu) → tỉnh hiện nay. Gồm 34 tỉnh sau sáp nhập 2025 và 63 tỉnh trước đó.</summary>
+    private static readonly Lazy<Dictionary<string, CatalogProvince>> ProvinceKeys = new(() =>
+    {
+        var catalog = AreaCatalog.Default;
+        var keys = new Dictionary<string, CatalogProvince>(StringComparer.Ordinal);
+        foreach (var (name, code) in catalog.FormerProvinces)
+        {
+            keys.TryAdd(TextNormalizer.HeaderKey(name), catalog.FindProvince(code)!);
+        }
 
-    /// <summary>Tên đơn vị là tên một tỉnh (sau sáp nhập 2025).</summary>
-    public static bool IsProvince(string name) => ProvinceKeys.Value.Contains(TextNormalizer.ProvinceKey(name));
+        // Tên cũ đầy đủ mà danh mục khu vực ghi gọn.
+        if (catalog.FormerProvinces.TryGetValue("Huế", out var hue))
+        {
+            keys.TryAdd(TextNormalizer.HeaderKey("Thừa Thiên Huế"), catalog.FindProvince(hue)!);
+        }
+
+        foreach (var p in catalog.Provinces)
+        {
+            keys[TextNormalizer.HeaderKey(p.Name)] = p;
+        }
+
+        return keys;
+    });
+
+    /// <summary>Tên đơn vị là tên một tỉnh, hiện nay hoặc trước sáp nhập 2025 (tệp TT05 cũ ghi tên tỉnh cũ).</summary>
+    public static bool IsProvince(string name) => ProvinceKeys.Value.ContainsKey(TextNormalizer.HeaderKey(name));
+
+    /// <summary>Tỉnh hiện nay của một tên tỉnh (cũ hoặc mới); không phải tên tỉnh thì null. Dùng để gộp theo khu vực sau sáp nhập.</summary>
+    public static CatalogProvince? CurrentProvince(string name) => ProvinceKeys.Value.GetValueOrDefault(TextNormalizer.HeaderKey(name));
+
+    /// <summary>Tên là tên tỉnh trước sáp nhập 2025, không còn là tên tỉnh hiện nay.</summary>
+    public static bool IsFormerProvince(string name) =>
+        CurrentProvince(name) is { } p && TextNormalizer.HeaderKey(p.Name) != TextNormalizer.HeaderKey(name);
 
     /// <summary>
     /// Chia các dòng của một khối kỳ theo tỉnh. Khối không có dòng nào là tên tỉnh (tệp của một đơn vị lạ) thì mỗi dòng là một

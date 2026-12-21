@@ -37,7 +37,7 @@ internal static class Tt05Fixture
         {
             if (!Cache.TryGetValue(file, out var wb))
             {
-                wb = Tt05Parser.Parse(SpreadsheetImport.ReadWorkbook(Bytes(file)));
+                wb = Tt05Parser.Parse(SpreadsheetImport.ReadWorkbook(Bytes(file)), Path.GetFileName(file));
                 Cache[file] = wb;
             }
 

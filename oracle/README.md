@@ -440,14 +440,20 @@ bằng tổng các cơ sở, nên tệp tỉnh và tệp TW khớp nhau.
 | `tinh-<mã>-lietke.xlsx` | Dòng tỉnh và cơ sở. Có hai cơ sở trùng tên (S-03); dòng nhãn kỳ cộng cả tỉnh lẫn cơ sở (S-04); hai cơ sở tên cũ trùng số với tên mới ở Q1 (S-05, S-08); một cơ sở trống toàn dòng ở Q3 (S-07) |
 | `vien-gia.xlsx`, `tw.xlsx` | 8 tỉnh; 34 tỉnh (Q3, Q1, Q2) |
 | `doi-cot.xlsx` | Bảng 1 đổi chỗ hai cột (cả tiêu đề và số): đọc theo tiêu đề thì không có phát hiện nào |
-| `loi/<mã>.xlsx` | Mỗi tệp cài một lỗi vào bản sao tệp tỉnh, giữ đúng mọi quy tắc khác: S-01 (thiếu biểu, sửa chữ tiêu đề), S-02, S-06, B1-01, B2-01…06, B3-01…05, B4-01, B4-02, B4-04, B4-06, B5-01, B6-01, B7-01, B7-02, B8-01, B8-02, C-01 (so với `tw.xlsx`) |
+| `vien-tinh-cu.xlsx` | Tệp Viện trước sáp nhập 2025: dòng đầu là tỉnh còn giữ tên, các dòng sau là tên tỉnh cũ, viết theo nhiều cách ("Thừa Thiên Huế", "Hoà Bình", "Đăk Nông"). Tỉnh cũ phải được nhận là tỉnh, không phải cơ sở: không có phát hiện nào (G04b) |
+| `tieu-de-ngan.xlsx` | Bảng 3 có tiêu đề đến dòng 7, số liệu bắt đầu từ dòng 8 (gặp ở tệp thật). Phải đọc đủ cột, không có phát hiện nào (G04b) |
+| `khong-nhan_q2.26.xlsx` | Một quý, không có nhãn kỳ (NT-05). Kỳ lấy từ tên tệp, có phát hiện S-09 (mức thông tin) (G04b) |
+| `loi/<mã>.xlsx` | Mỗi tệp cài một lỗi vào bản sao tệp tỉnh, giữ đúng mọi quy tắc khác: S-01 (thiếu biểu, sửa chữ tiêu đề), S-02 (nhãn sai mẫu; không có nhãn và tên tệp không có quý), S-06, B1-01, B2-01…06, B3-01…05, B4-01, B4-02, B4-04, B4-06, B5-01, B6-01, B7-01, B7-02, B8-01, B8-02, C-01 (so với `tw.xlsx`) |
 | `manifest.json` | Với mỗi tệp: loại (`tinh`, `lietke`, `vien`, `tw`), đơn vị, kỳ, và phát hiện mong đợi (quy tắc, biểu, kỳ, đơn vị, ô) |
 | `parsed.json` | Kết quả bộ đọc tham chiếu JS cho các tệp không cài lỗi (ngoài thư mục `loi/`). `Tt05ReaderTests` dùng kết quả này để so từng ô trong C# |
 
 Với mỗi tệp lỗi, `manifest.json` ghi chính xác những ô phải báo. `Tt05CheckTests` so cả mã quy tắc và địa chỉ ô.
 
 `lib/tt05-check.cjs` là bộ kiểm tra tham chiếu. Nó đọc tệp theo đường dẫn tiêu đề, không theo vị trí cột, và chạy các quy
-tắc trên. Ô trống không được coi là 0: phép so nào có ô trống thì bỏ qua.
+tắc trên. Ô trống không được coi là 0: phép so nào có ô trống thì bỏ qua. Tiêu đề lấy từ dòng 3 đến trước dòng số liệu đầu
+tiên (dòng đầu tiên từ dòng 4 có số ở cột A hoặc cột số liệu; không có thì dòng 9). Dòng có cột A, B trống mà có số là dòng
+nhãn kỳ của tệp không có nhãn. Khi biểu có đúng một khối không nhãn và tên tệp có quý ("q2.26", "QuyII.2026", "Quý 1_2023")
+thì kỳ lấy từ tên tệp. Bộ C# (`Tt05Parser`, `Tt05Period.FromFileName`) làm đúng như vậy.
 
 Script đọc lại mọi tệp vừa ghi. Nếu phát hiện khác `manifest.json` thì script dừng với mã lỗi 1. Cùng seed cho cùng byte
 (ZIP không nén).

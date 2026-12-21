@@ -317,12 +317,13 @@ function buildWorkbook(blocks, opts = {}) {
       const ref = opts.headerEdit.cell;
       ws[ref] = { t: "s", v: opts.headerEdit.text };
     }
-    let row = 9;
+    // shortHeader: biểu có tiêu đề đến dòng 7, số liệu từ dòng 8 (gặp ở tệp thật). noLabel: tệp không có nhãn kỳ (NT-05).
+    let row = opts.shortHeader === spec.name ? 8 : 9;
     let stt = 0;
     for (const block of blocks) {
       const first = row + 1;
       const last = row + block.rows.length;
-      ws[`B${row}`] = { t: "s", v: block.label };
+      ws[`B${row}`] = { t: "s", v: opts.noLabel ? "" : block.label };
       for (let c = 3; c <= spec.cols; c++) {
         let sum = 0;
         for (const u of block.rows) {
@@ -389,6 +390,7 @@ function defects(p, order) {
   add("S-02", "Nhãn kỳ không hợp lệ", (v, blocks) => (blocks[0].label = `Quý 5 - Năm ${YEAR}`), [
     { sheet: "*", period: `Quý 5 - Năm ${YEAR}`, unit: null },
   ]);
+  add("S-02", "Không có nhãn kỳ, tên tệp không có quý", () => {}, [{ sheet: "*", period: "", unit: null }], { noLabel: true });
   add("S-06", "Số âm, số lẻ và chữ trong ô số (Bảng 9)", (v) => {
     v["Bảng 9"][3] = -3;
     v["Bảng 9"][4] = 12.5;
@@ -524,6 +526,26 @@ function main() {
   swapColumns(swapWb.Sheets["Bảng 1"], "C", "D");
   writeWorkbook(swapWb, swapFile);
   record(swapFile, "tinh", { units: [P.name], periods: order.map(label), note: "Bảng 1: đổi chỗ cột C và D" }, []);
+
+  // Tệp tuyến Viện trước sáp nhập 2025: dòng đầu là tỉnh vẫn giữ tên, các dòng sau là tên tỉnh cũ (cách viết khác nhau).
+  // Tỉnh cũ phải được nhận là tỉnh, không phải cơ sở của dòng trước (không có S-08).
+  const formerNames = ["Tỉnh Lâm Đồng", "Tỉnh Bình Phước", "Tỉnh Bà Rịa - Vũng Tàu", "Tỉnh Thừa Thiên Huế", "Tỉnh Hoà Bình", "Tỉnh Đăk Nông", "Tỉnh Long An"];
+  const former = formerNames.map((name, i) => ({ name, model: all[(i * 5 + 2) % all.length].model }));
+  const formerFile = path.join(args.out, "vien-tinh-cu.xlsx");
+  writeWorkbook(buildWorkbook(order.map((q) => ({ label: label(q), rows: former.map((p) => ({ name: p.name, values: clone(p.model[q]) })) }))), formerFile);
+  record(formerFile, "vien", { units: formerNames, periods: order.map(label), note: "tên tỉnh trước sáp nhập 2025" }, []);
+
+  // Tệp có Bảng 3 tiêu đề đến dòng 7, số liệu từ dòng 8: vẫn đọc đủ cột, không có phát hiện.
+  const shortFile = path.join(args.out, "tieu-de-ngan.xlsx");
+  writeWorkbook(buildWorkbook(provinceBlocks(P, order), { shortHeader: "Bảng 3" }), shortFile);
+  record(shortFile, "tinh", { units: [P.name], periods: order.map(label), note: "Bảng 3: số liệu từ dòng 8" }, []);
+
+  // Tệp một quý không có nhãn kỳ, tên tệp có quý: kỳ lấy từ tên tệp (S-09, mức thông tin).
+  const noLabelFile = path.join(args.out, `khong-nhan_q2.${String(YEAR).slice(2)}.xlsx`);
+  writeWorkbook(buildWorkbook(provinceBlocks(P, [2]), { noLabel: true }), noLabelFile);
+  record(noLabelFile, "tinh", { units: [P.name], periods: [label(2)], note: "không có nhãn kỳ, kỳ lấy từ tên tệp" }, [
+    { rule: "S-09", sheet: "*", period: label(2), unit: null },
+  ]);
 
   // Tệp tỉnh khác số với tệp TW (C-01): sửa đồng đều để mọi quy tắc trong tệp vẫn đúng.
   const c01 = provinceBlocks(P, order);

@@ -264,5 +264,66 @@ public sealed class Tt05ReaderTests
     {
         var entry = Tt05Fixture.Files.First(f => f.GetProperty("kind").GetString() == "lietke");
         return (entry.GetProperty("file").GetString()!, entry);
+    }    [Fact]
+    public void FormerProvinceNamesAreProvincesOfTheMergedProvince()
+    {
+        Assert.Equal(63, Head.Engine.Geo.AreaCatalog.Default.FormerProvinces.Count);
+        foreach (var name in new[] { "Tỉnh Thừa Thiên Huế", "Tỉnh Hoà Bình", "Tỉnh Hòa Bình", "Tỉnh Bà Rịa Vũng Tàu", "Tỉnh Đắk Nông", "Thành phố Cần Thơ" })
+        {
+            Assert.True(Tt05Units.IsProvince(name), name);
+        }
+
+        Assert.Equal("Tỉnh Tây Ninh", Tt05Units.CurrentProvince("Tỉnh Long An")!.Name);
+        Assert.Equal("Tỉnh Đồng Nai", Tt05Units.CurrentProvince("Tỉnh Bình Phước")!.Name);
+        Assert.True(Tt05Units.IsFormerProvince("Tỉnh Long An"));
+        Assert.False(Tt05Units.IsFormerProvince("Tỉnh Lâm Đồng"));
+        Assert.False(Tt05Units.IsProvince("TTYT KV Giả 01"));
+        Assert.False(Tt05Units.IsProvince("6"));
+
+        // Tệp Viện cũ: dòng đầu là tỉnh còn tên, các dòng sau là tỉnh cũ; không dòng nào bị coi là cơ sở.
+        var wb = Tt05Fixture.Read("vien-tinh-cu.xlsx");
+        Assert.False(Tt05Units.HasFacilities(wb));
+        Assert.Empty(Tt05Checker.Check(wb));
     }
+
+    [Theory]
+    [InlineData("BaoCaoBieuQuy_q1.24.xlsx", 2024, 1)]
+    [InlineData("BaoCaoBieuQuy_pmmoi_q4.25.xlsx", 2025, 4)]
+    [InlineData("BaoCaoBieuQuyII.2026.xlsx", 2026, 2)]
+    [InlineData("BaoCaoBieuQuyIII.2026.xlsx", 2026, 3)]
+    [InlineData("BaoCaoQuyI.2023_pmmoi.xlsx", 2023, 1)]
+    [InlineData("Quy 1_2023.xls", 2023, 1)]
+    [InlineData("Quý IV năm 2024.xlsx", 2024, 4)]
+    [InlineData("khong-nhan_q2.26.xlsx", 2026, 2)]
+    public void PeriodIsReadFromFileName(string name, int year, int quarter) =>
+        Assert.Equal(new Tt05Period(year, quarter), Tt05Period.FromFileName(name));
+
+    [Theory]
+    [InlineData("BaoCaoBieu1Nam.xlsx")]
+    [InlineData("BaoCaoBieuQuy_I IV 2023_pm moi.xlsx")]
+    [InlineData("xuat theo bieu_tinh.xlsx")]
+    [InlineData("S-02-2.xlsx")]
+    [InlineData(null)]
+    public void FileNameWithoutOneQuarterGivesNoPeriod(string? name) => Assert.Null(Tt05Period.FromFileName(name));
+
+    [Fact]
+    public void ShortHeaderAndMissingLabelAreRead()
+    {
+        var shortHeader = Tt05Fixture.Read("tieu-de-ngan.xlsx");
+        Assert.Equal(Tt05SheetStatus.Ok, shortHeader.Sheet("Bảng 3")!.Status);
+        Assert.Equal(9, shortHeader.Sheet("Bảng 3")!.Blocks[0].Rows[0].Row);
+        Assert.Empty(Tt05Checker.Check(shortHeader));
+
+        var noLabel = Tt05Fixture.Read("khong-nhan_q2.26.xlsx");
+        Assert.All(noLabel.Sheets, s => Assert.True(s.Blocks.Single().LabelFromFileName));
+        Assert.Equal(["Quý 2 - Năm 2026"], noLabel.Labels());
+
+        // Cùng tệp, không biết tên tệp: khối vẫn đọc được, nhãn trống (S-02).
+        var raw = SpreadsheetImport.ReadWorkbook(Tt05Fixture.Bytes("khong-nhan_q2.26.xlsx"));
+        var unnamed = Tt05Parser.Parse(raw);
+        Assert.All(unnamed.Sheets, s => Assert.Equal("", s.Blocks.Single().Label));
+        Assert.Contains(Tt05Checker.Check(unnamed), f => f.Code == "S-02" && f.Period == "");
+    }
+
+
 }

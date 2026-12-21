@@ -10,11 +10,25 @@ const { XLSX } = require("./read-table.cjs");
 const LAYOUT = require("./tt05-layout.json");
 
 const PERIOD = /^Quý ([1-4]) - Năm (\d{4})$/;
-const HEADER_ROWS = [3, 4, 5, 6, 7, 8];
+const FIRST_HEADER_ROW = 3;
+const LAST_HEADER_ROW = 8;
 const FIRST_DATA_ROW = 9;
 
-// Đường dẫn tiêu đề của từng cột: chữ ở dòng 3–8, ô gộp lấy chữ của ô góc trên trái, bỏ lặp liền kề.
-function headerPaths(cols, textAt, merges) {
+// Kỳ đọc từ tên tệp, cho tệp xuất không có nhãn kỳ (NT-05): "q1.24", "QuyII.2026", "Quý 1_2023". Không nhận ra thì null.
+const FILE_PERIOD = /(?:quý|quy|q)[\s._-]*(iv|i{1,3}|[1-4])(?![a-z0-9])[\s._-]*(?:năm|nam)?[\s._-]*(\d{4}|\d{2})(?!\d)/i;
+function periodFromFileName(file) {
+  const stem = require("node:path").basename(file).replace(/\.[^.]*$/, "").normalize("NFC");
+  const m = FILE_PERIOD.exec(stem);
+  if (!m) return null;
+  const q = { i: 1, 1: 1, ii: 2, 2: 2, iii: 3, 3: 3 }[m[1].toLowerCase()] || 4;
+  const y = Number(m[2]);
+  return `Quý ${q} - Năm ${y < 100 ? 2000 + y : y}`;
+}
+
+// Đường dẫn tiêu đề của từng cột: chữ ở dòng 3 đến lastRow (thường 8), ô gộp lấy chữ của ô góc trên trái, bỏ lặp liền kề.
+function headerPaths(cols, textAt, merges, lastRow = LAST_HEADER_ROW) {
+  const HEADER_ROWS = [];
+  for (let r = FIRST_HEADER_ROW; r <= lastRow; r++) HEADER_ROWS.push(r);
   const grid = new Map();
   // Chữ tiêu đề so sau khi gom khoảng trắng: tệp HIV-INFO có "NCMT\t" ở Bảng 8.
   const norm = (t) => (t ? String(t).replace(/\s+/g, " ").trim() : null);
@@ -70,7 +84,19 @@ function readWorkbook(file) {
       const v = cellValue(ws[XLSX.utils.encode_cell({ r: r - 1, c: c - 1 })]);
       return v === null ? null : String(v);
     };
-    const paths = headerPaths(cols, textAt, ws["!merges"] || []);
+    const hasNumber = (r) => {
+      for (let c = 3; c <= cols; c++) if (num(cellValue(ws[XLSX.utils.encode_cell({ r: r - 1, c: c - 1 })]))) return true;
+      return false;
+    };
+    // Dòng số liệu đầu tiên: dòng đầu tiên từ dòng 4 có số ở cột A hoặc ở cột số liệu (có tệp chỉ có tiêu đề đến dòng 7).
+    let firstData = FIRST_DATA_ROW;
+    for (let r = FIRST_HEADER_ROW + 1; r < FIRST_DATA_ROW && r <= range.e.r + 1; r++) {
+      if (num(cellValue(ws[`A${r}`])) || hasNumber(r)) {
+        firstData = r;
+        break;
+      }
+    }
+    const paths = headerPaths(cols, textAt, ws["!merges"] || [], Math.min(firstData - 1, LAST_HEADER_ROW));
     const fileCol = [];
     const used = new Set();
     const mismatch = [];
@@ -86,14 +112,20 @@ function readWorkbook(file) {
       continue;
     }
     const blocks = [];
-    for (let r = FIRST_DATA_ROW; r <= range.e.r + 1; r++) {
+    for (let r = firstData; r <= range.e.r + 1; r++) {
       const a = cellValue(ws[`A${r}`]);
       const b = cellValue(ws[`B${r}`]);
-      if (a === null && b === null) continue;
+      // Dòng nhãn kỳ của tệp không có nhãn (NT-05): cột A, B trống nhưng có số tổng.
+      if (a === null && b === null && !hasNumber(r)) continue;
       const values = [];
       for (let c = 3; c <= spec.cols; c++) values[c] = cellValue(ws[XLSX.utils.encode_cell({ r: r - 1, c: fileCol[c] - 1 })]);
-      if (a === null) blocks.push({ label: String(b), row: r, header: values, rows: [] });
+      if (a === null) blocks.push({ label: b === null ? "" : String(b), row: r, header: values, rows: [] });
       else if (blocks.length) blocks[blocks.length - 1].rows.push({ name: String(b), row: r, values });
+    }
+    // Chỉ lấy kỳ từ tên tệp khi biểu có đúng một khối không nhãn.
+    const fallback = periodFromFileName(file);
+    if (fallback && blocks.filter((x) => x.label === "").length === 1) {
+      for (const x of blocks) if (x.label === "") Object.assign(x, { label: fallback, fromFileName: true });
     }
     out.sheets[spec.name] = { blocks, fileCol };
   }
@@ -212,6 +244,7 @@ function checkFile(wb, kind) {
     }
     for (const block of sheet.blocks) {
       if (!PERIOD.test(block.label)) out.add("S-02", "*", block.label, null);
+      if (block.fromFileName) out.add("S-09", "*", block.label, null);
       const period = block.label;
       for (const u of block.rows) {
         for (let c = 3; c <= spec.cols; c++) {

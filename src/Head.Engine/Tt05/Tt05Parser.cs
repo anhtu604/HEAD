@@ -9,16 +9,22 @@ public sealed class Tt05ParseException(string message) : Exception(message);
 /// <summary>
 /// Đọc tệp "Xuất theo biểu" của HIV-INFO (TT05) từ bảng tính đã đọc thô (<see cref="RawWorkbook"/>). Mỗi biểu được tìm theo tên
 /// sheet; cột số liệu được nhận theo đường dẫn tiêu đề của <see cref="Tt05Catalog"/>. Biểu thiếu cột của mẫu thì không đọc
-/// (S-01). Từ dòng 9: dòng có cột A trống và cột B có chữ là dòng nhãn kỳ, dòng có cột A là dòng đơn vị. Ô trống (kể cả chuỗi
-/// rỗng mà HIV-INFO ghi) là null, không phải 0. Giá trị lưu sẵn của dòng nhãn kỳ (công thức SUM) không dùng làm số tổng.
+/// (S-01). Tiêu đề từ dòng 3 đến trước dòng số liệu đầu tiên (thường là dòng 8; có tệp chỉ đến dòng 7): dòng số liệu đầu tiên là
+/// dòng có số ở cột A hoặc ở một cột số liệu. Từ đó: dòng có cột A trống là dòng nhãn kỳ (cột B là nhãn; tệp không có nhãn thì
+/// cột B trống nhưng vẫn có số tổng), dòng có cột A là dòng đơn vị. Ô trống (kể cả chuỗi rỗng hay chỉ có khoảng trắng) là null,
+/// không phải 0. Giá trị lưu sẵn của dòng nhãn kỳ (công thức SUM) không dùng làm số tổng.
 /// </summary>
 public static class Tt05Parser
 {
     public static Tt05Workbook Parse(RawWorkbook workbook) => Parse(workbook, Tt05Catalog.Default);
 
-    public static Tt05Workbook Parse(RawWorkbook workbook, Tt05Catalog catalog)
+    /// <summary>Đọc tệp; <paramref name="fileName"/> dùng để lấy kỳ cho khối không có nhãn kỳ (NT-05).</summary>
+    public static Tt05Workbook Parse(RawWorkbook workbook, string? fileName) => Parse(workbook, Tt05Catalog.Default, fileName);
+
+    public static Tt05Workbook Parse(RawWorkbook workbook, Tt05Catalog catalog, string? fileName = null)
     {
-        var sheets = catalog.Sheets.Select(spec => ParseSheet(workbook.Sheet(spec.Name), spec)).ToList();
+        var fallback = Tt05Period.FromFileName(fileName)?.Label;
+        var sheets = catalog.Sheets.Select(spec => ParseSheet(workbook.Sheet(spec.Name), spec, fallback)).ToList();
         if (sheets.All(s => s.Status != Tt05SheetStatus.Ok))
         {
             throw new Tt05ParseException(
@@ -28,7 +34,7 @@ public static class Tt05Parser
         return new Tt05Workbook(sheets);
     }
 
-    private static Tt05Sheet ParseSheet(RawSheet? raw, Tt05SheetSpec spec)
+    private static Tt05Sheet ParseSheet(RawSheet? raw, Tt05SheetSpec spec, string? fallbackLabel)
     {
         if (raw?.Range is not { } range)
         {
@@ -37,7 +43,8 @@ public static class Tt05Parser
 
         var cols = range.EndCol + 1;
         var merges = raw.Merges.Select(m => (m.StartRow + 1, m.StartCol + 1, m.EndRow + 1, m.EndCol + 1));
-        var paths = Tt05Catalog.HeaderPaths(cols, (r, c) => TextOf(raw.Cell(r - 1, c - 1)), merges);
+        var firstData = FirstDataRow(raw, range);
+        var paths = Tt05Catalog.HeaderPaths(cols, (r, c) => TextOf(raw.Cell(r - 1, c - 1)), merges, Math.Min(firstData - 1, Tt05Catalog.LastHeaderRow));
 
         // Cột mẫu → cột tệp: cột đầu tiên chưa dùng có cùng đường dẫn tiêu đề.
         var fileCol = new int[spec.Cols + 1];
@@ -74,12 +81,12 @@ public static class Tt05Parser
         var blocks = new List<Tt05Block>();
         List<Tt05Row>? rows = null;
         (string Label, int Row, double?[] Header)? open = null;
-        for (var r = Tt05Catalog.FirstDataRow - 1; r <= range.EndRow; r++)
+        for (var r = firstData - 1; r <= range.EndRow; r++)
         {
             var a = raw.Cell(r, 0);
             var b = raw.Cell(r, 1);
             var aBlank = IsBlank(a);
-            if (aBlank && IsBlank(b))
+            if (aBlank && IsBlank(b) && !HasNumber(raw, r, range.EndCol))
             {
                 continue;
             }
@@ -125,6 +132,13 @@ public static class Tt05Parser
         }
 
         Close();
+
+        // Tệp không có nhãn kỳ: chỉ lấy kỳ từ tên tệp khi biểu có đúng một khối không nhãn.
+        if (fallbackLabel is not null && blocks.Count(x => x.Label.Length == 0) == 1)
+        {
+            blocks = blocks.Select(x => x.Label.Length == 0 ? x with { Label = fallbackLabel, LabelFromFileName = true } : x).ToList();
+        }
+
         return new Tt05Sheet(spec.Name, Tt05SheetStatus.Ok, [], fileCol, blocks);
 
         void Close()
@@ -134,6 +148,35 @@ public static class Tt05Parser
                 blocks.Add(new Tt05Block(o.Label, o.Row, o.Header, rows));
             }
         }
+    }
+
+    /// <summary>
+    /// Dòng số liệu đầu tiên (từ 1): dòng đầu tiên sau dòng 3 có số ở cột A hoặc ở cột thứ 3 trở đi. Không có thì dòng 9 như mẫu.
+    /// </summary>
+    private static int FirstDataRow(RawSheet raw, SheetRange range)
+    {
+        for (var r = Tt05Catalog.FirstHeaderRow; r <= Math.Min(range.EndRow, Tt05Catalog.FirstDataRow - 1); r++)
+        {
+            if (raw.Cell(r, 0) is double || HasNumber(raw, r, range.EndCol))
+            {
+                return r + 1;
+            }
+        }
+
+        return Tt05Catalog.FirstDataRow;
+    }
+
+    private static bool HasNumber(RawSheet raw, int r, int endCol)
+    {
+        for (var c = Tt05Catalog.FirstValueCol - 1; c <= endCol; c++)
+        {
+            if (raw.Cell(r, c) is double)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsBlank(object? v) => v is null || (v is string s && s.Trim().Length == 0);

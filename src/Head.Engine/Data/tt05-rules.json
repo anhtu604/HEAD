@@ -9,13 +9,14 @@
   ],
   "rules": [
     { "code": "S-01", "level": "L", "kind": "builtin", "title": "Biểu thiếu hoặc tiêu đề cột khác mẫu (biểu không được kiểm)" },
-    { "code": "S-02", "level": "L", "kind": "builtin", "title": "Nhãn kỳ không đúng mẫu \"Quý x - Năm yyyy\"" },
+    { "code": "S-02", "level": "L", "kind": "builtin", "title": "Thiếu nhãn kỳ hoặc nhãn không đúng mẫu \"Quý x - Năm yyyy\"" },
     { "code": "S-03", "level": "R", "kind": "builtin", "title": "Hai đơn vị trùng tên trong cùng kỳ" },
     { "code": "S-04", "level": "T", "kind": "builtin", "title": "Dòng tổng có sẵn trong tệp khác tổng các đơn vị (HEAD bỏ dòng tổng, tự cộng)" },
     { "code": "S-05", "level": "R", "kind": "builtin", "title": "Hai cơ sở có số liệu giống hệt nhau trong cùng kỳ (gợi ý ghép tên cũ, tên mới)" },
     { "code": "S-06", "level": "L", "kind": "builtin", "title": "Giá trị không phải số nguyên không âm" },
     { "code": "S-07", "level": "R", "kind": "builtin", "title": "Đơn vị có số liệu kỳ trước nhưng kỳ này trống toàn bộ" },
     { "code": "S-08", "level": "L", "kind": "builtin", "title": "Số của tỉnh khác tổng các cơ sở" },
+    { "code": "S-09", "level": "T", "kind": "builtin", "title": "Tệp không có nhãn kỳ: kỳ lấy từ tên tệp, cần kiểm lại" },
     { "code": "C-01", "level": "L", "kind": "builtin", "title": "Cùng đơn vị, cùng kỳ mà hai tệp khác số" },
 
     { "code": "B1-01", "level": "L", "kind": "cells", "sheet": "Bảng 1", "title": "Cột Tổng = tổng 6 nhóm đối tượng (từng loại dịch vụ)",

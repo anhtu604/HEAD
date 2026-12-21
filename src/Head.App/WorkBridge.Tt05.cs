@@ -34,7 +34,7 @@ internal sealed partial class WorkBridge
             {
                 try
                 {
-                    var parsed = Tt05Parser.Parse(workbook);
+                    var parsed = Tt05Parser.Parse(workbook, name);
                     return (size, hash, exportDate) => Tt05Documents(parsed, name, size, hash, exportDate);
                 }
                 catch (Tt05ParseException ex)

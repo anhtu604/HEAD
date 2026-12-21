@@ -19,9 +19,10 @@ public sealed class AreaCatalog
 
     private readonly Dictionary<string, CatalogProvince> byCode;
 
-    private AreaCatalog(IReadOnlyList<CatalogProvince> provinces)
+    private AreaCatalog(IReadOnlyList<CatalogProvince> provinces, IReadOnlyDictionary<string, string> formerProvinces)
     {
         Provinces = provinces;
+        FormerProvinces = formerProvinces;
         byCode = provinces.ToDictionary(p => p.Code, StringComparer.Ordinal);
     }
 
@@ -30,6 +31,12 @@ public sealed class AreaCatalog
 
     /// <summary>Các tỉnh, thành phố sắp theo tên riêng.</summary>
     public IReadOnlyList<CatalogProvince> Provinces { get; }
+
+    /// <summary>
+    /// 63 tỉnh, thành phố trước sáp nhập 2025 (cột khu vực "KV …" của danh mục, bỏ tiền tố "KV ") → mã tỉnh hiện nay. Mỗi tỉnh cũ
+    /// thuộc trọn một tỉnh mới. Dùng cho tệp báo cáo cũ ghi tên tỉnh cũ (TT05 trước 2025).
+    /// </summary>
+    public IReadOnlyDictionary<string, string> FormerProvinces { get; }
 
     public CatalogProvince? FindProvince(string? code) => code is null ? null : byCode.GetValueOrDefault(code);
 
@@ -42,6 +49,7 @@ public sealed class AreaCatalog
         using var doc = JsonDocument.Parse(json);
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         var communes = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        var former = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var row in doc.RootElement.EnumerateArray())
         {
             var province = Str(row, 0);
@@ -54,6 +62,11 @@ public sealed class AreaCatalog
             }
 
             names.TryAdd(provinceCode, province);
+            if (Str(row, 2) is { Length: > 3 } region && region.StartsWith("KV ", StringComparison.Ordinal))
+            {
+                former.TryAdd(region[3..], provinceCode);
+            }
+
             if (!communes.TryGetValue(provinceCode, out var list))
             {
                 communes[provinceCode] = list = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -69,7 +82,7 @@ public sealed class AreaCatalog
                 communes[p.Key].Select(c => new CatalogCommune(c.Key, c.Value)).OrderBy(c => SortName(c.Name), ViCollation.Instance).ToArray()))
             .OrderBy(p => SortName(p.Name), ViCollation.Instance)
             .ToArray();
-        return new AreaCatalog(provinces);
+        return new AreaCatalog(provinces, former);
     }
 
     private static AreaCatalog LoadDefault()

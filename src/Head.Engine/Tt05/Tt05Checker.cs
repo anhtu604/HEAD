@@ -35,6 +35,11 @@ public static class Tt05Checker
                     out_.Add("S-02", "*", block.Label, null, null);
                 }
 
+                if (block.LabelFromFileName)
+                {
+                    out_.Add("S-09", "*", block.Label, null, null);
+                }
+
                 foreach (var row in block.Rows)
                 {
                     for (var c = Tt05Catalog.FirstValueCol; c < row.Numbers.Length; c++)

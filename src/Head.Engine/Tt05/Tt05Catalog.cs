@@ -84,10 +84,11 @@ public sealed partial class Tt05Catalog
     /// Đường dẫn tiêu đề của từng cột (chỉ số = cột, từ 1): chữ ở dòng 3–8 theo thứ tự, ô gộp mang chữ của ô góc trên trái,
     /// bỏ chữ lặp liền kề, gom khoảng trắng (tệp HIV-INFO có "NCMT" kèm ký tự tab ở Bảng 8).
     /// </summary>
-    public static string[] HeaderPaths(int cols, Func<int, int, string?> textAt, IEnumerable<(int R1, int C1, int R2, int C2)> merges)
+    public static string[] HeaderPaths(
+        int cols, Func<int, int, string?> textAt, IEnumerable<(int R1, int C1, int R2, int C2)> merges, int lastRow = LastHeaderRow)
     {
         var grid = new Dictionary<(int, int), string>();
-        for (var r = FirstHeaderRow; r <= LastHeaderRow; r++)
+        for (var r = FirstHeaderRow; r <= lastRow; r++)
         {
             for (var c = 1; c <= cols; c++)
             {
@@ -105,7 +106,7 @@ public sealed partial class Tt05Catalog
                 continue;
             }
 
-            for (var r = Math.Max(r1, FirstHeaderRow); r <= Math.Min(r2, LastHeaderRow); r++)
+            for (var r = Math.Max(r1, FirstHeaderRow); r <= Math.Min(r2, lastRow); r++)
             {
                 for (var c = c1; c <= c2; c++)
                 {
@@ -118,7 +119,7 @@ public sealed partial class Tt05Catalog
         for (var c = 1; c <= cols; c++)
         {
             var parts = new List<string>();
-            for (var r = FirstHeaderRow; r <= LastHeaderRow; r++)
+            for (var r = FirstHeaderRow; r <= lastRow; r++)
             {
                 if (grid.TryGetValue((r, c), out var t) && (parts.Count == 0 || parts[^1] != t))
                 {

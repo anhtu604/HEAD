@@ -24,8 +24,35 @@ public readonly partial record struct Tt05Period(int Year, int Quarter) : ICompa
             : null;
     }
 
+    /// <summary>
+    /// Kỳ đọc từ tên tệp, cho tệp xuất không có nhãn kỳ (NT-05): "q1.24", "q4.2025", "QuyII.2026", "Quý 1_2023", "Quy IV năm 2024".
+    /// Năm hai chữ số là 20yy. Không nhận ra thì null.
+    /// </summary>
+    public static Tt05Period? FromFileName(string? fileName)
+    {
+        var stem = fileName is null ? "" : System.IO.Path.GetFileNameWithoutExtension(fileName).Normalize(System.Text.NormalizationForm.FormC);
+        var m = FileNamePattern().Match(stem);
+        if (!m.Success)
+        {
+            return null;
+        }
+
+        var q = m.Groups[1].Value.ToLowerInvariant() switch
+        {
+            "i" or "1" => 1,
+            "ii" or "2" => 2,
+            "iii" or "3" => 3,
+            _ => 4,
+        };
+        var year = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+        return new Tt05Period(year < 100 ? 2000 + year : year, q);
+    }
+
     [GeneratedRegex(@"^Quý ([1-4]) - Năm (\d{4})$", RegexOptions.CultureInvariant)]
     private static partial Regex LabelPattern();
+
+    [GeneratedRegex(@"(?:quý|quy|q)[\s._-]*(iv|i{1,3}|[1-4])(?![a-z0-9])[\s._-]*(?:năm|nam)?[\s._-]*(\d{4}|\d{2})(?!\d)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex FileNamePattern();
 }
 
 /// <summary>
@@ -49,9 +76,10 @@ public sealed record Tt05Row(string Name, int Row, double? Stt, double?[] Number
 
 /// <summary>
 /// Một khối kỳ: dòng nhãn kỳ (cột A trống, cột B là nhãn) và các dòng đơn vị bên dưới. <see cref="Header"/> là giá trị lưu sẵn
-/// của dòng nhãn (công thức SUM của HIV-INFO), chỉ để đối chiếu (S-04), không dùng làm số tổng.
+/// của dòng nhãn (công thức SUM của HIV-INFO), chỉ để đối chiếu (S-04), không dùng làm số tổng. Tệp không có nhãn kỳ (NT-05) thì
+/// <see cref="Label"/> lấy từ tên tệp khi nhận ra được (<see cref="LabelFromFileName"/>, quy tắc S-09), nếu không thì để trống (S-02).
 /// </summary>
-public sealed record Tt05Block(string Label, int Row, double?[] Header, IReadOnlyList<Tt05Row> Rows)
+public sealed record Tt05Block(string Label, int Row, double?[] Header, IReadOnlyList<Tt05Row> Rows, bool LabelFromFileName = false)
 {
     [JsonIgnore]
     public Tt05Period? Period => Tt05Period.Parse(Label);
