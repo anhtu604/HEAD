@@ -27,6 +27,7 @@ public enum Tt05Op
 
     /// <summary>Biến động của cột vế trái so với chính cột đó <see cref="Tt05Comparison.Lag"/> quý trước vượt ngưỡng.</summary>
     Change,
+    Relative,
 }
 
 /// <summary>
@@ -66,8 +67,14 @@ public sealed record Tt05Comparison(
 /// </remarks>
 public sealed record Tt05Rule(
     string Code, Tt05Level Level, string Kind, string? Sheet, string Title, bool Enabled, IReadOnlyList<Tt05Comparison> Comparisons,
-    double? Threshold = null, double MinDenominator = 0)
+    double? Threshold = null, double MinDenominator = 0, string ConditionTemplate = "", string AdviceTemplate = "")
 {
+    public string Condition => Format(ConditionTemplate);
+    public string Advice => Format(AdviceTemplate);
+    public string Limit => (Threshold * 100)?.ToString("0.####", CultureInfo.InvariantCulture) + "%";
+    private string Format(string text) => text.Replace("{threshold}", Limit, StringComparison.Ordinal)
+        .Replace("{minimum}", MinDenominator.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
     /// <summary>Ngưỡng mặc định trong bộ quy tắc, để so khi người dùng đã chỉnh.</summary>
     public double? DefaultThreshold { get; init; } = Threshold;
 
@@ -155,12 +162,14 @@ public sealed class Tt05RuleSet
                 throw new FormatException($"Quy tắc {code}: thiếu phép so.");
             }
 
-            if (comparisons.Any(c => c.Op is Tt05Op.Ratio or Tt05Op.Change) && threshold is null)
+            if (comparisons.Any(c => c.Op is Tt05Op.Ratio or Tt05Op.Change or Tt05Op.Relative) && threshold is null)
             {
                 throw new FormatException($"Quy tắc {code}: phép so tỷ lệ cần ngưỡng.");
             }
 
-            rules.Add(new Tt05Rule(code, level, kind, sheet, r.GetProperty("title").GetString()!, enabled, comparisons, threshold, minDen));
+            rules.Add(new Tt05Rule(code, level, kind, sheet, r.GetProperty("title").GetString()!, enabled, comparisons, threshold, minDen,
+                r.TryGetProperty("condition", out var condition) ? condition.GetString()! : "",
+                r.TryGetProperty("advice", out var advice) ? advice.GetString()! : ""));
         }
 
         return new Tt05RuleSet(root.GetProperty("version").GetString()!, rules);
@@ -174,6 +183,7 @@ public sealed class Tt05RuleSet
             "le" => Tt05Op.Le,
             "zero" => Tt05Op.Zero,
             "ratio" => Tt05Op.Ratio,
+            "relative" => Tt05Op.Relative,
             "change" => Tt05Op.Change,
             var other => throw new FormatException($"Quy tắc {code}: phép so lạ \"{other}\"."),
         };

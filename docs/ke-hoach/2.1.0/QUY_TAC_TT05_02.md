@@ -1,4 +1,4 @@
-# TT05 0.2 · Tra cứu 60 quy tắc và hướng dẫn góp ý
+# TT05 0.2 · Tra cứu 62 quy tắc và hướng dẫn góp ý
 
 Tìm mã trên trang **Kết quả kiểm tra**. Đọc điều kiện báo, rồi đối chiếu với ô của tệp gốc. Một dòng phát hiện có thể gộp nhiều ô cùng mã, biểu, đơn vị và kỳ.
 
@@ -18,7 +18,7 @@ Tìm mã trên trang **Kết quả kiểm tra**. Đọc điều kiện báo, r�
 
 ## Phạm vi kiểm tra
 
-Các ngưỡng dưới đây là mặc định. Khi đọc kết quả từ máy khác, xem bảng ngưỡng ở cuối trang kết quả. Phép so cần đủ ô số. Ô trống không thay cho 0. Khi đối chiếu theo quý hoặc biểu khác, HEAD tìm đúng tên đơn vị trong cùng tệp. Nếu trùng tên thì lấy dòng đầu để tra. Nếu thiếu dòng hoặc kỳ cần so thì bỏ qua phép so. Chưa có cảnh báo không có nghĩa là dữ liệu đã đủ.
+Các ngưỡng dưới đây là mặc định. Khi đọc kết quả từ máy khác, xem bảng ngưỡng ở cuối trang kết quả. Phép so cần đủ ô số. Ô trống không thay cho 0. Tra quý trước trong tệp đang kiểm trước, rồi theo thứ tự nạp mới nhất. Ghép theo cấp, tỉnh và tên. Khi tên trùng, thiếu dòng hoặc khác địa giới mà không cộng đủ tỉnh thành phần, xem lý do bỏ qua. Khối không nhận ra quý chỉ kiểm cấu trúc và lỗi logic cùng kỳ. Chưa có cảnh báo không có nghĩa là dữ liệu đã đủ.
 
 Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ước tính), B9-02 (dân số), C-02 và C-03 (HIV INFO). B4-07 tạm bỏ.
 
@@ -32,9 +32,10 @@ Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ư
 | S-04 | T | Tổng lưu ở dòng nhãn kỳ khác tổng các dòng tỉnh. | Kiểm xem công thức Excel có cộng cả tỉnh lẫn cơ sở. HEAD tự cộng các dòng tỉnh. | `tinh-01-lietke.xlsx` · Dòng tổng |
 | S-05 | R | Hai cơ sở trong tỉnh có cùng số liệu ở các biểu đối chiếu trong cùng kỳ. | Kiểm lịch sử đổi tên trước khi xác nhận ghép. | `tinh-01-lietke.xlsx` · Theo biểu hoặc kỳ |
 | S-06 | L | Ô số chứa chữ, số âm hoặc số không nguyên. | Xem kiểu ô và giá trị gốc, giữ nguyên ô trống nếu chưa báo cáo. | `S-06.xlsx` · C10, D10 |
-| S-07 | R | Đơn vị còn trong tệp nhưng trống mọi biểu sau một kỳ có số liệu. | Xem kỳ có mặt ngay trước đó trong tệp. Kiểm tra việc ngừng hoạt động. | `tinh-01-lietke.xlsx` · Theo biểu hoặc kỳ |
+| S-07 | R | Đơn vị còn trong tệp nhưng trống mọi biểu sau quý liền trước có số liệu. | Đối chiếu quý liền trước trong các tệp đang dùng. Kiểm tra việc ngừng hoạt động. | `tinh-01-lietke.xlsx` · Theo biểu hoặc kỳ |
 | S-08 | L | Số tỉnh khác tổng các cơ sở liệt kê. Bỏ qua ô tỉnh trống và không cộng ô cơ sở trống. | Kiểm tra cơ sở thiếu, trùng hoặc đổi tên. | `tinh-01-lietke.xlsx` · Dòng tỉnh |
 | S-09 | T | Không có nhãn kỳ trong biểu. HEAD đã đọc được quý từ tên tệp. | Xác nhận đúng quý và năm trước khi dùng. | `khong-nhan_q2.26.xlsx` · Theo biểu hoặc kỳ |
+| S-10 | R | Tên đơn vị trống hoặc chỉ có số. | Kiểm lại cột tên. Dòng này không được gán vào tỉnh. | `g06c/invalid.xlsx` · B11, B12 |
 
 ## Đối chiếu hai tệp
 
@@ -87,7 +88,7 @@ Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ư
 | B4-06 | L | Số có kết quả hằng năm trong quý vượt đầu kỳ + mới lần đầu + điều trị lại + chuyển đến. | Kiểm tổng của quý. Chưa kiểm riêng tổng năm. | `B4-06.xlsx` · CH10 |
 | B4-08 | R | Tổng số dưới 1.000 bản sao/ml ở hai mốc / tổng số có kết quả ở hai mốc < 90%. | Cộng mốc 6 tháng và hằng năm trước khi chia. Ít nhất 20 kết quả. | `B4-08.xlsx` · CA10 |
 | B4-09 | R | (Bỏ trị + tử vong) / đầu kỳ > 3% trong quý. | Ít nhất 20 người đầu kỳ. | `B4-09.xlsx` · AY10 |
-| B4-10 | T | Chênh lệch tuyệt đối giữa tổng chuyển đến và tổng chuyển đi / số lớn hơn > 10%. | Chỉ tuyến TW. Cộng dòng tỉnh theo quý, số lớn hơn ít nhất 30. Kiểm đủ phạm vi toàn quốc. | `B4-10.xlsx` · AK9 |
+| B4-10 | T | Chênh lệch tuyệt đối giữa tổng chuyển đến và tổng chuyển đi / số lớn hơn > 10%. | Chỉ tuyến TW. Cộng dòng tỉnh theo quý, số lớn hơn ít nhất 30. Cần đủ 34 tỉnh mới hoặc 63 tỉnh cũ. | `B4-10.xlsx` · AK9 |
 
 ## Bảng 5 · Lao và lao tiềm ẩn
 
@@ -109,7 +110,7 @@ Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ư
 | B6-02 | R | Số trẻ dự phòng ARV vượt số trẻ đẻ sống. | Có thể có trẻ sinh kỳ trước hoặc nơi khác. | `B6-02.xlsx` · H10 |
 | B6-03 | R | Số trẻ dự phòng cotrimoxazole (CTX) vượt số trẻ đẻ sống. | Kiểm nơi sinh và kỳ sinh. | `B6-03.xlsx` · I10 |
 | B6-04 | R | Số trẻ điều trị ARV khi PCR lần 1 dương tính vượt số PCR lần 1 dương tính ở Bảng 7. | Đối chiếu cùng kỳ và cùng đơn vị. | `B6-04.xlsx` · J10 |
-| B6-05 | T | Số người dương tính nhóm phụ nữ mang thai ở Bảng 2 vượt tổng bắt đầu ARV trong thai kỳ và khi chuyển dạ, đẻ. | Dùng số người, không dùng số lượt. Hiện kiểm một chiều. | `B6-05.xlsx` · E10 |
+| B6-05 | T | Số người dương tính nhóm phụ nữ mang thai ở Bảng 2 khác tổng bắt đầu ARV trong thai kỳ và khi chuyển dạ, đẻ. | Dùng số người, không dùng số lượt. Chú ý khi số dương tính ít hơn số bắt đầu ARV. | `B6-05.xlsx` · E10 |
 
 ## Bảng 7 · Xét nghiệm PCR ở trẻ
 
@@ -118,6 +119,7 @@ Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ư
 | B7-01 | R | Tổng khác âm tính + dương tính + không xác định trong từng khối PCR. | Ví dụ giả, tổng 10 nhưng 7 âm, 1 dương, 1 chưa xác định chỉ cộng được 9. Cần rà soát. | `B7-01.xlsx` · C10, K10 |
 | B7-02 | L | PCR lần 1 khác tổng nhóm dưới 2 tháng và nhóm từ 2 đến 18 tháng. | So riêng tổng và từng loại kết quả. | `B7-02.xlsx` · C10, D10 |
 | B7-03 | R | PCR lần 1 vượt tổng trẻ đẻ sống của quý này và quý liền trước ở Bảng 6. | Kiểm đủ hai quý và nguồn chuyển đến. | `B7-03.xlsx` · C10 |
+| B7-04 | R | Bảng 6, chênh lệch tuyệt đối giữa số trẻ đẻ sống và tổng số mẹ chia tổng số mẹ vượt 10%. | Kiểm khi có ít nhất 20 mẹ. Đối chiếu cột 7 với tổng cột 4, 5 và 6. | `g06c/multi.xlsx` · G10 |
 
 ## Bảng 8 · PrEP
 

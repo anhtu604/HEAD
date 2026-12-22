@@ -53,7 +53,7 @@ public sealed class Tt05CheckTests
             .ToHashSet(StringComparer.Ordinal);
         Assert.All(rules.Rules, r => Assert.Contains(r.Code, covered));
         Assert.Equal("0.2", rules.Version);
-        Assert.Equal(60, rules.Rules.Count);
+        Assert.Equal(62, rules.Rules.Count);
     }
 
     [Fact]

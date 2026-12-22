@@ -1,437 +1,358 @@
+using System.Globalization;
+using Head.Engine.Geo;
+
 namespace Head.Engine.Tt05;
 
-/// <summary>
-/// Một phát hiện của bộ kiểm tra: quy tắc, mức, biểu ("*" khi xét mọi biểu), nhãn kỳ, đơn vị và các ô liên quan trong tệp gốc.
-/// Một phát hiện gom mọi ô vi phạm cùng quy tắc của cùng đơn vị, cùng kỳ, cùng biểu.
-/// </summary>
-public sealed record Tt05Finding(string Code, Tt05Level Level, string Sheet, string? Period, string? Unit, IReadOnlyList<string> Cells);
+public sealed record Tt05Finding(string Code, Tt05Level Level, string Sheet, string? Period, string? Unit, IReadOnlyList<string> Cells)
+{
+    public List<string> Details { get; } = [];
+    public HashSet<string> Sources { get; } = [];
+}
 
-/// <summary>
-/// Chạy bộ quy tắc TT05 trên một tệp đã đọc. Ô trống không bao giờ được coi là 0: phép so nào có ô trống thì bỏ qua. Biểu
-/// không đọc được (thiếu, sai tiêu đề) chỉ có phát hiện S-01 và không được kiểm thêm. Phép so với biểu khác hoặc kỳ trước lấy
-/// dòng cùng tên đơn vị trong chính tệp này; không có (biểu không đọc được, tệp không có kỳ đó) thì bỏ qua.
-/// </summary>
+public sealed class Tt05Coverage
+{
+    public int Ran { get; internal set; }
+    public Dictionary<string, int> Reasons { get; } = [];
+    public int Skipped => Reasons.Values.Sum();
+    internal void Skip(string reason) => Reasons[reason] = Reasons.GetValueOrDefault(reason) + 1;
+}
+
+public sealed record Tt05Report(IReadOnlyList<Tt05Finding> Findings, Dictionary<string, Tt05Coverage> Coverage,
+    IReadOnlyList<string> Notices, int? ComparedRows);
+
+/// <summary>Lập chỉ mục một lần cho toàn bộ tệp đang dùng, rồi kiểm từng tệp trên cùng ảnh chụp dữ liệu.</summary>
+public sealed class Tt05Checks(IEnumerable<Tt05Source> sources)
+{
+    private readonly Tt05Index[] files = sources.OrderByDescending(s => s.Id).Select(s => new Tt05Index(s)).ToArray();
+
+    public Tt05Report Run(long id, bool national = false, long? compareId = null, Tt05RuleSet? rules = null)
+    {
+        var current = files.Single(i => i.Source.Id == id);
+        var compare = compareId.HasValue ? files.Single(i => i.Source.Id == compareId) : null;
+        return Tt05Checker.Run(current, files.Where(i => i != current).ToArray(), rules ?? Tt05RuleSet.Default, national, compare);
+    }
+}
+
 public static class Tt05Checker
 {
     private const double Epsilon = 1e-9;
+    private const string Blank = "ô trống", NotQuarter = "không nhận ra quý", Small = "dưới mẫu số tối thiểu";
+    private static string N(double n) => n.ToString("0.####", CultureInfo.InvariantCulture);
+    private static string Diff(double a, double b) => $"{N(a)} so với {N(b)}, lệch {N(a - b)}";
 
     public static IReadOnlyList<Tt05Finding> Check(Tt05Workbook workbook) => Check(workbook, Tt05RuleSet.Default);
+    public static IReadOnlyList<Tt05Finding> Check(Tt05Workbook workbook, Tt05RuleSet rules, bool national = false) =>
+        new Tt05Checks([new(1, "", workbook)]).Run(1, national, rules: rules).Findings;
 
-    /// <param name="national">
-    /// Tệp gồm mọi tỉnh của cả nước (tuyến TW): xét thêm các quy tắc chỉ có nghĩa ở số toàn quốc (B4-10, QĐ-T28).
-    /// </param>
-    public static IReadOnlyList<Tt05Finding> Check(Tt05Workbook workbook, Tt05RuleSet rules, bool national = false)
-    {
-        var out_ = new Collector(rules);
-        var index = new RowIndex(workbook);
-        foreach (var sheet in workbook.Sheets)
-        {
-            if (sheet.Status != Tt05SheetStatus.Ok)
-            {
-                out_.Add("S-01", sheet.Name, null, null, null);
-                continue;
-            }
-
-            var cellRules = rules.Rules
-                .Where(r => r.Enabled && r.Kind == "cells")
-                .Select(r => (Rule: r, Comparisons: r.Comparisons.Where(c => c.Sheet == sheet.Name).ToList()))
-                .Where(x => x.Comparisons.Count > 0)
-                .ToList();
-            foreach (var block in sheet.Blocks)
-            {
-                if (block.Period is null)
-                {
-                    out_.Add("S-02", "*", block.Label, null, null);
-                }
-
-                if (block.LabelFromFileName)
-                {
-                    out_.Add("S-09", "*", block.Label, null, null);
-                }
-
-                foreach (var row in block.Rows)
-                {
-                    for (var c = Tt05Catalog.FirstValueCol; c < row.Numbers.Length; c++)
-                    {
-                        if (row.Text(c) is not null || row.Numbers[c] is { } n && (n < 0 || Math.Abs(n - Math.Round(n)) > Epsilon))
-                        {
-                            out_.Add("S-06", sheet.Name, block.Label, row.Name, sheet.Address(c, row.Row));
-                        }
-                    }
-
-                    var at = new Position(index, sheet.Name, block.Period, row);
-                    foreach (var (rule, comparisons) in cellRules)
-                    {
-                        foreach (var cmp in comparisons)
-                        {
-                            if (Violates(at, cmp, rule) is { } col)
-                            {
-                                out_.Add(rule.Code, sheet.Name, block.Label, row.Name, sheet.Address(col, row.Row));
-                            }
-                        }
-                    }
-                }
-
-                TotalsCheck(sheet, block, out_);
-            }
-        }
-
-        UnitChecks(workbook, out_);
-        if (national)
-        {
-            NationalChecks(workbook, rules, out_);
-        }
-
-        return out_.List();
-    }
-
-    /// <summary>
-    /// C-01: cùng đơn vị, cùng kỳ ở hai tệp (tệp tỉnh và tệp Viện hoặc TW) phải cùng số, kể cả cùng trống. Phát hiện ghi theo
-    /// tệp <paramref name="a"/>.
-    /// </summary>
     public static IReadOnlyList<Tt05Finding> CrossCheck(Tt05Workbook a, Tt05Workbook b) => CrossCheck(a, b, Tt05RuleSet.Default);
-
     public static IReadOnlyList<Tt05Finding> CrossCheck(Tt05Workbook a, Tt05Workbook b, Tt05RuleSet rules)
     {
-        var out_ = new Collector(rules);
-        foreach (var sa in a.Sheets.Where(s => s.Status == Tt05SheetStatus.Ok))
+        var output = new Collector(rules);
+        Cross(new(new(1, "", a)), new(new(2, "", b)), output);
+        return output.List();
+    }
+
+    internal static Tt05Report Run(Tt05Index current, IReadOnlyList<Tt05Index> others, Tt05RuleSet rules, bool national, Tt05Index? compare)
+    {
+        var workbook = current.Source.Workbook;
+        var output = new Collector(rules);
+        var units = new Dictionary<(Tt05Period, Tt05UnitKey), List<(string Sheet, Tt05Row Row)>>();
+        var notices = new List<string>();
+        var checks = rules.Rules.Where(r => r.Enabled).SelectMany(r => r.Comparisons.Select(c => (Rule: r, Check: c)))
+            .ToLookup(x => x.Check.Sheet);
+        foreach (var sheet in workbook.Sheets)
         {
-            if (b.Sheet(sa.Name) is not { Status: Tt05SheetStatus.Ok } sb)
+            var name = sheet.Name;
+            output.Ran("S-01");
+            if (sheet.Status != Tt05SheetStatus.Ok)
             {
+                output.Add("S-01", name, null, null, null, "Biểu thiếu hoặc sai tiêu đề");
+                foreach (var item in checks[name]) output.Skip(item.Rule.Code, "thiếu biểu hoặc sai tiêu đề");
                 continue;
             }
-
-            var index = new Dictionary<(string, string), Tt05Row>();
-            foreach (var block in sb.Blocks)
-            {
-                foreach (var row in block.Rows)
-                {
-                    index.TryAdd((block.Label, row.Name), row);
-                }
-            }
-
-            foreach (var block in sa.Blocks)
-            {
-                foreach (var row in block.Rows)
-                {
-                    if (!index.TryGetValue((block.Label, row.Name), out var other))
-                    {
-                        continue;
-                    }
-
-                    for (var c = Tt05Catalog.FirstValueCol; c < row.Numbers.Length; c++)
-                    {
-                        if (row.Numbers[c] != other.Numbers[c] || row.Text(c) != other.Text(c))
-                        {
-                            out_.Add("C-01", sa.Name, block.Label, row.Name, sa.Address(c, row.Row));
-                        }
-                    }
-                }
-            }
-        }
-
-        return out_.List();
-    }
-
-    /// <summary>
-    /// Cột vi phạm phép so (<see cref="Tt05Comparison.ReportCol"/>; phép so bằng 0 và biến động: chính cột vi phạm); không vi
-    /// phạm, có ô trống, ô chữ hoặc thiếu dòng so sánh thì null.
-    /// </summary>
-    private static int? Violates(Position at, Tt05Comparison cmp, Tt05Rule rule)
-    {
-        if (cmp.SameYear && at.Period is { } p && cmp.Lhs.Concat(cmp.Rhs).Any(t => p.Back(t.Lag).Year != p.Year))
-        {
-            return null;
-        }
-
-        var cell = cmp.ReportCol;
-        switch (cmp.Op)
-        {
-            case Tt05Op.Zero:
-                foreach (var term in cmp.Lhs)
-                {
-                    if (at.Value(term) is { } n && Math.Abs(n) > Epsilon)
-                    {
-                        return term.Col;
-                    }
-                }
-
-                return null;
-            case Tt05Op.Ratio:
-            {
-                if (Sum(at, cmp.Lhs) is not { } num || Sum(at, cmp.Rhs) is not { } den || den < rule.MinDenominator || den <= 0)
-                {
-                    return null;
-                }
-
-                var ratio = num / den;
-                var limit = rule.Threshold!.Value;
-                return (cmp.Above ? ratio > limit + Epsilon : ratio < limit - Epsilon) ? cell : null;
-            }
-
-            case Tt05Op.Change:
-            {
-                var term = cmp.Lhs[0];
-                if (at.Value(term) is not { } now || at.Value(term with { Lag = cmp.Lag }) is not { } before
-                    || before < rule.MinDenominator || before <= 0)
-                {
-                    return null;
-                }
-
-                var change = (now - before) / before;
-                var limit = rule.Threshold!.Value;
-                return (cmp.Above ? Math.Abs(change) > limit + Epsilon : -change > limit + Epsilon) ? term.Col : null;
-            }
-
-            default:
-            {
-                if (Sum(at, cmp.Lhs) is not { } a || Sum(at, cmp.Rhs) is not { } b)
-                {
-                    return null;
-                }
-
-                var bad = cmp.Op == Tt05Op.Eq ? Math.Abs(a - b) > Epsilon : a > b + Epsilon;
-                return bad ? cell : null;
-            }
-        }
-    }
-
-    private static double? Sum(Position at, IReadOnlyList<Tt05Term> terms)
-    {
-        var s = 0.0;
-        foreach (var term in terms)
-        {
-            if (at.Value(term) is not { } n)
-            {
-                return null;
-            }
-
-            s += term.Sign * n;
-        }
-
-        return s;
-    }
-
-    /// <summary>
-    /// B4-10 (QĐ-T28): ở số toàn quốc của từng kỳ (cộng mọi đơn vị cấp trên cùng), tổng chuyển đến và tổng chuyển đi chênh nhau
-    /// quá ngưỡng (tính trên số lớn hơn). Bỏ qua khi số lớn hơn dưới mẫu số tối thiểu.
-    /// </summary>
-    private static void NationalChecks(Tt05Workbook workbook, Tt05RuleSet rules, Collector out_)
-    {
-        if (rules.Rule("B4-10") is not { Enabled: true, Threshold: { } limit } rule
-            || workbook.Sheet("Bảng 4") is not { Status: Tt05SheetStatus.Ok } sheet)
-        {
-            return;
-        }
-
-        foreach (var block in sheet.Blocks)
-        {
-            double inn = 0, outs = 0;
-            foreach (var g in Tt05Units.Group(block))
-            {
-                inn += g.Province.Numbers[B4TransferIn] ?? 0;
-                outs += g.Province.Numbers[B4TransferOut] ?? 0;
-            }
-
-            var big = Math.Max(inn, outs);
-            if (big > 0 && big >= rule.MinDenominator && Math.Abs(inn - outs) / big > limit + Epsilon)
-            {
-                out_.Add("B4-10", sheet.Name, block.Label, null, sheet.Address(B4TransferIn, block.Row));
-            }
-        }
-    }
-
-    /// <summary>Cột Tổng của "chuyển đến" và "chuyển đi" ở Bảng 4.</summary>
-    private const int B4TransferIn = 37;
-
-    private const int B4TransferOut = 44;
-
-    /// <summary>Dòng đơn vị theo (biểu, kỳ, tên); trùng tên (S-03) lấy dòng đầu tiên.</summary>
-    private sealed class RowIndex
-    {
-        private readonly Dictionary<(string Sheet, Tt05Period Period, string Name), Tt05Row> rows = [];
-
-        public RowIndex(Tt05Workbook workbook)
-        {
-            foreach (var sheet in workbook.Sheets.Where(s => s.Status == Tt05SheetStatus.Ok))
-            {
-                foreach (var block in sheet.Blocks)
-                {
-                    if (block.Period is not { } p)
-                    {
-                        continue;
-                    }
-
-                    foreach (var row in block.Rows)
-                    {
-                        rows.TryAdd((sheet.Name, p, row.Name), row);
-                    }
-                }
-            }
-        }
-
-        public Tt05Row? Find(string sheet, Tt05Period period, string name) => rows.GetValueOrDefault((sheet, period, name));
-    }
-
-    /// <summary>Dòng đang xét và cách lấy giá trị của một mục (ở biểu khác, kỳ trước).</summary>
-    private readonly record struct Position(RowIndex Index, string Sheet, Tt05Period? Period, Tt05Row Row)
-    {
-        public double? Value(Tt05Term term)
-        {
-            if (term.Local)
-            {
-                return Row.Numbers[term.Col];
-            }
-
-            if (Period is not { } p)
-            {
-                return null;
-            }
-
-            var other = Index.Find(term.Sheet ?? Sheet, p.Back(term.Lag), Row.Name);
-            return other is not null && term.Col < other.Numbers.Length ? other.Numbers[term.Col] : null;
-        }
-    }
-
-    /// <summary>
-    /// S-04: dòng nhãn kỳ (giá trị lưu sẵn) = tổng các đơn vị cấp trên cùng (tệp liệt kê: chỉ dòng tỉnh). S-08: số của tỉnh =
-    /// tổng các cơ sở liệt kê sau nó (ô trống của cơ sở không cộng; ô của tỉnh trống thì bỏ qua).
-    /// </summary>
-    private static void TotalsCheck(Tt05Sheet sheet, Tt05Block block, Collector out_)
-    {
-        var groups = Tt05Units.Group(block);
-        for (var c = Tt05Catalog.FirstValueCol; c < block.Header.Length; c++)
-        {
-            if (block.Header[c] is not { } h)
-            {
-                continue;
-            }
-
-            var s = 0.0;
-            foreach (var g in groups)
-            {
-                s += g.Province.Numbers[c] ?? 0;
-            }
-
-            if (Math.Abs(h - s) > Epsilon)
-            {
-                out_.Add("S-04", sheet.Name, block.Label, null, sheet.Address(c, block.Row));
-            }
-        }
-
-        foreach (var g in groups.Where(g => g.Facilities.Count > 0))
-        {
-            for (var c = Tt05Catalog.FirstValueCol; c < g.Province.Numbers.Length; c++)
-            {
-                if (g.Province.Numbers[c] is not { } p)
-                {
-                    continue;
-                }
-
-                var s = 0.0;
-                foreach (var f in g.Facilities)
-                {
-                    s += f.Numbers[c] ?? 0;
-                }
-
-                if (Math.Abs(p - s) > Epsilon)
-                {
-                    out_.Add("S-08", sheet.Name, block.Label, g.Province.Name, sheet.Address(c, g.Province.Row));
-                }
-            }
-        }
-    }
-
-    /// <summary>S-03 trùng tên, S-05 hai cơ sở cùng số liệu, S-07 có số kỳ trước mà kỳ này trống toàn bộ (xét mọi biểu).</summary>
-    private static void UnitChecks(Tt05Workbook workbook, Collector out_)
-    {
-        var readable = workbook.Sheets.Where(s => s.Status == Tt05SheetStatus.Ok).ToList();
-        if (readable.Count == 0)
-        {
-            return;
-        }
-
-        // Theo nhãn kỳ: tên đơn vị theo thứ tự dòng của biểu đọc được đầu tiên, và đơn vị nào có ít nhất một ô không trống.
-        var names = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var filled = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        var present = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        foreach (var sheet in readable)
-        {
+            var cells = sheet.Blocks.SelectMany(b => b.Rows).SelectMany(r => r.Numbers).OfType<double>().ToArray();
+            if (cells.Length == 0) notices.Add(name + " · Không có số liệu");
+            else if (cells.All(n => n == 0)) notices.Add($"{name} · {cells.Length} ô có số, tất cả bằng 0");
             foreach (var block in sheet.Blocks)
             {
-                if (!names.ContainsKey(block.Label))
-                {
-                    names[block.Label] = block.Rows.Select(r => r.Name).ToList();
-                    filled[block.Label] = new HashSet<string>(StringComparer.Ordinal);
-                    present[block.Label] = new HashSet<string>(StringComparer.Ordinal);
-                }
-
+                var label = block.Period?.Label ?? block.Label;
+                output.Ran("S-02");
+                output.Ran("S-09");
+                if (block.Period is null) output.Add("S-02", "*", label, null, null, NotQuarter);
+                if (block.LabelFromFileName) output.Add("S-09", "*", label, null, null, "Kỳ lấy từ tên tệp");
                 foreach (var row in block.Rows)
                 {
-                    present[block.Label].Add(row.Name);
-                    if (!row.AllBlank)
+                    output.Ran("S-10");
+                    if (Tt05Units.Invalid(row.Name))
                     {
-                        filled[block.Label].Add(row.Name);
+                        output.Add("S-10", name, label, null, $"B{row.Row}", "Không nhận ra tên đơn vị");
+                        foreach (var item in checks[name]) output.Skip(item.Rule.Code, "thiếu đơn vị");
                     }
+                }
+                var seen = new HashSet<Tt05UnitKey>();
+                foreach (var (key, row) in Tt05Units.Entries(block))
+                {
+                    var normalized = Tt05Index.Normalize(key);
+                    output.Ran("S-03");
+                    if (!seen.Add(normalized) || block.Period is { } p0 && current.Get(name, p0)!.Rows[normalized] is null)
+                        output.Add("S-03", "*", label, key, null, name + " · trùng tên");
+                    if (block.Period is { } period)
+                    {
+                        if (!units.TryGetValue((period, key), out var rows)) units[(period, key)] = rows = [];
+                        rows.Add((name, row));
+                    }
+                    for (var c = Tt05Catalog.FirstValueCol; c < row.Numbers.Length; c++)
+                    {
+                        if (row.IsBlank(c)) { output.Skip("S-06", Blank); continue; }
+                        output.Ran("S-06");
+                        if (row.Text(c) is not null || row.Numbers[c] is { } n && (n < 0 || Math.Abs(n - Math.Round(n)) > Epsilon))
+                            output.Add("S-06", name, label, key, sheet.Address(c, row.Row),
+                                row.Numbers[c] is { } number ? N(number) : "Ô chứa chữ");
+                    }
+                    var at = new Position(current, others, sheet, block, key, row, output);
+                    foreach (var (rule, cmp) in checks[name]) at.Compare(rule, cmp);
+                }
+                Totals(sheet, block, output);
+                if (name == "Bảng 4") National(block, sheet, national, rules, output);
+                if (block.Period is null)
+                {
+                    output.Skip("S-05", NotQuarter);
+                    output.Skip("S-07", NotQuarter);
                 }
             }
         }
-
-        foreach (var (label, list) in names)
+        foreach (var pair in Tt05Units.SuggestMergePairs(workbook, () => output.Ran("S-05")))
         {
-            foreach (var dup in list.GroupBy(n => n, StringComparer.Ordinal).Where(g => g.Count() > 1))
+            if (Tt05Period.Parse(pair.Label) is not null)
+                output.Add("S-05", "*", pair.Label, new(pair.Province, $"{pair.First} | {pair.Second}"), null, "Trùng số liệu ở các biểu");
+        }
+        foreach (var ((period, key), rows) in units)
+        {
+            if (rows.Any(x => !x.Row.AllBlank)) { output.Ran("S-07"); continue; }
+            var files = new HashSet<string>();
+            string? reason = null;
+            var filled = false;
+            foreach (var (sheet, _) in rows)
             {
-                out_.Add("S-03", "*", label, dup.Key, null);
+                var previous = Tt05Index.Lookup(current, others, sheet, period, key, sheet, 1, files, out var skip);
+                if (skip is not null) { reason = skip; continue; }
+                if (previous.Any(r => !r.AllBlank)) { filled = true; break; }
+            }
+            if (!filled && reason is not null) output.Skip("S-07", reason);
+            else output.Ran("S-07");
+            if (filled) output.Add("S-07", "*", period.Label, key, null, "Quý trước có số, quý này trống", files);
+        }
+        int? compared = compare is null ? null : Cross(current, compare, output);
+        if (compare is null) output.Skip("C-01", "chưa chọn tệp đối chiếu");
+        if (compared == 0) notices.Add("Hai tệp không có biểu, kỳ và đơn vị chung");
+        return new(output.List(), output.Coverage, notices, compared);
+    }
+
+    private sealed class Position(Tt05Index current, IReadOnlyList<Tt05Index> others, Tt05Sheet sheet,
+        Tt05Block block, Tt05UnitKey unit, Tt05Row row, Collector output)
+    {
+        private readonly Dictionary<(string, int), (IReadOnlyList<Tt05Row> Rows, string? Reason, HashSet<string> Files)> cache = [];
+        private readonly HashSet<string> files = [];
+        private string? reason;
+        private readonly Tt05Period? period = block.Period;
+
+        private double Value(Tt05Term term)
+        {
+            if (term.Local) return Read(row, term.Col);
+            if (period is null) { reason = NotQuarter; return 0; }
+            var target = term.Sheet ?? sheet.Name;
+            var k = (target, term.Lag);
+            if (!cache.TryGetValue(k, out var entry))
+            {
+                var sources = new HashSet<string>();
+                var values = Tt05Index.Lookup(current, others, sheet.Name, period.Value, unit, target, term.Lag, sources, out var error);
+                entry = cache[k] = (values, error, sources);
+            }
+            if (entry.Reason is not null) reason = entry.Reason;
+            files.UnionWith(entry.Files);
+            double value = 0;
+            foreach (var r in entry.Rows) value += Read(r, term.Col);
+            return value;
+        }
+
+        private double Read(Tt05Row r, int col)
+        {
+            if (r.Numbers[col] is { } n) return n;
+            reason ??= r.Text(col) is null ? Blank : "ô không phải số";
+            return 0;
+        }
+
+        private double Sum(IReadOnlyList<Tt05Term> terms)
+        {
+            double sum = 0;
+            foreach (var t in terms) sum += t.Sign * Value(t);
+            return sum;
+        }
+
+        public void Compare(Tt05Rule rule, Tt05Comparison cmp)
+        {
+            var code = rule.Code;
+            if (period is null && (rule.Level != Tt05Level.L || cmp.Lag > 0 || cmp.Lhs.Concat(cmp.Rhs).Any(t => t.Lag > 0)))
+            {
+                output.Skip(code, NotQuarter);
+                return;
+            }
+            if (cmp.SameYear && period is { } p && cmp.Lhs.Concat(cmp.Rhs).Any(t => p.Back(t.Lag).Year != p.Year))
+            {
+                output.Skip(code, "khác năm lũy tích");
+                return;
+            }
+            files.Clear();
+            reason = null;
+            void Report(int col, string detail) => output.Add(code, sheet.Name, period?.Label ?? block.Label, unit,
+                sheet.Address(col, row.Row), detail, files);
+            if (cmp.Op == Tt05Op.Zero)
+            {
+                foreach (var t in cmp.Lhs)
+                {
+                    reason = null;
+                    var n = Value(t);
+                    if (reason is not null) { output.Skip(code, reason); continue; }
+                    output.Ran(code);
+                    if (Math.Abs(n) > Epsilon) Report(t.Col, Diff(n, 0));
+                }
+                return;
+            }
+            var a = Sum(cmp.Lhs);
+            var b = cmp.Op == Tt05Op.Change ? Value(cmp.Lhs[0] with { Lag = cmp.Lag }) : Sum(cmp.Rhs);
+            if (reason is not null) { output.Skip(code, reason); return; }
+            if (cmp.Op is Tt05Op.Ratio or Tt05Op.Change or Tt05Op.Relative)
+            {
+                if (b <= 0 || b < rule.MinDenominator) { output.Skip(code, Small); return; }
+                output.Ran(code);
+                var ratio = cmp.Op == Tt05Op.Ratio ? a / b : (a - b) / b;
+                var measure = cmp.Op == Tt05Op.Relative || cmp.Op == Tt05Op.Change && cmp.Above ? Math.Abs(ratio)
+                    : cmp.Op == Tt05Op.Change ? -ratio : ratio;
+                var limit = rule.Threshold!.Value;
+                if (cmp.Op == Tt05Op.Ratio && !cmp.Above ? measure < limit - Epsilon : measure > limit + Epsilon)
+                    Report(cmp.ReportCol, $"{Diff(a, b)}, tỷ lệ {N(100 * measure)}%, ngưỡng {rule.Limit}");
+                return;
+            }
+            output.Ran(code);
+            if (cmp.Op == Tt05Op.Eq ? Math.Abs(a - b) > Epsilon : a > b + Epsilon)
+            {
+                var detail = code switch
+                {
+                    "B4-03" => $"Đầu kỳ {N(a)}, cuối kỳ quý trước {N(b)}, lệch {N(a - b)}",
+                    "B6-05" => $"Dương tính {N(a)} {(a < b ? "ít hơn" : "nhiều hơn")} bắt đầu ARV {N(b)}, lệch {N(a - b)}",
+                    _ => Diff(a, b),
+                };
+                Report(cmp.ReportCol, detail);
             }
         }
+    }
 
-        foreach (var merge in Tt05Units.SuggestMergePairs(workbook))
+    private static void National(Tt05Block block, Tt05Sheet sheet, bool national, Tt05RuleSet rules, Collector output)
+    {
+        const string code = "B4-10";
+        if (!national) { output.Skip(code, "chỉ áp dụng tuyến TW"); return; }
+        if (block.Period is null) { output.Skip(code, NotQuarter); return; }
+        var provinces = Tt05Units.Group(block).Select(g => g.Province).ToList();
+        var names = provinces.Select(p => Tt05Index.Province(p.Name)).ToHashSet();
+        var catalog = AreaCatalog.Default;
+        if (names.Count != provinces.Count ||
+            !(names.SetEquals(catalog.Provinces.Select(p => Tt05Index.Province(p.Name))) ||
+              names.SetEquals(catalog.FormerProvinces.Keys.Select(Tt05Index.Province))))
         {
-            out_.Add("S-05", "*", merge.Label, $"{merge.First} | {merge.Second}", null);
+            output.Skip(code, $"Chưa đủ toàn quốc ({provinces.Where(p => Tt05Units.IsProvince(p.Name)).Select(p => Tt05Index.Province(p.Name)).Distinct().Count()} tỉnh)");
+            return;
         }
+        if (provinces.Any(p => p.Numbers[37] is null || p.Numbers[44] is null)) { output.Skip(code, Blank); return; }
+        var a = provinces.Sum(p => p.Numbers[37]!.Value);
+        var b = provinces.Sum(p => p.Numbers[44]!.Value);
+        var den = Math.Max(a, b);
+        if (rules.Rule(code) is not { Enabled: true } rule) return;
+        if (den <= 0 || den < rule.MinDenominator) { output.Skip(code, Small); return; }
+        output.Ran(code);
+        var ratio = Math.Abs(a - b) / den;
+        if (ratio > rule.Threshold + Epsilon)
+            output.Add(code, sheet.Name, block.Period.Value.Label, null, sheet.Address(37, block.Row),
+                $"{Diff(a, b)}, tỷ lệ {N(100 * ratio)}%, ngưỡng {rule.Limit}");
+    }
 
-        var chrono = names.Keys.Select(l => (Label: l, Period: Tt05Period.Parse(l)))
-            .Where(p => p.Period is not null)
-            .OrderBy(p => p.Period!.Value)
-            .ToList();
-        for (var k = 1; k < chrono.Count; k++)
+    private static void Totals(Tt05Sheet sheet, Tt05Block block, Collector output)
+    {
+        var groups = Tt05Units.Group(block);
+        var label = block.Period?.Label ?? block.Label;
+        void Compare(string code, Tt05Row? province, IReadOnlyList<Tt05Row> children)
         {
-            var before = filled[chrono[k - 1].Label];
-            var label = chrono[k].Label;
-            foreach (var name in present[label].Where(n => !filled[label].Contains(n) && before.Contains(n)).Order(StringComparer.Ordinal))
+            var values = province?.Numbers ?? block.Header;
+            for (var c = 3; c < values.Length; c++)
             {
-                out_.Add("S-07", "*", label, name, null);
+                if (province is null && block.Period is null) { output.Skip(code, NotQuarter); continue; }
+                if (values[c] is not { } total || !children.Any(r => r.Numbers[c].HasValue))
+                {
+                    output.Skip(code, Blank);
+                    continue;
+                }
+                var sum = children.Sum(r => r.Numbers[c] ?? 0);
+                output.Ran(code);
+                if (Math.Abs(total - sum) > Epsilon)
+                    output.Add(code, sheet.Name, label, province is null ? null : new(province.Name, null),
+                        sheet.Address(c, province?.Row ?? block.Row), Diff(total, sum));
             }
         }
+        Compare("S-04", null, groups.Select(g => g.Province).ToList());
+        foreach (var g in groups.Where(g => g.Facilities.Count > 0)) Compare("S-08", g.Province, g.Facilities);
+    }
+
+    private static int Cross(Tt05Index a, Tt05Index b, Collector output)
+    {
+        var compared = 0;
+        foreach (var sheet in a.Source.Workbook.Sheets.Where(s => s.Status == Tt05SheetStatus.Ok))
+        foreach (var block in sheet.Blocks)
+        {
+            if (block.Period is not { } period) { output.Skip("C-01", NotQuarter); continue; }
+            var own = a.Get(sheet.Name, period)!;
+            var match = b.Get(sheet.Name, period);
+            foreach (var (unit, row) in Tt05Units.Entries(block))
+            {
+                var key = Tt05Index.Normalize(unit);
+                if (match is null || !match.Rows.TryGetValue(key, out var other)) { output.Skip("C-01", "thiếu biểu, kỳ hoặc đơn vị"); continue; }
+                if (own.Old != match.Old) { output.Skip("C-01", Tt05Index.Boundary); continue; }
+                if (other is null || own.Rows[key] is null) { output.Skip("C-01", Tt05Index.Duplicate); continue; }
+                compared++;
+                output.Ran("C-01");
+                for (var c = 3; c < row.Numbers.Length; c++)
+                {
+                    if (row.Numbers[c] == other.Numbers[c] && row.Text(c) == other.Text(c)) continue;
+                    string Cell(Tt05Row r) => r.Numbers[c] is { } value ? N(value) : r.IsBlank(c) ? "trống" : "chữ";
+                    output.Add("C-01", sheet.Name, period.Label, unit, sheet.Address(c, row.Row),
+                        $"Tệp chính {Cell(row)}, tệp đối chiếu {Cell(other)}", [b.Source.FileName]);
+                }
+            }
+        }
+        return compared;
     }
 
     private sealed class Collector(Tt05RuleSet rules)
     {
-        private readonly Dictionary<(string, string, string?, string?), (Tt05Level Level, List<string> Cells)> map = [];
-        private readonly List<(string, string, string?, string?)> order = [];
-
-        public void Add(string code, string sheet, string? period, string? unit, string? cell)
+        private readonly Dictionary<(string, string, string?, Tt05UnitKey?), Tt05Finding> map = [];
+        public Dictionary<string, Tt05Coverage> Coverage { get; } = rules.Rules.Where(r => r.Enabled).ToDictionary(r => r.Code, _ => new Tt05Coverage());
+        public void Ran(string code)
         {
-            if (rules.Rule(code) is not { Enabled: true } rule)
-            {
-                return;
-            }
-
-            var key = (code, sheet, period, unit);
-            if (!map.TryGetValue(key, out var entry))
-            {
-                entry = (rule.Level, []);
-                map[key] = entry;
-                order.Add(key);
-            }
-
-            if (cell is not null && !entry.Cells.Contains(cell))
-            {
-                entry.Cells.Add(cell);
-            }
+            if (Coverage.TryGetValue(code, out var stat)) stat.Ran++;
         }
-
-        public IReadOnlyList<Tt05Finding> List() =>
-            order.Select(k => new Tt05Finding(k.Item1, map[k].Level, k.Item2, k.Item3, k.Item4, map[k].Cells)).ToList();
+        public void Skip(string code, string reason)
+        {
+            if (Coverage.TryGetValue(code, out var stat)) stat.Skip(reason);
+        }
+        public void Add(string code, string sheet, string? period, Tt05UnitKey? unit, string? cell,
+            string detail, IEnumerable<string>? files = null)
+        {
+            if (!Coverage.ContainsKey(code)) return;
+            var k = (code, sheet, period, unit);
+            if (!map.TryGetValue(k, out var entry))
+                map[k] = entry = new(code, rules.Rule(code)!.Level, sheet, period, unit?.Display, new List<string>());
+            if (cell is not null && !entry.Cells.Contains(cell)) ((List<string>)entry.Cells).Add(cell);
+            entry.Details.Add(cell is null ? detail : cell + " · " + detail);
+            if (files is not null) entry.Sources.UnionWith(files);
+        }
+        public IReadOnlyList<Tt05Finding> List() => map.Values.ToList();
     }
 }

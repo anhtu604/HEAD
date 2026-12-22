@@ -121,7 +121,7 @@ public static class Tt05Units
     /// Các cặp cơ sở có số liệu giống hệt (S-05): trong cùng tỉnh, cùng kỳ, hai cơ sở khác tên có cùng số liệu ở mọi biểu đọc
     /// được, và có ít nhất một số khác 0. Theo thứ tự kỳ trong tệp rồi thứ tự dòng.
     /// </summary>
-    public static IReadOnlyList<(string Label, string Province, string First, string Second)> SuggestMergePairs(Tt05Workbook workbook)
+    public static IReadOnlyList<(string Label, string Province, string First, string Second)> SuggestMergePairs(Tt05Workbook workbook, Action? compared = null)
     {
         var result = new List<(string, string, string, string)>();
         foreach (var (label, provinces) in FacilityFingerprints(workbook))
@@ -132,6 +132,7 @@ public static class Tt05Units
                 {
                     for (var j = i + 1; j < facs.Count; j++)
                     {
+                        if (Tt05Period.Parse(label) is not null) compared?.Invoke();
                         if (facs[i].Nonzero && facs[i].Name != facs[j].Name && facs[i].Fingerprint == facs[j].Fingerprint)
                         {
                             result.Add((label, province, facs[i].Name, facs[j].Name));
