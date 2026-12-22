@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Head.Engine.Hmed;
-
 using Head.Engine.Records;
 
 namespace Head.Engine.Tt05;
@@ -78,32 +77,35 @@ public sealed partial class Tt05Sources
         if (!visits.TryGetValue(key, out var prior) || string.CompareOrdinal(date, prior) > 0) visits[key] = date;
     }
 
-    private void Match(Tt05Workbook workbook, IReadOnlyList<Tt05FacilityLink> links)
+    private void Match(Tt05Workbook workbook, IReadOnlyList<Tt05FacilityLink> links, bool suggest)
     {
         var units = workbook.Sheets.Where(s => s.Status == Tt05SheetStatus.Ok).SelectMany(s => s.Blocks)
             .SelectMany(Tt05Units.Entries).Select(e => e.Key).Where(k => k.Facility is not null).Distinct().ToArray();
         var hiv = (input.Cases ?? []).Select(c => Facility(c.Record.TreatmentFacility)).Where(f => f.Length > 0).Distinct().ToArray();
+        var byProvince = visits.Keys.ToLookup(k => k.Province, k => k.Facility!);
         foreach (var source in new[] { Hmed, Hiv })
+        foreach (var area in units.GroupBy(u => source == Hiv ? "" : Province(u.Province)))
         {
-            foreach (var u in units)
+            var options = source == Hiv ? hiv : byProvince[area.Key].ToArray();
+            var targets = options.ToLookup(f => HmedText.Key(f));
+            var origins = area.ToLookup(u => HmedText.Key(u.Facility));
+            foreach (var u in area)
             {
-                var province = Province(u.Province);
-                var options = source == Hiv ? hiv : visits.Keys.Where(k => k.Province == province).Select(k => k.Facility!).ToArray();
                 var key = HmedText.Key(u.Facility);
                 var confirmed = links.FirstOrDefault(l => l.Unit == u && l.Source == source);
                 var name = confirmed?.Name;
-                if (confirmed is null && key.Length > 0 &&
-                    units.Count(t => (source == Hiv || Province(t.Province) == province) && HmedText.Key(t.Facility) == key) == 1)
+                if (confirmed is null && key.Length > 0 && origins[key].Count() == 1 && targets[key].Count() == 1)
+                    name = targets[key].Single();
+                if (name is not null && !options.Contains(name)) name = null;
+                if (suggest)
                 {
-                    var exact = options.Where(f => HmedText.Key(f) == key).ToArray();
-                    if (exact.Length == 1) name = exact[0];
+                    var words = HmedText.Fold(u.Facility).Split(' ');
+                    var sorted = options.OrderByDescending(f => HmedText.Key(f) == key)
+                        .ThenByDescending(f => HmedText.Fold(f).Split(' ').Intersect(words).Count())
+                        .ThenBy(f => f, StringComparer.Ordinal).ToArray();
+                    choices.Add(new(u, source, name, sorted, confirmed is not null));
                 }
-                if (!options.Contains(name)) name = null;
-                var sorted = options.OrderByDescending(f => HmedText.Key(f) == key)
-                    .ThenByDescending(f => HmedText.Fold(f).Split(' ').Intersect(HmedText.Fold(u.Facility).Split(' ')).Count())
-                    .ThenBy(f => f, StringComparer.Ordinal).ToArray();
-                choices.Add(new(u, source, name, sorted, confirmed is not null));
-                if (name is not null) matched[(u, source)] = new(source == Hiv ? "" : province, name);
+                if (name is not null) matched[(u, source)] = new(area.Key, name);
             }
         }
         // Không bao giờ nhân đôi số nguồn nếu hai tên báo cáo cùng trỏ tới một nơi.
@@ -111,16 +113,17 @@ public sealed partial class Tt05Sources
             foreach (var item in group)
             {
                 matched.Remove(item.Key);
+                if (!suggest) continue;
                 var i = choices.FindIndex(c => c.Unit == item.Key.Item1 && c.Source == item.Key.Item2);
                 choices[i] = choices[i] with { Name = null };
             }
     }
 
-    public Tt05SourceReport Compare(Tt05Workbook workbook, IReadOnlyList<Tt05FacilityLink> links, bool national = false)
+    public Tt05SourceReport Compare(Tt05Workbook workbook, IReadOnlyList<Tt05FacilityLink> links, bool national = false, bool suggest = false)
     {
         choices.Clear();
         matched.Clear();
-        if (!national) Match(workbook, links);
+        if (!national) Match(workbook, links, suggest);
         var rows = new List<Tt05SourceComparison>();
         var coverage = new Dictionary<string, Tt05Coverage>();
         foreach (var rule in Rules)
