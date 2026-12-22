@@ -191,17 +191,23 @@ Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhi�
 | B9-02 | Sau khi có nguồn dân số theo địa bàn, QĐ-T49 và T55 | Kiểm trên ba lần dân số, báo khi thiếu mẫu số |
 | G06a | Áp dụng NT-02, NT-05 và NT-07. Giữ ô trống khác số 0. Ẩn tiêu đề nhóm B4 theo NV-15 ở đợt 3 | Kiểm quyền theo tuyến, chặn sửa số và thử cả hai cách nhận kỳ khi thiếu nhãn |
 | G07 | Cập nhật chỉ số Phần V theo mục 1, gồm CS-03 năm, CS-06 và phần giữ lại của CS-09. Tính CS-08 bằng B5 chỉ số 1 chia số bắt đầu ARV lần đầu. Bổ sung tỷ số điều trị lại / bỏ trị. Nối TT05 vào 95-95-95 và báo cáo NĐ30 | Thử mẫu số trống hoặc 0 và chỉ số chỉ có theo năm. Thử giới hạn trước khi cộng theo QĐ-T57 và nguồn năm theo QĐ-T58 |
-| G07b | Đối chiếu nguồn ([DOI_CHIEU_NGUON.md](DOI_CHIEU_NGUON.md)): sinh dữ liệu giả TT05 khớp với HMED và HIV INFO, và bộ đếm JS tham chiếu cho các mục đợt đầu | Script tự kiểm và cho cùng byte khi cùng seed |
-| G07c | `Tt05Sources` và `tt05-sources.json`: số TT05 cạnh số đếm từ HMED và HIV INFO, cùng kỳ, cùng đơn vị, có ngưỡng | Thử ranh giới ngày 14, 15; nguồn chưa phủ kỳ; cơ sở chưa ghép; ô trống; đúng bằng ngưỡng |
-| G07d | Bridge `tt05.sources`, trang Excel "Đối chiếu nguồn", tệp riêng "Ca đã đếm", mục đối chiếu trong tab Kiểm tra (cùng G12) | Kiểm thử bridge và giao diện |
+| G07b | **Đã triển khai, chờ nghiệm thu**. Đối chiếu nguồn ([DOI_CHIEU_NGUON.md](DOI_CHIEU_NGUON.md)): sinh dữ liệu giả TT05 khớp với HMED và HIV INFO, và bộ đếm JS tham chiếu cho các mục đợt đầu | Script tự kiểm và cho cùng byte khi cùng seed |
+| G07c | **Đã triển khai, chờ nghiệm thu**. `Tt05Sources` và `tt05-sources.json`: số TT05 cạnh số đếm từ HMED và HIV INFO, cùng kỳ, cùng đơn vị, có ngưỡng | Thử ranh giới ngày 14, 15; nguồn chưa phủ kỳ; cơ sở chưa ghép; ô trống; đúng bằng ngưỡng |
+| G07d | **Đã triển khai, chờ nghiệm thu**. Bridge `tt05.sources`, trang Excel "Đối chiếu nguồn", tệp riêng "Ca đã đếm", mục đối chiếu trong tab Kiểm tra (cùng G12) | Kiểm thử bridge và giao diện |
 | G07e | Bộ đọc HMED giữ ngày điều trị lao và lao tiềm ẩn, rồi đối chiếu B5 (X-08) | Kết quả HMED hiện có không đổi |
+
+#### G07b–G07d · Thử đối chiếu nguồn
+
+[Hướng dẫn và bảng thử theo mã](G07_BAO_CAO.md) · [Ảnh sáng](anh/G07d_sang.png) · [Ảnh tối](anh/G07d_toi.png).
+
+Chỉ dùng tệp TT05 người dùng chọn. Khi cần dòng cơ sở, phải chọn tệp liệt kê. HEAD báo số đã ghép và số đủ kỳ. Số tỉnh của hai bên cùng giới hạn ở cơ sở đủ kỳ. C-03 và X-05 dùng dòng tỉnh. Mức, ngưỡng và cách chọn tỉnh còn chờ chuyên trách. Không bao gồm G07, G07e, X-06–X-08 hay C-02.
 
 #### G06 · Phạm vi và các điểm đề nghị duyệt
 
 Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm tra” có cột góp ý ở cuối danh sách quy tắc. Ngưỡng khác mặc định ghi “đã chỉnh, khác mặc định”. Phần cài đặt trên giao diện thuộc G12.
 
 - Tra trong tệp đang kiểm trước, sau đó tra các tệp đang dùng từ mới đến cũ theo thứ tự nạp. Kết quả ghi tệp nguồn và lý do từng phép bị bỏ qua. C-01 đối chiếu hai tệp cùng kỳ là phép kiểm riêng.
-- Chưa làm B1-04 (số ước tính từ G05a), B9-02 (dân số), C-02 và C-03 (HIV INFO, G07). Kiểm hai mốc ngày C-03 khi nối HIV INFO. B4-07 tạm bỏ.
+- Chưa làm B1-04 (số ước tính từ G05a), B9-02 (dân số), C-02 (sau ghép). C-03 đã có trong Đối chiếu nguồn theo tỉnh chẩn đoán, dùng ngày 15 đến hết ngày 14. B4-07 tạm bỏ.
 - Cần phân biệt các quyết định nghiệp vụ trong kế hoạch với phạm vi 62 mã đã có. B7-05 và phép kiểm cả năm của B4-06 chưa nằm trong bộ kiểm tra theo quý này.
 
 | Mã | Cách áp dụng trong 0.2 để chủ dự án duyệt |

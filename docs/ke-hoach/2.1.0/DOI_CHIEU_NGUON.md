@@ -1,6 +1,6 @@
-# Đối chiếu số TT05 với HMED và HIV INFO (dự thảo 2)
+# Đối chiếu số TT05 với HMED và HIV INFO (đợt đầu đã triển khai, chờ nghiệm thu)
 
-Khi triển khai G07b–G07d, dùng lại khóa cấp, tỉnh và tên của G06c (A5). Không tự chọn dòng khi trùng tên. Xét địa giới từng kỳ và chỉ cộng khi đủ tỉnh thành phần theo A6. Với từng phép đối chiếu, ghi số đã chạy, số bỏ qua và lý do theo A2 trên cả màn hình và Excel.
+G07b–G07d dùng lại khóa cấp, tỉnh và tên của G06c (A5). Không tự chọn dòng khi trùng tên. Xét địa giới từng kỳ và chỉ cộng khi đủ tỉnh thành phần theo A6. Với từng phép đối chiếu, ghi số đã chạy, số bỏ qua và lý do theo A2 trên cả màn hình và Excel.
 
 
 Cập nhật 22/12/2026. Chủ dự án giao làm đợt đầu theo phương án đề xuất. Mức, ngưỡng (DC-02) và cách chọn tỉnh (DC-03) là tạm dùng, chờ chuyên trách.
@@ -13,12 +13,12 @@ Một số chỉ tiêu trong báo cáo TT05 có thể đếm lại từ dữ li�
 
 1. **Không có mức L.** Ba hệ thống đếm theo cách khác nhau: TT05 đếm theo nơi điều trị và do cơ sở tự tổng hợp, HIV INFO chủ yếu theo nơi cư trú, còn HMED chỉ có các cơ sở đã nạp tệp. Vì vậy lệch vượt ngưỡng chỉ ở mức R, còn so để tham khảo ở mức T.
 2. **Cùng kỳ chốt.** Đếm từ nguồn theo đúng kỳ của Thông tư 05, Điều 3: từ ngày 15 tháng cuối quý trước đến ngày 14 tháng cuối quý báo cáo. Đây cũng là khoảng thời gian ở QĐ-T42.
-3. **Chỉ so khi nguồn phủ đủ kỳ.** HMED phải có ngày khám mới nhất từ ngày 14 tháng cuối quý trở đi. HIV INFO phải có ngày của tệp từ ngày đó trở đi. Không đủ thì ghi "Nguồn chưa phủ kỳ" và không so. Ngày của tệp HIV INFO trong HEAD là ngày sửa tệp, không phải ngày xuất ghi trong dữ liệu, nên kết quả luôn hiện kèm ngày chẩn đoán mới nhất để người dùng tự xét.
+3. **Chỉ so khi nguồn phủ đủ kỳ.** Từng cơ sở HMED phải có ngày khám mới nhất từ ngày 14 tháng cuối quý trở đi. HIV INFO phải có ngày của tệp từ ngày đó trở đi. Không đủ thì ghi "Nguồn chưa phủ kỳ" và không so. Ngày của tệp HIV INFO trong HEAD là ngày sửa tệp, không phải ngày xuất ghi trong dữ liệu, nên kết quả luôn hiện kèm ngày chẩn đoán mới nhất để người dùng tự xét.
 4. **Chỉ so đơn vị đã ghép được.**
    - Cấp tỉnh: ghép theo mã tỉnh mới. Tên tỉnh cũ được quy đổi (`Tt05Units.CurrentProvince`, `HmedReporter.ToNewProvinceKey`).
-   - Cấp cơ sở: ghép qua bảng riêng "cơ sở TT05 ↔ cơ sở HMED, HIV INFO". HEAD gợi ý, người dùng xác nhận (cùng cách với QĐ-T12). Cơ sở chưa ghép thì ghi "Chưa ghép cơ sở", không so.
-   - HMED ở cấp tỉnh chỉ cộng các cơ sở có tệp. Vì vậy số tỉnh của TT05 chỉ được so với phần tương ứng: tổng các cơ sở đã ghép có tệp HMED, lấy từ tệp liệt kê theo cơ sở. Không có tệp liệt kê thì không so với HMED ở cấp tỉnh.
-5. **Có ngưỡng, có mẫu số tối thiểu**, chỉnh được theo máy như QĐ-T55. Tệp kết quả ghi bộ ngưỡng đã dùng.
+   - Cấp cơ sở: ghép qua bảng riêng "cơ sở TT05 ↔ cơ sở HMED, HIV INFO". HEAD tự ghép khi hai tên chuẩn hóa bằng nhau và duy nhất ở hai phía. Các tên khác do người dùng xác nhận. Dùng khóa riêng `tt05.sourceFacilities` sau khi áp dụng `tt05.merges`. HIV INFO thiếu tỉnh điều trị nên tên phải duy nhất trên toàn tệp nếu tự ghép. Cơ sở chưa ghép thì ghi "Chưa ghép cơ sở", không so.
+   - HMED ở cấp tỉnh chỉ cộng các cơ sở có tệp. Vì vậy số tỉnh của TT05 chỉ được so với phần tương ứng: tổng các cơ sở đã ghép có tệp HMED, lấy từ tệp liệt kê theo cơ sở. Chỉ cộng các cơ sở đã ghép và đủ kỳ, báo cả hai số lượng. Nếu không có cơ sở đủ kỳ thì không so. Khi chọn tệp chỉ có dòng tỉnh, yêu cầu nạp hoặc chọn tệp liệt kê, kể cả khi đã nạp tệp khác cùng quý.
+5. **Có ngưỡng, có mẫu số tối thiểu**, lấy từ `tt05-sources.json`. Chưa có phần chỉnh theo máy. Tệp kết quả ghi bộ ngưỡng đã dùng.
 6. **Mỗi lần lệch đều truy được đến ca.** Danh sách mã ca đã đếm xuất thành **tệp riêng**, không nằm trong tệp kết quả kiểm tra, vì tệp kiểm tra được gửi qua lại giữa các tuyến. Mã bệnh án vẫn là thông tin định danh: không ghi họ tên, và nhắc người dùng trước khi xuất.
 
 ## 3. Danh mục đối chiếu đề xuất
@@ -40,6 +40,13 @@ Mức và ngưỡng dưới đây là đề xuất, chưa được chuyên trác
 
 Ngoài phạm vi: Sổ A6 chỉ có ở tuyến xã, không có tệp TT05. Chuỗi 95-95-95 (CS-12) đã nằm trong G07.
 
+### Quy ước dùng trong bản thử
+
+- Tách X-03a (HMED) và X-03b (HIV INFO). X-03b tính nếu bắt đầu ARV không sau ngày tử vong và ngày kết thúc trống hoặc từ ngày tử vong trở đi. Chỉ so qua cơ sở đã ghép.
+- X-04a cộng B4 cột 72 và 86. X-04b cộng 79 và 93. Dùng kết quả mới nhất trong kỳ, tính cho cơ sở tại ngày xét nghiệm.
+- Chênh lệch có dấu bằng TT05 trừ nguồn. Tỷ lệ lấy trị tuyệt đối chia số lớn hơn. Khi hai bên cùng bằng 0, ghi khớp. Với mức R, chỉ báo khi số lớn hơn đạt tối thiểu và tỷ lệ vượt ngưỡng. Mức T chỉ ghi tham khảo khi lệch.
+- C-03 và X-05 dùng ca HIV INFO sau gộp trùng. Báo riêng số ca thiếu tỉnh chẩn đoán. HMED báo số chưa xác định ARV tại ngày chốt. Không lấy số không rõ để cộng vào số đã đếm.
+
 ## 4. Cơ chế
 
 ### 4.1 Mã nguồn
@@ -58,13 +65,13 @@ Ngoài phạm vi: Sổ A6 chỉ có ở tuyến xã, không có tệp TT05. Chu�
 
 ### 4.2 Giao diện và tệp xuất
 
-- Tab Kiểm tra của màn TT05 (G12) thêm mục "Đối chiếu nguồn": bảng đơn vị × kỳ, hai số cạnh nhau, lọc theo trạng thái. Bấm vào một ô thì xem danh sách ca đã đếm.
+- Tab Kiểm tra của màn TT05 (G12) thêm mục "Đối chiếu nguồn": bảng đơn vị × kỳ, hai số cạnh nhau, lọc theo trạng thái. Bấm số đếm để xem mã ca khi tuyến có quyền. Riêng TT05, Viện được xem và xuất mã nguồn đã đếm như tuyến Tỉnh. Không thay đổi quyền của các màn khác. Danh sách mã ca chỉ phản ánh số đếm lại, không xác định được danh tính những ca chênh giữa hai số.
 - Tệp Excel kết quả kiểm tra thêm trang "Đối chiếu nguồn" kèm bảng ngưỡng, chỉ có số tổng hợp. Danh sách ca đã đếm là tệp riêng.
 - Khi máy chưa nạp HMED hoặc HIV INFO, mục này hiện "chưa có nguồn" kèm nút sang màn Nguồn dữ liệu.
 
 ### 4.3 Kết quả chuẩn
 
-Mở rộng `oracle/make-synth-linkage.cjs` (bộ này đã sinh HIV INFO, HMED, Sổ A6 giả khớp nhau) để sinh thêm:
+Dùng `oracle/make-synth-tt05-sources.cjs` gọi bộ sinh ghép nối và bộ ghi TT05, không thay đổi hai bộ gốc. Xem [bảng thử theo mã](G07_BAO_CAO.md). Bộ riêng có các tệp sau.
 
 - Tệp TT05 giả khớp với HMED theo từng cơ sở và từng quý.
 - Các tệp lệch có chủ đích, mỗi tệp cho một mã đối chiếu, gồm ca đúng ngày 14 và ngày 15 (ranh giới kỳ), và tệp nguồn chưa phủ kỳ.
@@ -77,9 +84,9 @@ Nằm trong đợt 1. Không phụ thuộc G05: đối chiếu theo từng quý,
 
 | Việc | Nội dung | Điều kiện hoàn thành |
 |---|---|---|
-| G07b | Kết quả chuẩn: dữ liệu giả TT05 khớp HMED và HIV INFO, bộ đếm JS cho các mục đợt đầu | Script tự kiểm và cho cùng byte khi cùng seed |
-| G07c | `Tt05Sources` và `tt05-sources.json` cho các mục đợt đầu. Khớp kết quả chuẩn | Thử ranh giới ngày 14, 15; nguồn chưa phủ kỳ; cơ sở chưa ghép; ô trống; đúng bằng ngưỡng |
-| G07d | Bridge `tt05.sources`, tệp xuất Excel, mục "Đối chiếu nguồn" trong tab Kiểm tra | Kiểm thử bridge và giao diện |
+| G07b | **Đã triển khai, chờ nghiệm thu**. Kết quả chuẩn: dữ liệu giả TT05 khớp HMED và HIV INFO, bộ đếm JS cho các mục đợt đầu | Script tự kiểm và cho cùng byte khi cùng seed |
+| G07c | **Đã triển khai, chờ nghiệm thu**. `Tt05Sources` và `tt05-sources.json` cho các mục đợt đầu. Khớp kết quả chuẩn | Thử ranh giới ngày 14, 15; nguồn chưa phủ kỳ; cơ sở chưa ghép; ô trống; đúng bằng ngưỡng |
+| G07d | **Đã triển khai, chờ nghiệm thu**. Bridge `tt05.sources`, tệp xuất Excel, mục "Đối chiếu nguồn" trong tab Kiểm tra | Kiểm thử bridge và giao diện |
 | G07e | Giữ ngày điều trị lao và lao tiềm ẩn trong bộ đọc HMED, rồi làm X-08 | Không đổi kết quả hiện có của HMED (kiểm bằng các test HMED hiện có) |
 
 ## 6. Phương án đang dùng
@@ -90,4 +97,4 @@ Nằm trong đợt 1. Không phụ thuộc G05: đối chiếu theo từng quý,
 | DC-02 | Mức và ngưỡng ở mục 3 có dùng được không? | Theo bảng mục 3 | Chuyên trách |
 | DC-03 | HIV INFO so theo tỉnh nào: nơi cư trú, nơi chẩn đoán hay nơi điều trị? | X-03 theo nơi điều trị; X-05 và C-03 theo nơi chẩn đoán | Chuyên trách |
 | DC-04 | Tuyến nào được dùng? | Tỉnh, Viện và TW. So với HMED chỉ khi có tệp liệt kê theo cơ sở (QĐ-T01, QĐ-T02). TW không có tệp này nên chỉ so C-03 và X-05 | Chủ dự án |
-| DC-05 | Tệp xuất có danh sách mã ca không? | Có, thành tệp riêng, chỉ ghi mã, không ghi họ tên | Chủ dự án |
+| DC-05 | Tệp xuất có danh sách mã ca không? | Có, thành tệp riêng sau xác nhận, chỉ ghi mã nguồn. Viện được xem và xuất riêng mã đã đếm, có nhật ký | Chủ dự án |
