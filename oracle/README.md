@@ -472,3 +472,15 @@ Bộ kiểm tra JS tính độc lập với C#. Khi đổi định nghĩa, đố
 | `report: "rhs"` | Ưu tiên ô trên dòng hiện tại ở vế phải. Ví dụ B8-03 báo ô “ít nhất một lần”. |
 | `ratio`, `change` | Chia tổng vế trái cho tổng vế phải, hoặc so biến động tương đối với kỳ lùi `lag` quý. `gt` xét vượt, `lt` xét dưới, `down` xét giảm. |
 | `threshold`, `minDen` | Ngưỡng dạng phân số và mẫu số tối thiểu. Bằng ngưỡng không báo. Mẫu số bằng mức tối thiểu vẫn được xét. |
+
+### TT05 đối chiếu nguồn
+
+Sau `node oracle/make-synth-tt05.cjs`, chạy `node oracle/tt05-boundary.cjs` để thử địa giới và dòng không rõ đơn vị.
+Chạy `node oracle/make-synth-tt05-sources.cjs` trước `dotnet test`. Bộ riêng trong `out/tt05-sources` lấy mẫu từ makeLinkage với seed 20261214 và dùng bộ ghi TT05 hiện có. Hai tệp nguồn giả, 12 báo cáo và manifest chỉ phục vụ kiểm thử. Bộ đếm JS dùng sự kiện mô phỏng, không đọc cấu hình C#.
+
+| Báo cáo | Kiểm tra |
+|---|---|
+| match | Khớp cả tám mã, các ngày 14 và 15 hai đầu quý, chuyển cơ sở, tỉnh cũ, HIV INFO trùng |
+| X-01, X-02, X-03a, X-03b, X-04a, X-04b, C-03, X-05 | Thay cột tương ứng mỗi mã. Các mã dùng chung cột có thể cùng lệch |
+| edge, beyond | Đúng ngưỡng, vượt một đơn vị, dưới mẫu số 20 |
+| missing | Ô trống và số 0, cơ sở chưa ghép và HMED chưa phủ kỳ |

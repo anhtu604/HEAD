@@ -110,6 +110,7 @@ jobs:
       - name: Tệp TT05 giả
         run: node oracle/make-synth-tt05.cjs
       - run: node oracle/tt05-boundary.cjs
+      - run: node oracle/make-synth-tt05-sources.cjs
 
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
