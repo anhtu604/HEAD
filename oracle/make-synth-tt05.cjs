@@ -216,6 +216,11 @@ function facilityModel(seed, scale, services) {
       b6[8] = b6[7] - int(Math.floor(b6[7] * 0.2));
       b6[9] = b6[7] - int(Math.floor(b6[7] * 0.3));
       b6[10] = 0;
+      // Giữ tổng ba thời điểm, cân đối hai chiều B6-05 và số trẻ của mẫu sạch.
+      b6[4] = b6[3] - b2[72];
+      b6[5] = b2[72];
+      b6[6] = 0;
+      b6[7] = b6[3];
       births = b6[7];
     }
     s["Bảng 6"] = b6;
@@ -659,6 +664,20 @@ function regression(out, all) {
   save("other",[unit(city,{4:{9:90}})]);
   const tw = (q) => ({label:`Quý ${q%4+1} - Năm ${2025+Math.floor(q/4)}`,rows:all.map(p => ({name:p.name,values:p.model[1+q%3]}))});
   writeWorkbook(buildWorkbook(Array.from({length:8},(_,i)=>tw(i))),path.join(out,"g06c","tw8.xlsx"));
+  const sample = name => readWorkbook(path.join(out,"g06c",name+".xlsx"));
+  const assert = require("node:assert/strict");
+  const run = (name, ...history) => checkFile(sample(name), "tw", history.map(sample));
+  const multi = run("multi");
+  for (const rule of ["B1-02","B2-07"]) assert.equal(multi.find(x=>x.rule===rule).cells.length,2);
+  for (const rule of ["B6-05","B7-04"]) assert.ok(multi.some(x=>x.rule===rule));
+  assert.ok(!multi.some(x=>x.rule==="B4-10"));
+  assert.ok(run("annual").every(x=>["B2-07","S-02"].includes(x.rule)));
+  assert.ok(run("invalid").some(x=>x.rule==="S-10"));
+  assert.equal(run("mixed").filter(x=>x.rule==="S-03").length,1);
+  assert.ok(run("q2","q1","q3","q4").some(x=>x.rule==="B4-03"));
+  assert.ok(!run("q2","q1","override").some(x=>x.rule==="B4-03"));
+  for(const prior of ["old","partial"]) assert.ok(!run("new",prior).some(x=>x.rule==="B4-03"));
+  assert.deepEqual(crossCheck(sample("q2"),sample("other")),[]);
 }
 
 function main() {

@@ -9,7 +9,7 @@ const fs = require("node:fs");
 const { XLSX } = require("./read-table.cjs");
 const LAYOUT = require("./tt05-layout.json");
 
-const PERIOD = /^Quý ([1-4]) - Năm (\d{4})$/;
+const PERIOD = /^Quý\s+([1-4])\s*-?\s*Năm\s+(\d{4})$/i;
 const FIRST_HEADER_ROW = 3;
 const LAST_HEADER_ROW = 8;
 const FIRST_DATA_ROW = 9;
@@ -120,7 +120,7 @@ function readWorkbook(file) {
       const values = [];
       for (let c = 3; c <= spec.cols; c++) values[c] = cellValue(ws[XLSX.utils.encode_cell({ r: r - 1, c: fileCol[c] - 1 })]);
       if (a === null) blocks.push({ label: b === null ? "" : String(b), row: r, header: values, rows: [] });
-      else if (blocks.length) blocks[blocks.length - 1].rows.push({ name: String(b), row: r, values });
+      else if (blocks.length) blocks[blocks.length - 1].rows.push({ name: String(b ?? "").trim(), row: r, values });
     }
     // Chỉ lấy kỳ từ tên tệp khi biểu có đúng một khối không nhãn.
     const fallback = periodFromFileName(file);
@@ -240,6 +240,10 @@ const RULES = {
     "B5-06": (v, bad) => range(0, 7).forEach((i) => le(v, [38 + i], [31 + i], bad)),
   },
   "Bảng 6": {
+    "B7-04": (v,bad) => {
+      const moms = sumOf(v,[4,5,6]);
+      if (moms >= 20 && num(v[7]) && Math.abs(v[7]-moms) > moms / 10) bad(7);
+    },
     "B6-01": (v, bad) => eq(v, [3], [4, 5, 6], bad),
     "B6-02": (v, bad) => le(v, [8], [7], bad),
     "B6-03": (v, bad) => le(v, [9], [7], bad),
@@ -270,49 +274,77 @@ function collector() {
   return { add, list: () => [...map.values()] };
 }
 
-// kind: tinh, vien, tw (mọi dòng là đơn vị cùng cấp) hoặc lietke (dòng đầu mỗi kỳ là tỉnh, sau đó là cơ sở).
-function checkFile(wb, kind) {
-  const out = collector();
-  for (const spec of LAYOUT.sheets) {
-    const sheet = wb.sheets[spec.name];
-    if (sheet.missing || sheet.mismatch) {
-      out.add("S-01", spec.name, null, null);
-      continue;
-    }
-    for (const block of sheet.blocks) {
-      if (!PERIOD.test(block.label)) out.add("S-02", "*", block.label, null);
-      if (block.fromFileName) out.add("S-09", "*", block.label, null);
-      const period = block.label;
-      for (const u of block.rows) {
-        for (let c = 3; c <= spec.cols; c++) {
-          const v = u.values[c];
-          if (v !== null && (!num(v) || v < 0 || !Number.isInteger(v))) out.add("S-06", spec.name, period, u.name, a1(sheet, c, u.row));
-        }
-        for (const [rule, fn] of Object.entries(RULES[spec.name])) fn(u.values, (c) => out.add(rule, spec.name, period, u.name, a1(sheet, c, u.row)));
-      }
-      // S-04: dòng nhãn kỳ = tổng các đơn vị cấp trên cùng (tệp liệt kê: chỉ dòng tỉnh).
-      const top = kind === "lietke" ? block.rows.slice(0, 1) : block.rows;
-      for (let c = 3; c <= spec.cols; c++) {
-        let s = 0;
-        for (const u of top) if (num(u.values[c])) s += u.values[c];
-        const h = block.header[c];
-        if (num(h) && h !== s) out.add("S-04", spec.name, period, null, a1(sheet, c, block.row));
-      }
-      // S-08: tỉnh = tổng cơ sở.
-      if (kind === "lietke" && block.rows.length > 1) {
-        const [prov, ...facs] = block.rows;
-        for (let c = 3; c <= spec.cols; c++) {
-          if (!num(prov.values[c])) continue;
-          let s = 0;
-          for (const f of facs) if (num(f.values[c])) s += f.values[c];
-          if (s !== prov.values[c]) out.add("S-08", spec.name, period, prov.name, a1(sheet, c, prov.row));
-        }
-      }
+const maprows = require(require("./legacy-app.cjs").LEGACY + "/src/data/maprows.json");
+const norm = s => s.toLowerCase().replace(/^(thành phố|tỉnh|tp\.?)\s+/,"").normalize("NFD")
+  .replace(/đ/g,"d").replace(/[^a-z0-9]/g,"").replace(/^thuathienhue$/,"hue");
+const former = new Map(maprows.map(([now,,area]) => [norm(area.slice(3)), norm(now)]));
+const modern = new Set(former.values());
+const valid = name => !/^[\d\s]*$/.test(name);
+const localLogic = new Set("B1-01 B2-01 B2-02 B2-03 B2-04 B2-05 B2-06 B2-07 B3-01 B3-02 B3-03 B3-04 B3-05 B4-01 B4-02 B4-04 B4-06 B5-01 B6-01 B7-02 B8-01 B8-02".split(" "));
+
+function tagged(block) {
+  let province = null;
+  return block.rows.filter(r => valid(r.name)).map(r => {
+    const top = former.has(norm(r.name)) || modern.has(norm(r.name));
+    if (top) province = r.name;
+    const place = top ? null : province;
+    return { ...r, place, id:JSON.stringify([norm(place || r.name), place ? r.name : null]),
+      display:place ? r.name + " (" + place + ")" : r.name };
+  });
+}
+
+// Lưu từng ứng viên. Chỉ so khi khóa xác định đúng một dòng.
+function table(wb) {
+  const index = new Map();
+  for (const [name,sheet] of Object.entries(wb.sheets)) for (const b of sheet.blocks || []) {
+    const q = quarterIndex(b.label);
+    if (q === null) continue;
+    const key = name + "/" + q;
+    if (!index.has(key)) index.set(key,new Map());
+    for (const u of tagged(b)) {
+      const rows = index.get(key);
+      if (!rows.has(u.id)) rows.set(u.id,[]);
+      rows.get(u.id).push(u);
     }
   }
-  linkedChecks(wb, out);
-  if (kind === "lietke") unitChecks(wb, out);
-  if (kind === "tw") nationalChecks(wb, out);
+  return index;
+}
+
+function checkFile(wb, kind, history = []) {
+  const out = collector();
+  const tables = [wb,...history.slice().reverse()].map(table);
+  for (const spec of LAYOUT.sheets) {
+    const sheet = wb.sheets[spec.name];
+    if (!sheet.blocks) { out.add("S-01", spec.name, null, null); continue; }
+    for (const block of sheet.blocks) {
+      const period = block.label, quarterly = PERIOD.test(period);
+      if (!quarterly) out.add("S-02","*",period,null);
+      if (block.fromFileName) out.add("S-09","*",period,null);
+      for (const r of block.rows) if (!valid(r.name)) out.add("S-10",spec.name,period,null,"B"+r.row);
+      const rows = tagged(block);
+      for (const u of rows) {
+        for (let c = 3; c <= spec.cols; c++) {
+          const v = u.values[c];
+          if (v !== null && (!num(v) || v < 0 || !Number.isInteger(v))) out.add("S-06", spec.name, period, u.display, a1(sheet, c, u.row));
+        }
+        for (const [rule, fn] of Object.entries(RULES[spec.name])) if (quarterly || localLogic.has(rule))
+          fn(u.values, (c) => out.add(rule, spec.name, period, u.display, a1(sheet, c, u.row)));
+      }
+      function totals(code,parent,children) {
+        for(let c=3;c<=spec.cols;c++) {
+          const ns=children.map(u=>u.values[c]).filter(num);
+          if(ns.length && num(parent.values[c]) && ns.reduce((x,y)=>x+y,0)!==parent.values[c])
+            out.add(code,spec.name,period,parent.name,a1(sheet,c,parent.row));
+        }
+      }
+      const top = rows.filter(u=>!u.place);
+      if (quarterly) totals("S-04",{values:block.header,row:block.row,name:null},top);
+      for(const prov of top) totals("S-08",prov,rows.filter(u=>u.place===prov.name));
+    }
+  }
+  linkedChecks(wb,out,tables);
+  unitChecks(wb,out,tables);
+  if (kind==="tw") nationalChecks(wb,out);
   return out.list();
 }
 
@@ -321,29 +353,32 @@ const quarterIndex = (label) => {
   return m ? Number(m[2]) * 4 + Number(m[1]) - 1 : null;
 };
 
-// Quy tắc so với biểu khác hoặc kỳ trước của cùng đơn vị (cùng tên) trong cùng tệp. Không có dòng so sánh thì bỏ qua.
-function linkedChecks(wb, out) {
-  const rows = new Map(); // "biểu|chỉ số quý|tên" → dòng (trùng tên: dòng đầu)
+function linkedChecks(wb,out,tables) {
   for (const spec of LAYOUT.sheets) {
     const sheet = wb.sheets[spec.name];
     if (!sheet.blocks) continue;
     for (const block of sheet.blocks) {
       const q = quarterIndex(block.label);
       if (q === null) continue;
-      for (const u of block.rows) if (!rows.has(`${spec.name}|${q}|${u.name}`)) rows.set(`${spec.name}|${q}|${u.name}`, u.values);
-    }
-  }
-  for (const spec of LAYOUT.sheets) {
-    const sheet = wb.sheets[spec.name];
-    if (!sheet.blocks) continue;
-    for (const block of sheet.blocks) {
-      const q = quarterIndex(block.label);
-      if (q === null) continue;
-      for (const u of block.rows) {
-        // at(biểu, lùi k quý): giá trị của đơn vị này; không có dòng thì mảng rỗng (mọi ô trống).
-        const at = (name, k = 0) => rows.get(`${name}|${q - k}|${u.name}`) || [];
+      for (const u of tagged(block)) {
+        const at = (name,k=0) => {
+          if (tables[0].get(spec.name+"/"+q)?.get(u.id)?.length !== 1) return [];
+          const candidates = (k ? tables : tables.slice(0,1)).map(t=>t.get(name+"/"+(q-k)));
+          const find = id => candidates.map(m=>m?.get(id)).find(Boolean);
+          if(q>=2025*4+2 && q-k<2025*4+2) {
+            const parts=[...former].filter(([,now])=>now===norm(u.place||u.name)).map(([old])=>old);
+            if(parts.length>1) {
+              if(u.place) return [];
+              const records=parts.map(part=>find(JSON.stringify([part,null])));
+              if(records.some(rr=>rr?.length!==1)) return [];
+              return records[0][0].values.map((_,c)=>records.every(rr=>num(rr[0].values[c])) ? records.reduce((s,rr)=>s+rr[0].values[c],0):null);
+            }
+          }
+          const selected=find(u.id);
+          return selected?.length===1 ? selected[0].values : [];
+        };
         const v = u.values;
-        const bad = (rule, c) => out.add(rule, spec.name, block.label, u.name, a1(sheet, c, u.row));
+        const bad = (rule, c) => out.add(rule, spec.name, block.label, u.display, a1(sheet, c, u.row));
         const sum = (cells) => {
           let s = 0;
           for (const x of cells) {
@@ -402,7 +437,8 @@ function linkedChecks(wb, out) {
         }
         if (spec.name === "Bảng 6") {
           leq("B6-04", [v[10]], [at("Bảng 7")[5]], 10);
-          leq("B6-05", [at("Bảng 2")[72]], [v[5], v[6]], 5);
+          const hiv=at("Bảng 2")[72], art=sum([v[5],v[6]]);
+          if (num(hiv) && num(art) && hiv!==art) bad("B6-05",5);
         }
         if (spec.name === "Bảng 7") leq("B7-03", [v[3]], [at("Bảng 6")[7], at("Bảng 6", 1)[7]], 3);
         if (spec.name === "Bảng 8") {
@@ -427,7 +463,12 @@ function nationalChecks(wb, out) {
   for (const block of sheet.blocks) {
     let inn = 0;
     let outs = 0;
-    for (const u of block.rows) {
+    const top=tagged(block).filter(r=>!r.place);
+    const names=new Set(top.map(r=>norm(r.name)));
+    if(!PERIOD.test(block.label) || names.size!==top.length ||
+      ![former,modern].some(set=>set.size===names.size && [...names].every(n=>set.has(n))) ||
+      top.some(r=>!num(r.values[37])||!num(r.values[44]))) continue;
+    for(const u of top) {
       if (num(u.values[37])) inn += u.values[37];
       if (num(u.values[44])) outs += u.values[44];
     }
@@ -436,59 +477,52 @@ function nationalChecks(wb, out) {
   }
 }
 
-// S-03 trùng tên, S-05 hai cơ sở cùng số liệu, S-07 có số kỳ trước mà kỳ này trống toàn bộ. Xét trên mọi biểu.
-function unitChecks(wb, out) {
-  const byPeriod = new Map(); // nhãn kỳ → [{ name, key, any }] theo thứ tự dòng (giống nhau ở mọi biểu)
-  for (const spec of LAYOUT.sheets) {
-    const sheet = wb.sheets[spec.name];
-    if (!sheet.blocks) continue;
-    for (const block of sheet.blocks) {
-      if (!byPeriod.has(block.label)) byPeriod.set(block.label, block.rows.slice(1).map((u) => ({ name: u.name, key: [], any: false, nonzero: false })));
-      const units = byPeriod.get(block.label);
-      block.rows.slice(1).forEach((u, i) => {
-        units[i].key.push(JSON.stringify(u.values.slice(3)));
-        for (const v of u.values) {
-          if (v !== null && v !== undefined) units[i].any = true;
-          if (num(v) && v !== 0) units[i].nonzero = true;
-        }
-      });
+function unitChecks(wb,out,tables) {
+  const periods=new Map();
+  for(const [name,sheet] of Object.entries(wb.sheets)) for(const b of sheet.blocks||[]) {
+    if (!PERIOD.test(b.label)) continue;
+    if(!periods.has(b.label)) periods.set(b.label,new Map());
+    const registry=periods.get(b.label);
+    for(const r of tagged(b)) {
+      if(!registry.has(r.id)) registry.set(r.id,{r, entries:{}, duplicate:false});
+      const item=registry.get(r.id);
+      if(item.entries[name]) {
+        out.add("S-03","*",b.label,r.display);
+        item.duplicate=true;
+      }
+      item.entries[name]=r.values;
     }
   }
-  for (const [period, units] of byPeriod) {
-    const names = new Map();
-    for (const u of units) names.set(u.name, (names.get(u.name) || 0) + 1);
-    for (const [name, n] of names) if (n > 1) out.add("S-03", "*", period, name);
-    for (let i = 0; i < units.length; i++)
-      for (let j = i + 1; j < units.length; j++)
-        if (units[i].nonzero && units[i].name !== units[j].name && units[i].key.join("|") === units[j].key.join("|"))
-          out.add("S-05", "*", period, `${units[i].name} | ${units[j].name}`);
-  }
-  const chrono = [...byPeriod.keys()].filter((l) => PERIOD.test(l)).sort((a, b) => {
-    const [, qa, ya] = PERIOD.exec(a);
-    const [, qb, yb] = PERIOD.exec(b);
-    return ya - yb || qa - qb;
-  });
-  for (let k = 1; k < chrono.length; k++) {
-    const before = new Map(byPeriod.get(chrono[k - 1]).map((u) => [u.name, u]));
-    for (const u of byPeriod.get(chrono[k])) if (!u.any && before.get(u.name)?.any) out.add("S-07", "*", chrono[k], u.name);
+  for(const [label,registry] of periods) {
+    const q=quarterIndex(label);
+    if(q===null) continue;
+    const seen=new Map();
+    for(const {r,entries,duplicate} of registry.values()) {
+      if(duplicate) continue;
+      const values=Object.values(entries).flat();
+      if(r.place && values.some(n=>num(n)&&n!==0)) {
+        const hash=JSON.stringify([r.place,entries]);
+        if(!seen.has(hash)) seen.set(hash,[]);
+        for(const other of seen.get(hash)) out.add("S-05","*",label,other+" | "+r.name+" ("+r.place+")");
+        seen.get(hash).push(r.name);
+      }
+      if(!values.some(x=>x!=null) && Object.keys(entries).some(name => {
+        const past=tables.map(t=>t.get(name+"/"+(q-1))?.get(r.id)).find(Boolean);
+        return past?.length===1 && past[0].values.some(x=>x!=null);
+      })) out.add("S-07","*",label,r.display);
+    }
   }
 }
 
-// C-01: cùng đơn vị, cùng kỳ ở hai tệp phải cùng số. Phát hiện ghi theo tệp a.
-function crossCheck(a, b) {
-  const out = collector();
-  for (const spec of LAYOUT.sheets) {
-    const sa = a.sheets[spec.name];
-    const sb = b.sheets[spec.name];
-    if (!sa.blocks || !sb.blocks) continue;
-    const index = new Map();
-    for (const block of sb.blocks) for (const u of block.rows) index.set(`${block.label}|${u.name}`, u);
-    for (const block of sa.blocks)
-      for (const u of block.rows) {
-        const o = index.get(`${block.label}|${u.name}`);
-        if (!o) continue;
-        for (let c = 3; c <= spec.cols; c++) if (u.values[c] !== o.values[c]) out.add("C-01", spec.name, block.label, u.name, a1(sa, c, u.row));
-      }
+function crossCheck(a,b) {
+  const out=collector(), first=table(a), second=table(b);
+  for(const [k,rows] of first) for(const [id,items] of rows) {
+    const others=second.get(k)?.get(id);
+    if(items.length!==1 || others?.length!==1) continue;
+    const name=k.split("/")[0], row=items[0];
+    const block=a.sheets[name].blocks.find(x=>quarterIndex(x.label)===Number(k.split("/")[1]));
+    for(let c=3;c<row.values.length;c++) if(row.values[c]!==others[0].values[c])
+      out.add("C-01",name,block.label,row.display,a1(a.sheets[name],c,row.row));
   }
   return out.list();
 }
