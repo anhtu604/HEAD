@@ -101,10 +101,19 @@ function fixture(file, changes={}, extra=[]) {
   manifest.push({file,results});
 }
 fixture("match");
-for(const [code,c] of Object.entries(columns)) fixture(code,{[c]:clean[c]-3});
+for(const [code,c] of Object.entries(columns)) fixture(code,{[c]:c===58?clean[c]+1:clean[c]-3});
 fixture("edge",{65:19,23:18,72:8,79:7});
 fixture("beyond",{65:18,23:17,72:7});
 fixture("missing",{65:null,23:0},[unit("Điểm thử B",clean),unit("Điểm chưa ghép",clean)]);
 assert.ok(manifest[0].results.every(r=>r.status==="Khớp"));
+for (const f of manifest.slice(1,9)) {
+  const changed=f.results.find(r=>r.code===f.file);
+  assert.ok(changed.tt>=0 && changed.status!=="Khớp");
+}
+for(const code of ["X-01","X-02","X-04a"]) {
+  const status=file=>manifest.find(f=>f.file===file).results.find(r=>r.code===code).status;
+  assert.equal(status("edge"),"Lệch trong ngưỡng");
+  assert.equal(status("beyond"),"Cần rà soát");
+}
 fs.writeFileSync(path.join(dir,"manifest.json"),JSON.stringify({seed,manifest},null,2)+"\n");
 console.log("TT05 nguồn · "+manifest.length+" báo cáo giả");
