@@ -187,6 +187,10 @@ Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhi�
 | G06 | **Xong phần kiểm tra TT05 0.2** (`1c889c6`, `d9f2ad6`). [Tra cứu 60 quy tắc và hướng dẫn góp ý](QUY_TAC_TT05_02.md). Kiểm theo ô, giới, nhóm tuổi, biểu và quý. B4-10 chỉ chạy ở tuyến TW. | Đối chiếu mã, kỳ, đơn vị và ô với bộ kiểm tra JS. Thử đúng ngưỡng, vượt ngưỡng, mẫu số nhỏ và quý I qua năm. Xuất phiên bản và các ngưỡng thực dùng. |
 | G06a | Áp dụng NT-02, NT-05 và NT-07. Giữ ô trống khác số 0. Ẩn tiêu đề nhóm B4 theo NV-15 ở đợt 3 | Kiểm quyền theo tuyến, chặn sửa số và thử cả hai cách nhận kỳ khi thiếu nhãn |
 | G07 | Cập nhật chỉ số Phần V theo mục 1. Tính CS-08 bằng B5 chỉ số 1 chia số bắt đầu ARV lần đầu. Bổ sung tỷ số điều trị lại / bỏ trị. Nối TT05 vào 95-95-95 và báo cáo NĐ30 | Thử mẫu số trống hoặc 0 và chỉ số chỉ có theo năm. Thử giới hạn trước khi cộng theo QĐ-T57 và nguồn năm theo QĐ-T58 |
+| G07b | Đối chiếu nguồn ([DOI_CHIEU_NGUON.md](DOI_CHIEU_NGUON.md)): sinh dữ liệu giả TT05 khớp với HMED và HIV INFO, và bộ đếm JS tham chiếu cho các mục đợt đầu | Script tự kiểm và cho cùng byte khi cùng seed. Chờ DC-01 đến DC-05 |
+| G07c | `Tt05Sources` và `tt05-sources.json`: số TT05 cạnh số đếm từ HMED và HIV INFO, cùng kỳ, cùng đơn vị, có ngưỡng | Thử ranh giới ngày 14, 15; nguồn chưa phủ kỳ; cơ sở chưa ghép; ô trống; đúng bằng ngưỡng |
+| G07d | Bridge `tt05.sources`, trang Excel "Đối chiếu nguồn" và "Ca đã đếm", mục đối chiếu trong tab Kiểm tra (cùng G12) | Kiểm thử bridge và giao diện |
+| G07e | Bộ đọc HMED giữ ngày điều trị lao và lao tiềm ẩn, rồi đối chiếu B5 (X-08) | Kết quả HMED hiện có không đổi |
 
 #### G06 · Phạm vi và các điểm đề nghị duyệt
 
@@ -228,7 +232,7 @@ Có 30 quy tắc mức L, 24 mức R và 6 mức T. Trang “Kết quả kiểm 
 |---|---|---|
 | G13 | Tệp Excel mẫu nhập chỉ tiêu năm còn thiếu. Nạp, lưu theo năm và tỉnh, giữ nguồn ước tính từ G05a | Kiểm thử nạp tệp đúng, tệp sai mẫu |
 | G14 | Mở rộng biểu đồ Word gốc: `Nd30Word` hiện chỉ có cột và thanh; thêm đường, cột kết hợp đường (trục phụ cho tỷ lệ), tròn | Mở được trong Word, sửa được số trong biểu đồ |
-| G14a | Biểu đồ LTA (CS-08) có đường mục tiêu 90% và nhãn "BN mới bắt đầu ARV được điều trị LTA". Dùng tệp năm cho số LTA cả năm. Biểu đồ lao ở BN ARV theo QĐ-T57 | Trục tỷ lệ từ 0%. Dùng số kiểu Việt (ví dụ 12.131 và 88,8%). Ghi rõ thời gian khi năm chưa đủ 12 tháng (ví dụ "9 tháng/2026"). Ghi rõ tên tỷ lệ và cách tính dưới biểu đồ |
+| G14a | Biểu đồ LTA (CS-08) có đường mục tiêu 90% và nhãn "BN mới bắt đầu ARV được điều trị LTA". Số LTA cả năm là tổng 4 quý (QĐ-T58). Biểu đồ lao ở BN ARV theo QĐ-T57 | Trục tỷ lệ từ 0%. Dùng số kiểu Việt (ví dụ 12.131 và 88,8%). Ghi rõ thời gian khi năm chưa đủ 12 tháng (ví dụ "9 tháng/2026"). Ghi rõ tên tỷ lệ và cách tính dưới biểu đồ |
 | G15 | Báo cáo Word tuyến Tỉnh theo mẫu, Phần II (mục 3–8) và Phần III, có câu nhận xét tự động (QĐ-T09) | Chủ dự án duyệt bản xuất trên dữ liệu giả |
 | G16 | Mockup rồi dựng báo cáo Word tuyến Viện và TW: bảng tỉnh × chỉ số, xếp hạng, danh sách cần rà soát theo quyền đã xác nhận ở HL-01 | Chủ dự án duyệt mockup trước khi dựng |
 | G17 | Excel số liệu và PowerPoint cho cả 3 tuyến | Mở được trong Office |
