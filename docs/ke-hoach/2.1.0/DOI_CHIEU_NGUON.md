@@ -1,5 +1,8 @@
 # Đối chiếu số TT05 với HMED và HIV INFO (dự thảo 2)
 
+Khi triển khai G07b–G07d, dùng lại khóa cấp, tỉnh và tên của G06c (A5). Không tự chọn dòng khi trùng tên. Xét địa giới từng kỳ và chỉ cộng khi đủ tỉnh thành phần theo A6. Với từng phép đối chiếu, ghi số đã chạy, số bỏ qua và lý do theo A2 trên cả màn hình và Excel.
+
+
 Cập nhật 22/12/2026. Chủ dự án giao làm đợt đầu theo phương án đề xuất. Mức, ngưỡng (DC-02) và cách chọn tỉnh (DC-03) là tạm dùng, chờ chuyên trách.
 
 ## 1. Mục tiêu
@@ -25,13 +28,13 @@ Mức và ngưỡng dưới đây là đề xuất, chưa được chuyên trác
 | Mã | Chỉ tiêu TT05 (biểu, cột Tổng) | Nguồn và cách đếm trong kỳ | So ở cấp | Mức, ngưỡng đề xuất | Khác biệt đã biết | Đợt đầu |
 |---|---|---|---|---|---|---|
 | X-01 | B4 đang điều trị ARV cuối kỳ (65) | HMED: bệnh nhân "Đang điều trị" hoặc "Chuyển đến" (`LinkCheck.IsManaged`) tại ngày 14 tháng cuối quý, theo cơ sở của đợt điều trị tại ngày đó | Cơ sở, tỉnh | R, lệch > 5%, mẫu số ≥ 20 | Tệp HMED xuất sau kỳ có thể đã thiếu bệnh nhân rời cơ sở từ lâu | Có |
-| X-02 | B4 bắt đầu điều trị lần đầu (23) | HMED: đợt điều trị đầu tiên bắt đầu trong kỳ, không phải chuyển đến hay điều trị lại | Cơ sở, tỉnh | R, lệch > 10%, mẫu số ≥ 20 | Cơ sở nhập HMED trễ thì ca bị đếm sang kỳ sau | Có |
+| X-02 | B4 bắt đầu điều trị lần đầu (23) | HMED: đợt điều trị đầu tiên bắt đầu trong kỳ, không phải chuyển đến hay điều trị lại | Cơ sở, tỉnh | R, lệch > 10%, mẫu số ≥ 20 | TT05 tính cả người từng điều trị ARV chuyển đến mà không có hồ sơ vào nhóm “lần đầu”. Cơ sở nhập HMED trễ có thể làm lệch kỳ | Có |
 | X-03 | B4 tử vong (58) | HMED: đợt kết thúc vì tử vong trong kỳ. HIV INFO: ngày tử vong trong kỳ ở người đang điều trị ARV, theo cơ sở điều trị | Cơ sở, tỉnh | T | HIV INFO cập nhật tử vong chậm. HIV INFO chỉ có tên cơ sở điều trị, không có tỉnh điều trị, nên cần ghép cơ sở | Có |
 | X-04 | B4 xét nghiệm tải lượng (72 + 86) và số dưới 1000 cp/ml (79 + 93) | HMED: bệnh nhân có kết quả tải lượng với ngày xét nghiệm trong kỳ, đếm số dưới 1000 cp/ml | Cơ sở, tỉnh | R, lệch > 10%, mẫu số ≥ 20 | TT05 tách mốc 6 tháng và hằng năm. HMED chỉ so được tổng hai mốc | Có |
 | C-03 | B4 bắt đầu điều trị lần đầu (23) | HIV INFO: ca phát hiện mới trong kỳ (QĐ-T42) | Tỉnh | T | Phát hiện mới chưa chắc đã điều trị trong kỳ. Tệp HIV INFO của tỉnh có thể thiếu người cư trú tỉnh khác | Có |
 | X-05 | B2 số người có kết quả dương tính (180) | HIV INFO: ca có ngày chẩn đoán trong kỳ, theo tỉnh chẩn đoán | Tỉnh | T | B2 có thể gồm ca dương tính đã biết từ trước. Tệp HIV INFO của tỉnh có thể thiếu người cư trú tỉnh khác | Có |
 | X-06 | B4 chuyển đến (37), chuyển đi (44) | HMED: ngày chuyển đến, đợt kết thúc vì chuyển đi trong kỳ | Cơ sở | T | Chuyển giữa hai cơ sở cùng tỉnh vẫn được tính | Sau |
-| X-07 | B4 điều trị lại (30), bỏ trị (51) | HMED: đợt điều trị lại bắt đầu trong kỳ; trạng thái "Bỏ trị / Mất dấu" xuất hiện trong kỳ | Cơ sở | T | Định nghĩa bỏ trị của HMED (`HmedStatus`) chưa chắc trùng định nghĩa KK-KK-KK-B của TT05 | Sau |
+| X-07 | B4 điều trị lại (30), bỏ trị (51) | HMED: đợt điều trị lại bắt đầu trong kỳ; trạng thái "Bỏ trị / Mất dấu" xuất hiện trong kỳ | Cơ sở | T | Người bỏ trị rồi quay lại trong cùng quý được tính ở cả hai mục. Định nghĩa bỏ trị của HMED (`HmedStatus`) chưa chắc trùng định nghĩa KK-KK-KK-B của TT05 | Sau |
 | C-02 | B4 đang điều trị ARV (65) | Số đang quản lý sau khi ghép HIV INFO với HMED (QĐ-T45) | Tỉnh | T | Khó đối chiếu (QĐ-T45) | Sau |
 | X-08 | B5 lao tiềm ẩn, lao | HMED có cờ điều trị lao và lao tiềm ẩn nhưng **không giữ ngày**, nên chưa xếp được vào kỳ | — | Chưa làm | Cần sửa bộ đọc HMED để giữ ngày bắt đầu và ngày hoàn thành điều trị | Sau |
 

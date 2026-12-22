@@ -573,7 +573,7 @@ Quyết định đi kèm:
 - Bấm một mục chất lượng hoặc cảnh báo mở danh sách hồ sơ ở khung trượt bên phải ở tuyến có quyền xem định danh (XA, TINH, và TW theo `LECH-22`).
 - Cờ lỗi logic không có hồ sơ được gấp lại sau nút "Hiện … cờ không có hồ sơ".
 - Biên bản V29 chưa có trên màn Báo cáo cho đến khi trả lời CH-04.
-- Màn TT05 có phần "Kiểm tra, đối chiếu": so số đang điều trị ARV ở Bảng 4 với số đang quản lý sau ghép HIV INFO – HMED, và báo quý thiếu số (tỷ lệ để trống, không tính bằng 0).
+- Màn TT05 có phần "Kiểm tra, đối chiếu": X-01 dự kiến so số đang điều trị ARV cuối kỳ ở Bảng 4 (cột 65) với HMED tại ngày 14 tháng cuối quý, theo cơ sở của đợt điều trị tại ngày đó. Tính trạng thái “Đang điều trị” hoặc “Chuyển đến” theo `LinkCheck.IsManaged`. Báo quý thiếu số và để trống tỷ lệ. Đối chiếu với kết quả sau ghép HIV INFO và HMED thuộc C-02 ở đợt sau.
 - Màn Ghép nối mở đầu bằng "Việc cần làm ưu tiên" (đối soát tử vong, khớp nhiều, lệch trạng thái, CCCD OPC, chưa ghép được); tầng 2–5 hiện màu cảnh báo vì là nghi trùng.
 - Khung trượt danh sách hồ sơ: tìm theo mã hoặc họ tên, chép mã hồ sơ, xuất danh sách có định danh kèm lời nhắc; bấm một dòng hiện chi tiết và các mục chất lượng khác của hồ sơ đó.
 
