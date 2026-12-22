@@ -16,7 +16,7 @@ public static class Tt05CheckWorkbook
         Build(workbook, findings, fileName, Tt05Catalog.Default, Tt05RuleSet.Default);
 
     public static byte[] Build(
-        Tt05Workbook workbook, IReadOnlyList<Tt05Finding> findings, string fileName, Tt05Catalog catalog, Tt05RuleSet rules, Tt05Report? report = null)
+        Tt05Workbook workbook, IReadOnlyList<Tt05Finding> findings, string fileName, Tt05Catalog catalog, Tt05RuleSet rules, Tt05Report? report = null, Tt05SourceReport? sources = null)
     {
         var sheets = new List<XlsxSheet> { Summary(findings, fileName, rules, report) };
         foreach (var spec in catalog.Sheets)
@@ -27,6 +27,7 @@ public static class Tt05CheckWorkbook
                 : Unreadable(spec, sheet));
         }
 
+        if (sources is not null) sheets.Add(Tt05SourceWorkbook.Summary(sources));
         return XlsxWriter.Write(sheets);
     }
 

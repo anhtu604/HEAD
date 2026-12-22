@@ -11,9 +11,9 @@ namespace Head.App;
 /// <summary>
 /// Màn Thông tư 05 (kế hoạch 2.1.0, đợt 0): tổng quan các tệp đã nạp, kết quả kiểm tra, ghép cơ sở tên cũ và tên mới, xuất tệp
 /// kết quả kiểm tra. Trên luồng giao diện chỉ đọc CSDL (tài liệu JSON đã lưu, cặp ghép đã xác nhận); đọc JSON, gộp tệp và chạy
-/// quy tắc ở luồng nền. Mọi kết quả chỉ có số tổng hợp và tên địa bàn, cơ sở; không có định danh người nhiễm.
+/// quy tắc ở luồng nền. Chỉ lệnh mở ô và xuất mã riêng được trả mã ca khi có quyền.
 /// </summary>
-internal sealed class Tt05Bridge
+internal sealed partial class Tt05Bridge
 {
     /// <summary>Khóa cài đặt lưu các cặp ghép cơ sở đã xác nhận (QĐ-T12).</summary>
     internal const string MergesKey = "tt05.merges";
@@ -21,8 +21,10 @@ internal sealed class Tt05Bridge
     private readonly SessionScope scope;
     private readonly TimeProvider time;
 
-    public Tt05Bridge(SessionManager session, TimeProvider? clock = null)
+    public Tt05Bridge(SessionManager session, TimeProvider? clock = null, AnalysisBridge? analysis = null, HmedBridge? hmed = null)
     {
+        this.analysis = analysis ?? new AnalysisBridge(session, clock);
+        this.hmed = hmed ?? new HmedBridge(session, clock);
         scope = SessionScope.For(session);
         time = clock ?? TimeProvider.System;
     }
@@ -30,7 +32,7 @@ internal sealed class Tt05Bridge
     public static bool Handles(string method) => method.StartsWith("tt05.", StringComparison.Ordinal);
 
     /// <summary>Lệnh xuất tệp: lưu qua hộp thoại chọn thư mục như các tệp xuất khác.</summary>
-    internal static readonly IReadOnlySet<string> ExportMethods = new HashSet<string>(StringComparer.Ordinal) { "tt05.exportCheck" };
+    internal static readonly IReadOnlySet<string> ExportMethods = new HashSet<string>(StringComparer.Ordinal) { "tt05.exportCheck", "tt05.exportSourceCases" };
 
     /// <summary>Bước 1, trên luồng giao diện: kiểm tra tuyến, tham số, chụp danh sách tệp đang dùng. Trả phần tính ở luồng nền.</summary>
     internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p, Tier? tier)
@@ -47,6 +49,22 @@ internal sealed class Tt05Bridge
         });
         switch (method)
         {
+            case "tt05.sources":
+            case "tt05.sourceCases":
+            case "tt05.sourceFacilities":
+            case "tt05.setSourceFacilities":
+            {
+                if (method == "tt05.sourceCases" && tier?.Config?.AllowIdentified != true)
+                    throw new BridgeException("data.forbidden", "Tuyến hiện tại không được xem mã ca.");
+                var load = PrepareSources(token, db, p, tier!, method == "tt05.setSourceFacilities",
+                    method is "tt05.setSourceFacilities" or "tt05.sourceFacilities");
+                return Guard(() => method switch
+                {
+                    "tt05.sourceCases" => Strings(Cases(load(), p)),
+                    "tt05.sources" => Summary(load(), tier!),
+                    _ => FacilityChoices(load()),
+                });
+            }
             case "tt05.rules":
                 return Guard(() => new JsonArray(Tt05RuleSet.Default.Rules.Select(r => (JsonNode?)new JsonObject
                 {
@@ -108,13 +126,30 @@ internal sealed class Tt05Bridge
         var db = scope.Database(token);
         var check = PrepareCheck(token, db, p, tier?.Id == "TW");
         var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
+        var load = PrepareSources(token, db, p, tier!, false);
+        if (method == "tt05.exportSourceCases")
+        {
+            if (tier?.Config?.AllowIdentified != true)
+                throw new BridgeException("data.forbidden", "Tuyến hiện tại không được xuất mã ca.");
+            if (p?["confirmed"] is not JsonValue consent || !consent.TryGetValue<bool>(out var yes) || !yes)
+                throw new BridgeException("invalid_params", "Cần xác nhận xuất tệp có mã định danh.");
+            var label = TierScope.Meta(tier, TierScope.InstituteVariant(tier, instituteBuild: false)).ShortLabel;
+            return (token, () =>
+            {
+                var cases = Cases(load(), p);
+                var bytes = Tt05SourceWorkbook.Cases(cases);
+                scope.EnsureValid(token);
+                return new ExportFile("tt05Cases", "TT05_Ca_da_dem.xlsx", bytes, 1, cases.Count, folder,
+                    Identified: true, TierId: tier?.Id, TierLabel: label);
+            });
+        }
         return (token, () =>
         {
             var (source, other, report) = check();
             var label = other is null ? source.FileName : $"{source.FileName} · Đối chiếu C-01 với {other}";
-            var bytes = Tt05CheckWorkbook.Build(source.Workbook, report.Findings, label, Tt05Catalog.Default, Tt05RuleSet.Default, report);
+            var bytes = Tt05CheckWorkbook.Build(source.Workbook, report.Findings, label, Tt05Catalog.Default, Tt05RuleSet.Default, report, load());
             scope.EnsureValid(token);
-            return new ExportFile("tt05Check", Tt05CheckWorkbook.SuggestedName(source.FileName), bytes, 10, report.Findings.Count, folder);
+            return new ExportFile("tt05Check", Tt05CheckWorkbook.SuggestedName(source.FileName), bytes, 11, report.Findings.Count, folder);
         });
     }
 

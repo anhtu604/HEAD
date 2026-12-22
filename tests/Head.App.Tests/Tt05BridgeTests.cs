@@ -373,8 +373,63 @@ public sealed class Tt05BridgeTests : IDisposable
         var (_, build) = tt05.BeginExportScoped("tt05.exportCheck", new JsonObject { ["id"] = id }, work.CurrentTier());
         var file = build();
         Assert.Equal("tinh-01-lietke_kiem_tra.xlsx", file.FileName);
-        Assert.Equal(10, SpreadsheetImport.ReadWorkbook(file.Bytes).SheetNames.Count);
+        var sheets = SpreadsheetImport.ReadWorkbook(file.Bytes).SheetNames;
+        Assert.Equal(11, sheets.Count);
+        Assert.Equal("Đối chiếu nguồn", sheets.Last());
         Assert.Throws<BridgeException>(() => tt05.BeginExportScoped("tt05.exportCheck", new JsonObject { ["id"] = id + 99 }, work.CurrentTier()));
+    }
+
+    [Fact]
+    public void SourceSummariesExcludeCodesAndExportRequiresConsent()
+    {
+        work.Invoke("tier.set", new JsonObject
+        {
+            ["id"] = "TINH",
+            ["area"] = new JsonObject { ["provinceCode"] = Tt05Units.CurrentProvince("Cần Thơ")!.Code },
+        });
+        Import(true, Copy("../tt05-sources/match.xlsx"));
+        var request = new JsonObject { ["id"] = session.Database.Datasets.Active(DatasetKinds.Tt05)!.Id };
+        var none = Run("tt05.sources", request);
+        Assert.False(none["hasHmed"]!.GetValue<bool>());
+        Assert.False(none["hasHiv"]!.GetValue<bool>());
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, Copy("../tt05-sources/hiv.xlsx")));
+        work.CommitHmedImport(work.PrepareHmedImport([Copy("../tt05-sources/hmed.xlsx")], true, work.HmedKnownFiles()));
+        var result = Run("tt05.sources", request);
+        Assert.False(result.ToJsonString().Contains("TEST-", StringComparison.Ordinal));
+        Assert.Equal(14, result["rows"]!.AsArray().Count);
+        Assert.All(result["rows"]!.AsArray(), row => Assert.Equal("Khớp", row!["status"]!.GetValue<string>()));
+        var choices = Run("tt05.sourceFacilities", request).AsArray();
+        request["links"] = new JsonArray(choices.First()!.DeepClone());
+        var saved = Run("tt05.setSourceFacilities", request).AsArray();
+        Assert.True(saved.First()!["confirmed"]!.GetValue<bool>());
+        Assert.Null(session.Database.Settings.Get(Tt05Bridge.MergesKey));
+        var (_, build) = tt05.BeginExportScoped("tt05.exportCheck", request, work.CurrentTier());
+        var file = build();
+        Assert.False(file.Identified);
+        Assert.NotNull(SpreadsheetImport.ReadWorkbook(file.Bytes).Sheet("Đối chiếu nguồn"));
+        using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(file.Bytes)))
+        foreach (var entry in zip.Entries)
+        {
+            using var reader = new StreamReader(entry.Open());
+            Assert.False(reader.ReadToEnd().Contains("TEST-", StringComparison.Ordinal));
+        }
+        request["code"] = "X-01";
+        request["province"] = "Cần Thơ";
+        request["period"] = "Quý 1 - Năm 2026";
+        var codes = Run("tt05.sourceCases", request).AsArray();
+        Assert.Equal(20, codes.Count);
+        Assert.Throws<BridgeException>(() => tt05.BeginExportScoped("tt05.exportSourceCases", request, work.CurrentTier()));
+        request["confirmed"] = true;
+        var (_, export) = tt05.BeginExportScoped("tt05.exportSourceCases", request, work.CurrentTier());
+        var detail = export();
+        Assert.True(detail.Identified);
+        var sheet = SpreadsheetImport.ReadWorkbook(detail.Bytes).Sheet("Ca đã đếm")!;
+        Assert.Equal("Mã ca", sheet.Cell(0, 0));
+        Assert.Null(sheet.Cell(1, 1));
+        var (_, pending) = tt05.BeginScoped("tt05.sourceCases", request, work.CurrentTier());
+        session.Lock(LockReason.Manual);
+        Assert.Throws<BridgeException>(() => pending());
+        Assert.Throws<BridgeException>(() => export());
     }
 
     [Fact]
@@ -387,6 +442,8 @@ public sealed class Tt05BridgeTests : IDisposable
             ["area"] = new JsonObject { ["provinceCode"] = province.Code, ["communeCode"] = province.Communes[0].Code },
         });
         Assert.Throws<BridgeException>(() => work.EnsureTt05Tier());
+        foreach (var action in new[] { "tt05.sources", "tt05.sourceFacilities", "tt05.setSourceFacilities", "tt05.sourceCases" })
+            Assert.Throws<BridgeException>(() => tt05.BeginScoped(action, null, work.CurrentTier()));
         Assert.Throws<BridgeException>(() => tt05.BeginScoped("tt05.overview", null, work.CurrentTier()));
     }
 

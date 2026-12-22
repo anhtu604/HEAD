@@ -137,7 +137,7 @@ public static class Program
         var linkBridge = new LinkBridge(session, analysisBridge, hmedBridge);
         var host = new BridgeHost(
             window, options, webviewTemp, sessionBridge, new WorkBridge(session, dataDirectory), analysisBridge, hmedBridge,
-            linkBridge, frame, updateBridge, new Tt05Bridge(session));
+            linkBridge, frame, updateBridge, new Tt05Bridge(session, analysis: analysisBridge, hmed: hmedBridge));
         analysisBridge.Progress = hmedBridge.Progress = linkBridge.Progress = host.NotifyProgress;
         host.BeforeRestart = instance.Release;
         session.Locked += host.NotifyLocked;
