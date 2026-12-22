@@ -1,0 +1,641 @@
+{
+  "version": "0.2-giai-thich-1",
+  "note": "Lời giải thích dễ hiểu cho người dùng, chờ chủ dự án duyệt. Ví dụ dùng số giả. group là nhóm hiển thị đề xuất, không thay mức L, R, T.",
+  "groups": {
+    "fix": "Cần sửa",
+    "review": "Nên xem lại",
+    "info": "Chỉ để biết"
+  },
+  "rules": [
+    {
+      "code": "S-01",
+      "group": "fix",
+      "name": "Thiếu biểu hoặc sai mẫu",
+      "checks": "Tệp có đủ 9 biểu và tiêu đề cột đúng mẫu không. Biểu sai mẫu sẽ không được kiểm.",
+      "example": "Tệp chỉ có 8 biểu, thiếu Bảng 7.",
+      "mayBeValid": "Đơn vị chỉ gửi riêng vài biểu.",
+      "action": "Xuất lại tệp \"Xuất theo biểu\" đủ 9 biểu."
+    },
+    {
+      "code": "S-02",
+      "group": "fix",
+      "name": "Không nhận ra quý",
+      "checks": "Mỗi khối số liệu phải có nhãn quý, ví dụ \"Quý 1 - Năm 2026\".",
+      "example": "Nhãn ghi \"12 tháng năm 2024\".",
+      "mayBeValid": "Tệp là báo cáo cả năm. HEAD hiện chỉ kiểm báo cáo quý.",
+      "action": "Sửa nhãn kỳ, hoặc nạp tệp báo cáo quý."
+    },
+    {
+      "code": "S-03",
+      "group": "review",
+      "name": "Một đơn vị xuất hiện hai lần",
+      "checks": "Trong cùng một quý, tên đơn vị có bị ghi lặp không.",
+      "example": "\"TTYT huyện A\" có hai dòng trong Quý 1.",
+      "mayBeValid": "Hai cơ sở khác nhau nhưng trùng tên.",
+      "action": "Xem hai dòng có cùng số không. Ghi thừa thì bỏ một dòng ở hệ thống nguồn; khác cơ sở thì sửa tên cho phân biệt."
+    },
+    {
+      "code": "S-04",
+      "group": "info",
+      "name": "Dòng tổng trong tệp khác tổng các tỉnh",
+      "checks": "Dòng tổng có sẵn trong tệp có bằng tổng các dòng tỉnh không. HEAD không dùng dòng tổng này mà tự cộng.",
+      "example": "Dòng tổng ghi 200, cộng các tỉnh được 100.",
+      "mayBeValid": "Tệp liệt kê thường cộng cả tỉnh lẫn cơ sở nên ra gấp đôi.",
+      "action": "Không cần sửa nếu số từng tỉnh đúng. Không lấy số ở dòng tổng để báo cáo."
+    },
+    {
+      "code": "S-05",
+      "group": "review",
+      "name": "Hai cơ sở có số giống hệt nhau",
+      "checks": "Hai cơ sở khác tên trong một tỉnh có trùng số ở mọi biểu không.",
+      "example": "\"TTYT quận A\" và \"TTYT khu vực A\" cùng 45 người điều trị và mọi số khác như nhau.",
+      "mayBeValid": "Rất hiếm khi hai cơ sở thật có mọi số bằng nhau.",
+      "action": "Thường là tên cũ và tên mới của cùng một cơ sở. Kiểm tra lịch sử đổi tên để tránh cộng hai lần."
+    },
+    {
+      "code": "S-06",
+      "group": "fix",
+      "name": "Ô số có giá trị lạ",
+      "checks": "Ô số có chứa chữ, số âm hoặc số lẻ không.",
+      "example": "Ô ghi \"-3\" hoặc \"12,5\".",
+      "mayBeValid": "Không có.",
+      "action": "Sửa ô ở nguồn. Chưa có số liệu thì để trống, không gõ chữ."
+    },
+    {
+      "code": "S-07",
+      "group": "review",
+      "name": "Đơn vị bỗng trống toàn bộ",
+      "checks": "Đơn vị có số ở quý trước nhưng quý này trống mọi biểu.",
+      "example": "Quý 1 có 30 người điều trị, Quý 2 trống hết.",
+      "mayBeValid": "Cơ sở đã ngừng hoạt động hoặc sáp nhập.",
+      "action": "Hỏi đơn vị đã gửi báo cáo chưa."
+    },
+    {
+      "code": "S-08",
+      "group": "fix",
+      "name": "Số của tỉnh khác tổng các cơ sở",
+      "checks": "Dòng tỉnh có bằng tổng các cơ sở trong tỉnh không. Chỉ kiểm tệp liệt kê.",
+      "example": "Tỉnh ghi 500, cộng các cơ sở được 480.",
+      "mayBeValid": "Một cơ sở chưa có trong danh sách liệt kê.",
+      "action": "Tìm cơ sở bị thiếu, bị lặp hoặc vừa đổi tên."
+    },
+    {
+      "code": "S-09",
+      "group": "review",
+      "name": "Quý được đoán từ tên tệp",
+      "checks": "Tệp không ghi quý bên trong, HEAD lấy quý từ tên tệp.",
+      "example": "Tên tệp có \"QuyI.2026\", HEAD hiểu là Quý 1/2026.",
+      "mayBeValid": "Thường là đúng.",
+      "action": "Nhìn lại quý HEAD nhận ra trước khi dùng kết quả."
+    },
+    {
+      "code": "S-10",
+      "group": "review",
+      "name": "Không nhận ra tên đơn vị",
+      "checks": "Tên đơn vị bị trống hoặc chỉ là một con số.",
+      "example": "Cột tên ghi \"6\".",
+      "mayBeValid": "Không có.",
+      "action": "Sửa tên đơn vị. HEAD tạm bỏ dòng này nên các phép cộng liên quan cũng không chạy."
+    },
+    {
+      "code": "C-01",
+      "group": "fix",
+      "name": "Hai tệp cùng quý nhưng khác số",
+      "checks": "Khi chọn hai tệp để so, cùng đơn vị, cùng quý thì mọi ô phải giống nhau.",
+      "example": "Tệp tuyến tỉnh ghi 120, tệp tuyến trung ương ghi 118.",
+      "mayBeValid": "Một tệp được xuất trước khi đơn vị sửa số.",
+      "action": "Xác định tệp nào là bản đã chốt."
+    },
+    {
+      "code": "B1-01",
+      "group": "fix",
+      "name": "Tổng khác cộng các nhóm (Bảng 1)",
+      "checks": "Cột Tổng phải bằng cộng 6 nhóm đối tượng, kiểm riêng từng loại dịch vụ.",
+      "example": "6 nhóm cộng được 100, cột Tổng ghi 105.",
+      "mayBeValid": "Không có.",
+      "action": "Cộng lại 6 nhóm và sửa ô sai."
+    },
+    {
+      "code": "B1-02",
+      "group": "info",
+      "name": "Người không tiêm chích nhận bơm kim tiêm",
+      "checks": "Nhóm ngoài người sử dụng ma túy có số nhận bơm kim tiêm.",
+      "example": "Nhóm bán dâm có 12 người nhận bơm kim tiêm.",
+      "mayBeValid": "Hợp lệ. Chuyên trách đã xác nhận trường hợp này có thật.",
+      "action": "Không cần sửa. Chỉ xem khi số lớn bất thường."
+    },
+    {
+      "code": "B1-03",
+      "group": "fix",
+      "name": "Số cộng dồn bị giảm (Bảng 1)",
+      "checks": "Bảng 1 tính cộng dồn từ đầu năm, nên quý sau không được nhỏ hơn quý trước trong cùng năm.",
+      "example": "Quý 1 ghi 120, Quý 2 ghi 110.",
+      "mayBeValid": "Quý 1 luôn bắt đầu lại từ đầu nên không so với Quý 4 năm trước.",
+      "action": "Kiểm tra Quý 2 có bị ghi số riêng của quý thay vì số cộng dồn không."
+    },
+    {
+      "code": "B2-01",
+      "group": "fix",
+      "name": "Tổng khác Nam + Nữ (Bảng 2)",
+      "checks": "Ở mỗi nhóm, Tổng phải bằng Nam + Nữ.",
+      "example": "Nam 30, Nữ 20, Tổng ghi 52.",
+      "mayBeValid": "Không có.",
+      "action": "Sửa ô sai trong ba ô."
+    },
+    {
+      "code": "B2-02",
+      "group": "fix",
+      "name": "Tổng khác cộng các nhóm (Bảng 2)",
+      "checks": "Cột Tổng phải bằng cộng 11 nhóm từ 15 tuổi và nhóm trẻ dưới 15 tuổi.",
+      "example": "Cộng các nhóm được 900, Tổng ghi 950.",
+      "mayBeValid": "Không có. Hai cột con của phụ nữ mang thai không được cộng thêm.",
+      "action": "Kiểm tra phụ nữ mang thai có bị cộng hai lần không."
+    },
+    {
+      "code": "B2-03",
+      "group": "fix",
+      "name": "Phụ nữ mang thai khác tổng hai giai đoạn",
+      "checks": "Số phụ nữ mang thai phải bằng số trong thai kỳ cộng số khi chuyển dạ, đẻ.",
+      "example": "Trong thai kỳ 80, khi chuyển dạ 15, tổng ghi 100.",
+      "mayBeValid": "Không có.",
+      "action": "Sửa ô sai trong ba ô."
+    },
+    {
+      "code": "B2-04",
+      "group": "fix",
+      "name": "Số người nhiều hơn số lượt",
+      "checks": "Một người có thể xét nghiệm nhiều lượt, nên số người không thể lớn hơn số lượt.",
+      "example": "50 lượt nhưng ghi 60 người.",
+      "mayBeValid": "Không có.",
+      "action": "Thường do nhập đảo cột lượt và cột người."
+    },
+    {
+      "code": "B2-05",
+      "group": "fix",
+      "name": "Dương tính nhiều hơn số xét nghiệm",
+      "checks": "Số dương tính không thể lớn hơn số được xét nghiệm.",
+      "example": "Xét nghiệm 10, dương tính 12.",
+      "mayBeValid": "Không có.",
+      "action": "Kiểm tra lại hai ô, thường do nhập nhầm cột."
+    },
+    {
+      "code": "B2-06",
+      "group": "fix",
+      "name": "Phụ nữ mang thai có số ở cột Nam",
+      "checks": "Cột Nam của nhóm phụ nữ mang thai phải bằng 0.",
+      "example": "Cột Nam ghi 5.",
+      "mayBeValid": "Không có.",
+      "action": "Chuyển số về đúng cột."
+    },
+    {
+      "code": "B2-07",
+      "group": "fix",
+      "name": "Nhóm quan hệ tình dục đồng giới có số ở cột Nữ",
+      "checks": "Cột Nữ của nhóm này phải bằng 0.",
+      "example": "Cột Nữ ghi 3.",
+      "mayBeValid": "Chuyên trách coi đây là lỗi. Nhưng tiêu đề mẫu chỉ ghi \"quan hệ tình dục đồng giới\", nên đơn vị có thể ghi cả nữ.",
+      "action": "Chuyển số về đúng nhóm hoặc đúng cột. Người chuyển giới được ghi ở nhóm riêng."
+    },
+    {
+      "code": "B2-08",
+      "group": "review",
+      "name": "Tỷ lệ dương tính cao ở nhóm nguy cơ thấp",
+      "checks": "Tỷ lệ dương tính của phụ nữ mang thai, nghĩa vụ quân sự hoặc \"đối tượng khác\" vượt 1%. Chỉ xét khi có từ 20 lượt xét nghiệm.",
+      "example": "200 lượt, 3 lượt dương tính, tỷ lệ 1,5%.",
+      "mayBeValid": "Nhóm \"đối tượng khác\" gồm nhiều loại người nên dễ vượt 1%.",
+      "action": "Kiểm tra có ghi nhầm nhóm, hoặc ghi cả ca đã biết dương tính không."
+    },
+    {
+      "code": "B3-01",
+      "group": "fix",
+      "name": "Tổng khác Nam + Nữ (Bảng 3)",
+      "checks": "Ở mỗi chỉ tiêu Methadone, Tổng phải bằng Nam + Nữ.",
+      "example": "Nam 90, Nữ 5, Tổng ghi 96.",
+      "mayBeValid": "Không có.",
+      "action": "Sửa ô sai trong ba ô."
+    },
+    {
+      "code": "B3-02",
+      "group": "fix",
+      "name": "Thời gian điều trị Methadone không hợp lý",
+      "checks": "Số trên 12 tháng ≤ số trên 6 tháng ≤ số đang điều trị.",
+      "example": "Trên 6 tháng 80 người, trên 12 tháng ghi 90.",
+      "mayBeValid": "Có thể đơn vị hiểu \"trên 6 tháng\" là từ 6 đến 12 tháng.",
+      "action": "Người điều trị trên 12 tháng phải được tính cả vào số trên 6 tháng."
+    },
+    {
+      "code": "B3-03",
+      "group": "fix",
+      "name": "Người nhiễm HIV nhiều hơn người đang điều trị Methadone",
+      "checks": "Số nhiễm HIV là một phần của số đang điều trị.",
+      "example": "Đang điều trị 50, nhiễm HIV ghi 55.",
+      "mayBeValid": "Không có.",
+      "action": "Kiểm tra có ghi số cộng dồn nhiều năm không."
+    },
+    {
+      "code": "B3-04",
+      "group": "fix",
+      "name": "Nơi nhận thuốc cộng lại không khớp",
+      "checks": "Đang điều trị phải bằng số nhận thuốc tại cơ sở điều trị cộng số nhận tại cơ sở cấp phát.",
+      "example": "Đang điều trị 100, tại cơ sở điều trị 70, cấp phát 25.",
+      "mayBeValid": "Không có, theo ý kiến chuyên trách.",
+      "action": "Tìm số người chưa được ghi nơi nhận thuốc."
+    },
+    {
+      "code": "B3-05",
+      "group": "fix",
+      "name": "Cấp thuốc nhiều ngày vượt số đang điều trị",
+      "checks": "Số được cấp thuốc nhiều ngày là một phần của số đang điều trị.",
+      "example": "Đang điều trị 40, cấp nhiều ngày 45.",
+      "mayBeValid": "Không có.",
+      "action": "Kiểm tra có đếm theo lượt thay vì theo người không."
+    },
+    {
+      "code": "B3-06",
+      "group": "review",
+      "name": "Tỷ lệ bỏ điều trị Methadone cao",
+      "checks": "Số bỏ điều trị trong quý vượt 10% số đang điều trị. Chỉ xét khi có từ 20 người.",
+      "example": "Đang điều trị 100, bỏ 12, tỷ lệ 12%.",
+      "mayBeValid": "Đơn vị vừa rà soát và xóa nhiều người mất dấu cùng lúc.",
+      "action": "Hỏi nguyên nhân. Kiểm tra có ghi số cộng dồn không."
+    },
+    {
+      "code": "B4-01",
+      "group": "fix",
+      "name": "Tổng khác cộng các nhóm (Bảng 4)",
+      "checks": "Tổng phải bằng Nam + Nữ, và bằng dưới 15 tuổi + từ 15 tuổi.",
+      "example": "Nam 60, Nữ 40, Tổng ghi 105.",
+      "mayBeValid": "Không có.",
+      "action": "Sửa ô sai."
+    },
+    {
+      "code": "B4-02",
+      "group": "fix",
+      "name": "Số điều trị ARV không cân đối",
+      "checks": "Cuối kỳ = đầu kỳ + mới + điều trị lại + chuyển đến − chuyển đi − bỏ trị − tử vong.",
+      "example": "100 + 10 + 2 + 3 − 4 − 5 − 1 = 105, nhưng cuối kỳ ghi 108.",
+      "mayBeValid": "Không có.",
+      "action": "Kiểm tra từng thành phần. Thường thiếu chuyển đến, chuyển đi hoặc bỏ trị."
+    },
+    {
+      "code": "B4-02b",
+      "group": "review",
+      "name": "Không cân đối theo nhóm tuổi hoặc giới",
+      "checks": "Cùng công thức B4-02, nhưng tính riêng từng nhóm tuổi và giới.",
+      "example": "Tổng cân đối, nhưng nhóm dưới 15 tuổi thiếu 1 và nhóm từ 15 tuổi thừa 1.",
+      "mayBeValid": "Có người vừa tròn 15 tuổi nên chuyển nhóm.",
+      "action": "Hai nhóm bù đúng cho nhau, cùng giới, thì thường không cần sửa."
+    },
+    {
+      "code": "B4-03",
+      "group": "fix",
+      "name": "Đầu quý này khác cuối quý trước",
+      "checks": "Số đầu kỳ phải bằng số đang điều trị cuối kỳ của quý liền trước.",
+      "example": "Cuối Quý 1 ghi 118, đầu Quý 2 ghi 120.",
+      "mayBeValid": "Đơn vị đã sửa số quý trước sau khi gửi, hoặc tệp quý trước là bản cũ.",
+      "action": "Xác định quý trước có được điều chỉnh không, rồi nạp lại tệp mới nhất."
+    },
+    {
+      "code": "B4-04",
+      "group": "fix",
+      "name": "Tải lượng thấp nhiều hơn số có kết quả",
+      "checks": "Số có tải lượng dưới 1.000 là một phần của số có kết quả.",
+      "example": "Có kết quả 50, dưới 1.000 ghi 53.",
+      "mayBeValid": "Không có.",
+      "action": "Sửa ô sai trong hai ô."
+    },
+    {
+      "code": "B4-05",
+      "group": "review",
+      "name": "Quá nhiều xét nghiệm ở mốc 6 tháng",
+      "checks": "Số có kết quả mốc 6 tháng vượt 150% số bắt đầu điều trị hai quý trước. Chỉ xét khi có từ 20 người bắt đầu.",
+      "example": "Hai quý trước có 20 người bắt đầu, nay có 32 kết quả, tỷ lệ 160%.",
+      "mayBeValid": "Có người điều trị lại hoặc chuyển đến cũng được xét nghiệm.",
+      "action": "Kiểm tra có ghi nhầm xét nghiệm hằng năm vào mốc 6 tháng không."
+    },
+    {
+      "code": "B4-06",
+      "group": "fix",
+      "name": "Xét nghiệm hằng năm vượt số người điều trị",
+      "checks": "Số có kết quả hằng năm trong quý không vượt tổng số người có thể điều trị trong quý.",
+      "example": "Đầu kỳ, mới, điều trị lại và chuyển đến cộng được 530, có kết quả ghi 540.",
+      "mayBeValid": "Không có.",
+      "action": "Kiểm tra có đếm theo lượt hoặc cộng dồn nhiều quý không."
+    },
+    {
+      "code": "B4-08",
+      "group": "review",
+      "name": "Tỷ lệ ức chế tải lượng thấp",
+      "checks": "Số dưới 1.000 chia số có kết quả thấp hơn 90%, gộp mốc 6 tháng và hằng năm. Chỉ xét khi có từ 20 kết quả.",
+      "example": "200 kết quả, 170 dưới 1.000, tỷ lệ 85%.",
+      "mayBeValid": "Có thể là tình hình thật của cơ sở.",
+      "action": "Kiểm tra số liệu trước. Nếu đúng thì đây là vấn đề chuyên môn cần theo dõi."
+    },
+    {
+      "code": "B4-09",
+      "group": "review",
+      "name": "Bỏ trị và tử vong cao",
+      "checks": "(Bỏ trị + tử vong) vượt 3% số đầu kỳ. Chỉ xét khi đầu kỳ có từ 20 người.",
+      "example": "Đầu kỳ 300, bỏ trị 10, tử vong 2, tỷ lệ 4%.",
+      "mayBeValid": "Cơ sở nhỏ chỉ cần một, hai người là vượt.",
+      "action": "Kiểm tra có người chuyển đi bị ghi là bỏ trị không."
+    },
+    {
+      "code": "B4-10",
+      "group": "review",
+      "name": "Chuyển đến và chuyển đi toàn quốc chênh nhau",
+      "checks": "Tổng chuyển đến và tổng chuyển đi cả nước lệch trên 10%. Chỉ chạy ở tuyến Trung ương khi đủ tỉnh.",
+      "example": "Chuyển đến 500, chuyển đi 430, lệch 14%.",
+      "mayBeValid": "Người chuyển đi cuối quý này, đến nơi vào quý sau.",
+      "action": "Xem tỉnh nào lệch nhiều nhất. Không kết luận cho một tỉnh từ con số này."
+    },
+    {
+      "code": "B5-01",
+      "group": "fix",
+      "name": "Tổng khác cộng các nhóm (Bảng 5)",
+      "checks": "Tổng phải bằng Nam + Nữ, và bằng dưới 15 tuổi + từ 15 tuổi.",
+      "example": "Dưới 15 tuổi 2, từ 15 tuổi 48, Tổng ghi 55.",
+      "mayBeValid": "Không có.",
+      "action": "Sửa ô sai."
+    },
+    {
+      "code": "B5-02",
+      "group": "review",
+      "name": "Điều trị lao tiềm ẩn nhiều hơn người mới điều trị ARV",
+      "checks": "Số người mới được điều trị lao tiềm ẩn vượt số bắt đầu ARV lần đầu trong quý.",
+      "example": "Bắt đầu ARV 10 người, mới điều trị lao tiềm ẩn 14.",
+      "mayBeValid": "Có thể người bắt đầu ARV từ quý trước, quý này mới điều trị lao tiềm ẩn. Đang hỏi chuyên trách.",
+      "action": "Xem quý trước có người chưa được điều trị lao tiềm ẩn không, trước khi yêu cầu sửa."
+    },
+    {
+      "code": "B5-03",
+      "group": "review",
+      "name": "Hoàn thành lao tiềm ẩn nhiều hơn số đã bắt đầu",
+      "checks": "Số hoàn thành vượt tổng số bắt đầu của quý này và hai quý trước.",
+      "example": "Ba quý bắt đầu 10 + 8 + 7 = 25, hoàn thành ghi 28.",
+      "mayBeValid": "Có người bắt đầu từ trước đó lâu hơn, hoặc chuyển đến.",
+      "action": "Kiểm tra có ghi số cộng dồn không."
+    },
+    {
+      "code": "B5-04",
+      "group": "review",
+      "name": "Điều trị lao tiềm ẩn nhiều hơn số đang ARV",
+      "checks": "Số đang ARV được điều trị lao tiềm ẩn vượt số đang điều trị ARV ở Bảng 4.",
+      "example": "Đang ARV 100, điều trị lao tiềm ẩn 110.",
+      "mayBeValid": "Cơ sở có thể điều trị cho người ngoại tỉnh.",
+      "action": "Hỏi cơ sở có nhận người từ nơi khác không."
+    },
+    {
+      "code": "B5-05",
+      "group": "review",
+      "name": "Hoàn thành lao tiềm ẩn vượt số được điều trị",
+      "checks": "Trong cùng quý, số hoàn thành lớn hơn số được điều trị.",
+      "example": "Được điều trị 20, hoàn thành 26.",
+      "mayBeValid": "Người hoàn thành có thể bắt đầu từ quý trước.",
+      "action": "Kiểm tra hai chỉ tiêu có đếm cùng một cách không."
+    },
+    {
+      "code": "B5-06",
+      "group": "info",
+      "name": "Bắt đầu điều trị lao nhiều hơn số chẩn đoán",
+      "checks": "Số bắt đầu điều trị lao vượt số chẩn đoán lao trong quý.",
+      "example": "Chẩn đoán 5, bắt đầu điều trị 7.",
+      "mayBeValid": "Hợp lệ khi người được chẩn đoán từ quý trước.",
+      "action": "Chỉ xem khi lệch nhiều."
+    },
+    {
+      "code": "B5-07",
+      "group": "info",
+      "name": "Người bệnh lao bắt đầu ARV nhiều hơn số dương tính",
+      "checks": "So số người bệnh lao phát hiện HIV bắt đầu ARV (Bảng 5) với số dương tính nhóm lao (Bảng 2).",
+      "example": "Bảng 2 có 3 người dương tính, Bảng 5 có 5 người bắt đầu ARV.",
+      "mayBeValid": "Hai bảng ghi ở nơi và thời điểm khác nhau.",
+      "action": "Chỉ tham khảo."
+    },
+    {
+      "code": "B6-01",
+      "group": "fix",
+      "name": "Tổng phụ nữ mang thai điều trị ARV không khớp",
+      "checks": "Tổng phải bằng trước khi có thai + trong thai kỳ + khi chuyển dạ, đẻ.",
+      "example": "20 + 8 + 2 = 30, tổng ghi 32.",
+      "mayBeValid": "Không có.",
+      "action": "Sửa ô sai."
+    },
+    {
+      "code": "B6-02",
+      "group": "info",
+      "name": "Trẻ dự phòng ARV nhiều hơn trẻ đẻ sống",
+      "checks": "Số trẻ được dự phòng ARV vượt số trẻ đẻ sống trong quý.",
+      "example": "Trẻ đẻ sống 10, dự phòng 12.",
+      "mayBeValid": "Hợp lệ khi trẻ sinh quý trước hoặc sinh ở nơi khác.",
+      "action": "Chỉ xem khi lệch nhiều."
+    },
+    {
+      "code": "B6-03",
+      "group": "review",
+      "name": "Trẻ dự phòng cotrimoxazole nhiều hơn trẻ đẻ sống",
+      "checks": "Số trẻ được dự phòng cotrimoxazole vượt số trẻ đẻ sống trong quý.",
+      "example": "Trẻ đẻ sống 10, dự phòng 15.",
+      "mayBeValid": "Trẻ sinh quý trước hoặc nơi khác. Thuốc này dùng muộn hơn nên dễ lệch quý.",
+      "action": "Kiểm tra có đếm lại trẻ của quý trước không."
+    },
+    {
+      "code": "B6-04",
+      "group": "review",
+      "name": "Trẻ điều trị ARV nhiều hơn trẻ có PCR dương tính",
+      "checks": "Số trẻ điều trị ARV do PCR lần 1 dương tính (Bảng 6) vượt số PCR lần 1 dương tính (Bảng 7).",
+      "example": "Bảng 7 có 1 trẻ dương tính, Bảng 6 có 2 trẻ điều trị.",
+      "mayBeValid": "Trẻ có kết quả từ quý trước, quý này mới điều trị.",
+      "action": "Số thường rất nhỏ, nên đối chiếu từng trẻ."
+    },
+    {
+      "code": "B6-05",
+      "group": "info",
+      "name": "Phụ nữ mang thai dương tính khác số bắt đầu ARV",
+      "checks": "So số dương tính (Bảng 2) với số bắt đầu ARV trong thai kỳ và khi chuyển dạ (Bảng 6).",
+      "example": "Dương tính 6, bắt đầu ARV 9.",
+      "mayBeValid": "Rất thường gặp, vì có người đã biết nhiễm HIV từ trước.",
+      "action": "Chỉ chú ý khi dương tính nhiều hơn hẳn số được điều trị: có thể có người chưa được điều trị."
+    },
+    {
+      "code": "B7-01",
+      "group": "review",
+      "name": "Kết quả PCR cộng lại không đủ",
+      "checks": "Tổng PCR phải bằng âm tính + dương tính + không xác định.",
+      "example": "Tổng 10; âm tính 7, dương tính 1, không xác định 1, cộng được 9.",
+      "mayBeValid": "Còn mẫu chưa có kết quả.",
+      "action": "Tìm mẫu chưa được ghi kết quả."
+    },
+    {
+      "code": "B7-02",
+      "group": "fix",
+      "name": "PCR lần 1 khác tổng hai nhóm tuổi",
+      "checks": "PCR lần 1 phải bằng nhóm dưới 2 tháng + nhóm từ 2 đến 18 tháng.",
+      "example": "8 + 3 = 11, tổng ghi 12.",
+      "mayBeValid": "Không có.",
+      "action": "Sửa ô sai."
+    },
+    {
+      "code": "B7-03",
+      "group": "review",
+      "name": "PCR lần 1 nhiều hơn số trẻ sinh ra",
+      "checks": "Số trẻ làm PCR lần 1 vượt số trẻ đẻ sống của quý này và quý trước cộng lại.",
+      "example": "Hai quý có 5 + 4 = 9 trẻ, PCR ghi 12.",
+      "mayBeValid": "Trẻ sinh ở tỉnh khác, hoặc sinh sớm hơn hai quý.",
+      "action": "Kiểm tra có đếm cả PCR lần 2 không."
+    },
+    {
+      "code": "B7-04",
+      "group": "review",
+      "name": "Số trẻ sinh ra lệch nhiều so với số mẹ",
+      "checks": "Số trẻ đẻ sống và số mẹ điều trị ARV lệch trên 10%. Chỉ xét khi có từ 20 mẹ.",
+      "example": "40 mẹ, 33 trẻ, lệch 17,5%.",
+      "mayBeValid": "Mẹ đang mang thai chưa sinh trong quý, sinh đôi, hoặc sinh ở nơi khác.",
+      "action": "Hỏi số mẹ chưa sinh trước khi yêu cầu sửa."
+    },
+    {
+      "code": "B8-01",
+      "group": "fix",
+      "name": "Tổng khác cộng các nhóm (Bảng 8)",
+      "checks": "Tổng phải bằng cộng 5 nhóm đối tượng.",
+      "example": "5 nhóm cộng được 200, Tổng ghi 210.",
+      "mayBeValid": "Không có.",
+      "action": "Sửa ô sai."
+    },
+    {
+      "code": "B8-02",
+      "group": "fix",
+      "name": "PrEP mới hoặc đang dùng vượt số dùng trong kỳ",
+      "checks": "Người mới dùng và người đang dùng đều nằm trong số \"dùng ít nhất một lần trong kỳ\".",
+      "example": "Dùng ít nhất một lần 50, mới dùng 60.",
+      "mayBeValid": "Không có.",
+      "action": "Kiểm tra \"ít nhất một lần\" có tính đủ cả người mới và người cũ không."
+    },
+    {
+      "code": "B8-03",
+      "group": "info",
+      "name": "Số dùng PrEP trong kỳ thấp hoặc cao bất thường",
+      "checks": "Số dùng ít nhất một lần nên từ (đang dùng quý trước + mới) đến 110% số đó. Cận trên chỉ xét khi có từ 20 người.",
+      "example": "Quý trước 100, mới 30, cộng được 130. Trong kỳ ghi 120 là thấp, ghi 150 là cao (115%).",
+      "mayBeValid": "Người quay lại dùng làm số cao lên. Đang hỏi chuyên trách.",
+      "action": "Chỉ xem khi thấp hơn ở cột Tổng, vì có thể thiếu người cũ."
+    },
+    {
+      "code": "B8-04",
+      "group": "review",
+      "name": "Tỷ lệ duy trì PrEP thấp",
+      "checks": "Số đang dùng chia số dùng ít nhất một lần thấp hơn 70%. Chỉ xét khi có từ 20 người.",
+      "example": "Dùng trong kỳ 200, cuối kỳ còn 120, tỷ lệ 60%.",
+      "mayBeValid": "Có thể là tình hình thật.",
+      "action": "Kiểm tra số liệu trước. Nếu đúng thì cần xem việc giữ khách hàng."
+    },
+    {
+      "code": "B9-01",
+      "group": "review",
+      "name": "Người được truyền thông ít hơn số lượt",
+      "checks": "Mỗi lượt truyền thông có ít nhất một người nghe, nên số lượt người phải bằng hoặc lớn hơn số lượt.",
+      "example": "500 lượt truyền thông, 300 lượt người.",
+      "mayBeValid": "Lượt qua phát thanh, mạng xã hội không đếm được người nghe.",
+      "action": "Kiểm tra có nhập đảo hai cột không."
+    },
+    {
+      "code": "K-01",
+      "group": "review",
+      "name": "Số tăng hoặc giảm mạnh so với quý trước",
+      "checks": "Lượt xét nghiệm, đang Methadone, mới ARV hoặc đang PrEP thay đổi trên 50%. Chỉ xét khi quý trước có từ 30.",
+      "example": "Quý trước 40 người mới ARV, quý này 70, tăng 75%.",
+      "mayBeValid": "Có chiến dịch, dự án mới hoặc dự án kết thúc.",
+      "action": "Hỏi lý do, ghi lại lời giải thích."
+    },
+    {
+      "code": "K-02",
+      "group": "info",
+      "name": "Số thay đổi mạnh so với cùng quý năm trước",
+      "checks": "Giống K-01 nhưng so với cùng quý năm trước.",
+      "example": "Năm trước 100, năm nay 45, giảm 55%.",
+      "mayBeValid": "Thay đổi trong một năm thường có lý do.",
+      "action": "Dùng khi viết nhận xét xu hướng, không dùng để tìm lỗi."
+    },
+    {
+      "code": "K-03",
+      "group": "review",
+      "name": "Số đang điều trị giảm nhanh",
+      "checks": "Số đang ARV, Methadone hoặc PrEP giảm trên 10% so với quý trước. Chỉ xét khi quý trước có từ 30.",
+      "example": "Quý trước 400 người, quý này 340, giảm 15%.",
+      "mayBeValid": "Cơ sở chuyển người bệnh đi nơi khác.",
+      "action": "Kiểm tra có cơ sở nào chưa gửi báo cáo không."
+    },
+    {
+      "code": "X-01",
+      "group": "review",
+      "name": "Đang điều trị: TT05 so với HMED",
+      "checks": "Số đang ARV cuối kỳ (Bảng 4) lệch trên 5% so với số đếm lại từ HMED vào ngày 14 tháng cuối quý.",
+      "example": "TT05 200, HMED 180, lệch 10%.",
+      "mayBeValid": "Tệp HMED xuất muộn có thể thiếu người đã rời cơ sở.",
+      "action": "Kiểm tra cơ sở đã ghép đúng chưa, rồi mở danh sách mã để tìm người thiếu."
+    },
+    {
+      "code": "X-02",
+      "group": "review",
+      "name": "Mới điều trị: TT05 so với HMED",
+      "checks": "Số bắt đầu ARV lần đầu lệch trên 10% so với HMED.",
+      "example": "TT05 30, HMED 25, lệch 16,7%.",
+      "mayBeValid": "TT05 tính cả người chuyển đến không có hồ sơ là \"lần đầu\". HMED nhập muộn cũng gây lệch.",
+      "action": "Xem các người bệnh gần ngày 14 và 15."
+    },
+    {
+      "code": "X-03a",
+      "group": "info",
+      "name": "Tử vong: TT05 so với HMED",
+      "checks": "Đặt hai số cạnh nhau, không báo lỗi.",
+      "example": "TT05 2, HMED 1.",
+      "mayBeValid": "Tử vong thường được cập nhật muộn.",
+      "action": "Chỉ tham khảo."
+    },
+    {
+      "code": "X-03b",
+      "group": "info",
+      "name": "Tử vong: TT05 so với HIV INFO",
+      "checks": "Đặt hai số cạnh nhau, theo cơ sở điều trị.",
+      "example": "TT05 2, HIV INFO 3.",
+      "mayBeValid": "HIV INFO cập nhật tử vong muộn hơn báo cáo quý.",
+      "action": "Chỉ tham khảo."
+    },
+    {
+      "code": "X-04a",
+      "group": "review",
+      "name": "Xét nghiệm tải lượng: TT05 so với HMED",
+      "checks": "Số có kết quả tải lượng lệch trên 10% so với HMED.",
+      "example": "TT05 150, HMED 120, lệch 20%.",
+      "mayBeValid": "TT05 cộng hai mốc nên một người có thể tính hai lần, HMED chỉ tính một lần.",
+      "action": "Kiểm tra kết quả đã được nhập đủ vào HMED chưa."
+    },
+    {
+      "code": "X-04b",
+      "group": "review",
+      "name": "Tải lượng dưới 1.000: TT05 so với HMED",
+      "checks": "Số có tải lượng dưới 1.000 lệch trên 10% so với HMED.",
+      "example": "TT05 140, HMED 115, lệch 17,9%.",
+      "mayBeValid": "Như X-04a. HMED chỉ lấy kết quả mới nhất trong quý.",
+      "action": "Xem X-04a trước. X-04a lệch thì X-04b cũng lệch theo."
+    },
+    {
+      "code": "C-03",
+      "group": "info",
+      "name": "Mới ARV (TT05) so với mới phát hiện (HIV INFO)",
+      "checks": "Đặt hai số cạnh nhau, theo tỉnh chẩn đoán.",
+      "example": "Mới phát hiện 40, bắt đầu ARV 32.",
+      "mayBeValid": "Hai số đếm hai việc khác nhau nên không cần bằng nhau.",
+      "action": "Chênh nhiều thì xem có người mới phát hiện chưa được điều trị không."
+    },
+    {
+      "code": "X-05",
+      "group": "info",
+      "name": "Dương tính (TT05) so với mới phát hiện (HIV INFO)",
+      "checks": "Đặt hai số cạnh nhau, theo tỉnh chẩn đoán.",
+      "example": "Bảng 2 có 60 người dương tính, HIV INFO có 40 ca mới.",
+      "mayBeValid": "Bảng 2 có thể gồm người đã biết nhiễm từ trước.",
+      "action": "Chỉ tham khảo."
+    }
+  ]
+}
