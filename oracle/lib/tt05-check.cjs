@@ -304,11 +304,11 @@ function table(wb) {
     const units = tagged(b);
     const provinces = units.filter(x=>!x.place).map(x=>norm(x.name));
     const rows = index.get(key);
-    rows.old = provinces.some(p=>former.has(p)&&!modern.has(p)) || (q<2025*4+2 && provinces.length!==34);
-    rows.unknown = provinces.some(p=>!former.has(p)&&!modern.has(p));
+    const area = provinces.some(p=>former.has(p)&&!modern.has(p)) ? "old" :
+      q>=2025*4+2 || [...modern].every(p=>provinces.includes(p)) ? "new" : "unknown";
     for (const u of units) {
       if (!rows.has(u.id)) rows.set(u.id,[]);
-      rows.get(u.id).push(u);
+      rows.get(u.id).push({...u,area});
     }
   }
   return index;
@@ -342,8 +342,14 @@ function checkFile(wb, kind, history = []) {
         }
       }
       const top = rows.filter(u=>!u.place);
-      if (quarterly) totals("S-04",{values:block.header,row:block.row,name:null},top);
-      for(const prov of top) totals("S-08",prov,rows.filter(u=>u.place===prov.name));
+      const uncertain=new Set();
+      let parent;
+      for(const r of block.rows) {
+        if(!valid(r.name)) uncertain.add(parent);
+        else if(top.some(t=>t.row===r.row)) parent=r.row;
+      }
+      if (quarterly && !uncertain.size) totals("S-04",{values:block.header,row:block.row,name:null},top);
+      for(const prov of top) if(!uncertain.has(prov.row)) totals("S-08",prov,rows.filter(u=>u.place===prov.name));
     }
   }
   linkedChecks(wb,out,tables);
@@ -361,18 +367,19 @@ function previousValues(tables,sheet,q,u,name,k) {
   const own=tables[0].get(sheet+"/"+q);
   if(own?.get(u.id)?.length!==1) return [];
   const pool=(k?tables:tables.slice(0,1)).map(t=>t.get(name+"/"+(q-k))).filter(Boolean);
-  const first=pool[0];
-  if(!first || (k && (own.unknown || first.unknown))) return [];
-  let ids=[u.id];
-  if(k && own.old!==first.old) {
-    if(own.old) return [];
-    const parts=[...former].filter(([,now])=>now===norm(u.place||u.name));
-    if(parts.length>1) {
-      if(u.place) return [];
-      ids=parts.map(([old])=>JSON.stringify([old,null]));
-    }
+  return resolve(pool,own.get(u.id)[0],k>0);
+}
+
+function resolve(pool,u,boundary) {
+  const key=norm(u.place||u.name);
+  const parts=[...former].filter(([,now])=>now===(former.get(key)||key)).map(([old])=>JSON.stringify([old,null]));
+  if(boundary && !parts.length) return [];
+  const direct=pool.find(m=>m.has(u.id))?.get(u.id);
+  let matches=[direct];
+  if(boundary && parts.length>1 && u.area!==direct?.[0]?.area) {
+    if(u.area!=="new" || u.place || (direct && direct[0].area!=="old")) return [];
+    matches=parts.map(id=>pool.find(m=>m.get(id)?.[0]?.area==="old")?.get(id));
   }
-  const matches=ids.map(id=>pool.find(m=>(!k || (m.old===first.old&&!m.unknown))&&m.has(id))?.get(id));
   if(matches.some(group=>group?.length!==1)) return [];
   if(matches.length===1) return matches[0][0].values;
   return matches[0][0].values.map((_,c)=>matches.every(g=>num(g[0].values[c]))
@@ -540,11 +547,12 @@ function unitChecks(wb,out,tables) {
 function crossCheck(a,b) {
   const out=collector(), first=table(a), second=table(b);
   for(const [k,rows] of first) for(const [id,items] of rows) {
-    const others=second.get(k)?.get(id);
-    if(items.length!==1 || others?.length!==1) continue;
+    if(items.length!==1 || !second.has(k)) continue;
+    const other=resolve([second.get(k)],items[0],true);
+    if(!other.length) continue;
     const name=k.split("/")[0], row=items[0];
     const block=a.sheets[name].blocks.find(x=>quarterIndex(x.label)===Number(k.split("/")[1]));
-    for(let c=3;c<row.values.length;c++) if(row.values[c]!==others[0].values[c])
+    for(let c=3;c<row.values.length;c++) if(row.values[c]!==other[c])
       out.add("C-01",name,block.label,row.display,a1(a.sheets[name],c,row.row));
   }
   return out.list();

@@ -301,11 +301,23 @@ public static class Tt05Checker
     {
         var groups = Tt05Units.Group(block);
         var label = block.Period?.Label ?? block.Label;
+        var uncertain = new HashSet<int>();
+        int parent = -1;
+        foreach (var row in block.Rows)
+        {
+            if (Tt05Units.Invalid(row.Name)) uncertain.Add(parent);
+            else if (Tt05Units.IsProvince(row.Name)) parent = row.Row;
+        }
         void Compare(string code, Tt05Row? province, IReadOnlyList<Tt05Row> children)
         {
             var values = province?.Numbers ?? block.Header;
             for (var c = 3; c < values.Length; c++)
             {
+                if (province is null ? uncertain.Count > 0 : uncertain.Contains(province.Row))
+                {
+                    output.Skip(code, "có dòng không rõ đơn vị");
+                    continue;
+                }
                 if (province is null && block.Period is null) { output.Skip(code, NotQuarter); continue; }
                 if (values[c] is not { } total || !children.Any(r => r.Numbers[c].HasValue))
                 {
@@ -320,7 +332,7 @@ public static class Tt05Checker
             }
         }
         Compare("S-04", null, groups.Select(g => g.Province).ToList());
-        foreach (var g in groups.Where(g => g.Facilities.Count > 0)) Compare("S-08", g.Province, g.Facilities);
+        foreach (var g in groups.Where(g => g.Facilities.Count > 0 || uncertain.Contains(g.Province.Row))) Compare("S-08", g.Province, g.Facilities);
     }
 
     private static int Cross(Tt05Index a, Tt05Index b, Collector output)
@@ -330,22 +342,25 @@ public static class Tt05Checker
         foreach (var block in sheet.Blocks)
         {
             if (block.Period is not { } period) { output.Skip("C-01", NotQuarter); continue; }
-            var own = a.Get(sheet.Name, period)!;
-            var match = b.Get(sheet.Name, period);
             foreach (var (unit, row) in Tt05Units.Entries(block))
             {
-                var key = Tt05Index.Normalize(unit);
-                if (match is null || !match.Rows.TryGetValue(key, out var other)) { output.Skip("C-01", "thiếu biểu, kỳ hoặc đơn vị"); continue; }
-                if (own.Old != match.Old) { output.Skip("C-01", Tt05Index.Boundary); continue; }
-                if (other is null || own.Rows[key] is null) { output.Skip("C-01", Tt05Index.Duplicate); continue; }
+                var others = Tt05Index.Lookup(a, [b], sheet.Name, period, unit, sheet.Name, 0, new HashSet<string>(), out var reason, cross: true);
+                if (reason is not null) { output.Skip("C-01", reason); continue; }
                 compared++;
                 output.Ran("C-01");
                 for (var c = 3; c < row.Numbers.Length; c++)
                 {
-                    if (row.Numbers[c] == other.Numbers[c] && row.Text(c) == other.Text(c)) continue;
+                    if (others.Count > 1 && others.Any(r => r.Numbers[c] is null))
+                    {
+                        if (!row.IsBlank(c) || others.Any(r => !r.IsBlank(c))) output.Skip("C-01", Blank);
+                        continue;
+                    }
+                    var other = others[0];
+                    var value = others.Count == 1 ? other.Numbers[c] : others.Sum(r => r.Numbers[c]);
+                    if (row.Numbers[c] == value && row.Text(c) == other.Text(c)) continue;
                     string Cell(Tt05Row r) => r.Numbers[c] is { } value ? N(value) : r.IsBlank(c) ? "trống" : "chữ";
                     output.Add("C-01", sheet.Name, period.Label, unit, sheet.Address(c, row.Row),
-                        $"Tệp chính {Cell(row)}, tệp đối chiếu {Cell(other)}", [b.Source.FileName]);
+                        $"Tệp chính {Cell(row)}, tệp đối chiếu {(value is { } n ? N(n) : Cell(other))}", [b.Source.FileName]);
                 }
             }
         }
