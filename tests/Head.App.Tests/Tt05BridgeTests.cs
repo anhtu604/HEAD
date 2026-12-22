@@ -86,6 +86,99 @@ public sealed class Tt05BridgeTests : IDisposable
     private static string[] Names(JsonNode? list, string field) => list!.AsArray().Select(n => n![field]!.GetValue<string>()).ToArray();
 
 
+    private JsonObject Request(params string[] files)
+    {
+        Import(true, files.Select(x => Copy("g06c/" + x + ".xlsx")).ToArray());
+        return new JsonObject { ["id"] = session.Database.Datasets.List(DatasetKinds.Tt05).Max(d => d.Id) };
+    }
+
+    [Theory]
+    [InlineData("A1")]
+    [InlineData("A2")]
+    [InlineData("A3")]
+    [InlineData("A4")]
+    [InlineData("A5")]
+    [InlineData("A6")]
+    [InlineData("A7")]
+    [InlineData("A8")]
+    [InlineData("A9")]
+    [InlineData("A10")]
+    [InlineData("B1")]
+    [InlineData("B2")]
+    [InlineData("B3")]
+    [InlineData("B4")]
+    [InlineData("B5")]
+    [InlineData("B7")]
+    public void RegressionG06c(string test)
+    {
+        var req = test switch
+        {
+            "A1" or "B1" => Request("q1", "q3", "q4", "q2"),
+            "A2" => Request("empty"),
+            "A4" or "A5" => Request("mixed"),
+            "A6" => Request("partial", "new"),
+            "A7" => Request("annual"),
+            "A8" => Request("invalid"),
+            "A10" => Request("other", "q2"),
+            _ => Request("multi"),
+        };
+        if (test == "A10") req["compareId"] = req["id"]!.GetValue<long>() - 1;
+        var r = Run("tt05.findings", req);
+        var rows = r["findings"]!.AsArray();
+        JsonNode One(string code) => Assert.Single(rows, x => x!["code"]!.GetValue<string>() == code)!;
+        switch (test)
+        {
+            case "A1":
+                Assert.Contains("q1.xlsx", One("B4-03").ToString(), StringComparison.Ordinal);
+                Assert.Equal(r["counts"]!.ToString(), Run("tt05.overview")["files"]!.AsArray().Last()!["findings"]!.ToString());
+                var (_, export) = tt05.BeginExportScoped("tt05.exportCheck", req, work.CurrentTier());
+                Assert.Equal("B4-03", SpreadsheetImport.ReadWorkbook(export().Bytes).Sheet("Kết quả kiểm tra")!.Cell(3, 0));
+                Import(false, Copy("g06c/override.xlsx"));
+                Assert.DoesNotContain("B4-03", Codes(Run("tt05.findings", req)));
+                break;
+            case "A2":
+                Assert.Contains("Không có số liệu", r.ToString(), StringComparison.Ordinal);
+                Assert.Contains("Thiếu kỳ báo cáo Quý 1 năm 2026", r.ToString(), StringComparison.Ordinal);
+                break;
+            case "A3":
+                Assert.Equal(2, One("B1-02")["cells"]!.AsArray().Count);
+                Assert.Equal(2, One("B2-07")["cells"]!.AsArray().Count);
+                break;
+            case "A4": Assert.Contains("Cần Thơ", One("S-03")["unit"]!.GetValue<string>(), StringComparison.Ordinal); break;
+            case "A5": Assert.Contains("trùng tên", r["coverage"]!.ToString(), StringComparison.Ordinal); break;
+            case "A6":
+                Assert.DoesNotContain("B4-03", Codes(r));
+                Assert.Contains("khác địa giới", r.ToString(), StringComparison.Ordinal);
+                var complete = Run("tt05.findings", Request("old", "new"));
+                Assert.DoesNotContain("B4-03", Codes(complete));
+                Assert.Equal(1, complete["coverage"]!["B4-03"]!["ran"]!.GetValue<int>());
+                break;
+            case "A7":
+                Assert.Contains("S-02", Codes(r));
+                Assert.Contains("B2-07", Codes(r));
+                Assert.DoesNotContain("B1-02", Codes(r));
+                break;
+            case "A8": Assert.Contains("S-10", Codes(r)); Assert.DoesNotContain("S-08", Codes(r)); break;
+            case "A9": Assert.DoesNotContain("B4-10", Codes(r)); break;
+            case "A10": Assert.Contains("Hai tệp không có biểu, kỳ và đơn vị chung", r.ToString(), StringComparison.Ordinal); break;
+            case "B1": Assert.Contains("120", One("B4-03")["details"]!.ToString(), StringComparison.Ordinal); break;
+            case "B2": Assert.Contains("ít hơn", One("B6-05")["details"]!.ToString(), StringComparison.Ordinal); break;
+            case "B3": Assert.Equal("G10", One("B7-04")["cells"]![0]!.GetValue<string>()); break;
+            case "B4": Assert.Contains("90%", Run("tt05.rules").ToString(), StringComparison.Ordinal); break;
+            case "B5":
+                var (_, build) = tt05.BeginExportScoped("tt05.exportCheck", req, work.CurrentTier());
+                using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(build().Bytes)))
+                using (var reader = new StreamReader(zip.GetEntry("xl/styles.xml")!.Open()))
+                {
+                    var xml = reader.ReadToEnd();
+                    Assert.Contains("FFFFE8B3", xml, StringComparison.Ordinal);
+                    Assert.Contains("FFDCEEFF", xml, StringComparison.Ordinal);
+                }
+                break;
+            case "B7": Assert.Contains("Quý 2/2026", work.Invoke("data.list", null)!.ToString(), StringComparison.Ordinal); break;
+        }
+    }
+
     private const string ProvinceFile = "tinh-01.xlsx";
     private const string ListingFile = "tinh-01-lietke.xlsx";
 

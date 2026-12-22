@@ -625,10 +625,47 @@ function defects(p, order, all) {
 
 // ---------------------------------------------------------------------------------------------------------------
 
+// G06c: các ca độc lập với manifest 0.2, có cả nhiều lỗi đồng thời và đối chứng.
+function regression(out, all) {
+  const unit = (name, cells = {}) => {
+    const values = {};
+    for (const s of LAYOUT.sheets) values[s.name] = Object.assign(blank(s.name).fill(null), cells[s.name.slice(5)] || {});
+    return { name, values };
+  };
+  const save = (name, rows, period = label(2)) => {
+    const wb = buildWorkbook([{ label: period, rows }]);
+    writeWorkbook(wb, path.join(out, "g06c", name + ".xlsx"));
+  };
+  const city = "Thành phố Cần Thơ", a = all[0].name;
+  for (let q = 1; q <= 4; q++)
+    save("q" + q, [unit(a, {4:{9:q === 2 ? 120 : 118,65:118}})], label(q));
+  save("override", [unit(a, {4:{65:120}})], label(1));
+  save("old", [unit(city,{4:{65:50}}), unit("Sóc Trăng",{4:{65:30}}), unit("Hậu Giang",{4:{65:40}})], "Quý 2 - Năm 2025");
+  save("partial", [unit(city,{4:{65:50}}), unit("Sóc Trăng",{4:{65:30}})], "Quý 2 - Năm 2025");
+  save("new", [unit(city,{4:{9:120}})], "Quý 3 - Năm 2025");
+  save("multi", [unit(a,{1:{6:2,9:3},2:{29:3,32:4,72:1},4:{37:70,44:30},6:{4:18,5:2,6:0,7:23}})]);
+  save("annual", [unit(a,{1:{6:3},2:{29:4},4:{9:30,51:10,58:3}})], "12 tháng năm 2024");
+  save("empty",[unit(a)]);
+  save("zero",[unit(a,{4:{9:0,65:0}})]);
+  save("invalid",[unit(a,{7:{3:10}}),unit("6",{7:{3:5}}),unit("")]);
+  const fac = (name,n) => unit(name,{4:{9:n,65:n},9:{3:n}});
+  const rows = [unit(a),fac("Điểm giả A",12),fac("Điểm giả B",25),unit(city),fac("Điểm giả A",40)];
+  const mixed = buildWorkbook([{label:label(2),rows}]);
+  const different = buildWorkbook([{label:label(2),rows:[rows[0],rows[2],rows[1],fac("Điểm giả C",5),rows[3],rows[4]]}]);
+  mixed.Sheets["Bảng 4"] = different.Sheets["Bảng 4"];
+  const dup = buildWorkbook([{label:label(2),rows:[...rows,fac("Điểm giả A",35)]}]);
+  mixed.Sheets["Bảng 9"] = dup.Sheets["Bảng 9"];
+  writeWorkbook(mixed,path.join(out,"g06c","mixed.xlsx"));
+  save("other",[unit(city,{4:{9:90}})]);
+  const tw = (q) => ({label:`Quý ${q%4+1} - Năm ${2025+Math.floor(q/4)}`,rows:all.map(p => ({name:p.name,values:p.model[1+q%3]}))});
+  writeWorkbook(buildWorkbook(Array.from({length:8},(_,i)=>tw(i))),path.join(out,"g06c","tw8.xlsx"));
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
   fs.rmSync(args.out, { recursive: true, force: true });
   const all = provinces().map((p, i) => provinceUnits(args.seed, i, p));
+  regression(args.out, all);
   const manifest = { seed: args.seed, form: LAYOUT.form, files: [] };
   const record = (file, kind, meta, expect) => {
     const rel = path.relative(args.out, file).split(path.sep).join("/");

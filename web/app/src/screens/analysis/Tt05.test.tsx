@@ -63,3 +63,14 @@ it("Nạp TT05 không cần HIV INFO, lọc, đối chiếu và xuất đúng c�
     el.remove();
   }
 });
+
+it("B6 giữ thông báo lỗi nghiệp vụ từ bridge", async () => {
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const bridge = { call: vi.fn().mockRejectedValue(new Error("Không có tệp TT05 này.")) } as unknown as Bridge;
+  try {
+    await act(async () => root.render(<Tt05 bridge={bridge} data={{ datasets: [{ id: 1, kind: "tt05", fileName: "gia.xlsx",
+      active: true, fingerprint: "", exportDate: null, importedAt: "", rowCount: 1 }], storageBytes: 0 }} onDataChanged={vi.fn()} onSources={vi.fn()} />));
+    expect(el.textContent).toContain("Không có tệp TT05 này.");
+  } finally { await act(async () => root.unmount()); }
+});
