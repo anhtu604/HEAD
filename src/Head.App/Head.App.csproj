@@ -47,7 +47,7 @@
     <WebApp>$(MSBuildThisFileDirectory)..\..\web\app\</WebApp>
   </PropertyGroup>
   <ItemGroup>
-    <WebSource Include="$(MSBuildThisFileDirectory)../../docs/ke-hoach/2.1.0/QUY_TAC_TT05_02.md;$(WebApp)src\**\*;$(WebApp)public\**\*;$(WebApp)index.html;$(WebApp)package.json;$(WebApp)package-lock.json;$(WebApp)vite.config.ts;$(WebApp)tsconfig*.json" />
+    <WebSource Include="$(WebApp)src\**\*;$(WebApp)public\**\*;$(WebApp)index.html;$(WebApp)package.json;$(WebApp)package-lock.json;$(WebApp)vite.config.ts;$(WebApp)tsconfig*.json" />
   </ItemGroup>
   <Target Name="BuildWeb" BeforeTargets="BeforeBuild" Condition="'$(SkipWebBuild)' != 'true'" Inputs="@(WebSource)" Outputs="$(WebDist)index.html">
     <Error Condition="!Exists('$(WebApp)node_modules')" Text="Chưa cài gói của giao diện web. Chạy 'npm ci' trong web/app, hoặc dựng với -p:SkipWebBuild=true." />

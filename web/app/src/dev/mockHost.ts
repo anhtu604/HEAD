@@ -1,3 +1,4 @@
+import { mockRules } from "./mockTt05";
 import { mockReview } from "./mockReview";
 // Máy chủ giả cho `npm run dev`: mô phỏng các phương thức host.*, session.*, prefs.* của C# trong bộ nhớ, đủ để xem và thử
 // giao diện trong trình duyệt. Không có mã hóa hay lưu trữ thật. Chỉ được nạp khi import.meta.env.DEV.
@@ -682,13 +683,16 @@ export function mockTransport(): Transport {
       const t = tier as { area: Record<string, string | null> } | null;
       return mockMapShapes(t?.area.provinceName ?? undefined, String(p.key ?? "00"));
     },
+    "tt05.rules": () => mockRules,
     "tt05.findings": () => {
       requireOpen();
       return {
         sheets: Array.from({ length: 9 }, (_, i) => ({ name: "Bảng " + (i + 1), status: "ok", missingColumns: [] })),
+        notices: [], comparedRows: null,
+        coverage: { "B4-08": { ran: 1, skipped: 0, reasons: {} }, "B4-03": { ran: 0, skipped: 7, reasons: { "Thiếu kỳ báo cáo Quý 1 năm 2026": 7 } } },
         counts: { L: 0, R: 1, T: 0 },
         findings: [{ code: "B4-08", level: "R", title: "Tỷ lệ ức chế tải lượng vi rút dưới 90%",
-          sheet: "Bảng 4", period: "Quý 2 - Năm 2026", unit: "Tỉnh giả định", cells: ["CA10"] }],
+          sheet: "Bảng 4", period: "Quý 2 - Năm 2026", unit: "Tỉnh giả định", cells: ["CA10"], details: ["CA10 · 17 / 20, tỷ lệ 85%, ngưỡng 90%"], sources: [] }],
       };
     },
     "tt05.exportCheck": () => {
@@ -769,7 +773,7 @@ export function mockTransport(): Transport {
           requireOpen();
           if (p.kind === "tt05") {
             if (p.mode !== "append") for (const d of datasets) if (d.kind === "tt05") d.active = false;
-            const file = { id: nextDataset++, kind: "tt05", fileName: "B4-08.xlsx", rowCount: 27,
+            const file = { id: nextDataset++, kind: "tt05", tt05Period: "Quý 2/2026", fileName: "B4-08.xlsx", rowCount: 27,
               importedAt: "2026-12-21T00:00:00Z", exportDate: "2026-12-21", active: true, fingerprint: "0000·0001" };
             datasets.unshift(file);
             resolve({ accepted: [file], skipped: [], rejected: [] });

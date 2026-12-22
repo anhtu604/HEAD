@@ -37,6 +37,7 @@ export type Dataset = {
   importedAt: string;
   rowCount: number;
   active: boolean;
+  tt05Period?: string;
   hmed?: HmedFileInfo;
   a6?: A6FileInfo;
 };
@@ -146,7 +147,7 @@ export function formatDate(iso: string | null): string {
 /**
  * Thẻ "dữ liệu đang dùng" trên thanh tiêu đề: ngày của từng nguồn đang dùng. Một nguồn thì ghi đủ ngày; nhiều nguồn thì
  * ghi ngày/tháng cho gọn. HIV INFO và Sổ A6 theo ngày xuất tệp; HMED theo ngày xuất, không có thì ngày khám mới nhất.
- * Sổ A6 chỉ ở tuyến xã.
+ * Sổ A6 chỉ ở tuyến xã. TT05 lấy quý mới nhất ở các tệp đang dùng.
  */
 export function dataChipText(data: DataList, tier: TierId): string {
   const latest = (values: (string | null | undefined)[]) => values.filter((v): v is string => !!v).sort().at(-1) ?? null;
@@ -158,10 +159,14 @@ export function dataChipText(data: DataList, tier: TierId): string {
   const a6 = active("a6");
   if (tier === "XA" && a6.length > 0) parts.push(["Sổ A6", latest(a6.map((d) => d.exportDate ?? d.a6?.maxDeathDate))]);
   const reports = active("tt05");
-  if (tier !== "XA" && reports.length) parts.push(["TT05", latest(reports.map(d => d.importedAt))]);
-  if (!parts.length) return "Nguồn dữ liệu";
-  const short = parts.length > 1;
-  return parts.map(([name, date]) => `${name} ${date ? (short ? formatDate(date).slice(0, 5) : formatDate(date)) : "chưa rõ ngày"}`).join(" · ");
+  const periods = reports.flatMap(d => {
+    const m = /^Quý ([1-4])\/(\d{4})$/.exec(d.tt05Period ?? "");
+    return m ? [{ value: m[0], order: Number(m[2]) * 4 + Number(m[1]) }] : [];
+  });
+  const short = parts.length + Number(tier !== "XA" && reports.length > 0) > 1;
+  const labels = parts.map(([name, date]) => `${name} ${date ? (short ? formatDate(date).slice(0, 5) : formatDate(date)) : "chưa rõ ngày"}`);
+  if (tier !== "XA" && reports.length) labels.push("TT05 " + (periods.sort((a,b) => b.order-a.order)[0]?.value ?? "chưa rõ kỳ"));
+  return labels.join(" · ") || "Nguồn dữ liệu";
 }
 
 /** Thời điểm (UTC ISO) theo giờ máy: "08:14 hôm nay" hoặc "01/12/2026 08:14". */

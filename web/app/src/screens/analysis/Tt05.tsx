@@ -5,7 +5,7 @@ import { NavIcon } from "../../ui/icons";
 import { ImportFeedback } from "../../work/ImportFeedback";
 import { useImport } from "../../work/useWork";
 import { fold, formatNumber, type DataList } from "../../work/work";
-import { levels, rules, type Check, type Level } from "../../work/tt05";
+import { levels, type Guide, type Rule, type Check, type Level } from "../../work/tt05";
 import { ExportStatus, useExport } from "./ExportCard";
 
 const field = "min-w-0 rounded-ctl border border-edge bg-surface px-3 py-2 text-body text-ink";
@@ -14,6 +14,15 @@ const pageSize = 30;
 type Props = { bridge: Bridge; data: DataList; onDataChanged: () => void; onSources: () => void };
 
 export function Tt05({ bridge, data, onDataChanged, onSources }: Props) {
+  const [rules, setRules] = useState<Guide>(new Map());
+  const [ruleError, setRuleError] = useState("");
+  useEffect(() => {
+    let live = true;
+    bridge.call<Rule[]>("tt05.rules").then(items => {
+      if (live) setRules(new Map(items.map(item => [item.code, item])));
+    }).catch(() => { if (live) setRuleError("Không tải được hướng dẫn quy tắc."); });
+    return () => { live = false; };
+  }, [bridge]);
   const [guide, setGuide] = useState(false);
   const [selected, setSelected] = useState<number>();
   const [other, setOther] = useState<number>();
@@ -29,10 +38,11 @@ export function Tt05({ bridge, data, onDataChanged, onSources }: Props) {
   return <div className="flex flex-col gap-4 text-body">
     <div className="flex flex-wrap items-center gap-2">
       <Button kind={guide ? "secondary" : "compact"} aria-pressed={!guide} onClick={() => setGuide(false)}>Kiểm tra số liệu</Button>
-      <Button kind={guide ? "compact" : "secondary"} aria-pressed={guide} onClick={() => setGuide(true)}>Tra cứu {rules.size} quy tắc</Button>
+      <Button kind={guide ? "compact" : "secondary"} aria-pressed={guide} onClick={() => setGuide(true)}>Tra cứu {rules.size || ""} quy tắc</Button>
       <span className="ml-auto text-footnote text-muted">Bộ quy tắc 0.2 · Bản thử</span>
     </div>
-    {guide && <RuleGuide />}
+    {ruleError && <p className="text-alarm">{ruleError}</p>}
+    {guide && <RuleGuide rules={rules} />}
     <div hidden={guide}>
       <div className="flex flex-col gap-4">
         <Card title={id ? "Tệp báo cáo" : "Nạp báo cáo Thông tư 05"} aside={<>
@@ -59,37 +69,40 @@ export function Tt05({ bridge, data, onDataChanged, onSources }: Props) {
           </div>}
           <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
         </Card>
-        {id && <Results key={id + ":" + compareId} bridge={bridge} request={{ id, compareId }} importing={imp.busy} />}
+        {id && <Results rules={rules} key={JSON.stringify([id, compareId, files.map(f => f.id)])} bridge={bridge} request={{ id, compareId }} importing={imp.busy} />}
       </div>
     </div>
   </div>;
 }
 
-function Results({ bridge, request, importing }: { bridge: Bridge; request: { id: number; compareId: number | undefined }; importing: boolean }) {
+function Results({ bridge, request, importing, rules }: { rules: Guide; bridge: Bridge; request: { id: number; compareId: number | undefined }; importing: boolean }) {
   const { id, compareId } = request;
   const [result, setResult] = useState<Check>();
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState("");
   const [attempt, setAttempt] = useState(0);
   const excel = useExport(bridge);
   useEffect(() => {
     let current = true;
     bridge.call<Check>("tt05.findings", { id, compareId }, { wait: "unbounded" })
       .then(r => { if (current) setResult(r); })
-      .catch(() => { if (current) setFailed(true); });
+      .catch(e => { if (current) setFailed(e instanceof Error && e.message ? e.message : "Không đọc được kết quả kiểm tra."); });
     return () => { current = false; };
   }, [bridge, id, compareId, attempt]);
 
-  if (failed) return <div role="alert">Không đọc được kết quả kiểm tra. <Button onClick={() => { setFailed(false); setAttempt(attempt + 1); }}>Thử lại</Button></div>;
+  if (failed) return <div role="alert">{failed} <Button onClick={() => { setFailed(""); setAttempt(attempt + 1); }}>Thử lại</Button></div>;
   if (!result) return <p role="status">Đang kiểm tra số liệu…</p>;
   const unread = result.sheets.filter(s => s.status !== "ok");
   return <Card title="Kết quả kiểm tra" aside={<>
     <span className="text-footnote text-muted">Đã đọc {result.sheets.length - unread.length}/{result.sheets.length} biểu</span>
     <Button disabled={importing} busy={!!excel.state.busy} onClick={() => excel.run("tt05.exportCheck", request)}>Xuất Excel góp ý</Button>
   </>}>
-    <ExportStatus id="tt05-export" state={excel.state} idle="Excel gồm toàn bộ kết quả, các ô tô đỏ và cột Góp ý ở cuối trang Kết quả kiểm tra. Chỉ chia sẻ tệp dùng số liệu giả." />
+    <ExportStatus id="tt05-export" state={excel.state} idle="Excel gồm toàn bộ kết quả, ô đỏ (L), vàng (R), xanh (T) và cột Góp ý ở cuối trang Kết quả kiểm tra. Chỉ chia sẻ tệp dùng số liệu giả." />
     {unread.map(s => <p key={s.name} className="text-alarm">{s.name} chưa được kiểm tra · {s.status === "missing" ? "Thiếu biểu" : "Sai tiêu đề " + s.missingColumns.join(", ")}</p>)}
     {compareId && <p className="text-footnote text-muted">C-01 chỉ so các dòng cùng biểu, kỳ và tên đơn vị giữa hai tệp. Địa chỉ ô thuộc tệp kiểm tra.</p>}
-    <Findings result={result} />
+    {result.notices.map(n => <p key={n} className="font-semibold text-warn">{n}</p>)}
+    {result.comparedRows !== null && <p>C-01 đã so {formatNumber(result.comparedRows)} dòng.</p>}
+    <Coverage result={result} />
+    <Findings result={result} rules={rules} />
   </Card>;
 }
 
@@ -97,7 +110,28 @@ function Badge({ level }: { level: Level }) {
   return <span className={`inline-block rounded-pill px-2.5 py-1 text-footnote font-semibold ${tone[level]}`}>{levels[level]}</span>;
 }
 
-function Findings({ result }: { result: Check }) {
+function Coverage({ result }: { result: Check }) {
+  const stats = Object.entries(result.coverage);
+  const reasons = new Set(stats.flatMap(([,s]) => Object.keys(s.reasons)));
+  const missing = [...reasons].filter(r => r.startsWith("Thiếu kỳ báo cáo"));
+  return <div className="rounded-ctl bg-surface-2 px-4 py-3">
+    {missing.map(m => <p className="text-warn" key={m}>{m}</p>)}
+    <details>
+      <summary className="cursor-pointer font-semibold text-brand">
+        Đã chạy {formatNumber(stats.reduce((n,[,s]) => n+s.ran, 0))} phép kiểm · Bỏ qua {formatNumber(stats.reduce((n,[,s]) => n+s.skipped, 0))} · Xem lý do theo mã
+      </summary>
+      <div className="mt-2 max-h-72 overflow-auto"><table className="w-full text-left text-footnote">
+        <thead className="sticky top-0 bg-surface"><tr>{["Mã", "Đã chạy", "Bỏ qua", "Lý do và số lần"].map(h => <th className="p-2" key={h}>{h}</th>)}</tr></thead>
+        <tbody>{stats.map(([code,s]) => <tr key={code} className="border-t border-divider">
+          <td className="p-2 font-semibold">{code}</td><td className="p-2">{s.ran}</td><td className="p-2">{s.skipped}</td>
+          <td className="p-2">{Object.entries(s.reasons).map(([r,n]) => r + " (" + n + ")").join(" · ") || "—"}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </details>
+  </div>;
+}
+
+function Findings({ result, rules }: { result: Check; rules: Guide }) {
   const [level, setLevel] = useState<Level | "">("");
   const [filters, setFilters] = useState({ code: "", sheet: "", period: "", unit: "" });
   const [page, setPage] = useState(0);
@@ -112,7 +146,7 @@ function Findings({ result }: { result: Check }) {
         {levels[l]} <span className="text-title2 tabular-nums">{formatNumber(result.counts[l])}</span>
       </button>)}
     </div>
-    {result.findings.length === 0 ? <p role="status">Không có phát hiện trong phạm vi đã kiểm tra. Phép so thiếu số liệu hoặc thiếu kỳ tương ứng có thể bị bỏ qua.</p> : <>
+    {result.findings.length === 0 ? <p role="status">Không có phát hiện ở các phép đã chạy. Xem các phép bị bỏ qua trước khi kết luận.</p> : <>
       <div className="flex flex-wrap items-center gap-2">
         {keys.map(k => <select key={k} aria-label={labels[k]} className={field + " w-36 flex-1"} value={filters[k]}
           onChange={e => { setFilters({ ...filters, [k]: e.target.value }); setPage(0); }}>
@@ -131,13 +165,15 @@ function Findings({ result }: { result: Check }) {
       <div key={JSON.stringify([level, filters, page])}>
         {rows.slice(page * pageSize, (page + 1) * pageSize).map((f, i) => {
           const rule = rules.get(f.code);
-          return <details key={i} className="border-t border-divider py-3">
+          return <details key={i} className="finding border-t border-divider py-3">
             <summary className="cursor-pointer">
               <b className="mr-2 text-brand">{f.code}</b> <Badge level={f.level} /> <span className="ml-2 font-semibold">{f.title}</span>
               <span className="mt-1 block pl-4 text-footnote text-muted">{[f.sheet === "*" ? "Mọi biểu" : f.sheet, f.period, f.unit,
                 f.cells.length ? "Ô " + f.cells.slice(0, 5).join(", ") + (f.cells.length > 5 ? "…" : "") : ""].filter(Boolean).join(" · ")}</span>
             </summary>
             <div className="mt-2 flex flex-col gap-1 rounded-ctl bg-surface-2 p-4">
+              {f.details.map((d,j) => <p key={j} className="font-semibold tabular-nums">{d}</p>)}
+              {f.sources.length > 0 && <p>Nguồn đối chiếu · {f.sources.join(", ")}</p>}
               <p>{rule?.condition}</p>
               <p><b>Cần đối chiếu</b> · {rule?.advice}</p>
               {f.cells.length > 0 && <p>Ô trong tệp gốc · {f.cells.join(", ")}</p>}
@@ -149,7 +185,7 @@ function Findings({ result }: { result: Check }) {
   </>;
 }
 
-function RuleGuide() {
+function RuleGuide({ rules }: { rules: Guide }) {
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState("");
   const matches = [...rules.values()].filter(r => (!level || level === r.level) && fold([r.code, r.condition, r.advice].join(" ")).includes(fold(query)));
@@ -161,7 +197,7 @@ function RuleGuide() {
         {Object.entries(levels).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
       </select>
     </div>
-    <p className="text-footnote text-muted">Ô trống khác 0. So sánh kỳ trước chỉ dùng dữ liệu trong cùng tệp. Cảnh báo rà soát và thông tin cần được xác minh trước khi sửa số liệu.</p>
+    <p className="text-footnote text-muted">Ô trống khác 0. Tra quý trước trong tệp đang kiểm trước, sau đó theo thứ tự nạp mới nhất. Cảnh báo rà soát và thông tin cần được xác minh trước khi sửa số liệu.</p>
     {!matches.length && <p>Không tìm thấy quy tắc.</p>}
     {matches.map(r => <article key={r.code} className="grid grid-cols-[130px_1fr] gap-3 border-t border-divider pt-3">
       <div><b className="mb-1 block text-brand">{r.code}</b><Badge level={r.level} /></div>

@@ -134,6 +134,16 @@ describe("thẻ dữ liệu trên thanh tiêu đề", () => {
     ...extra,
   });
 
+  it("TT05 lấy quý mới nhất đang dùng kể cả khi nạp trước 7 giờ Việt Nam", () => {
+    const datasets = [
+      ds(1, "tt05", null, true, { tt05Period: "Quý 1/2026", importedAt: "2025-12-31T19:00:00Z" }),
+      ds(2, "tt05", null, true, { tt05Period: "Quý 4/2025" }),
+      ds(3, "tt05", null, false, { tt05Period: "Quý 2/2026" }),
+    ];
+    expect(dataChipText({ datasets, storageBytes: 0 }, "TW")).toBe("TT05 Quý 1/2026");
+    expect(dataChipText({ datasets: [ds(1, "tt05", null)], storageBytes: 0 }, "TINH")).toBe("TT05 chưa rõ kỳ");
+  });
+
   it("một nguồn ghi đủ ngày", () => {
     expect(dataChipText({ datasets: [ds(1, "hivinfo", "2026-11-30")], storageBytes: 0 }, "TINH")).toBe("HIV INFO 30/11/2026");
   });
