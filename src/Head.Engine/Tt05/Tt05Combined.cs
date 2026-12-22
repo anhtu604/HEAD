@@ -16,10 +16,10 @@ public sealed record Tt05Conflict(string Period, string Unit, IReadOnlyList<stri
 /// </summary>
 public sealed class Tt05Combined
 {
-    private readonly Dictionary<(string Sheet, Tt05Period Period, string Unit), (Tt05Row Row, long Source)> rows;
+    private readonly Dictionary<(string Sheet, Tt05Period Period, Tt05UnitKey Unit), (Tt05Row? Row, long Source)> rows;
 
     private Tt05Combined(
-        Dictionary<(string, Tt05Period, string), (Tt05Row, long)> rows,
+        Dictionary<(string, Tt05Period, Tt05UnitKey), (Tt05Row?, long)> rows,
         IReadOnlyList<Tt05Period> periods,
         IReadOnlyList<string> provinces,
         IReadOnlyDictionary<string, IReadOnlyList<string>> facilities,
@@ -45,6 +45,9 @@ public sealed class Tt05Combined
 
     /// <summary>Dòng số liệu của đơn vị ở một biểu, một kỳ; không có thì null.</summary>
     public Tt05Row? Row(string sheet, Tt05Period period, string unit) =>
+        Row(sheet, period, new Tt05UnitKey(unit, null));
+
+    public Tt05Row? Row(string sheet, Tt05Period period, Tt05UnitKey unit) =>
         rows.TryGetValue((sheet, period, unit), out var r) ? r.Row : null;
 
     /// <summary>Giá trị một ô; trống hoặc không có thì null.</summary>
@@ -52,16 +55,17 @@ public sealed class Tt05Combined
 
     public static Tt05Combined Combine(IReadOnlyList<Tt05Source> sources)
     {
-        var rows = new Dictionary<(string, Tt05Period, string), (Tt05Row, long)>();
+        var rows = new Dictionary<(string, Tt05Period, Tt05UnitKey), (Tt05Row?, long)>();
+        var versionsBySource = new Dictionary<(long, string, Tt05Period, Tt05UnitKey), Tt05Row?>();
         var periods = new SortedSet<Tt05Period>();
         var provinces = new List<string>();
         var facilities = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var holders = new Dictionary<(Tt05Period, string), List<long>>();
+        var holders = new Dictionary<(Tt05Period, Tt05UnitKey), List<long>>();
         var names = sources.ToDictionary(s => s.Id, s => s.FileName);
 
         foreach (var source in sources.OrderBy(s => s.Id))
         {
-            var seenHere = new HashSet<(Tt05Period, string)>();
+            var seenHere = new HashSet<(Tt05Period, Tt05UnitKey)>();
             foreach (var sheet in source.Workbook.Sheets.Where(s => s.Status == Tt05SheetStatus.Ok))
             {
                 foreach (var block in sheet.Blocks)
@@ -81,7 +85,7 @@ public sealed class Tt05Combined
                             facilities[province] = [];
                         }
 
-                        Put(sheet.Name, period, group.Province);
+                        Put(sheet.Name, period, new(province, null), group.Province);
                         foreach (var f in group.Facilities)
                         {
                             if (!facilities[province].Contains(f.Name, StringComparer.Ordinal))
@@ -89,20 +93,22 @@ public sealed class Tt05Combined
                                 facilities[province].Add(f.Name);
                             }
 
-                            Put(sheet.Name, period, f);
+                            Put(sheet.Name, period, new(province, f.Name), f);
                         }
                     }
                 }
             }
 
-            void Put(string sheet, Tt05Period period, Tt05Row row)
+            void Put(string sheet, Tt05Period period, Tt05UnitKey key, Tt05Row row)
             {
-                rows[(sheet, period, row.Name)] = (row, source.Id);
-                if (seenHere.Add((period, row.Name)))
+                var k = (sheet, period, key);
+                rows[k] = (rows.TryGetValue(k, out var prev) && prev.Item2 == source.Id ? null : row, source.Id);
+                versionsBySource[(source.Id, sheet, period, key)] = rows[k].Item1;
+                if (seenHere.Add((period, key)))
                 {
-                    if (!holders.TryGetValue((period, row.Name), out var list))
+                    if (!holders.TryGetValue((period, key), out var list))
                     {
-                        holders[(period, row.Name)] = list = [];
+                        holders[(period, key)] = list = [];
                     }
 
                     list.Add(source.Id);
@@ -111,14 +117,14 @@ public sealed class Tt05Combined
         }
 
         var conflicts = new List<Tt05Conflict>();
-        foreach (var ((period, unit), ids) in holders.Where(h => h.Value.Count > 1).OrderBy(h => h.Key.Item1).ThenBy(h => h.Key.Item2, StringComparer.Ordinal))
+        foreach (var ((period, unit), ids) in holders.Where(h => h.Value.Count > 1).OrderBy(h => h.Key.Item1).ThenBy(h => h.Key.Item2.Display, StringComparer.Ordinal))
         {
             var bySource = sources.Where(s => ids.Contains(s.Id)).ToList();
             var same = true;
             foreach (var sheet in Tt05Catalog.Default.Sheets)
             {
                 var versions = bySource
-                    .Select(s => s.Workbook.Sheet(sheet.Name)?.Blocks.FirstOrDefault(b => b.Period == period)?.Rows.FirstOrDefault(r => r.Name == unit))
+                    .Select(s => versionsBySource.GetValueOrDefault((s.Id, sheet.Name, period, unit)))
                     .ToList();
                 if (versions.All(v => v is null))
                 {
@@ -132,7 +138,7 @@ public sealed class Tt05Combined
                 }
             }
 
-            conflicts.Add(new Tt05Conflict(period.Label, unit, ids.Select(i => names[i]).ToList(), names[ids[^1]], same));
+            conflicts.Add(new Tt05Conflict(period.Label, unit.Display, ids.Select(i => names[i]).ToList(), names[ids[^1]], same));
         }
 
         return new Tt05Combined(

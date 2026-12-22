@@ -16,6 +16,11 @@ public sealed record Tt05FacilityMerge(string Province, string OldName, string N
 /// Cấu trúc đơn vị của tệp TT05: dòng nào là tỉnh, dòng nào là cơ sở. Dòng có tên trùng một tỉnh trong danh mục hành chính là
 /// dòng tỉnh; các dòng sau nó (đến tỉnh kế tiếp) là cơ sở của tỉnh đó. Tệp "theo biểu" cấp tỉnh, Viện, TW chỉ có dòng tỉnh.
 /// </summary>
+public readonly record struct Tt05UnitKey(string Province, string? Facility)
+{
+    public string Display => Facility is null ? Province : $"{Facility} ({Province})";
+}
+
 public static class Tt05Units
 {
     /// <summary>Khóa tên tỉnh (bỏ dấu, tiền tố, dấu câu) → tỉnh hiện nay. Gồm 34 tỉnh sau sáp nhập 2025 và 63 tỉnh trước đó.</summary>
@@ -43,6 +48,20 @@ public static class Tt05Units
     });
 
     /// <summary>Tên đơn vị là tên một tỉnh, hiện nay hoặc trước sáp nhập 2025 (tệp TT05 cũ ghi tên tỉnh cũ).</summary>
+    public static bool Invalid(string name) => string.IsNullOrWhiteSpace(name) || name.All(c => char.IsDigit(c) || char.IsWhiteSpace(c));
+
+    public static IEnumerable<(Tt05UnitKey Key, Tt05Row Row)> Entries(Tt05Block block)
+    {
+        foreach (var group in Group(block))
+        {
+            yield return (new(group.Province.Name, null), group.Province);
+            foreach (var row in group.Facilities)
+            {
+                yield return (new(group.Province.Name, row.Name), row);
+            }
+        }
+    }
+
     public static bool IsProvince(string name) => ProvinceKeys.Value.ContainsKey(TextNormalizer.HeaderKey(name));
 
     /// <summary>Tỉnh hiện nay của một tên tỉnh (cũ hoặc mới); không phải tên tỉnh thì null. Dùng để gộp theo khu vực sau sáp nhập.</summary>
@@ -63,6 +82,7 @@ public static class Tt05Units
         var facilities = new List<Tt05Row>();
         foreach (var row in block.Rows)
         {
+            if (Invalid(row.Name)) continue;
             if (IsProvince(row.Name))
             {
                 Flush();
@@ -159,10 +179,10 @@ public static class Tt05Units
         }
 
         var map = merges.GroupBy(m => TextNormalizer.ProvinceKey(m.Province))
-            .ToDictionary(g => g.Key, g => g.ToDictionary(m => m.OldName, m => m.NewName, StringComparer.Ordinal), StringComparer.Ordinal);
+            .ToDictionary(g => g.Key, g => g.GroupBy(m => m.OldName).Where(v => v.Count() == 1).ToDictionary(v => v.Key, v => v.Single().NewName, StringComparer.Ordinal), StringComparer.Ordinal);
 
         // Dòng bỏ (theo nhãn kỳ, dòng tệp): xác định trên mọi biểu cùng lúc để biểu nào cũng bỏ cùng dòng.
-        var drop = new HashSet<(string, string)>();
+        var drop = new HashSet<(string, string, string)>();
         foreach (var (label, provinces) in FacilityFingerprints(workbook))
         {
             foreach (var (province, facs) in provinces)
@@ -178,7 +198,7 @@ public static class Tt05Units
                     var target = names.GetValueOrDefault(name, name);
                     if (kept.TryGetValue(target, out var other) && other == fingerprint)
                     {
-                        drop.Add((label, name));
+                        drop.Add((label, province, name));
                     }
                     else
                     {
@@ -194,17 +214,18 @@ public static class Tt05Units
             {
                 var rows = new List<Tt05Row>();
                 Dictionary<string, string>? names = null;
-                var dropped = new HashSet<string>(StringComparer.Ordinal);
+                string? province = null;
                 foreach (var row in block.Rows)
                 {
                     if (IsProvince(row.Name))
                     {
+                        province = row.Name;
                         names = map.GetValueOrDefault(TextNormalizer.ProvinceKey(row.Name));
                         rows.Add(row);
                         continue;
                     }
 
-                    if (drop.Contains((block.Label, row.Name)) && dropped.Add(row.Name))
+                    if (province is not null && drop.Contains((block.Period?.Label ?? block.Label, province, row.Name)))
                     {
                         continue;
                     }
@@ -218,53 +239,45 @@ public static class Tt05Units
         return workbook with { Sheets = sheets };
     }
 
-    /// <summary>
-    /// Theo nhãn kỳ, theo tỉnh: các cơ sở theo thứ tự dòng, kèm chuỗi số liệu của mọi biểu đọc được (để so giống hệt) và cờ có
-    /// số khác 0. Thứ tự cơ sở lấy theo biểu đọc được đầu tiên; các biểu của một tệp HIV-INFO có cùng danh sách dòng.
-    /// </summary>
-    private static List<(string Label, List<(string Province, List<(string Name, string Fingerprint, bool Nonzero)> Facilities)>)>
+    /// <summary>Vân tay theo kỳ, tỉnh và tên. Biểu thiếu dòng khác với dòng có số 0.</summary>
+    private static IEnumerable<(string Label, IEnumerable<(string Province, List<(string Name, string Fingerprint, bool Nonzero)> Facilities)> Provinces)>
         FacilityFingerprints(Tt05Workbook workbook)
     {
-        var byLabel = new Dictionary<string, List<(string Province, List<(string Name, System.Text.StringBuilder Key, bool Nonzero)> Facilities)>>(StringComparer.Ordinal);
-        var order = new List<string>();
-        foreach (var sheet in workbook.Sheets.Where(s => s.Status == Tt05SheetStatus.Ok))
+        var rows = from sheet in workbook.Sheets where sheet.Status == Tt05SheetStatus.Ok
+                   from block in sheet.Blocks
+                   from item in Entries(block) where item.Key.Facility is not null
+                   select (Label: block.Period?.Label ?? block.Label, Sheet: sheet.Name, item.Key, item.Row);
+        foreach (var period in rows.GroupBy(x => x.Label))
         {
-            foreach (var block in sheet.Blocks)
+            yield return (period.Key, period.GroupBy(x => x.Key.Province).Select(province =>
             {
-                var groups = Group(block);
-                if (!byLabel.TryGetValue(block.Label, out var list))
+                var result = new List<(string, string, bool)>();
+                foreach (var facility in province.GroupBy(x => x.Row.Name))
                 {
-                    list = groups.Select(g => (g.Province.Name, g.Facilities.Select(f => (f.Name, new System.Text.StringBuilder(), false)).ToList())).ToList();
-                    byLabel[block.Label] = list;
-                    order.Add(block.Label);
-                }
-
-                for (var g = 0; g < groups.Count && g < list.Count; g++)
-                {
-                    var facs = groups[g].Facilities;
-                    for (var f = 0; f < facs.Count && f < list[g].Facilities.Count; f++)
+                    // Không tự chọn dòng để bỏ khi tên lặp trong cùng biểu.
+                    if (facility.GroupBy(x => x.Sheet).Any(g => g.Count() > 1)) continue;
+                    var key = new System.Text.StringBuilder();
+                    var nonzero = false;
+                    foreach (var part in facility)
                     {
-                        var (name, key, nonzero) = list[g].Facilities[f];
-                        var row = facs[f];
-                        key.Append(sheet.Name).Append(':');
+                        key.Append(part.Sheet).Append(':');
+                        var row = part.Row;
                         for (var c = Tt05Catalog.FirstValueCol; c < row.Numbers.Length; c++)
                         {
-                            key.Append(row.Numbers[c]?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? row.Text(c) ?? "_").Append(',');
-                            nonzero |= row.Numbers[c] is { } n && n != 0;
+                            var value = row.Numbers[c];
+                            if (row.Text(c) is { } text) key.Append('s').Append(text.Length).Append(':').Append(text);
+                            else key.Append(value?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "_");
+                            key.Append(',');
+                            nonzero |= value is not null and not 0;
                         }
-
-                        list[g].Facilities[f] = (name, key, nonzero);
                     }
+                    result.Add((facility.Key, key.ToString(), nonzero));
                 }
-            }
+                return (province.Key, result);
+            }));
         }
-
-        return order.Select(label => (label, byLabel[label]
-            .Select(p => (p.Province, p.Facilities.Select(f => (f.Name, f.Key.ToString(), f.Nonzero)).ToList()))
-            .ToList())).ToList();
     }
 
-    /// <summary>Kỳ muộn nhất mà mỗi cơ sở (theo tỉnh) có mặt.</summary>
     private static Dictionary<(string, string), Tt05Period?> LastPeriodByName(Tt05Workbook workbook)
     {
         var last = new Dictionary<(string, string), Tt05Period?>();

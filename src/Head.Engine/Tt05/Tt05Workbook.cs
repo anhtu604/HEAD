@@ -55,7 +55,7 @@ public readonly partial record struct Tt05Period(int Year, int Quarter) : ICompa
         return new Tt05Period(year < 100 ? 2000 + year : year, q);
     }
 
-    [GeneratedRegex(@"^Quý ([1-4]) - Năm (\d{4})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^Quý\s+([1-4])\s*-?\s*Năm\s+(\d{4})$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex LabelPattern();
 
     [GeneratedRegex(@"(?:quý|quy|q)[\s._-]*(iv|i{1,3}|[1-4])(?![a-z0-9])[\s._-]*(?:năm|nam)?[\s._-]*(\d{4}|\d{2})(?!\d)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
