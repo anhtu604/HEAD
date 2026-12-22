@@ -13,5 +13,6 @@
     <EmbeddedResource Include="Data\tt05-layout.json" LogicalName="Head.Engine.Data.tt05-layout.json" />
     <!-- Bộ quy tắc kiểm tra TT05 (dự thảo, chờ người phụ trách chuyên môn duyệt): mức, bật tắt, công thức cột. -->
     <EmbeddedResource Include="Data\tt05-rules.json" LogicalName="Head.Engine.Data.tt05-rules.json" />
+    <EmbeddedResource Include="Data\tt05-sources.json" LogicalName="Head.Engine.Data.tt05-sources.json" />
   </ItemGroup>
 </Project>

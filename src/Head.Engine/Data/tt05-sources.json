@@ -1,0 +1,10 @@
+[
+  {"code":"X-01","sheet":"Bảng 4","cols":[65],"source":"HMED","counter":"hmed.activeAt","scope":"facility","level":"R","limit":0.05,"min":20,"title":"Đang điều trị cuối kỳ","note":"HMED gồm đang điều trị và chuyển đến. Tệp xuất muộn có thể thiếu người đã rời cơ sở."},
+  {"code":"X-02","sheet":"Bảng 4","cols":[23],"source":"HMED","counter":"hmed.firstArvIn","scope":"facility","level":"R","limit":0.10,"min":20,"title":"Bắt đầu ARV lần đầu","note":"TT05 có thể tính người chuyển đến không có hồ sơ vào nhóm lần đầu."},
+  {"code":"X-03a","sheet":"Bảng 4","cols":[58],"source":"HMED","counter":"hmed.deathIn","scope":"facility","level":"T","title":"Tử vong theo HMED","note":"HMED tính theo ngày kết thúc đợt vì tử vong."},
+  {"code":"X-03b","sheet":"Bảng 4","cols":[58],"source":"HIV INFO","counter":"hiv.deathOnArv","scope":"facility","level":"T","title":"Tử vong khi điều trị ARV","note":"HIV INFO có thể cập nhật tử vong muộn. Chỉ so theo cơ sở điều trị đã ghép."},
+  {"code":"X-04a","sheet":"Bảng 4","cols":[72,86],"source":"HMED","counter":"hmed.testIn","scope":"facility","level":"R","limit":0.10,"min":20,"title":"Có kết quả tải lượng","note":"TT05 cộng hai mốc xét nghiệm. HMED đếm mỗi người một lần."},
+  {"code":"X-04b","sheet":"Bảng 4","cols":[79,93],"source":"HMED","counter":"hmed.suppressedIn","scope":"facility","level":"R","limit":0.10,"min":20,"title":"Tải lượng dưới 1.000 cp/ml","note":"HMED chỉ lấy kết quả mới nhất trong kỳ."},
+  {"code":"C-03","sheet":"Bảng 4","cols":[23],"source":"HIV INFO","counter":"hiv.diagnosedIn","scope":"diagnosis","level":"T","title":"Bắt đầu ARV và phát hiện mới","note":"Phát hiện mới theo tỉnh chẩn đoán chưa chắc đã điều trị trong kỳ."},
+  {"code":"X-05","sheet":"Bảng 2","cols":[180],"source":"HIV INFO","counter":"hiv.diagnosedIn","scope":"diagnosis","level":"T","title":"Dương tính và phát hiện mới","note":"Bảng 2 có thể gồm cả ca dương tính đã biết từ trước."}
+]
