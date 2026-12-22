@@ -92,6 +92,50 @@ public sealed class Tt05BridgeTests : IDisposable
         return new JsonObject { ["id"] = session.Database.Datasets.List(DatasetKinds.Tt05).Max(d => d.Id) };
     }
 
+    [Fact]
+    public async Task NationalEightQuarters()
+    {
+        var req = Request("twPast", "q1", "q2", "q3", "q4", "tw8");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (_, compute) = tt05.BeginScoped("tt05.findings", req, work.CurrentTier());
+        var prepare = watch.Elapsed;
+        var result = await Task.Run(compute, TestContext.Current.CancellationToken);
+        TestContext.Current.TestOutputHelper!.WriteLine($"Prepare {prepare.TotalMilliseconds:F1} ms, total {watch.Elapsed.TotalMilliseconds:F1} ms");
+        Assert.Equal(34 * 8 * 7, result!["coverage"]!["B4-03"]!["ran"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task LockDuringTt05ReadDiscardsReply()
+    {
+        var req = Request("q1", "q2");
+        var (_, compute) = tt05.BeginScoped("tt05.findings", req, work.CurrentTier());
+        using var started = new ManualResetEventSlim();
+        SessionScope.For(session).BeforeReadForTesting = reader =>
+        {
+            started.Set();
+            reader.Revoked.WaitHandle.WaitOne(TimeSpan.FromSeconds(20));
+        };
+        var token = TestContext.Current.CancellationToken;
+        var task = Task.Run(compute, token);
+        Assert.True(started.Wait(TimeSpan.FromSeconds(20), token));
+        session.Lock(LockReason.Manual);
+        Assert.Equal(UnlockOutcome.Success, session.Unlock("mat-khau-thu-nghiem-1").Outcome);
+        var error = await Assert.ThrowsAsync<BridgeException>(() => task);
+        Assert.Equal("locked", error.Code);
+    }
+
+    [Fact]
+    public void LockInvalidatesPendingChecksAndExport()
+    {
+        var req = Request("q1", "q3");
+        Assert.Contains("Thiếu kỳ báo cáo Quý 2 năm 2026", Run("tt05.findings", req)["coverage"]!["B4-03"]!.AsObject()["reasons"]!.AsObject().Select(x => x.Key));
+        var (_, compute) = tt05.BeginScoped("tt05.findings", req, work.CurrentTier());
+        var (_, export) = tt05.BeginExportScoped("tt05.exportCheck", req, work.CurrentTier());
+        session.Lock(LockReason.Manual);
+        Assert.Throws<BridgeException>(() => compute());
+        Assert.Throws<BridgeException>(() => export());
+    }
+
     [Theory]
     [InlineData("A1")]
     [InlineData("A2")]
@@ -111,6 +155,7 @@ public sealed class Tt05BridgeTests : IDisposable
     [InlineData("B7")]
     public void RegressionG06c(string test)
     {
+        var readable = new System.Text.Json.JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All) };
         var req = test switch
         {
             "A1" or "B1" => Request("q1", "q3", "q4", "q2"),
@@ -129,42 +174,43 @@ public sealed class Tt05BridgeTests : IDisposable
         switch (test)
         {
             case "A1":
-                Assert.Contains("q1.xlsx", One("B4-03").ToString(), StringComparison.Ordinal);
-                Assert.Equal(r["counts"]!.ToString(), Run("tt05.overview")["files"]!.AsArray().Last()!["findings"]!.ToString());
+                Assert.Contains("q1.xlsx", One("B4-03").ToJsonString(readable), StringComparison.Ordinal);
+                Assert.Equal(r["counts"]!.ToJsonString(readable), Run("tt05.overview")["files"]!.AsArray().Last()!["findings"]!.ToJsonString(readable));
                 var (_, export) = tt05.BeginExportScoped("tt05.exportCheck", req, work.CurrentTier());
                 Assert.Equal("B4-03", SpreadsheetImport.ReadWorkbook(export().Bytes).Sheet("Kết quả kiểm tra")!.Cell(3, 0));
                 Import(false, Copy("g06c/override.xlsx"));
                 Assert.DoesNotContain("B4-03", Codes(Run("tt05.findings", req)));
                 break;
             case "A2":
-                Assert.Contains("Không có số liệu", r.ToString(), StringComparison.Ordinal);
-                Assert.Contains("Thiếu kỳ báo cáo Quý 1 năm 2026", r.ToString(), StringComparison.Ordinal);
+                Assert.Contains("Không có số liệu", r.ToJsonString(readable), StringComparison.Ordinal);
+                Assert.Contains("Thiếu kỳ báo cáo Quý 1 năm 2026", r.ToJsonString(readable), StringComparison.Ordinal);
                 break;
             case "A3":
                 Assert.Equal(2, One("B1-02")["cells"]!.AsArray().Count);
                 Assert.Equal(2, One("B2-07")["cells"]!.AsArray().Count);
                 break;
             case "A4": Assert.Contains("Cần Thơ", One("S-03")["unit"]!.GetValue<string>(), StringComparison.Ordinal); break;
-            case "A5": Assert.Contains("trùng tên", r["coverage"]!.ToString(), StringComparison.Ordinal); break;
+            case "A5": Assert.Contains("trùng tên", r["coverage"]!.ToJsonString(readable), StringComparison.Ordinal); break;
             case "A6":
                 Assert.DoesNotContain("B4-03", Codes(r));
-                Assert.Contains("khác địa giới", r.ToString(), StringComparison.Ordinal);
+                Assert.Contains("khác địa giới", r.ToJsonString(readable), StringComparison.Ordinal);
                 var complete = Run("tt05.findings", Request("old", "new"));
                 Assert.DoesNotContain("B4-03", Codes(complete));
                 Assert.Equal(1, complete["coverage"]!["B4-03"]!["ran"]!.GetValue<int>());
                 break;
             case "A7":
                 Assert.Contains("S-02", Codes(r));
+                Assert.Contains("B5-02", Codes(r));
                 Assert.Contains("B2-07", Codes(r));
                 Assert.DoesNotContain("B1-02", Codes(r));
                 break;
             case "A8": Assert.Contains("S-10", Codes(r)); Assert.DoesNotContain("S-08", Codes(r)); break;
             case "A9": Assert.DoesNotContain("B4-10", Codes(r)); break;
-            case "A10": Assert.Contains("Hai tệp không có biểu, kỳ và đơn vị chung", r.ToString(), StringComparison.Ordinal); break;
-            case "B1": Assert.Contains("120", One("B4-03")["details"]!.ToString(), StringComparison.Ordinal); break;
-            case "B2": Assert.Contains("ít hơn", One("B6-05")["details"]!.ToString(), StringComparison.Ordinal); break;
+            case "A10": Assert.Contains("Hai tệp không có biểu, kỳ và đơn vị chung", r.ToJsonString(readable), StringComparison.Ordinal); break;
+            case "B1": Assert.Contains("120", One("B4-03")["details"]!.ToJsonString(readable), StringComparison.Ordinal); break;
+            case "B2": Assert.Contains("ít hơn", One("B6-05")["details"]!.ToJsonString(readable), StringComparison.Ordinal); break;
             case "B3": Assert.Equal("G10", One("B7-04")["cells"]![0]!.GetValue<string>()); break;
-            case "B4": Assert.Contains("90%", Run("tt05.rules").ToString(), StringComparison.Ordinal); break;
+            case "B4": Assert.Contains("90%", Run("tt05.rules").ToJsonString(readable), StringComparison.Ordinal); break;
             case "B5":
                 var (_, build) = tt05.BeginExportScoped("tt05.exportCheck", req, work.CurrentTier());
                 using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(build().Bytes)))
@@ -175,7 +221,7 @@ public sealed class Tt05BridgeTests : IDisposable
                     Assert.Contains("FFDCEEFF", xml, StringComparison.Ordinal);
                 }
                 break;
-            case "B7": Assert.Contains("Quý 2/2026", work.Invoke("data.list", null)!.ToString(), StringComparison.Ordinal); break;
+            case "B7": Assert.Contains("Quý 2/2026", work.Invoke("data.list", null)!.ToJsonString(readable), StringComparison.Ordinal); break;
         }
     }
 

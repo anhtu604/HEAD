@@ -32,25 +32,42 @@ internal sealed class Tt05Bridge
     /// <summary>Lệnh xuất tệp: lưu qua hộp thoại chọn thư mục như các tệp xuất khác.</summary>
     internal static readonly IReadOnlySet<string> ExportMethods = new HashSet<string>(StringComparer.Ordinal) { "tt05.exportCheck" };
 
-    /// <summary>Bước 1, trên luồng giao diện: kiểm tra tuyến, tham số, đọc tài liệu đã lưu. Trả phần tính ở luồng nền.</summary>
+    /// <summary>Bước 1, trên luồng giao diện: kiểm tra tuyến, tham số, chụp danh sách tệp đang dùng. Trả phần tính ở luồng nền.</summary>
     internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p, Tier? tier)
     {
         EnsureTier(tier);
         var token = scope.Capture();
         var db = scope.Database(token);
+        (SessionToken, Func<JsonNode?>) Guard(Func<JsonNode?> compute) => (token, () =>
+        {
+            scope.EnsureValid(token);
+            var reply = compute();
+            scope.EnsureValid(token);
+            return reply;
+        });
         switch (method)
         {
+            case "tt05.rules":
+                return Guard(() => new JsonArray(Tt05RuleSet.Default.Rules.Select(r => (JsonNode?)new JsonObject
+                {
+                    ["code"] = r.Code, ["level"] = r.Level.ToString(), ["condition"] = r.Condition, ["advice"] = r.Advice,
+                }).ToArray()));
+
             case "tt05.overview":
             {
-                var stored = Stored(db);
+                var infos = Active(db);
                 var merges = ReadMerges(db);
-                return (token, () => Overview(Sources(stored, merges), stored, tier?.Id == "TW"));
+                return Guard(() =>
+                {
+                    var stored = Stored(token, infos);
+                    return Overview(Sources(stored, merges), stored, tier?.Id == "TW");
+                });
             }
 
             case "tt05.findings":
             {
-                var check = PrepareCheck(db, p, tier?.Id == "TW");
-                return (token, () =>
+                var check = PrepareCheck(token, db, p, tier?.Id == "TW");
+                return Guard(() =>
                 {
                     var (source, _, findings) = check();
                     return Findings(source, findings);
@@ -59,9 +76,9 @@ internal sealed class Tt05Bridge
 
             case "tt05.merges":
             {
-                var stored = Stored(db);
+                var infos = Active(db);
                 var merges = ReadMerges(db);
-                return (token, () => MergesJson(stored, merges));
+                return Guard(() => MergesJson(Stored(token, infos), merges));
             }
 
             case "tt05.setMerges":
@@ -69,8 +86,8 @@ internal sealed class Tt05Bridge
                 // Ghi ngay trên luồng giao diện (nhỏ); phần nền chỉ trả lại danh sách.
                 var merges = ParseMerges(p?["merges"]);
                 db.Settings.Set(MergesKey, JsonSerializer.Serialize(merges, Tt05Json.Default.ListTt05FacilityMerge), time.GetUtcNow());
-                var stored = Stored(db);
-                return (token, () => MergesJson(stored, merges));
+                var infos = Active(db);
+                return Guard(() => MergesJson(Stored(token, infos), merges));
             }
 
             default:
@@ -89,21 +106,21 @@ internal sealed class Tt05Bridge
         EnsureTier(tier);
         var token = scope.Capture();
         var db = scope.Database(token);
-        var check = PrepareCheck(db, p, tier?.Id == "TW");
+        var check = PrepareCheck(token, db, p, tier?.Id == "TW");
         var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
         return (token, () =>
         {
-            var (source, other, findings) = check();
+            var (source, other, report) = check();
             var label = other is null ? source.FileName : $"{source.FileName} · Đối chiếu C-01 với {other}";
-            var bytes = Tt05CheckWorkbook.Build(source.Workbook, findings, label);
+            var bytes = Tt05CheckWorkbook.Build(source.Workbook, report.Findings, label, Tt05Catalog.Default, Tt05RuleSet.Default, report);
             scope.EnsureValid(token);
-            return new ExportFile("tt05Check", Tt05CheckWorkbook.SuggestedName(source.FileName), bytes, 10, findings.Count, folder);
+            return new ExportFile("tt05Check", Tt05CheckWorkbook.SuggestedName(source.FileName), bytes, 10, report.Findings.Count, folder);
         });
     }
 
     // Cùng lựa chọn và thứ tự tệp cho màn hình và Excel. Địa chỉ C-01 thuộc tệp chính.
-    private static Func<(Tt05Source Source, string? Other, IReadOnlyList<Tt05Finding> Findings)> PrepareCheck(
-        HeadDatabase db, JsonNode? p, bool national)
+    private Func<(Tt05Source Source, string? Other, Tt05Report Report)> PrepareCheck(
+        SessionToken token, HeadDatabase db, JsonNode? p, bool national)
     {
         var id = Id(p);
         long? other = null;
@@ -117,25 +134,17 @@ internal sealed class Tt05Bridge
             other = second;
         }
 
-        var stored = Stored(db, d => d.Id == id || d.Id == other).OrderByDescending(s => s.Info.Id == id).ToList();
-        if (stored.Count != (other.HasValue ? 2 : 1))
-        {
+        var infos = Active(db);
+        if (!infos.Any(i => i.Id == id) || other.HasValue && !infos.Any(i => i.Id == other))
             throw new BridgeException("data.missing", "Không có tệp TT05 này.");
-        }
 
         var merges = ReadMerges(db);
         return () =>
         {
-            var sources = Sources(stored, merges);
-            var source = sources[0];
-            var findings = Tt05Checker.Check(source.Workbook, Tt05RuleSet.Default, national);
-            if (sources.Count == 1)
-            {
-                return (source, null, findings);
-            }
-
-            var cross = Tt05Checker.CrossCheck(source.Workbook, sources[1].Workbook);
-            return (source, sources[1].FileName, [.. findings, .. cross]);
+            var sources = Sources(Stored(token, infos), merges);
+            var report = new Tt05Checks(sources).Run(id, national, other);
+            scope.EnsureValid(token);
+            return (sources.Single(s => s.Id == id), sources.SingleOrDefault(s => s.Id == other)?.FileName, report);
         };
     }
 
@@ -152,10 +161,12 @@ internal sealed class Tt05Bridge
 
     private sealed record StoredFile(DatasetInfo Info, IReadOnlyList<StoredDocument> Documents);
 
-    private static List<StoredFile> Stored(HeadDatabase db, Func<DatasetInfo, bool>? include = null) =>
-        db.Datasets.List(DatasetKinds.Tt05).Where(d => d.Active && (include is null || include(d))).OrderBy(d => d.Id)
-            .Select(d => new StoredFile(d, db.Datasets.LoadDocuments(d.Id)))
-            .ToList();
+    private static List<DatasetInfo> Active(HeadDatabase db) =>
+        db.Datasets.List(DatasetKinds.Tt05).Where(d => d.Active).OrderBy(d => d.Id).ToList();
+
+    private List<StoredFile> Stored(SessionToken token, List<DatasetInfo> infos) =>
+        scope.Read(token, reader => infos.Select(i =>
+            new StoredFile(i, reader.Datasets.ReadDocuments(i.Id, reader.Revoked))).ToList());
 
     private static List<Tt05FacilityMerge> ReadMerges(HeadDatabase db)
     {
@@ -183,10 +194,11 @@ internal sealed class Tt05Bridge
     private static JsonObject Overview(IReadOnlyList<Tt05Source> sources, IReadOnlyList<StoredFile> stored, bool national)
     {
         var combined = Tt05Combined.Combine(sources);
+        var checks = new Tt05Checks(sources);
         var files = new JsonArray();
         foreach (var source in sources)
         {
-            var findings = Tt05Checker.Check(source.Workbook, Tt05RuleSet.Default, national);
+            var findings = checks.Run(source.Id, national).Findings;
             files.Add(new JsonObject
             {
                 ["id"] = source.Id,
@@ -220,14 +232,25 @@ internal sealed class Tt05Bridge
         };
     }
 
-    private static JsonObject Findings(Tt05Source source, IReadOnlyList<Tt05Finding> findings)
+    private static JsonObject Findings(Tt05Source source, Tt05Report report)
     {
+        var findings = report.Findings;
+        var coverage = new JsonObject();
+        foreach (var (code, stat) in report.Coverage)
+        {
+            var reasons = new JsonObject();
+            foreach (var (reason, count) in stat.Reasons) reasons[reason] = count;
+            coverage[code] = new JsonObject { ["ran"] = stat.Ran, ["skipped"] = stat.Skipped, ["reasons"] = reasons };
+        }
         var rules = Tt05RuleSet.Default;
         return new JsonObject
         {
             ["id"] = source.Id,
             ["fileName"] = source.FileName,
             ["counts"] = Counts(findings),
+            ["coverage"] = coverage,
+            ["notices"] = Strings(report.Notices),
+            ["comparedRows"] = report.ComparedRows,
             ["sheets"] = new JsonArray(source.Workbook.Sheets.Select(s => (JsonNode?)new JsonObject
             {
                 ["name"] = s.Name,
@@ -248,6 +271,8 @@ internal sealed class Tt05Bridge
                 ["period"] = f.Period,
                 ["unit"] = f.Unit,
                 ["cells"] = Strings(f.Cells),
+                ["details"] = Strings(f.Details),
+                ["sources"] = Strings(f.Sources),
             }).ToArray()),
         };
     }

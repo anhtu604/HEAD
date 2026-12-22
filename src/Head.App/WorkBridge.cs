@@ -389,6 +389,12 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
             json["columnRevision"] = DatasetStore.Hash(System.Text.Encoding.UTF8.GetBytes(map))[..16];
         }
 
+        if (d.Kind == DatasetKinds.Tt05 && SummaryOf(d)?["periods"] is JsonArray periods)
+        {
+            var latest = periods.Select(n => Head.Engine.Tt05.Tt05Period.Parse(n?.GetValue<string>())).Max();
+            if (latest is { } q) json["tt05Period"] = $"Quý {q.Quarter}/{q.Year}";
+        }
+
         // Tệp Sổ A6: khoảng ngày tử vong, xã/phường nơi cư trú.
         if (d.Kind == DatasetKinds.A6 && SummaryOf(d) is { } a6)
         {
