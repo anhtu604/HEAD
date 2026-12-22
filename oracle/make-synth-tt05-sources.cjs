@@ -91,7 +91,9 @@ function fixture(file, changes={}, extra=[]) {
   const rows=[unit(place,v),unit(facility,v),...extra];
   writeWorkbook(buildWorkbook([{label:"Quý 1 - Năm 2026",rows}]),path.join(dir,file+".xlsx"));
   const results=Object.entries(counts).map(([code,items])=>{
-    const tt=value(v,code), n=items.length, big=Math.max(tt,n), d=Math.abs(tt-n);
+    const raw=value(v,code);
+    // Điểm B có ca HIV INFO, nhưng HMED của B chưa phủ kỳ.
+    const tt=code==="X-03b" && extra.length ? raw+extra[0].values["Bảng 4"][58] : raw, n=items.length, big=Math.max(tt,n), d=Math.abs(tt-n);
     const status=tt===null?"Không so được":!d?"Khớp":!limits[code]?"Tham khảo":
       big>=20&&100*d>limits[code]*big?"Cần rà soát":"Lệch trong ngưỡng";
     return {code,tt,status,ids:tt===null?[]:items};
