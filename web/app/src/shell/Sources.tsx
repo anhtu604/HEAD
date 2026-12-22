@@ -35,7 +35,7 @@ export function Sources({ bridge, tier, data, onDataChanged }: Props) {
   return (
     <div className="flex max-w-[980px] flex-col gap-[18px]">
       {sourcesFor(tier).map((s) =>
-        s.kind === "hmed" || s.kind === "a6" ? (
+        s.kind === "hmed" || s.kind === "a6" || s.kind === "tt05" ? (
           <FilesCard
             key={s.kind}
             bridge={bridge}
@@ -164,6 +164,13 @@ function SourceCard({ bridge, kind, name, use, active, onDataChanged }: CardProp
 
 /** Nội dung riêng của thẻ nhiều tệp: số liệu tóm tắt, dòng mô tả từng tệp, lời nhắc khi chưa nạp. */
 const FILES_TEXT = {
+  tt05: {
+    totalLabel: "Dòng trong các biểu",
+    latestLabel: "Ngày xuất mới nhất",
+    latest: (files: Dataset[]) => files.map(f => f.exportDate ?? "").sort().at(-1) || null,
+    line: (f: Dataset) => `${formatNumber(f.rowCount)} dòng · Nạp ${formatStamp(f.importedAt)}`,
+    empty: "Chọn một hoặc nhiều tệp TT05 dạng Xuất theo biểu (.xlsx).",
+  },
   hmed: {
     unit: "bệnh nhân",
     totalLabel: "Bệnh nhân trong các tệp",
@@ -182,7 +189,7 @@ const FILES_TEXT = {
   },
 } as const;
 
-function FilesCard({ bridge, kind, name, use, files, onDataChanged }: { bridge: Bridge; kind: "hmed" | "a6"; name: string; use: string; files: Dataset[]; onDataChanged: () => void }) {
+function FilesCard({ bridge, kind, name, use, files, onDataChanged }: { bridge: Bridge; kind: keyof typeof FILES_TEXT; name: string; use: string; files: Dataset[]; onDataChanged: () => void }) {
   const imp = useImport(bridge, kind, onDataChanged);
   const text = FILES_TEXT[kind];
   const [removing, setRemoving] = useState<Dataset | "all" | null>(null);
@@ -262,7 +269,7 @@ function FilesCard({ bridge, kind, name, use, files, onDataChanged }: { bridge: 
   );
 }
 
-function RemoveAllDialog({ bridge, kind, count, onClose, onRemoved }: { bridge: Bridge; kind: "hmed" | "a6"; count: number; onClose: () => void; onRemoved: () => void }) {
+function RemoveAllDialog({ bridge, kind, count, onClose, onRemoved }: { bridge: Bridge; kind: keyof typeof FILES_TEXT; count: number; onClose: () => void; onRemoved: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

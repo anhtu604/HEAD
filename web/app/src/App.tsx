@@ -94,7 +94,9 @@ function Workspace(props: WorkspaceProps) {
   const { bridge, status } = props;
   const ws = useWorkspace(bridge);
   const [view, setView] = useState<"picker" | "shell" | null>(null);
-  const ready = ws.tier !== null && ws.active !== null;
+  const [startTt05, setStartTt05] = useState(false);
+  const hasReports = ws.data?.datasets.some(d => d.active && d.kind === "tt05");
+  const ready = ws.tier !== null && (ws.active !== null || (ws.tier.id !== "XA" && (startTt05 || !!hasReports)));
 
   useEffect(() => {
     if (!ws.loaded) return;
@@ -125,7 +127,8 @@ function Workspace(props: WorkspaceProps) {
         tier={ws.tier}
         active={ws.active}
         onDataChanged={() => void ws.refresh()}
-        onEnter={(t) => {
+        onEnter={(t, tt05) => {
+          setStartTt05(tt05);
           ws.setTier(t);
           setView("shell");
         }}
@@ -139,6 +142,7 @@ function Workspace(props: WorkspaceProps) {
     <AppShell
       {...props}
       tier={ws.tier}
+      startTt05={startTt05 || !ws.active}
       data={ws.data}
       onDataChanged={() => void ws.refresh()}
       onChangeTier={() => setView("picker")}

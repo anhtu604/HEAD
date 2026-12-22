@@ -313,21 +313,26 @@ internal static class AppPaths
     {
         get
         {
+#if TT05_PREVIEW
+            const string folder = "HEAD-TT05-Test";
+#else
+            const string folder = "HEAD";
+#endif
             if (OperatingSystem.IsWindows())
             {
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HEAD");
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), folder);
             }
 
             if (OperatingSystem.IsMacOS())
             {
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "HEAD");
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", folder);
             }
 
             var xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
             var root = string.IsNullOrEmpty(xdg)
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share")
                 : xdg;
-            return Path.Combine(root, "head");
+            return Path.Combine(root, folder.ToLowerInvariant());
         }
     }
 }

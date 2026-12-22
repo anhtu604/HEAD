@@ -273,9 +273,10 @@ export const HELP_SECTIONS: HelpSection[] = [
     tiers: ["TINH", "VIEN", "TW"],
     screens: ["tt05"],
     blocks: [
-      {
-        p: "Tổng hợp các bảng của báo cáo quý Thông tư 05 từ các tệp đã nạp. Phần Kiểm tra, đối chiếu so số đang điều trị ARV ở Bảng 4 với số đang quản lý sau ghép HIV INFO – HMED, và báo quý thiếu số (tỷ lệ để trống, không tính bằng 0).",
-      },
+      { p: "Chọn Kiểm tra TT05 ngay sau khi chọn tuyến và địa bàn. Có thể mở lại từ Báo cáo › Thông tư 05. Không cần nạp danh sách ca HIV INFO." },
+      { p: "Chọn một hoặc nhiều tệp .xlsx loại Xuất theo biểu. Mỗi lần xem kết quả của một tệp. Để so hai tệp, chọn thêm tệp Đối chiếu C-01. Chỉ các dòng cùng đơn vị, biểu và kỳ mới được so." },
+      { p: "Bấm mức phát hiện để lọc, mở từng dòng để xem ô gốc và cách kiểm tra. Tra cứu quy tắc cho biết điều kiện báo và ngưỡng. Thiếu dữ liệu so sánh có thể làm phép kiểm tra bị bỏ qua." },
+      { p: "Xuất Excel góp ý ghi toàn bộ phát hiện của tệp đã chọn, kể cả các dòng đang ẩn bởi bộ lọc. Ghi nhận xét theo mã ở cuối trang Kết quả kiểm tra. Khi thử, chỉ gửi lại nhận xét hoặc tệp dùng số liệu giả." },
     ],
   },
   {

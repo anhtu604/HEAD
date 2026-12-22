@@ -34,7 +34,7 @@ function FilesFeedback({ outcome, onDismiss }: { outcome: Extract<ImportOutcome,
   const { accepted, skipped, rejected } = outcome;
   if (skipped.length === 0 && rejected.length === 0) return null;
   const failed = accepted === 0 && skipped.length === 0;
-  const title = failed ? "Không nạp được tệp HMED nào." : accepted > 0 ? `Đã nạp ${formatNumber(accepted)} tệp.` : "Không có tệp mới.";
+  const title = failed ? "Không nạp được tệp nào." : accepted > 0 ? `Đã nạp ${formatNumber(accepted)} tệp.` : "Không có tệp mới.";
   return (
     <Notice tone={failed ? "alarm" : "warn"} onDismiss={onDismiss}>
       <span className="font-semibold">{title}</span>

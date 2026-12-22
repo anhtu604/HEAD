@@ -35,7 +35,7 @@ type Props = {
   tier: TierSelection | null;
   active: Dataset | null;
   onDataChanged: () => void;
-  onEnter: (tier: TierSelection) => void;
+  onEnter: (tier: TierSelection, tt05: boolean) => void;
   /** Có khi mở từ khung chính để đổi tuyến: quay lại mà không lưu. */
   onCancel?: (() => void) | undefined;
 };
@@ -82,7 +82,7 @@ export function TierPicker({ bridge, status, host, tier, active, onDataChanged, 
     institute: catalog?.institutes.find((i) => i.id === draft.institute)?.name,
   };
 
-  const enter = useCallback(async () => {
+  const enter = useCallback(async (tt05 = false) => {
     setSaving(true);
     setError(null);
     try {
@@ -90,7 +90,7 @@ export function TierPicker({ bridge, status, host, tier, active, onDataChanged, 
         id: draft.id,
         area: { provinceCode: draft.provinceCode, communeCode: draft.communeCode, institute: draft.institute },
       });
-      onEnter(saved);
+      onEnter(saved, tt05);
     } catch (e) {
       setError(e instanceof BridgeRequestError ? e.message : "Không lưu được tuyến.");
       setSaving(false);
@@ -272,12 +272,15 @@ export function TierPicker({ bridge, status, host, tier, active, onDataChanged, 
             Vào phân tích
             <NavIcon name="arrow" />
           </Button>
+          {draft.id !== "XA" && <Button kind="secondary" className="min-h-11" disabled={!complete || saving || imp.busy} onClick={() => void enter(true)}>
+            Kiểm tra TT05
+          </Button>}
           {onCancel ? (
             <Button kind="secondary" className="min-h-11" onClick={onCancel}>
               Giữ tuyến cũ
             </Button>
           ) : null}
-          <span className="text-footnote text-muted">{blocker ?? "Có thể đổi tuyến bất cứ lúc nào trong Cài đặt"}</span>
+          <span className="text-footnote text-muted">{complete && !active && draft.id !== "XA" ? "Kiểm tra TT05 không cần nạp HIV INFO." : blocker ?? "Có thể đổi tuyến bất cứ lúc nào trong Cài đặt"}</span>
         </div>
       </main>
     </div>

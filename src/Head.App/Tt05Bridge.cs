@@ -49,15 +49,12 @@ internal sealed class Tt05Bridge
 
             case "tt05.findings":
             {
-                var id = Id(p);
-                var stored = Stored(db).Where(s => s.Info.Id == id).ToList();
-                if (stored.Count == 0)
+                var check = PrepareCheck(db, p, tier?.Id == "TW");
+                return (token, () =>
                 {
-                    throw new BridgeException("data.missing", "Không có tệp TT05 này.");
-                }
-
-                var merges = ReadMerges(db);
-                return (token, () => Findings(Sources(stored, merges)[0], tier?.Id == "TW"));
+                    var (source, _, findings) = check();
+                    return Findings(source, findings);
+                });
             }
 
             case "tt05.merges":
@@ -92,23 +89,54 @@ internal sealed class Tt05Bridge
         EnsureTier(tier);
         var token = scope.Capture();
         var db = scope.Database(token);
+        var check = PrepareCheck(db, p, tier?.Id == "TW");
+        var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
+        return (token, () =>
+        {
+            var (source, other, findings) = check();
+            var label = other is null ? source.FileName : $"{source.FileName} · Đối chiếu C-01 với {other}";
+            var bytes = Tt05CheckWorkbook.Build(source.Workbook, findings, label);
+            scope.EnsureValid(token);
+            return new ExportFile("tt05Check", Tt05CheckWorkbook.SuggestedName(source.FileName), bytes, 10, findings.Count, folder);
+        });
+    }
+
+    // Cùng lựa chọn và thứ tự tệp cho màn hình và Excel. Địa chỉ C-01 thuộc tệp chính.
+    private static Func<(Tt05Source Source, string? Other, IReadOnlyList<Tt05Finding> Findings)> PrepareCheck(
+        HeadDatabase db, JsonNode? p, bool national)
+    {
         var id = Id(p);
-        var stored = Stored(db).Where(s => s.Info.Id == id).ToList();
-        if (stored.Count == 0)
+        long? other = null;
+        if (p?["compareId"] is { } node)
+        {
+            if (node is not JsonValue value || !value.TryGetValue<long>(out var second) || second == id)
+            {
+                throw new BridgeException("invalid_params", "Chọn tệp đối chiếu khác tệp đang kiểm tra.");
+            }
+
+            other = second;
+        }
+
+        var stored = Stored(db, d => d.Id == id || d.Id == other).OrderByDescending(s => s.Info.Id == id).ToList();
+        if (stored.Count != (other.HasValue ? 2 : 1))
         {
             throw new BridgeException("data.missing", "Không có tệp TT05 này.");
         }
 
         var merges = ReadMerges(db);
-        var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
-        return (token, () =>
+        return () =>
         {
-            var source = Sources(stored, merges)[0];
-            var findings = Tt05Checker.Check(source.Workbook, Tt05RuleSet.Default, tier?.Id == "TW");
-            var bytes = Tt05CheckWorkbook.Build(source.Workbook, findings, source.FileName);
-            scope.EnsureValid(token);
-            return new ExportFile("tt05Check", Tt05CheckWorkbook.SuggestedName(source.FileName), bytes, 10, findings.Count, folder);
-        });
+            var sources = Sources(stored, merges);
+            var source = sources[0];
+            var findings = Tt05Checker.Check(source.Workbook, Tt05RuleSet.Default, national);
+            if (sources.Count == 1)
+            {
+                return (source, null, findings);
+            }
+
+            var cross = Tt05Checker.CrossCheck(source.Workbook, sources[1].Workbook);
+            return (source, sources[1].FileName, [.. findings, .. cross]);
+        };
     }
 
     private static void EnsureTier(Tier? tier)
@@ -124,8 +152,8 @@ internal sealed class Tt05Bridge
 
     private sealed record StoredFile(DatasetInfo Info, IReadOnlyList<StoredDocument> Documents);
 
-    private static List<StoredFile> Stored(HeadDatabase db) =>
-        db.Datasets.List(DatasetKinds.Tt05).Where(d => d.Active).OrderBy(d => d.Id)
+    private static List<StoredFile> Stored(HeadDatabase db, Func<DatasetInfo, bool>? include = null) =>
+        db.Datasets.List(DatasetKinds.Tt05).Where(d => d.Active && (include is null || include(d))).OrderBy(d => d.Id)
             .Select(d => new StoredFile(d, db.Datasets.LoadDocuments(d.Id)))
             .ToList();
 
@@ -192,10 +220,9 @@ internal sealed class Tt05Bridge
         };
     }
 
-    private static JsonObject Findings(Tt05Source source, bool national)
+    private static JsonObject Findings(Tt05Source source, IReadOnlyList<Tt05Finding> findings)
     {
         var rules = Tt05RuleSet.Default;
-        var findings = Tt05Checker.Check(source.Workbook, Tt05RuleSet.Default, national);
         return new JsonObject
         {
             ["id"] = source.Id,

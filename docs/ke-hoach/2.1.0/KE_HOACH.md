@@ -214,6 +214,8 @@ Có 30 quy tắc mức L, 24 mức R và 6 mức T. Trang “Kết quả kiểm 
 
 ### Đợt 3: giao diện
 
+**Bản thử 2.1.0-tt05.1 làm trước một phần G12.** Từ màn chọn tuyến Tỉnh, Viện hoặc TW có thể vào Kiểm tra TT05 mà không nạp danh sách ca HIV INFO. Nạp tệp Xuất theo biểu, lọc và mở từng phát hiện, tra cứu 60 quy tắc, chọn tệp thứ hai cho C-01, xuất Excel có cột góp ý. Xem địa chỉ ô trên màn hình và các ô tô đỏ trong Excel. Chưa gồm ghép tên cơ sở, chỉnh ngưỡng hay các tab phân tích G10–G11.
+
 | Commit | Việc | Điều kiện hoàn thành |
 |---|---|---|
 | G10 | Mockup màn TT05 theo tuyến, 4 tab: Tổng quan, Theo chủ đề, So sánh địa bàn (Tỉnh: theo cơ sở; Viện: theo tỉnh, mở chi tiết đến cơ sở; TW: 34 tỉnh, 4 Viện), Kiểm tra số liệu | Chủ dự án duyệt |

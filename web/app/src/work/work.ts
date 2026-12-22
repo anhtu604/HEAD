@@ -115,7 +115,7 @@ export const SOURCES: { kind: DatasetKind; name: string; use: string; tiers: Tie
 ];
 
 /** Nguồn bản này đã nạp được; các nguồn khác hiện thẻ chỉ đọc. */
-export const IMPORTABLE: DatasetKind[] = ["hivinfo", "hmed", "a6"];
+export const IMPORTABLE: DatasetKind[] = ["hivinfo", "hmed", "a6", "tt05"];
 
 export function sourcesFor(tier: TierId | null) {
   return SOURCES.filter((s) => tier === null || s.tiers.includes(tier));
@@ -151,11 +151,15 @@ export function formatDate(iso: string | null): string {
 export function dataChipText(data: DataList, tier: TierId): string {
   const latest = (values: (string | null | undefined)[]) => values.filter((v): v is string => !!v).sort().at(-1) ?? null;
   const active = (kind: DatasetKind) => data.datasets.filter((d) => d.kind === kind && d.active);
-  const parts: [string, string | null][] = [["HIV INFO", latest(active("hivinfo").map((d) => d.exportDate))]];
+  const parts: [string, string | null][] = [];
+  if (active("hivinfo").length) parts.push(["HIV INFO", latest(active("hivinfo").map((d) => d.exportDate))]);
   const hmed = active("hmed");
   if (hmed.length > 0) parts.push(["HMED", latest(hmed.map((d) => d.exportDate ?? d.hmed?.maxVisitDate))]);
   const a6 = active("a6");
   if (tier === "XA" && a6.length > 0) parts.push(["Sổ A6", latest(a6.map((d) => d.exportDate ?? d.a6?.maxDeathDate))]);
+  const reports = active("tt05");
+  if (tier !== "XA" && reports.length) parts.push(["TT05", latest(reports.map(d => d.importedAt))]);
+  if (!parts.length) return "Nguồn dữ liệu";
   const short = parts.length > 1;
   return parts.map(([name, date]) => `${name} ${date ? (short ? formatDate(date).slice(0, 5) : formatDate(date)) : "chưa rõ ngày"}`).join(" · ");
 }

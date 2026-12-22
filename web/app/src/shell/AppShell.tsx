@@ -1,6 +1,7 @@
 // Khung chính sau khi mở khóa và chọn tuyến (concept 4–14): thanh tiêu đề (concept Thanh tiêu đề, phương án A), thanh điều
 // hướng trái chia nhóm (thu gọn được), vùng nội dung bên phải cuộn riêng.
 // Tình hình dịch, Chất lượng và Vấn đề dùng chung một truy vấn phân tích (bộ lọc, kỳ, ngày chốt); các màn chưa dựng hiện trạng thái trống.
+import { Button } from "../ui/controls";
 import { FULL_NAME } from "../ui/brand";
 import { HelpEntry } from "../help/HelpEntry";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -43,6 +44,7 @@ import { Settings, type SettingsRequest } from "./Settings";
 import { UpdateNotices } from "./UpdateCard";
 import { BarButton, BarChip, TitleBar, type WindowFrame } from "./TitleBar";
 import { Sources } from "./Sources";
+import { Tt05 } from "../screens/analysis/Tt05";
 
 export type ScreenId = "epi" | "quality" | "issues" | "reports" | "tt05" | "link" | "hmed" | "a6" | "sources" | "settings";
 type NavItem = { id: ScreenId; name: string; icon: IconName; tiers?: TierId[] };
@@ -97,6 +99,7 @@ type Props = {
   onTheme: (t: Theme) => void;
   onStatusChanged: () => void;
   tier: TierSelection;
+  startTt05?: boolean;
   data: DataList;
   onDataChanged: () => void;
   onChangeTier: () => void;
@@ -121,8 +124,8 @@ function useRail(bridge: Bridge) {
   return { wide, toggle };
 }
 
-export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged, tier, data, onDataChanged, onChangeTier, frame }: Props) {
-  const [chosen, setChosen] = useState<ScreenId>("epi");
+export function AppShell({ startTt05, bridge, status, host, theme, onTheme, onStatusChanged, tier, data, onDataChanged, onChangeTier, frame }: Props) {
+  const [chosen, setChosen] = useState<ScreenId>(startTt05 ? "tt05" : "epi");
   const rail = useRail(bridge);
   const chartLabels = useChartLabels(bridge);
   const [settingsRequest, setSettingsRequest] = useState<SettingsRequest | null>(null);
@@ -468,8 +471,12 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
             request={settingsRequest}
             onDataSettings={analysis.refresh}
           />
+        ) : screen === "tt05" ? (
+          <Tt05 key={tier.id} bridge={bridge} data={data} onDataChanged={onDataChanged} onSources={() => setChosen("sources")} />
         ) : screen === "sources" ? (
           <Sources bridge={bridge} tier={tier.id} data={data} onDataChanged={onDataChanged} />
+        ) : !activeId && (analytic || linkScreen) ? (
+          <div>Để mở màn này, hãy <Button kind="link" onClick={() => setChosen("sources")}>nạp tệp HIV INFO</Button>.</div>
         ) : screen === "hmed" ? (
           hmedFiles === "" ? (
             <NoHmed onSources={() => setChosen("sources")} />

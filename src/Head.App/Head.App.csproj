@@ -10,6 +10,10 @@
     <!-- Icon của HEAD (tools/icon/make_icons.py): gắn vào tệp chạy trên Windows; cửa sổ dùng tệp chép kèm (Program.AppIcon). -->
     <ApplicationIcon>Assets\head.ico</ApplicationIcon>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Tt05Preview)' == 'true'">
+    <Version>2.1.0-tt05.1</Version>
+    <DefineConstants>$(DefineConstants);TT05_PREVIEW</DefineConstants>
+  </PropertyGroup>
   <!-- Icon chép cạnh tệp chạy khi dựng; bản phát hành một tệp (build/publish.ps1) không chép mà lấy từ tài nguyên nhúng. -->
   <ItemGroup>
     <None Include="Assets\head.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" Link="Assets\head.ico" />
@@ -43,7 +47,7 @@
     <WebApp>$(MSBuildThisFileDirectory)..\..\web\app\</WebApp>
   </PropertyGroup>
   <ItemGroup>
-    <WebSource Include="$(WebApp)src\**\*;$(WebApp)public\**\*;$(WebApp)index.html;$(WebApp)package.json;$(WebApp)package-lock.json;$(WebApp)vite.config.ts;$(WebApp)tsconfig*.json" />
+    <WebSource Include="$(MSBuildThisFileDirectory)../../docs/ke-hoach/2.1.0/QUY_TAC_TT05_02.md;$(WebApp)src\**\*;$(WebApp)public\**\*;$(WebApp)index.html;$(WebApp)package.json;$(WebApp)package-lock.json;$(WebApp)vite.config.ts;$(WebApp)tsconfig*.json" />
   </ItemGroup>
   <Target Name="BuildWeb" BeforeTargets="BeforeBuild" Condition="'$(SkipWebBuild)' != 'true'" Inputs="@(WebSource)" Outputs="$(WebDist)index.html">
     <Error Condition="!Exists('$(WebApp)node_modules')" Text="Chưa cài gói của giao diện web. Chạy 'npm ci' trong web/app, hoặc dựng với -p:SkipWebBuild=true." />

@@ -682,6 +682,19 @@ export function mockTransport(): Transport {
       const t = tier as { area: Record<string, string | null> } | null;
       return mockMapShapes(t?.area.provinceName ?? undefined, String(p.key ?? "00"));
     },
+    "tt05.findings": () => {
+      requireOpen();
+      return {
+        sheets: Array.from({ length: 9 }, (_, i) => ({ name: "Bảng " + (i + 1), status: "ok", missingColumns: [] })),
+        counts: { L: 0, R: 1, T: 0 },
+        findings: [{ code: "B4-08", level: "R", title: "Tỷ lệ ức chế tải lượng vi rút dưới 90%",
+          sheet: "Bảng 4", period: "Quý 2 - Năm 2026", unit: "Tỉnh giả định", cells: ["CA10"] }],
+      };
+    },
+    "tt05.exportCheck": () => {
+      requireOpen();
+      return { saved: true, fileName: "Ket_qua_TT05.xlsx", folder: "Thư mục giả lập" };
+    },
     "data.remove": (p) => {
       requireOpen();
       const d = datasets.find((x) => x.id === p.id);
@@ -754,6 +767,14 @@ export function mockTransport(): Transport {
       setTimeout(() => {
         try {
           requireOpen();
+          if (p.kind === "tt05") {
+            if (p.mode !== "append") for (const d of datasets) if (d.kind === "tt05") d.active = false;
+            const file = { id: nextDataset++, kind: "tt05", fileName: "B4-08.xlsx", rowCount: 27,
+              importedAt: "2026-12-21T00:00:00Z", exportDate: "2026-12-21", active: true, fingerprint: "0000·0001" };
+            datasets.unshift(file);
+            resolve({ accepted: [file], skipped: [], rejected: [] });
+            return;
+          }
           if (p.kind === "hmed") {
             resolve(importHmed(p.mode));
             return;

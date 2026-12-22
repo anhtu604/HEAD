@@ -74,7 +74,9 @@ Ký bản phát hành để ứng dụng tự cập nhật, đưa lên nguồn p
 | Tử vong A6 | Đối soát tử vong với Sổ A6 (tuyến xã) |
 | Cài đặt | Tuyến công tác, tài khoản, tự khóa, nhật ký xuất dữ liệu định danh (5 trường), cập nhật khi bấm nút từ nguồn phát hành hoặc từ tệp `.headupdate` (chỉ nhận gói có chữ ký Ed25519 của HEAD), thông tin phiên bản và bản quyền |
 
-Chưa có: TT05 (đang làm trên nhánh `dev/head-2.1.0`, đã đọc và kiểm tra được tệp, chưa có giao diện), biên bản V29, trình cài, chữ ký số của hệ điều hành (Authenticode, Developer ID). Tệp `.xls` không được hỗ trợ (lưu lại dạng `.xlsx`). Tệp xuất có định danh được tạo ở tuyến xã, tỉnh và Trung ương (ghi nhật ký xuất định danh 5 trường trong CSDL mã hóa, xem ở Cài đặt); tuyến Viện chỉ xem và xuất số liệu tổng hợp.
+Bản thử TT05 trên nhánh `dev/head-2.1.0` có thể chạy bằng `dotnet run --project src/Head.App -c Release -p:Tt05Preview=true` sau khi cài gói web. Bản này lưu riêng trong HEAD-TT05-Test trên Windows. Chọn tuyến Tỉnh, Viện hoặc Trung ương, chọn đủ địa bàn rồi bấm **Kiểm tra TT05**. Không cần nạp danh sách ca. Dùng tệp giả **Xuất theo biểu** (.xlsx). Xem [60 quy tắc và hướng dẫn góp ý](docs/ke-hoach/2.1.0/QUY_TAC_TT05_02.md).
+
+Chưa có: biên bản V29, trình cài, chữ ký số của hệ điều hành (Authenticode, Developer ID). Tệp `.xls` không được hỗ trợ (lưu lại dạng `.xlsx`). Tệp xuất có định danh được tạo ở tuyến xã, tỉnh và Trung ương (ghi nhật ký xuất định danh 5 trường trong CSDL mã hóa, xem ở Cài đặt); tuyến Viện chỉ xem và xuất số liệu tổng hợp.
 
 ## Phát triển
 

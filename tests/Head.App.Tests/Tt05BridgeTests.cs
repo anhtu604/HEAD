@@ -152,6 +152,28 @@ public sealed class Tt05BridgeTests : IDisposable
         Assert.Contains(conflicts, c => !c!["sameValues"]!.GetValue<bool>());
     }
 
+    [Fact]
+    public void CompareUsesSelectedFileCoordinatesOnScreenAndInExcel()
+    {
+        Import(true, Copy("tw.xlsx"), Copy("loi/C-01.xlsx"));
+        var files = Run("tt05.overview")["files"]!;
+        var request = new JsonObject { ["id"] = files[1]!["id"]!.GetValue<long>() };
+        Assert.DoesNotContain("C-01", Codes(Run("tt05.findings", request)));
+        request["compareId"] = files[0]!["id"]!.GetValue<long>();
+        var finding = Assert.Single(Run("tt05.findings", request)["findings"]!.AsArray());
+        Assert.Equal("C-01", finding!["code"]!.GetValue<string>());
+        Assert.Equal("C10", finding["cells"]![0]!.GetValue<string>());
+        var (_, build) = tt05.BeginExportScoped("tt05.exportCheck", request, work.CurrentTier());
+        var summary = SpreadsheetImport.ReadWorkbook(build().Bytes).Sheet("Kết quả kiểm tra")!;
+        Assert.Contains("tw.xlsx", Assert.IsType<string>(summary.Cell(0, 0)), StringComparison.Ordinal);
+        Assert.Equal("C-01", summary.Cell(3, 0));
+        Assert.Equal("C10", summary.Cell(3, 5));
+        request["compareId"] = request["id"]!.DeepClone();
+        Assert.Throws<BridgeException>(() => Run("tt05.findings", request));
+        request["compareId"] = -1L;
+        Assert.Throws<BridgeException>(() => tt05.BeginExportScoped("tt05.exportCheck", request, work.CurrentTier()));
+    }
+
     [Theory]
     [InlineData("TW", 1)]
     [InlineData("TINH", 0)]
