@@ -50,7 +50,7 @@ export function SourcePanel({ id, bridge, onSources }: Props) {
     {!report.national && <Button kind="secondary" onClick={()=>setMapping(true)}>Ghép cơ sở</Button>}
     <Button busy={!!excel.state.busy} onClick={()=>excel.run("tt05.exportCheck",{id})}>Xuất Excel tổng hợp</Button>
   </>}>
-    <ExportStatus id="source-summary" state={excel.state} idle="Kỳ tính từ ngày 15 tháng cuối quý trước đến hết ngày 14 tháng cuối quý báo cáo. Tệp tổng hợp không chứa mã ca." />
+    <ExportStatus id="source-summary" state={excel.state} idle="Kỳ tính từ ngày 15 tháng cuối quý trước đến hết ngày 14 tháng cuối quý báo cáo. Bấm số ở cột Đếm lại để xem mã từ HMED hoặc HIV INFO. Tệp tổng hợp không chứa mã ca." />
     {missing.length>0 && <p className="text-warn">Chưa nạp {missing.join(" và ")}. <Button kind="link" onClick={onSources}>Nguồn dữ liệu</Button></p>}
     {report.national && <p>Tuyến Trung ương chỉ đối chiếu theo tỉnh chẩn đoán.</p>}
     {report.hasHiv && <p className="text-footnote text-muted">HIV INFO · Ngày sửa tệp {formatDate(report.exportDate)} · Ngày chẩn đoán mới nhất {formatDate(report.lastDiagnosis)}</p>}
@@ -104,8 +104,9 @@ function SourceCases({bridge,id,row,close,canExport}: Pick<Props,"bridge"|"id"> 
       .then(v=>{if(live) setCodes(v);}).catch(e=>{if(live) setError(message(e));});
     return ()=>{live=false;};
   },[bridge,id,province,facility,period,code]);
-  return <Dialog title={"Ca đã đếm · "+code} onClose={close}>
+  return <Dialog title={"Mã ca từ "+row.source+" · "+code} onClose={close}>
     <p>{facility || province} · {period}</p>
+    <p className="text-footnote text-muted">Đây là danh sách nguồn dùng để đếm lại. TT05 chỉ có số tổng hợp nên không xác định được từng ca chênh lệch.</p>
     {error ? <p role="alert">{error}</p> : !codes ? <p>Đang đọc…</p> : <>
       <div className="max-h-56 overflow-y-auto rounded-ctl bg-surface-2 p-3">{codes.map((c,i)=><p key={i}>{c || "Thiếu mã"}</p>)}</div>
       <ExportStatus state={excel.state} id="case-status" idle="Mã ca là thông tin định danh. Chỉ lưu ở nơi được phép." />

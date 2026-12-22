@@ -8,6 +8,10 @@ namespace Head.App;
 
 internal sealed partial class Tt05Bridge
 {
+    // Ngoại lệ TT05 của tuyến Viện chỉ áp dụng cho mã nguồn đã đếm, không đổi cấu hình tuyến.
+    private static bool CanReadSourceCodes(Tier? tier) =>
+        tier?.Id == "VIEN" || tier?.Config?.AllowIdentified == true;
+
     private const string LinkKey = "tt05.sourceFacilities";
     private readonly AnalysisBridge analysis;
     private readonly HmedBridge hmed;
@@ -98,8 +102,8 @@ internal sealed partial class Tt05Bridge
         }
         return new JsonObject
         {
-            ["national"] = tier.Id == "TW", ["canCases"] = tier.Config?.AllowIdentified == true,
-            ["canExportCases"] = tier.Config?.AllowIdentified == true,
+            ["national"] = tier.Id == "TW", ["canCases"] = CanReadSourceCodes(tier),
+            ["canExportCases"] = CanReadSourceCodes(tier),
             ["hasHmed"] = report.HasHmed, ["hasHiv"] = report.HasHiv,
             ["lastDiagnosis"] = report.LastDiagnosis, ["exportDate"] = report.ExportDate, ["coverage"] = coverage,
             ["rows"] = new JsonArray(report.Rows.Select(r => (JsonNode?)new JsonObject

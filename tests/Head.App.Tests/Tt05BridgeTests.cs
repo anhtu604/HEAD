@@ -379,13 +379,16 @@ public sealed class Tt05BridgeTests : IDisposable
         Assert.Throws<BridgeException>(() => tt05.BeginExportScoped("tt05.exportCheck", new JsonObject { ["id"] = id + 99 }, work.CurrentTier()));
     }
 
-    [Fact]
-    public void SourceSummariesExcludeCodesAndExportRequiresConsent()
+    [Theory]
+    [InlineData("TINH")]
+    [InlineData("VIEN")]
+    public void SourceSummariesExcludeCodesAndExportRequiresConsent(string tier)
     {
         work.Invoke("tier.set", new JsonObject
         {
-            ["id"] = "TINH",
-            ["area"] = new JsonObject { ["provinceCode"] = Tt05Units.CurrentProvince("Cần Thơ")!.Code },
+            ["id"] = tier,
+            ["area"] = tier == "VIEN" ? new JsonObject { ["institute"] = "IPHCM" }
+                : new JsonObject { ["provinceCode"] = Tt05Units.CurrentProvince("Cần Thơ")!.Code },
         });
         Import(true, Copy("../tt05-sources/match.xlsx"));
         var request = new JsonObject { ["id"] = session.Database.Datasets.Active(DatasetKinds.Tt05)!.Id };
@@ -396,6 +399,9 @@ public sealed class Tt05BridgeTests : IDisposable
         work.CommitHmedImport(work.PrepareHmedImport([Copy("../tt05-sources/hmed.xlsx")], true, work.HmedKnownFiles()));
         var result = Run("tt05.sources", request);
         Assert.False(result.ToJsonString().Contains("TEST-", StringComparison.Ordinal));
+        Assert.True(result["canCases"]!.GetValue<bool>());
+        Assert.True(result["canExportCases"]!.GetValue<bool>());
+        if (tier == "VIEN") Assert.False(work.CurrentTier()!.Config!.AllowIdentified);
         Assert.Equal(14, result["rows"]!.AsArray().Count);
         Assert.All(result["rows"]!.AsArray(), row => Assert.Equal("Khớp", row!["status"]!.GetValue<string>()));
         var choices = Run("tt05.sourceFacilities", request).AsArray();
@@ -423,6 +429,7 @@ public sealed class Tt05BridgeTests : IDisposable
         var (_, export) = tt05.BeginExportScoped("tt05.exportSourceCases", request, work.CurrentTier());
         var detail = export();
         Assert.True(detail.Identified);
+        Assert.Equal(tier, detail.TierId);
         var sheet = SpreadsheetImport.ReadWorkbook(detail.Bytes).Sheet("Ca đã đếm")!;
         Assert.Equal("Mã ca", sheet.Cell(0, 0));
         Assert.Null(sheet.Cell(1, 1));

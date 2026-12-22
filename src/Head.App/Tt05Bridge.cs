@@ -54,7 +54,7 @@ internal sealed partial class Tt05Bridge
             case "tt05.sourceFacilities":
             case "tt05.setSourceFacilities":
             {
-                if (method == "tt05.sourceCases" && tier?.Config?.AllowIdentified != true)
+                if (method == "tt05.sourceCases" && !CanReadSourceCodes(tier))
                     throw new BridgeException("data.forbidden", "Tuyến hiện tại không được xem mã ca.");
                 var load = PrepareSources(token, db, p, tier!, method == "tt05.setSourceFacilities",
                     method is "tt05.setSourceFacilities" or "tt05.sourceFacilities");
@@ -129,7 +129,7 @@ internal sealed partial class Tt05Bridge
         var load = PrepareSources(token, db, p, tier!, false);
         if (method == "tt05.exportSourceCases")
         {
-            if (tier?.Config?.AllowIdentified != true)
+            if (!CanReadSourceCodes(tier))
                 throw new BridgeException("data.forbidden", "Tuyến hiện tại không được xuất mã ca.");
             if (p?["confirmed"] is not JsonValue consent || !consent.TryGetValue<bool>(out var yes) || !yes)
                 throw new BridgeException("invalid_params", "Cần xác nhận xuất tệp có mã định danh.");
