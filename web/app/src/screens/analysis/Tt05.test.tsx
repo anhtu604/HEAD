@@ -84,3 +84,38 @@ it("B6 giữ thông báo lỗi nghiệp vụ từ bridge", async () => {
     expect(el.textContent).toContain("Không có tệp TT05 này.");
   } finally { await act(async () => root.unmount()); }
 });
+
+import { SourcePanel } from "./Tt05Sources";
+import { mockSourceReport } from "../../dev/mockTt05";
+
+it("Đối chiếu nguồn báo thiếu tệp và chỉ lấy mã khi mở ô, xác nhận trước khi xuất", async () => {
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const onSources = vi.fn();
+  const call = vi.fn(async (method:string) => {
+    if (method === "tt05.sources") return {...mockSourceReport(),hasHmed:false};
+    if (method === "tt05.sourceCases") return ["TEST-1"];
+    if (method === "tt05.sourceFacilities") return [];
+    return {saved:true,fileName:"codes.xlsx",folder:"test"};
+  });
+  const click = (s:string) => act(async()=>[...el.querySelectorAll("button")].find(b=>b.textContent===s)!.click());
+  try {
+    await act(async()=>root.render(<SourcePanel id={1} bridge={{call} as unknown as Bridge} onSources={onSources}/>));
+    expect(el.textContent).toContain("Chưa nạp HMED");
+    await click("Nguồn dữ liệu");
+    expect(onSources).toHaveBeenCalledOnce();
+    await click("Ghép cơ sở");
+    expect(el.textContent).toContain("liệt kê");
+    await click("Đóng");
+    const filter = el.querySelector("select")!;
+    await act(async()=>{filter.value="Cần rà soát";filter.dispatchEvent(new Event("change",{bubbles:true}));});
+    expect(el.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(call.mock.calls.some(c=>c[0]==="tt05.sourceCases")).toBe(false);
+    await click("18");
+    expect(el.textContent).toContain("TEST-1");
+    await click("Xuất riêng mã ca");
+    expect(call.mock.calls.some(c=>c[0]==="tt05.exportSourceCases")).toBe(false);
+    await click("Xác nhận xuất");
+    expect(call).toHaveBeenCalledWith("tt05.exportSourceCases",expect.objectContaining({id:1,code:"X-01",confirmed:true}),{wait:"unbounded"});
+  } finally { await act(async()=>root.unmount()); }
+});

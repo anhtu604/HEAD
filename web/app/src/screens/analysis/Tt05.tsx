@@ -6,6 +6,7 @@ import { ImportFeedback } from "../../work/ImportFeedback";
 import { useImport } from "../../work/useWork";
 import { fold, formatNumber, type DataList } from "../../work/work";
 import { levels, type Guide, type Rule, type Check, type Level } from "../../work/tt05";
+import { SourcePanel } from "./Tt05Sources";
 import { ExportStatus, useExport } from "./ExportCard";
 
 const field = "min-w-0 rounded-ctl border border-edge bg-surface px-3 py-2 text-body text-ink";
@@ -23,7 +24,8 @@ export function Tt05({ bridge, data, onDataChanged, onSources }: Props) {
     }).catch(() => { if (live) setRuleError("Không tải được hướng dẫn quy tắc."); });
     return () => { live = false; };
   }, [bridge]);
-  const [guide, setGuide] = useState(false);
+  const [tab, setTab] = useState("check");
+  const guide = tab === "guide";
   const [selected, setSelected] = useState<number>();
   const [other, setOther] = useState<number>();
   const files = data.datasets.filter(d => d.active && d.kind === "tt05").sort((a, b) => b.id - a.id);
@@ -37,8 +39,9 @@ export function Tt05({ bridge, data, onDataChanged, onSources }: Props) {
 
   return <div className="flex flex-col gap-4 text-body">
     <div className="flex flex-wrap items-center gap-2">
-      <Button kind={guide ? "secondary" : "compact"} aria-pressed={!guide} onClick={() => setGuide(false)}>Kiểm tra số liệu</Button>
-      <Button kind={guide ? "compact" : "secondary"} aria-pressed={guide} onClick={() => setGuide(true)}>Tra cứu {rules.size || ""} quy tắc</Button>
+      <Button kind={tab === "check" ? "compact" : "secondary"} aria-pressed={tab === "check"} onClick={() => setTab("check")}>Kiểm tra số liệu</Button>
+      <Button kind={tab === "sources" ? "compact" : "secondary"} aria-pressed={tab === "sources"} onClick={() => setTab("sources")}>Đối chiếu nguồn</Button>
+      <Button kind={guide ? "compact" : "secondary"} aria-pressed={guide} onClick={() => setTab("guide")}>Tra cứu {rules.size || ""} quy tắc</Button>
       <span className="ml-auto text-footnote text-muted">Bộ quy tắc 0.2 · Bản thử</span>
     </div>
     {ruleError && <p className="text-alarm">{ruleError}</p>}
@@ -69,7 +72,8 @@ export function Tt05({ bridge, data, onDataChanged, onSources }: Props) {
           </div>}
           <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
         </Card>
-        {id && <Results rules={rules} key={JSON.stringify([id, compareId, files.map(f => f.id)])} bridge={bridge} request={{ id, compareId }} importing={imp.busy} />}
+        {id && tab === "sources" && <SourcePanel key={JSON.stringify([id,data.datasets.filter(d => d.active).map(d => d.id)])} id={id} bridge={bridge} onSources={onSources} />}
+        {id && tab === "check" && <Results rules={rules} key={JSON.stringify([id, compareId, files.map(f => f.id)])} bridge={bridge} request={{ id, compareId }} importing={imp.busy} />}
       </div>
     </div>
   </div>;

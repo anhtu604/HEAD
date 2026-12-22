@@ -1,4 +1,4 @@
-import { mockRules } from "./mockTt05";
+import { mockRules, mockSourceReport } from "./mockTt05";
 import { mockReview } from "./mockReview";
 // Máy chủ giả cho `npm run dev`: mô phỏng các phương thức host.*, session.*, prefs.* của C# trong bộ nhớ, đủ để xem và thử
 // giao diện trong trình duyệt. Không có mã hóa hay lưu trữ thật. Chỉ được nạp khi import.meta.env.DEV.
@@ -683,6 +683,11 @@ export function mockTransport(): Transport {
       const t = tier as { area: Record<string, string | null> } | null;
       return mockMapShapes(t?.area.provinceName ?? undefined, String(p.key ?? "00"));
     },
+    "tt05.sources": () => mockSourceReport(),
+    "tt05.sourceCases": () => Array.from({length:18},(_,i)=>"TEST-"+(1000+i)),
+    "tt05.sourceFacilities": () => [{province:"Tỉnh An Hòa",facility:"Điểm thử A",source:"HMED",name:"Điểm thử A",options:["Điểm thử A","Điểm thử B"],confirmed:false}],
+    "tt05.setSourceFacilities": () => [],
+    "tt05.exportSourceCases": () => ({saved:true,fileName:"TT05_Ca_da_dem.xlsx",folder:"Thư mục giả lập"}),
     "tt05.rules": () => mockRules,
     "tt05.findings": () => {
       requireOpen();
