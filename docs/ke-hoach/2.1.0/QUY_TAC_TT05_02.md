@@ -35,7 +35,7 @@ Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ư
 | S-07 | R | Đơn vị còn trong tệp nhưng trống mọi biểu sau quý liền trước có số liệu. | Đối chiếu quý liền trước trong các tệp đang dùng. Kiểm tra việc ngừng hoạt động. | `tinh-01-lietke.xlsx` · Theo biểu hoặc kỳ |
 | S-08 | L | Số tỉnh khác tổng các cơ sở liệt kê. Bỏ qua ô tỉnh trống và không cộng ô cơ sở trống. | Kiểm tra cơ sở thiếu, trùng hoặc đổi tên. | `tinh-01-lietke.xlsx` · Dòng tỉnh |
 | S-09 | T | Không có nhãn kỳ trong biểu. HEAD đã đọc được quý từ tên tệp. | Xác nhận đúng quý và năm trước khi dùng. | `khong-nhan_q2.26.xlsx` · Theo biểu hoặc kỳ |
-| S-10 | R | Tên đơn vị trống hoặc chỉ có số. | Kiểm lại cột tên. Dòng này không được gán vào tỉnh. | `g06c/invalid.xlsx` · B11, B12 |
+| S-10 | R | Tên đơn vị trống hoặc chỉ có số. | Kiểm lại cột tên. Dòng này không được gán vào tỉnh. | `S-10.xlsx` · B11 |
 
 ## Đối chiếu hai tệp
 
@@ -119,7 +119,7 @@ Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ư
 | B7-01 | R | Tổng khác âm tính + dương tính + không xác định trong từng khối PCR. | Ví dụ giả, tổng 10 nhưng 7 âm, 1 dương, 1 chưa xác định chỉ cộng được 9. Cần rà soát. | `B7-01.xlsx` · C10, K10 |
 | B7-02 | L | PCR lần 1 khác tổng nhóm dưới 2 tháng và nhóm từ 2 đến 18 tháng. | So riêng tổng và từng loại kết quả. | `B7-02.xlsx` · C10, D10 |
 | B7-03 | R | PCR lần 1 vượt tổng trẻ đẻ sống của quý này và quý liền trước ở Bảng 6. | Kiểm đủ hai quý và nguồn chuyển đến. | `B7-03.xlsx` · C10 |
-| B7-04 | R | Bảng 6, chênh lệch tuyệt đối giữa số trẻ đẻ sống và tổng số mẹ chia tổng số mẹ vượt 10%. | Kiểm khi có ít nhất 20 mẹ. Đối chiếu cột 7 với tổng cột 4, 5 và 6. | `g06c/multi.xlsx` · G10 |
+| B7-04 | R | Bảng 6, chênh lệch tuyệt đối giữa số trẻ đẻ sống và tổng số mẹ chia tổng số mẹ vượt 10%. | Kiểm khi có ít nhất 20 mẹ. Đối chiếu cột 7 với tổng cột 4, 5 và 6. | `B7-04.xlsx` · G10 |
 
 ## Bảng 8 · PrEP
 

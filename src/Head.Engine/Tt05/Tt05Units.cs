@@ -126,13 +126,14 @@ public static class Tt05Units
         var result = new List<(string, string, string, string)>();
         foreach (var (label, provinces) in FacilityFingerprints(workbook))
         {
+            var quarterly = Tt05Period.Parse(label) is not null;
             foreach (var (province, facs) in provinces)
             {
                 for (var i = 0; i < facs.Count; i++)
                 {
                     for (var j = i + 1; j < facs.Count; j++)
                     {
-                        if (Tt05Period.Parse(label) is not null) compared?.Invoke();
+                        if (quarterly) compared?.Invoke();
                         if (facs[i].Nonzero && facs[i].Name != facs[j].Name && facs[i].Fingerprint == facs[j].Fingerprint)
                         {
                             result.Add((label, province, facs[i].Name, facs[j].Name));
@@ -182,7 +183,7 @@ public static class Tt05Units
         var map = merges.GroupBy(m => TextNormalizer.ProvinceKey(m.Province))
             .ToDictionary(g => g.Key, g => g.GroupBy(m => m.OldName).Where(v => v.Count() == 1).ToDictionary(v => v.Key, v => v.Single().NewName, StringComparer.Ordinal), StringComparer.Ordinal);
 
-        // Dòng bỏ (theo nhãn kỳ, dòng tệp): xác định trên mọi biểu cùng lúc để biểu nào cũng bỏ cùng dòng.
+        // Chỉ bỏ khi trùng kỳ, tỉnh, tên sau ghép và toàn bộ dữ liệu trên mọi biểu.
         var drop = new HashSet<(string, string, string)>();
         foreach (var (label, provinces) in FacilityFingerprints(workbook))
         {

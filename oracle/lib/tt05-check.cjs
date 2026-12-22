@@ -301,8 +301,12 @@ function table(wb) {
     if (q === null) continue;
     const key = name + "/" + q;
     if (!index.has(key)) index.set(key,new Map());
-    for (const u of tagged(b)) {
-      const rows = index.get(key);
+    const units = tagged(b);
+    const provinces = units.filter(x=>!x.place).map(x=>norm(x.name));
+    const rows = index.get(key);
+    rows.old = provinces.some(p=>former.has(p)&&!modern.has(p)) || (q<2025*4+2 && provinces.length!==34);
+    rows.unknown = provinces.some(p=>!former.has(p)&&!modern.has(p));
+    for (const u of units) {
       if (!rows.has(u.id)) rows.set(u.id,[]);
       rows.get(u.id).push(u);
     }
@@ -353,30 +357,51 @@ const quarterIndex = (label) => {
   return m ? Number(m[2]) * 4 + Number(m[1]) - 1 : null;
 };
 
+function previousValues(tables,sheet,q,u,name,k) {
+  const own=tables[0].get(sheet+"/"+q);
+  if(own?.get(u.id)?.length!==1) return [];
+  const pool=(k?tables:tables.slice(0,1)).map(t=>t.get(name+"/"+(q-k))).filter(Boolean);
+  const first=pool[0];
+  if(!first || (k && (own.unknown || first.unknown))) return [];
+  let ids=[u.id];
+  if(k && own.old!==first.old) {
+    if(own.old) return [];
+    const parts=[...former].filter(([,now])=>now===norm(u.place||u.name));
+    if(parts.length>1) {
+      if(u.place) return [];
+      ids=parts.map(([old])=>JSON.stringify([old,null]));
+    }
+  }
+  const matches=ids.map(id=>pool.find(m=>(!k || (m.old===first.old&&!m.unknown))&&m.has(id))?.get(id));
+  if(matches.some(group=>group?.length!==1)) return [];
+  if(matches.length===1) return matches[0][0].values;
+  return matches[0][0].values.map((_,c)=>matches.every(g=>num(g[0].values[c]))
+    ? matches.reduce((s,g)=>s+g[0].values[c],0):null);
+}
+
 function linkedChecks(wb,out,tables) {
   for (const spec of LAYOUT.sheets) {
     const sheet = wb.sheets[spec.name];
     if (!sheet.blocks) continue;
     for (const block of sheet.blocks) {
       const q = quarterIndex(block.label);
-      if (q === null) continue;
-      for (const u of tagged(block)) {
-        const at = (name,k=0) => {
-          if (tables[0].get(spec.name+"/"+q)?.get(u.id)?.length !== 1) return [];
-          const candidates = (k ? tables : tables.slice(0,1)).map(t=>t.get(name+"/"+(q-k)));
-          const find = id => candidates.map(m=>m?.get(id)).find(Boolean);
-          if(q>=2025*4+2 && q-k<2025*4+2) {
-            const parts=[...former].filter(([,now])=>now===norm(u.place||u.name)).map(([old])=>old);
-            if(parts.length>1) {
-              if(u.place) return [];
-              const records=parts.map(part=>find(JSON.stringify([part,null])));
-              if(records.some(rr=>rr?.length!==1)) return [];
-              return records[0][0].values.map((_,c)=>records.every(rr=>num(rr[0].values[c])) ? records.reduce((s,rr)=>s+rr[0].values[c],0):null);
-            }
+      if (q === null) {
+        if (spec.name !== "Bảng 5" || !block.label.trim()) continue;
+        const same = name => (wb.sheets[name].blocks||[]).filter(b=>b.label===block.label).flatMap(tagged);
+        const left=same(spec.name), right=same("Bảng 4");
+        for (const u of tagged(block)) {
+          const match=right.filter(r=>r.id===u.id);
+          if(match.length!==1 || left.filter(r=>r.id===u.id).length!==1) continue;
+          for(let c=3;c<=9;c++) {
+            const limit=match[0].values[c+14];
+            if(num(limit)&&num(u.values[c])&&u.values[c]>limit)
+              out.add("B5-02",spec.name,block.label,u.display,a1(sheet,c,u.row));
           }
-          const selected=find(u.id);
-          return selected?.length===1 ? selected[0].values : [];
-        };
+        }
+        continue;
+      }
+      for (const u of tagged(block)) {
+        const at = (name,k=0) => previousValues(tables,spec.name,q,u,name,k);
         const v = u.values;
         const bad = (rule, c) => out.add(rule, spec.name, block.label, u.display, a1(sheet, c, u.row));
         const sum = (cells) => {
@@ -480,11 +505,11 @@ function nationalChecks(wb, out) {
 function unitChecks(wb,out,tables) {
   const periods=new Map();
   for(const [name,sheet] of Object.entries(wb.sheets)) for(const b of sheet.blocks||[]) {
-    if (!PERIOD.test(b.label)) continue;
-    if(!periods.has(b.label)) periods.set(b.label,new Map());
-    const registry=periods.get(b.label);
+    const period=quarterIndex(b.label) ?? Symbol();
+    if(!periods.has(period)) periods.set(period,new Map());
+    const registry=periods.get(period);
     for(const r of tagged(b)) {
-      if(!registry.has(r.id)) registry.set(r.id,{r, entries:{}, duplicate:false});
+      if(!registry.has(r.id)) registry.set(r.id,{r,label:b.label, entries:{}, duplicate:false});
       const item=registry.get(r.id);
       if(item.entries[name]) {
         out.add("S-03","*",b.label,r.display);
@@ -493,11 +518,10 @@ function unitChecks(wb,out,tables) {
       item.entries[name]=r.values;
     }
   }
-  for(const [label,registry] of periods) {
-    const q=quarterIndex(label);
-    if(q===null) continue;
+  for(const [q,registry] of periods) {
+    if(typeof q!=="number") continue;
     const seen=new Map();
-    for(const {r,entries,duplicate} of registry.values()) {
+    for(const {r,label,entries,duplicate} of registry.values()) {
       if(duplicate) continue;
       const values=Object.values(entries).flat();
       if(r.place && values.some(n=>num(n)&&n!==0)) {
@@ -507,8 +531,7 @@ function unitChecks(wb,out,tables) {
         seen.get(hash).push(r.name);
       }
       if(!values.some(x=>x!=null) && Object.keys(entries).some(name => {
-        const past=tables.map(t=>t.get(name+"/"+(q-1))?.get(r.id)).find(Boolean);
-        return past?.length===1 && past[0].values.some(x=>x!=null);
+        return previousValues(tables,name,q,r,name,1).some(x=>x!=null);
       })) out.add("S-07","*",label,r.display);
     }
   }

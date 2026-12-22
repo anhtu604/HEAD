@@ -586,6 +586,15 @@ function defects(p, order, all) {
     b[4] = b[3];
     b[5] = b[6] = 0;
   }, expected(6, 5));
+  add("S-10", "Tên đơn vị chỉ có số", (_,blocks) => {
+    blocks[0].rows.push({name:"6", values:Object.fromEntries(LAYOUT.sheets.map(s=>[s.name,blank(s.name)]))});
+  }, LAYOUT.sheets.map(s=>({sheet:s.name,unit:null,cells:["B11"]})));
+  add("B7-04","Số trẻ vượt tổng số mẹ trên 10%",v=>{
+    const b=v["Bảng 6"];
+    b[4]+=30;
+    b[3]+=30;
+    b[7]=Math.floor(b[3]*1.1)+1;
+  },expected(6,7));
   add("B7-03", "PCR vượt số sinh hai quý", (v, blocks) => {
     const b = v["Bảng 7"];
     bump(b, [3, 4, 7, 8], v["Bảng 6"][7] + blocks[1].rows[0].values["Bảng 6"][7] + 1 - b[3]);
@@ -649,7 +658,7 @@ function regression(out, all) {
   save("partial", [unit(city,{4:{65:50}}), unit("Sóc Trăng",{4:{65:30}})], "Quý 2 - Năm 2025");
   save("new", [unit(city,{4:{9:120}})], "Quý 3 - Năm 2025");
   save("multi", [unit(a,{1:{6:2,9:3},2:{29:3,32:4,72:1},4:{37:70,44:30},6:{4:18,5:2,6:0,7:23}})]);
-  save("annual", [unit(a,{1:{6:3},2:{29:4},4:{9:30,51:10,58:3}})], "12 tháng năm 2024");
+  save("annual", [unit(a,{1:{6:3},2:{29:4},4:{9:30,51:10,58:3,17:2},5:{3:3}})], "12 tháng năm 2024");
   save("empty",[unit(a)]);
   save("zero",[unit(a,{4:{9:0,65:0}})]);
   save("invalid",[unit(a,{7:{3:10}}),unit("6",{7:{3:5}}),unit("")]);
@@ -663,6 +672,7 @@ function regression(out, all) {
   writeWorkbook(mixed,path.join(out,"g06c","mixed.xlsx"));
   save("other",[unit(city,{4:{9:90}})]);
   const tw = (q) => ({label:`Quý ${q%4+1} - Năm ${2025+Math.floor(q/4)}`,rows:all.map(p => ({name:p.name,values:p.model[1+q%3]}))});
+  save("twPast",tw(3).rows,"Quý 4 - Năm 2024");
   writeWorkbook(buildWorkbook(Array.from({length:8},(_,i)=>tw(i))),path.join(out,"g06c","tw8.xlsx"));
   const sample = name => readWorkbook(path.join(out,"g06c",name+".xlsx"));
   const assert = require("node:assert/strict");
@@ -671,7 +681,8 @@ function regression(out, all) {
   for (const rule of ["B1-02","B2-07"]) assert.equal(multi.find(x=>x.rule===rule).cells.length,2);
   for (const rule of ["B6-05","B7-04"]) assert.ok(multi.some(x=>x.rule===rule));
   assert.ok(!multi.some(x=>x.rule==="B4-10"));
-  assert.ok(run("annual").every(x=>["B2-07","S-02"].includes(x.rule)));
+  assert.ok(run("annual").some(x=>x.rule==="B5-02"));
+  assert.ok(run("annual").every(x=>["B2-07","S-02","B5-02"].includes(x.rule)));
   assert.ok(run("invalid").some(x=>x.rule==="S-10"));
   assert.equal(run("mixed").filter(x=>x.rule==="S-03").length,1);
   assert.ok(run("q2","q1","q3","q4").some(x=>x.rule==="B4-03"));

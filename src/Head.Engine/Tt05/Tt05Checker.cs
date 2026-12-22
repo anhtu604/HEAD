@@ -95,7 +95,10 @@ public static class Tt05Checker
                     var normalized = Tt05Index.Normalize(key);
                     output.Ran("S-03");
                     if (!seen.Add(normalized) || block.Period is { } p0 && current.Get(name, p0)!.Rows[normalized] is null)
+                    {
                         output.Add("S-03", "*", label, key, null, name + " · trùng tên");
+                        if (key.Facility is not null && block.Period is not null) output.Skip("S-05", Tt05Index.Duplicate);
+                    }
                     if (block.Period is { } period)
                     {
                         if (!units.TryGetValue((period, key), out var rows)) units[(period, key)] = rows = [];
@@ -128,6 +131,11 @@ public static class Tt05Checker
         }
         foreach (var ((period, key), rows) in units)
         {
+            if (rows.GroupBy(x => x.Sheet).Any(g => g.Count() > 1))
+            {
+                output.Skip("S-07", Tt05Index.Duplicate);
+                continue;
+            }
             if (rows.Any(x => !x.Row.AllBlank)) { output.Ran("S-07"); continue; }
             var files = new HashSet<string>();
             string? reason = null;
@@ -159,8 +167,22 @@ public static class Tt05Checker
         private double Value(Tt05Term term)
         {
             if (term.Local) return Read(row, term.Col);
-            if (period is null) { reason = NotQuarter; return 0; }
+
             var target = term.Sheet ?? sheet.Name;
+            if (period is null)
+            {
+                // Chỉ phép L cùng kỳ tới đây. Nhãn năm phải rõ và giống hệt ở hai biểu.
+                if (string.IsNullOrWhiteSpace(block.Label)) { reason = NotQuarter; return 0; }
+                Tt05Row[] Matches(string name) => current.Source.Workbook.Sheets
+                    .Where(s => s.Status == Tt05SheetStatus.Ok && s.Name == name)
+                    .SelectMany(s => s.Blocks).Where(b => b.Label == block.Label)
+                    .SelectMany(Tt05Units.Entries).Where(e => e.Key == unit).Select(e => e.Row).Take(2).ToArray();
+                var matched = Matches(target);
+                if (Matches(sheet.Name).Length > 1 || matched.Length > 1) reason = Tt05Index.Duplicate;
+                else if (matched.Length == 0) reason = Tt05Index.Missing;
+                else return Read(matched[0], term.Col);
+                return 0;
+            }
             var k = (target, term.Lag);
             if (!cache.TryGetValue(k, out var entry))
             {
