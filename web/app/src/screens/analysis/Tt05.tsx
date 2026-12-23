@@ -17,6 +17,7 @@ import { ChartExportToast } from "./ChartExcelButton";
 import { DownloadIcon } from "./ExportCard";
 import { PlotBars, PlotXY, useWidth, type Bar } from "./Tt05Charts";
 import { Tt05Check } from "./Tt05Check";
+import { EstimateButton, Tt05Estimates } from "./Tt05Estimates";
 
 type Props = { tier?: TierId; bridge: Bridge; data: DataList; canCopyImage?: boolean; onDataChanged: () => void; onSources: () => void };
 const TABS = [["overview", "Tổng quan"], ["topics", "Theo chủ đề"], ["compare", "So sánh địa bàn"], ["check", "Kiểm tra số liệu"]] as const;
@@ -28,6 +29,7 @@ const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "
 type Tools = {
   busy: string | null; canCopy: boolean; explain: Record<string, Explain>; source: string;
   excel: (chart: string, extra?: object) => void; copy: (id: string, svg: SVGSVGElement, text: PictureText) => void; openFlag: (f: Flag) => void;
+  estimate: () => void;
 };
 
 export function Tt05({ tier = "TINH", bridge, data, canCopyImage = false, onDataChanged, onSources }: Props) {
@@ -40,8 +42,10 @@ export function Tt05({ tier = "TINH", bridge, data, canCopyImage = false, onData
   const [focus, setFocus] = useState<{ flag: Flag; key: number }>();
   const [toast, setToast] = useState<{ message: string | null; error: string | null; action: "excel" | "copy" }>();
   const [busy, setBusy] = useState<string | null>(null);
+  const [entering, setEntering] = useState(false);
+  const [saves, setSaves] = useState(0);
   // Nạp, gỡ bất kỳ nguồn nào cũng có thể đổi số (HIV INFO cho 95 thứ hai, báo cáo năm cho độ bao phủ).
-  const stamp = data.datasets.filter(d => d.active).map(d => `${d.id}:${d.columnRevision ?? ""}`).sort().join();
+  const stamp = data.datasets.filter(d => d.active).map(d => `${d.id}:${d.columnRevision ?? ""}`).sort().concat(`e${saves}`).join();
   const { view, error, loading, retry } = useView(bridge, query, stamp, files.length > 0 && tab !== "check");
 
   const act = (id: string, action: "excel" | "copy", work: () => Promise<string>) => {
@@ -58,6 +62,7 @@ export function Tt05({ tier = "TINH", bridge, data, canCopyImage = false, onData
       return "Đã chép ảnh biểu đồ. Dán (Ctrl+V) vào Word, PowerPoint hay tin nhắn.";
     }),
     openFlag: flag => { setFocus({ flag, key: (focus?.key ?? 0) + 1 }); setTab("check"); },
+    estimate: () => setEntering(true),
   };
   const go = (next: Tab) => { setFocus(undefined); setTab(next); };
 
@@ -83,6 +88,7 @@ export function Tt05({ tier = "TINH", bridge, data, canCopyImage = false, onData
           <p className="text-footnote text-muted">{view.source}</p>
         </div>}
       </>}
+    {entering && view && <Tt05Estimates bridge={bridge} start={{ province: view.query.province, year: view.query.year }} onClose={() => setEntering(false)} onSaved={() => setSaves(n => n + 1)} />}
     {toast && <ChartExportToast state={{ busy: null, ...toast }} onDismiss={() => setToast(undefined)} />}
   </div>;
 }
@@ -159,9 +165,9 @@ function FlagButton({ flag, tools }: { flag: Flag; tools: Tools }) {
 const linkButton = "press inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-ctl px-1 text-footnote font-semibold whitespace-nowrap text-brand hover:text-accent disabled:cursor-default disabled:opacity-45";
 
 /** Khung của một biểu đồ: tên, Cách tính, Chép ảnh, Excel, chú giải, hình, ghi chú. */
-function ChartCard({ id, title, sub, legend = [], explain, notes = [], tools, excel, className = "", children }: {
+function ChartCard({ id, title, sub, legend = [], explain, notes = [], tools, excel, estimates, className = "", children }: {
   id: string; title: string; sub: string; legend?: { label: string; color: string; line?: boolean }[]; explain: Explain[]; notes?: (string | undefined)[];
-  tools: Tools; excel?: object; className?: string; children: (width: number, svg: React.RefObject<SVGSVGElement | null>) => ReactNode;
+  tools: Tools; excel?: object; estimates?: string | undefined; className?: string; children: (width: number, svg: React.RefObject<SVGSVGElement | null>) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [box, width] = useWidth();
@@ -171,6 +177,7 @@ function ChartCard({ id, title, sub, legend = [], explain, notes = [], tools, ex
     <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
       <div className="min-w-0"><h2 className="text-headline font-semibold">{title}</h2>{sub && <p className="text-footnote text-muted">{sub}</p>}</div>
       <div className="flex flex-wrap gap-x-2">
+        {estimates === "" && <EstimateButton small onClick={tools.estimate} />}
         <button type="button" className={linkButton} aria-expanded={open} onClick={() => setOpen(!open)}><NavIcon name="book" size={15} />Cách tính</button>
         {tools.canCopy && <button type="button" className={linkButton} disabled={!!tools.busy} onClick={() => svg.current && tools.copy(id, svg.current, { title, sub, legend, foot: [...foot, tools.source] })}><NavIcon name="doc" size={15} />Chép ảnh</button>}
         <button type="button" className={linkButton} disabled={!!tools.busy} aria-busy={tools.busy === id || undefined} onClick={() => tools.excel(id, excel)}><DownloadIcon />Excel</button>
@@ -182,6 +189,7 @@ function ChartCard({ id, title, sub, legend = [], explain, notes = [], tools, ex
     </div>}
     <div ref={box} className="min-w-0">{children(width, svg)}</div>
     {foot.map(n => <p key={n} className="text-footnote text-muted">{n}</p>)}
+    {estimates && <div className="flex flex-wrap items-center justify-between gap-3"><p>{estimates}</p><EstimateButton onClick={tools.estimate} /></div>}
   </Card>;
 }
 
@@ -204,7 +212,7 @@ function ChartView({ chart, tools, className = "" }: { chart: Chart; tools: Tool
   const explain = chart.metrics.map(m => tools.explain[m]).filter((e): e is Explain => !!e);
   const legend = chart.kind === "bars" ? [] : chart.lines.map(l => ({ label: l.label, color: l.color, line: l.rate }));
   return <ChartCard id={chart.id} title={chart.title} sub={chart.target !== undefined ? `${chart.sub}. Vạch đứt: mục tiêu ${show(chart.target, "Percent").replace(",0", "")}` : chart.sub}
-    legend={legend} explain={explain} notes={chart.kind === "bars" ? [chart.note] : chartNotes(chart)} tools={tools} className={className}>
+    legend={legend} explain={explain} notes={chart.kind === "bars" ? [chart.note] : chartNotes(chart)} tools={tools} estimates={chart.estimates} className={className}>
     {(width, svg) => chart.kind === "bars"
       ? <PlotBars svgRef={svg} width={width} label={chart.title} target={chart.target} bars={chart.x.map((name, i) => { const figure = chart.lines[0]!.points[i]!; return { name, figure, dim: figure.small }; })} />
       : <PlotXY svgRef={svg} width={width} chart={chart} />}
@@ -214,19 +222,20 @@ function ChartView({ chart, tools, className = "" }: { chart: Chart; tools: Tool
 /** Giá trị trong bảng: số, tử/mẫu, và chữ nhỏ khi mẫu số nhỏ, trên 100% hoặc thiếu số. */
 function Cell({ figure: f, flag, tools }: { figure: Figure; flag?: Flag | null | undefined; tools: Tools }) {
   if (f.value === undefined) return <span className="text-muted" title={f.reason}>{NO_VALUE}{flag && <> <FlagButton flag={flag} tools={tools} /></>}</span>;
-  return <span className={`inline-flex flex-col items-end ${f.small ? "text-muted" : f.wrong ? "text-alarm" : ""}`} title={f.over ?? f.period}>
+  return <span className={`inline-flex flex-col items-end ${f.small ? "text-muted" : f.wrong ? "text-alarm" : ""}`} title={f.over ?? f.typed ?? f.period}>
     <span>{show(f.value, f.unit)}</span>
     {parts(f) && <small className="text-muted">{parts(f)}</small>}
     {f.small && <small>mẫu số nhỏ</small>}
     {f.over && <small>trên 100%</small>}
+    {f.typed && <small className="text-muted" title={f.typed}>số nhập tay</small>}
     {flag && <FlagButton flag={flag} tools={tools} />}
   </span>;
 }
 
-function DataTable({ table, tools }: { table: Table; tools: Tools }) {
+function DataTable({ table, tools, lacking }: { table: Table; tools: Tools; lacking?: boolean }) {
   const over = [...new Set(table.rows.flatMap(r => r.cells).flatMap(c => c.over ? ["Trên 100%: " + c.over] : []))];
   const lack = [...new Set(table.rows.flatMap(r => r.cells.at(-1)?.value === undefined && r.cells.at(-1)?.reason ? [`${r.label}: ${r.cells.at(-1)!.reason}`] : []))];
-  return <Card title={table.title}>
+  return <Card title={table.title} aside={lacking && <EstimateButton small onClick={tools.estimate} />}>
     <div className="overflow-x-auto"><table className="w-full border-collapse tabular-nums">
       <thead><tr className="border-b border-rule text-footnote text-muted">{table.head.map((h, i) => <th key={h + i} className={`px-2 py-2 font-semibold ${i ? "text-right whitespace-nowrap" : "text-left"}`}>{h}</th>)}</tr></thead>
       <tbody>{table.rows.map(r => <tr key={r.label} className={`border-b border-divider align-top ${r.total ? "font-bold" : ""}`}>
@@ -291,7 +300,7 @@ function Topics({ view, selected, onSelect, tools }: { view: View; selected: str
       {topic.charts.map((c, i) => <ChartView key={c.id} chart={c} tools={tools} className={topic.charts.length % 2 === 1 && i === topic.charts.length - 1 || topic.id === "harm" ? "lg:col-span-2" : ""} />)}
     </div>
     {topic.notices.map(n => <p key={n} className="rounded-ctl bg-surface px-4 py-3">{n}</p>)}
-    {topic.tables.map(t => <DataTable key={t.id} table={t} tools={tools} />)}
+    {topic.tables.map(t => <DataTable key={t.id} table={t} tools={tools} lacking={t.id === "harm.coverageTable" && topic.charts.some(c => c.estimates)} />)}
     <section className="flex flex-col gap-1 rounded-card bg-surface-2 px-5 py-4"><h2 className="font-semibold">Nhận xét</h2><p>{topic.comment}</p></section>
   </>;
 }
@@ -346,7 +355,8 @@ function RankingView({ ranking: r, level, tools }: { ranking: Ranking; level: Le
   const over = [...new Set(all.flatMap(x => x.figure.over ? ["Trên 100%, thanh dừng ở mép. " + x.figure.over] : []))];
   const sub = r.periodLabel + (r.target !== undefined ? `. Vạch đứt: mục tiêu ${show(r.target, "Percent").replace(",0", "")}` : "");
   return <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-    <ChartCard id="compare" title={r.label} sub={sub} explain={[r.explain]} notes={[...over, ...r.notes]} tools={{ ...tools, source: r.source }} excel={{ metric: r.metric, level }}>
+    <ChartCard id="compare" title={r.label} sub={sub} explain={[r.explain]} notes={[...over, ...r.notes]} tools={{ ...tools, source: r.source }}
+      estimates={r.lacksEstimates ? "Có tỉnh thiếu số ước tính." : level !== "facility" && r.metric.startsWith("CS-03:") && r.periodLabel.startsWith("Cả năm") ? "" : undefined} excel={{ metric: r.metric, level }}>
       {(width, svg) => <PlotBars svgRef={svg} width={width} bars={bars} headings={headings} target={r.target} label={r.label} />}
     </ChartCard>
     <Card title="Bảng số">

@@ -688,6 +688,8 @@ export function mockTransport(): Transport {
     // Số giả của bộ kiểm thử, chụp từ cầu nối C# (tuyến Tỉnh). Bộ lọc chỉ đổi lựa chọn, không tính lại.
     "tt05.view": p => ({ ...tt05Captured.view, query: { ...tt05Captured.view.query, ...p } }),
     "tt05.compare": () => tt05Captured.compare,
+    "tt05.estimates": p => ({ province: "Hà Tĩnh", provinces: ["Hà Tĩnh"], year: Number(p?.year ?? 2025), years: [2026, 2025, 2024], scope: null, note: null, rows: [["NCMT", "Nghiện chích ma túy"], ["PNBD", "Phụ nữ bán dâm"], ["MSM", "Nam quan hệ tình dục đồng giới"], ["TG", "Người chuyển đổi giới tính"]].map(([group, name]) => ({ group, name, file: "Chưa có số", hasFile: false, value: "", source: "", status: "" })) }),
+    "tt05.setEstimates": () => ({ saved: true }),
     "tt05.annual": () => tt05Captured.annual,
     "tt05.exportChart": () => ({ saved: true, fileName: "TT05_Bieu_do.xlsx", folder: "Thư mục giả lập" }),
     "tt05.sources": () => mockSourceReport(),

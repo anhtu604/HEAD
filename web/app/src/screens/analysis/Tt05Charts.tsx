@@ -26,7 +26,7 @@ export function useWidth(initial = 520) {
   return [ref, width] as const;
 }
 
-const tip = (x: string, label: string, f: Figure) => [x, `${label}: ${show(f.value, f.unit)}`, parts(f), f.reason, f.over].filter(Boolean).join(" · ");
+const tip = (x: string, label: string, f: Figure) => [x, `${label}: ${show(f.value, f.unit)}`, parts(f), f.reason, f.over, f.typed].filter(Boolean).join(" · ");
 
 /** Cột theo nhóm, đường tỷ lệ ở trục phải, hoặc một đường số lượng. Ô thiếu số ghi "Chưa có số", không vẽ thành 0. */
 export function PlotXY({ chart, width: w, svgRef, height: h = 236 }: { chart: Chart; width: number; svgRef: Ref<SVGSVGElement>; height?: number }) {
@@ -132,8 +132,10 @@ export function PlotBars({ bars, width: w, svgRef, target, label, headings = {} 
     const names = wrap(b.name, perLine);
     const subs = b.sub ? wrap(b.sub, Math.floor(left / 6)) : [];
     const f = b.figure;
-    // Lý do thiếu số và lý do trên 100% viết thành dòng riêng, không cắt.
-    const why = [f.value === undefined && f.reason !== NO_VALUE ? f.reason : undefined, f.over].filter((s): s is string => !!s).flatMap(s => wrap(s, Math.floor((w - X - right) / 5.6)));
+    // Lý do thiếu số, số nhập tay và lý do trên 100% viết thành dòng riêng, không cắt.
+    const per = Math.floor((w - X - right) / 5.6);
+    const lines = (s: string | false | undefined, color: string) => (s ? wrap(s, per).map(text => ({ text, color })) : []);
+    const why = [...lines(f.value === undefined && f.reason !== NO_VALUE && f.reason, "muted"), ...lines(f.typed, "muted"), ...lines(f.over, f.wrong ? "alarm" : "muted")];
     const head = headings[i];
     if (head) y += 30;
     const top = y;
@@ -150,7 +152,7 @@ export function PlotBars({ bars, width: w, svgRef, target, label, headings = {} 
       <T x={w} y={top + 14} anchor="end" bold={v !== undefined} color={v === undefined ? "muted" : f.wrong ? "alarm" : "ink"} size={13}>{show(v, f.unit)}</T>
       {parts(f) && <T x={w} y={top + 29} anchor="end" color="muted" size={11}>{parts(f)}</T>}
       {b.dim && <T x={w} y={top + (parts(f) ? 43 : 29)} anchor="end" color="muted" size={11}>mẫu số nhỏ</T>}
-      {why.map((s, k) => <T key={k} x={X} y={top + block + 11 + 14 * k} anchor="start" color={f.wrong ? "alarm" : "muted"} size={11}>{s}</T>)}
+      {why.map((s, k) => <T key={k} x={X} y={top + block + 11 + 14 * k} anchor="start" color={s.color} size={11}>{s.text}</T>)}
     </g>;
   });
   return <svg ref={svgRef} viewBox={`0 -4 ${w} ${Math.max(20, y)}`} width="100%" role="img" aria-label={label}>{rows}</svg>;

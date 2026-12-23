@@ -136,4 +136,5 @@ public sealed record Tt05Workbook(IReadOnlyList<Tt05Sheet> Sheets)
 [JsonSerializable(typeof(Tt05Workbook))]
 [JsonSerializable(typeof(Tt05AnnualSheet))]
 [JsonSerializable(typeof(List<Tt05FacilityMerge>))]
+[JsonSerializable(typeof(List<Tt05TypedEstimate>))]
 public sealed partial class Tt05Json : JsonSerializerContext;

@@ -55,6 +55,13 @@ internal sealed partial class Tt05Bridge
             case "tt05.compare":
                 return Guard(PrepareView(method, token, db, p, tier!));
 
+            case "tt05.estimates":
+                return Guard(PrepareEstimates(token, db, p, tier!));
+
+            case "tt05.setEstimates":
+                SaveEstimates(db, p, tier!);
+                return Guard(() => new JsonObject { ["saved"] = true });
+
             case "tt05.annual":
             {
                 var infos = ActiveAnnual(db);

@@ -24,6 +24,9 @@ public sealed record Tt05Figures
     public int Total { get; init; }
     public IReadOnlyList<string> Notes { get; init; } = [];
 
+    /// <summary>Số ước tính nhập tay: ngày và nguồn, hoặc "Có x tỉnh dùng số nhập tay".</summary>
+    public string? Typed { get; init; }
+
     /// <summary>Số này là số nào, kỳ nào: để kiểm thử dò ngược về phần tính. "CS-06#num", "CS-06#den" là một vế của tỷ lệ.</summary>
     [JsonIgnore]
     public string Metric { get; init; } = "";
@@ -41,6 +44,7 @@ public sealed record Tt05Figures
         {
             Metric = id, Span = span, Unit = metric?.Unit ?? Tt05Unit.Count, Value = r.Value, Num = r.Num, Den = r.Den, Small = r.SmallDenominator, Reason = r.Reason, Used = r.UnitsUsed, Total = r.UnitsTotal,
             Over = over ? metric!.Indicator!.Over100 : null, Wrong = over && error,
+            Typed = r.Value is null ? null : r.Typed,
             Period = r.Value is null || r.PeriodLabel == span.Label ? null : r.PeriodLabel,
             Notes = r.Notes.Where(n => !n.StartsWith("Trên 100%", StringComparison.Ordinal)).ToList(),
         };
@@ -58,9 +62,10 @@ public sealed record Tt05Line(string Label, string Color, IReadOnlyList<Tt05Figu
 /// <param name="Kind">"columns" (cột, có thể kèm đường tỷ lệ), "line" hoặc "bars" (thanh ngang theo hàng).</param>
 /// <param name="Metrics">Các số liệu dùng, để mở "Cách tính".</param>
 /// <param name="Note">Ghi chú dưới biểu đồ.</param>
+/// <param name="Estimates">Biểu đồ dùng số ước tính nhập tay được: rỗng là đã đủ số, có chữ là đang thiếu. Biểu đồ khác thì null.</param>
 public sealed record Tt05Chart(
     string Id, string Title, string Sub, string Kind, Tt05Unit Unit, IReadOnlyList<string> X, IReadOnlyList<Tt05Line> Lines, double? Target,
-    IReadOnlyList<string> Metrics, string? Note = null);
+    IReadOnlyList<string> Metrics, string? Note = null, string? Estimates = null);
 
 /// <summary>Một hàng của bảng số. <paramref name="Flags"/> theo cột; hàng con lùi vào dưới hàng trước.</summary>
 public sealed record Tt05TableRow(string Label, IReadOnlyList<Tt05Figures> Cells, IReadOnlyList<Tt05Flag?> Flags, bool Total = false, bool Sub = false);
@@ -87,9 +92,11 @@ public sealed record Tt05CompareRow(string Name, Tt05Figures Figure, Tt05Delta D
 /// <param name="Rows">Xếp theo giá trị giảm dần.</param>
 /// <param name="Small">Đơn vị có mẫu số dưới 20, xếp riêng phía dưới.</param>
 /// <param name="Missing">Đơn vị chưa có số, kèm lý do.</param>
+/// <param name="LacksEstimates">Có đơn vị chưa có số vì thiếu số ước tính nhập tay được.</param>
 public sealed record Tt05Ranking(
     string Metric, string Label, Tt05Unit Unit, string PeriodLabel, string Against, double? Target, IReadOnlyList<Tt05CompareRow> Rows, IReadOnlyList<Tt05CompareRow> Small,
-    IReadOnlyList<Tt05CompareRow> Missing, Tt05CompareRow Total, IReadOnlyList<string> Notes, Tt05IndicatorExplanation Explain, string Source);
+    IReadOnlyList<Tt05CompareRow> Missing, Tt05CompareRow Total, IReadOnlyList<string> Notes, Tt05IndicatorExplanation Explain, string Source,
+    bool LacksEstimates = false);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(Tt05View))]
@@ -116,9 +123,12 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
     {
         var metric = Tt05Metric.Get(id);
         var before = span.Single ? Quarter(span.End.Previous) : span.LastYear;
+        var lacks = false;
+        var estimated = metric.Id.StartsWith("CS-03:", StringComparison.Ordinal);
         Tt05CompareRow Row(Tt05Area area)
         {
             var now = metric.Of(analytics, span, area.Units);
+            lacks |= estimated && now.OutsideReasons.Count > 0;
             return new(area.Name, Tt05Figures.From(now, id, span), Delta(metric, now, metric.Of(analytics, before, area.Units)), Flag(metric, area.Units, now, span));
         }
 
@@ -128,7 +138,7 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
         var have = rows.Where(r => r.Figure.Value is not null).OrderByDescending(r => r.Figure.Value).ToList();
         return new(id, metric.Label, metric.Unit, Tt05Text.Period(span), span.Single ? "So quý trước" : "So cùng kỳ", metric.Indicator?.Target,
             have.Where(r => !r.Figure.Small).ToList(), have.Where(r => r.Figure.Small).ToList(), rows.Where(r => r.Figure.Value is null).ToList(),
-            total, total.Figure.Notes, metric.Explanation, SourceLine(span));
+            total, total.Figure.Notes, total.Figure.Typed is { } typed ? metric.Explanation with { Note = $"{metric.Explanation.Note} {typed}." } : metric.Explanation, SourceLine(span), lacks);
     }
 
     /// <summary>Khối 95-95-95 dưới dạng biểu đồ thanh, để xuất Excel.</summary>
@@ -188,7 +198,30 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
             foreach (var m in topics.SelectMany(t => t.Charts).Concat(trends).SelectMany(c => c.Metrics)) explained.Add(m);
             var notes = cards.SelectMany(c => c.Figure.Notes).Where(n => n.Contains("sáp nhập", StringComparison.Ordinal)).Distinct().ToList();
             return new(When, span.Single, area.Name, empty, warnings, notes, cards, trends, cascade, topics,
-                explained.Order(StringComparer.Ordinal).ToDictionary(id => id, id => Tt05Metric.Get(id).Explanation), board.SourceLine(span));
+                explained.Order(StringComparer.Ordinal).ToDictionary(id => id, Explanation), board.SourceLine(span));
+        }
+
+        private static readonly string[] Coverage = ["CS-03:NCMT.BKT", "CS-03:PNBD.BCS", "CS-03:MSM.BCS", "CS-03:TG.BCS"];
+
+        /// <summary>Nhóm nào đang dùng số ước tính nhập tay.</summary>
+        private List<string> Typed() => !span.IsYear ? [] : Tt05Estimates.Groups
+            .Select(g => (g.Name, Note: Tt05IndicatorSet.Default["CS-03"].Variants.Where(v => v.Id.StartsWith(g.Id + ".", StringComparison.Ordinal))
+                .Select(v => Figure("CS-03:" + v.Id).Typed).FirstOrDefault(n => n is not null)))
+            .Where(g => g.Note is not null).Select(g => $"{g.Name}: {g.Note}").ToList();
+
+        private Tt05IndicatorExplanation Explanation(string id)
+        {
+            var e = Tt05Metric.Get(id).Explanation;
+            return id.StartsWith("CS-03:", StringComparison.Ordinal) && Typed() is { Count: > 0 } typed ? e with { Note = $"{e.Note} {string.Join(". ", typed)}." } : e;
+        }
+
+        /// <summary>Câu báo thiếu số ước tính cạnh nút nhập; đủ số thì rỗng.</summary>
+        private string LackingEstimates()
+        {
+            var lacking = Coverage.Select(id => Of(id).OutsideReasons.Keys).Where(k => k.Any()).ToList();
+            if (lacking.Count == 0) return "";
+            var who = area.Units.Count > 1 ? $"ở {lacking.SelectMany(k => k).Distinct().Count()} tỉnh" : $"của {lacking.Count} nhóm";
+            return $"Thiếu số ước tính {who}. Nạp báo cáo năm hoặc nhập tay để tính độ bao phủ.";
         }
 
         private (List<Tt05Warning>, bool Empty) Warnings()
@@ -313,16 +346,16 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
                     [.. HarmGroups.Select(g => Group(g.Name, Enumerable.Range(g.Col, 3).Select(c => $"1.{c}"))), Group("Tổng", ["1.21", "1.22", "1.23"], total: true)]),
             };
             var notices = new List<string>();
-            string[] main = ["CS-03:NCMT.BKT", "CS-03:PNBD.BCS", "CS-03:MSM.BCS", "CS-03:TG.BCS"];
-            if (!span.IsYear) notices.Add("Độ bao phủ giảm hại chỉ tính cho cả năm, khi có Quý 4 và số ước tính trong báo cáo năm.");
+            if (!span.IsYear) notices.Add("Độ bao phủ giảm hại chỉ tính cho cả năm, khi có Quý 4 và số ước tính (trong báo cáo năm hoặc nhập tay).");
             else if (area.Units.Any(u => u.Facility is not null)) notices.Add("Độ bao phủ giảm hại chỉ tính theo tỉnh, không tính cho cơ sở.");
             else
             {
                 charts.Add(new("harm.coverage", "Độ bao phủ giảm hại", $"Số người nhận dịch vụ so với số ước tính, {When}", "bars", Tt05Unit.Percent,
-                    main.Select(m => Tt05Metric.Get(m).Indicator!.Variant(m.Split(':')[1]).Label).ToList(), [new("Độ bao phủ", "a", main.Select(m => Figure(m)).ToList())], null, ["CS-03:NCMT.BKT"],
-                    "Mỗi dịch vụ tính riêng, không cộng các dịch vụ với nhau."));
+                    Coverage.Select(m => Tt05Metric.Get(m).Indicator!.Variant(m.Split(':')[1]).Label).ToList(), [new("Độ bao phủ", "a", Coverage.Select(m => Figure(m)).ToList())], null, ["CS-03:NCMT.BKT"],
+                    "Mỗi dịch vụ tính riêng, không cộng các dịch vụ với nhau.", LackingEstimates()));
                 tables.Add(new("harm.coverageTable", "Độ bao phủ theo nhóm và dịch vụ", ["Nhóm và dịch vụ", "Độ bao phủ"],
-                    Tt05IndicatorSet.Default["CS-03"].Variants.Select(v => new Tt05TableRow(v.Label, [Figure("CS-03:" + v.Id)], [Flag("CS-03:" + v.Id)])).ToList()));
+                    Tt05IndicatorSet.Default["CS-03"].Variants.Select(v => new Tt05TableRow(v.Label, [Figure("CS-03:" + v.Id)], [Flag("CS-03:" + v.Id)])).ToList(),
+                    Typed() is { Count: > 0 } typed ? string.Join(". ", typed) + "." : null));
             }
 
             // Số ước tính HEAD đọc khác tiêu đề của tệp, hoặc chưa đọc được vì chưa xác nhận cột, thì phải nói ngay trên màn hình.

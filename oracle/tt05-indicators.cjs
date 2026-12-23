@@ -63,7 +63,8 @@ const edit = (row, changes) => {
 };
 
 const scenarios = [];
-function scenario(id, files, units, annual) {
+// typed: số ước tính người dùng nhập tay, theo [tỉnh hiện nay, năm, nhóm, số].
+function scenario(id, files, units, annual, typed = []) {
   const names = files.map((blocks, n) => {
     const file = `${id}-${n + 1}.xlsx`;
     writeWorkbook(buildWorkbook(blocks), path.join(OUT, file));
@@ -74,7 +75,7 @@ function scenario(id, files, units, annual) {
     writeWorkbook(book, path.join(OUT, file));
     return file;
   });
-  scenarios.push({ id, files: names, annual: yearly, units });
+  scenarios.push({ id, files: names, annual: yearly, units, typed });
 }
 
 // Báo cáo năm Phụ lục 5. Cột "Tổng" đặt như tệp hệ thống xuất: không nằm dưới tiêu đề nhóm. Bảng 1 đứng trước nhóm (cột 3, 9, 15),
@@ -207,8 +208,10 @@ scenario("sap-nhap", [
     "An Giang": [70, 500], "Kiên Giang": [80, null], "Lào Cai": [30, 100], "Yên Bái": [45, 150], "Cao Bằng": [20, 80] }).map(([n, v]) => [key(n), v]));
   const est = (row, v) => (row[RISK.NCMT[1] - 1] = v);
   const quarters = [1, 2, 3, 4, 5, 6].map((i) => block(i, olds.map((n) => edit(oldRow(n, i), i === 4 ? { "1.3": hand(n)[0] } : {}))));
-  scenario("nam-tinh-cu", [[...quarters, ...[7, 8].map((i) => block(i, names.map((n) => edit(nowRow(n, i), i === 8 && n === "Phú Thọ" ? { "1.3": 330 } : {}))))]],
-    { provinces: names }, [
+  const byYear = [[...quarters, ...[7, 8].map((i) => block(i, names.map((n) => edit(nowRow(n, i), i === 8 && n === "Phú Thọ" ? { "1.3": 330 } : {}))))]];
+  scenario("nam-tinh-cu", byYear,
+    { provinces: names }, yearFiles());
+  function yearFiles() { return [
       // Tệp nạp trước: tỉnh cũ, cả năm 2024 và 2025. Tệp nạp sau: tỉnh mới, năm 2025; Lào Cai ghi 0.
       annualBook([2024, 2025], olds, (row, t, y, u) => {
         if (t === 3) est(row, y === 2024 ? hand(u)[1] : 11);
@@ -220,9 +223,14 @@ scenario("sap-nhap", [
       annualBook([2025], names.slice(0, 4), (row, t, y, u) => {
         if (t === 3) est(row, u === "Phú Thọ" ? 1100 : u === "Lào Cai" ? 0 : 700);
       }),
-    ]);
+    ]; }
   // 7. Năm 2024 chỉ có một dòng "Phú Thọ": không biết là tỉnh cũ hay tỉnh hiện nay.
   scenario("nam-chua-ro", [[1, 2, 3, 4].map((i) => block(i, [nowRow("Phú Thọ", i)]))], { provinces: ["Phú Thọ"] }, annualBook([2024], ["Phú Thọ"]));
+  // 8. Cùng tệp với tình huống 6, thêm số nhập tay: thay số của tệp, thay phép cộng tỉnh cũ, bù chỗ tệp thiếu một tỉnh cũ, năm chưa xác nhận cột.
+  scenario("nhap-tay", byYear, { provinces: names }, yearFiles(), [["Phú Thọ", 2024, "NCMT", 500], ["Phú Thọ", 2024, "MSM", 640], ["Cần Thơ", 2024, "NCMT", 700],
+    ["Phú Thọ", 2025, "PNBD", 432], ["Lào Cai", 2025, "NCMT", 90]]);
+  // 9. Chỉ có tệp quý và số nhập tay, không có báo cáo năm.
+  scenario("nhap-tay-khong-tep", byYear, { provinces: names }, null, [["Phú Thọ", 2025, "NCMT", 660], ["Cao Bằng", 2024, "TG", 75], ["An Giang", 2024, "NCMT", 600]]);
 }
 
 // ---- Đọc lại tệp và tra số ---------------------------------------------------------------------------------------
@@ -397,6 +405,8 @@ for (const s of scenarios) {
   }
   const outside = (name, u, y) => {
     if (u[1]) return null;
+    const own = s.typed.find(([p, year, g]) => p === u[0] && year === y && name === `estimate.${g}`);
+    if (own) return own[3];
     if (name.startsWith("estimate.")) return annual[`${y}|${u[0]}|${name}`] ?? null;
     return external[`${y}|${u[0]}|${name}`] ?? null;
   };
@@ -435,6 +445,12 @@ for (const s of scenarios) {
   assert.equal(pick("sap-nhap", "*", "CS-07", [2025, 4, 4]).value, null);
   assert.deepEqual([pick("nam-tinh-cu", "Phú Thọ", "CS-03", [2024, 1, 4], "NCMT.BKT")].map((x) => [x.num, x.den]), [[250, 1000]]);
   assert.equal(pick("nam-tinh-cu", "Cần Thơ", "CS-03", [2024, 1, 4], "NCMT.BKT").value, null);
+  const typed = (id, unit, y, variant = "NCMT.BKT") => { const c = pick(id, unit, "CS-03", [y, 1, 4], variant); return [c.num, c.den]; };
+  assert.deepEqual(typed("nhap-tay", "Phú Thọ", 2024), [250, 500]);
+  assert.deepEqual(typed("nhap-tay", "Cần Thơ", 2024), [140, 700]);
+  assert.deepEqual(typed("nhap-tay", "Phú Thọ", 2025), [330, 1100]);
+  assert.deepEqual(typed("nhap-tay-khong-tep", "Phú Thọ", 2025), [330, 660]);
+  assert.equal(pick("nhap-tay-khong-tep", "Phú Thọ", "CS-03", [2024, 1, 4], "NCMT.BKT").value, null);
   assert.equal(pick("nam-chua-ro", "*", "CS-03", [2024, 1, 4], "NCMT.BKT").value, null);
 }
 fs.writeFileSync(path.join(OUT, "expected.json"), JSON.stringify(result));

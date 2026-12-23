@@ -36,8 +36,12 @@ public static class Tt05ChartSheets
             headers.Add("Mẫu số");
         }
 
+        // Số ước tính nhập tay phải ghi rõ trong tệp; không có thì tệp giữ nguyên các cột cũ.
+        var typed = bars && chart.Lines[0].Points.Any(p => p.Typed is not null);
+        if (typed) headers.Add("Ghi chú");
         var rows = new JsonArray(chart.X.Select((x, i) => (JsonNode?)new JsonArray([x, .. chart.Lines.Select(l => (JsonNode?)l.Points[i].Value),
-            .. bars ? new JsonNode?[] { chart.Lines[0].Points[i].Num, chart.Lines[0].Points[i].Den } : []])).ToArray());
+            .. bars ? new JsonNode?[] { chart.Lines[0].Points[i].Num, chart.Lines[0].Points[i].Den } : [],
+            .. typed ? new JsonNode?[] { chart.Lines[0].Points[i].Typed ?? "" } : []])).ToArray());
         return Sheet(chart.Title, Note(chart.Sub, chart.Note, source), bars ? "hbar" : chart.Kind == "line" ? "line" : "bar", chart.Unit == Tt05Unit.Percent, headers, rows, percent, series);
     }
 
@@ -64,7 +68,7 @@ public static class Tt05ChartSheets
             }
 
             cells.Add(x.Delta.Change is not { } c ? x.Delta.Text : r.Unit == Tt05Unit.Percent ? Math.Round(100 * c, 1) : Math.Round(c, 1));
-            cells.Add(string.Join(". ", new[] { x.Figure.Reason, x.Figure.Small ? "Mẫu số nhỏ" : null, x.Figure.Over }.OfType<string>()));
+            cells.Add(string.Join(". ", new[] { x.Figure.Reason, x.Figure.Small ? "Mẫu số nhỏ" : null, x.Figure.Over, x.Figure.Typed }.OfType<string>()));
             return cells;
         }
 

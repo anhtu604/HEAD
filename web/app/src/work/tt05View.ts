@@ -4,6 +4,8 @@ import { LIGHT_COLORS, svgToPng } from "./mapPicture";
 export type Unit = "Count" | "Percent" | "Ratio";
 export type Figure = {
   unit: Unit; value?: number; num?: number; den?: number; small: boolean; over?: string; wrong: boolean;
+  /** Số ước tính nhập tay: ngày nhập và nguồn, hoặc số tỉnh dùng số nhập tay. */
+  typed?: string;
   reason?: string; period?: string; used: number; total: number; notes: string[];
 };
 /** Phát hiện "Cần sửa" gắn với một số. */
@@ -14,6 +16,8 @@ export type Line = { label: string; color: "a" | "b" | "c" | "d"; points: Figure
 export type Chart = {
   id: string; title: string; sub: string; kind: "columns" | "line" | "bars"; unit: Unit; x: string[]; lines: Line[];
   target?: number; metrics: string[]; note?: string;
+  /** Biểu đồ nhập tay được số ước tính: có chữ là đang thiếu số, rỗng là đã đủ. */
+  estimates?: string;
 };
 export type TableRow = { label: string; cells: Figure[]; flags: (Flag | null)[]; total: boolean; sub: boolean };
 export type Table = { id: string; title: string; head: string[]; rows: TableRow[]; note?: string };
@@ -36,6 +40,7 @@ export type CompareRow = { name: string; figure: Figure; delta: Delta; flag?: Fl
 export type Ranking = {
   metric: string; label: string; unit: Unit; periodLabel: string; against: string; target?: number;
   rows: CompareRow[]; small: CompareRow[]; missing: CompareRow[]; total: CompareRow; notes: string[]; explain: Explain; source: string;
+  lacksEstimates?: boolean;
 };
 export type AnnualFile = {
   id: number; fileName: string; years: number[];

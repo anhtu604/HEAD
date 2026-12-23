@@ -227,7 +227,7 @@ public sealed class Tt05DashboardTests(ITestOutputHelper output)
         Assert.Contains("14/03/2026", edge.Note);
         Assert.Null(known.Alive("Hà Nội", new(2026, 1)).Value); // tệp không có tỉnh này, không phải 0 người
 
-        var none = new Tt05Dashboard(new(Tt05IndicatorTests.Load("tinh").Tt05.Series, Tt05Outside.Of(new([]), null, new Dictionary<string, double>())));
+        var none = new Tt05Dashboard(new(Tt05IndicatorTests.Load("tinh").Tt05.Series, Tt05Outside.Of(new(new([]), []), null, new Dictionary<string, double>())));
         var goal = none.View(Tt05Span.OfQuarter(2026, 3), new("Hà Tĩnh", [new("Hà Tĩnh", null)])).Cascade[1].Figure;
         Assert.Null(goal.Value);
         Assert.Equal("Cần HIV INFO", goal.Reason);
@@ -244,6 +244,52 @@ public sealed class Tt05DashboardTests(ITestOutputHelper output)
         Assert.Contains("Chưa xác nhận cột số ước tính của phụ nữ bán dâm và nam quan hệ tình dục đồng giới năm 2026.", Notices("12", 2026));
         Assert.DoesNotContain(Notices("12", 2026), n => n.Contains("đổi lại", StringComparison.Ordinal));
     }
+
+    /// <summary>Số nhập tay phải được ghi rõ ở biểu đồ, bảng, "Cách tính" và bảng so sánh; ghi chú đổi chỗ chỉ hiện khi còn dùng số của tệp.</summary>
+    [Fact]
+    public void TypedEstimatesAreNamedWhereverTheyAreUsed()
+    {
+        var units = Tt05IndicatorTests.Units(Tt05IndicatorTests.Scenario("toan-quoc"), "*");
+        Tt05Dashboard With(params (string Province, string Group)[] typed) => new(new(Tt05IndicatorTests.Load("toan-quoc").Tt05.Series, Tt05Outside.Of(
+            new(Tt05IndicatorTests.Load("toan-quoc").Annual, typed.Select(t => new Tt05TypedEstimate(Tt05Units.CurrentProvince(t.Province)!.Code, 2025, t.Group, 800, "2026-12-23", "Quyết định giả."))), null, new Dictionary<string, double>())));
+        var year = Tt05Span.Parse(2025, "12")!.Value;
+        Tt05Topic Harm(Tt05Dashboard b, params string[] names) => b.View(year, new("Vùng thử", names.Length > 0 ? names.Select(n => new Tt05UnitKey(n, null)).ToList() : units)).Topics.Single(t => t.Id == "harm");
+        static Tt05Chart Chart(Tt05Topic t) => t.Charts.Single(c => c.Id == "harm.coverage");
+        static bool Swapped(Tt05Topic t) => t.Notices.Any(n => n.Contains("ghi ngược", StringComparison.Ordinal));
+        const string Note = "Số ước tính nhập tay ngày 23/12/2026. Nguồn: Quyết định giả";
+
+        var none = Harm(With(), "Nghệ An");
+        Assert.Equal("", Chart(none).Estimates);
+        Assert.All(Chart(none).Lines[0].Points, p => Assert.Null(p.Typed));
+        Assert.Null(none.Tables.Single(t => t.Id == "harm.coverageTable").Note);
+        Assert.True(Swapped(none));
+
+        // Còn một trong hai nhóm dùng số của tệp thì vẫn ghi chú; nhập tay cả hai thì bỏ.
+        Assert.True(Swapped(Harm(With(("Nghệ An", "PNBD")), "Nghệ An")));
+        var both = With(("Nghệ An", "PNBD"), ("Nghệ An", "MSM"));
+        var one = Harm(both, "Nghệ An");
+        Assert.False(Swapped(one));
+        Assert.True(Swapped(Harm(both, "Nghệ An", "Hà Tĩnh")));
+        Assert.Equal([null, Note, Note, null], Chart(one).Lines[0].Points.Select(p => p.Typed));
+        Assert.Equal($"Phụ nữ bán dâm: {Note}. Nam quan hệ tình dục đồng giới: {Note}.", one.Tables.Single(t => t.Id == "harm.coverageTable").Note);
+        Assert.Contains(Note, both.View(year, new("Nghệ An", [new("Nghệ An", null)])).Explain["CS-03:NCMT.BKT"].Note, StringComparison.Ordinal);
+
+        // Lai Châu, Sơn La thiếu số ước tính MSM trong tệp.
+        Assert.StartsWith("Thiếu số ước tính của 1 nhóm.", Chart(Harm(With(), "Sơn La")).Estimates, StringComparison.Ordinal);
+        Assert.StartsWith("Thiếu số ước tính ở 2 tỉnh.", Chart(Harm(With())).Estimates, StringComparison.Ordinal);
+        var filled = With(("Sơn La", "MSM"), ("Lai Châu", "MSM"));
+        Assert.Equal("", Chart(Harm(filled)).Estimates);
+        Assert.Equal("Có 2 tỉnh dùng số nhập tay", Chart(Harm(filled)).Lines[0].Points[2].Typed);
+
+        var areas = units.Select(u => new Tt05Area(u.Province, [u])).ToList();
+        Assert.True(With().Compare("CS-03:MSM.BCS", year, areas).LacksEstimates);
+        Assert.False(With().Compare("CS-06", year, areas).LacksEstimates);
+        var ranking = filled.Compare("CS-03:MSM.BCS", year, areas);
+        Assert.False(ranking.LacksEstimates);
+        Assert.Equal(["Lai Châu", "Sơn La"], ranking.Rows.Concat(ranking.Small).Where(r => r.Figure.Typed == Note).Select(r => r.Name).Order(StringComparer.Ordinal));
+        Assert.Contains("Có 2 tỉnh dùng số nhập tay", ranking.Notes);
+        Assert.Contains("Có 2 tỉnh dùng số nhập tay", ranking.Explain.Note, StringComparison.Ordinal);
+    }
 }
 
 [CollectionDefinition(DisableParallelization = true)]
@@ -258,7 +304,7 @@ public sealed class Tt05SpeedTests(ITestOutputHelper output)
     {
         var units = Tt05IndicatorTests.Units(Tt05IndicatorTests.Scenario("toan-quoc"), "*");
         var series = new Tt05Series(Tt05IndicatorTests.Sources("toan-quoc"));
-        var board = new Tt05Dashboard(new(series, Tt05Outside.Of(Tt05IndicatorTests.Load("toan-quoc").Annual, null, new Dictionary<string, double>())));
+        var board = new Tt05Dashboard(new(series, Tt05Outside.Of(new(Tt05IndicatorTests.Load("toan-quoc").Annual, []), null, new Dictionary<string, double>())));
         var areas = units.Select(u => new Tt05Area(u.Province, [u])).ToList();
         var times = new List<double>();
         foreach (var (year, period) in from y in new[] { 2025, 2026 } from p in new[] { "1", "2", "3", "4", "6", "9", "12" } select (y, p))

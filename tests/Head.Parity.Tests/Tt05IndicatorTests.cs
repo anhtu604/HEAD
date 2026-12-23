@@ -25,9 +25,11 @@ public sealed class Tt05IndicatorTests(ITestOutputHelper output)
             var s = Scenario(id);
             var sources = Sources(id);
             var annual = new Tt05AnnualSeries(s.GetProperty("annual").EnumerateArray().Select((f, i) => ((long)i + 1, Annual("indicators/" + f.GetString()))).ToList());
+            var estimates = new Tt05Estimates(annual, s.GetProperty("typed").EnumerateArray().Select(t =>
+                new Tt05TypedEstimate(Tt05Units.CurrentProvince(t[0].GetString()!)!.Code, t[1].GetInt32(), t[2].GetString()!, t[3].GetDouble(), "2026-12-23", "Khảo sát giả")));
             var external = s.GetProperty("external");
             Tt05Figure Outside(string key, Tt05UnitKey unit, Tt05Period at) => unit.Facility is not null ? default
-                : key.StartsWith("estimate.", StringComparison.Ordinal) ? annual.Value(at.Year, unit.Province, key)
+                : key.StartsWith("estimate.", StringComparison.Ordinal) ? estimates.Value(at.Year, unit.Province, key)
                 : external.TryGetProperty($"{at.Year}|{unit.Province}|{key}", out var v) ? new(v.GetDouble()) : default;
             return Loaded[id] = (new(new Tt05Series(sources), Outside), annual);
         }
@@ -286,6 +288,70 @@ public sealed class Tt05IndicatorTests(ITestOutputHelper output)
         // Không có tệp của năm đó thì là chưa có số, không phải chưa xác nhận.
         Assert.Equal("Chưa có số ước tính năm 2026", annual.Estimate(2026, "Cao Bằng", "MSM").Reason);
     }
+
+    /// <summary>QĐ-T63: số nhập tay thay số của tệp và thay phép cộng tỉnh cũ. Mẫu số viết tay, không lấy từ expected.json.</summary>
+    [Fact]
+    public void TypedEstimatesComeBeforeTheFileForTheirOwnYearAndGroupOnly()
+    {
+        const string Typed = "Số ước tính nhập tay ngày 23/12/2026. Nguồn: Khảo sát giả";
+        var (tt05, _) = Load("nhap-tay");
+        Tt05Result Of(Tt05Analytics from, int year, string variant, params string[] names) =>
+            from.Indicator("CS-03", Tt05Span.FromStart(year, 4), names.Select(Province).ToList(), variant);
+
+        // Phú Thọ: 250 / 500 thay cho 250 / (400 + 350 + 250). Cần Thơ thiếu một tỉnh cũ: nhập tay xong có số, 140 / 700.
+        var phuTho = Of(tt05, 2024, "NCMT.BKT", "Phú Thọ");
+        Assert.Equal((250d, 500d, 0.5, Typed), (phuTho.Num, phuTho.Den, phuTho.Value, phuTho.Typed));
+        Assert.DoesNotContain(phuTho.Notes, n => n.StartsWith("Số ước tính cộng từ", StringComparison.Ordinal));
+        Assert.Equal((140d, 700d, 0.2), (Of(tt05, 2024, "NCMT.BKT", "Cần Thơ").Num, Of(tt05, 2024, "NCMT.BKT", "Cần Thơ").Den, Of(tt05, 2024, "NCMT.BKT", "Cần Thơ").Value));
+
+        // Năm khác, nhóm khác của cùng tỉnh vẫn theo tệp.
+        Assert.Equal((330d, 1100d, null), (Of(tt05, 2025, "NCMT.BKT", "Phú Thọ").Num, Of(tt05, 2025, "NCMT.BKT", "Phú Thọ").Den, Of(tt05, 2025, "NCMT.BKT", "Phú Thọ").Typed));
+        Assert.Equal((432d, 640d), (Of(tt05, 2025, "PNBD.BCS", "Phú Thọ").Den, Of(tt05, 2024, "MSM.BCS", "Phú Thọ").Den));
+        Assert.StartsWith("Chưa xác nhận cột", Of(tt05, 2024, "PNBD.BCS", "Phú Thọ").Reason, StringComparison.Ordinal);
+
+        // Nhiều tỉnh: ghi số tỉnh dùng số nhập tay, không liệt kê từng nguồn.
+        var all = Of(tt05, 2024, "NCMT.BKT", "Phú Thọ", "Cần Thơ", "Lào Cai");
+        Assert.Equal((465d, 1450d, "Có 2 tỉnh dùng số nhập tay"), (all.Num, all.Den, all.Typed));
+        Assert.DoesNotContain(all.Notes, n => n.Contains("Khảo sát giả", StringComparison.Ordinal));
+
+        // Chỉ có tệp quý: 330 / 660. Năm 2024 chưa nhập thì để trống, không lấy số năm 2025.
+        var quarterly = Load("nhap-tay-khong-tep").Tt05;
+        Assert.Equal(0.5, Of(quarterly, 2025, "NCMT.BKT", "Phú Thọ").Value);
+        Assert.Equal((null, "Chưa có số ước tính năm 2024"), (Of(quarterly, 2024, "NCMT.BKT", "Phú Thọ").Value, Of(quarterly, 2024, "NCMT.BKT", "Phú Thọ").Reason));
+        Assert.Null(Of(quarterly, 2025, "MSM.BCS", "Phú Thọ").Value);
+    }
+
+    [Fact]
+    public void FileColumnBesideTheTypedNumberSaysWhyItIsBlank()
+    {
+        var e = new Tt05Estimates(Load("nam-tinh-cu").Annual, []);
+        Assert.Equal((new(1000, "1.000"), new(null, "Thiếu số của 1 trong 3 tỉnh cũ"), new(null, "Thiếu số của 1 trong 2 tỉnh cũ")),
+            (e.InFile(2024, "Phú Thọ", "NCMT"), e.InFile(2024, "Cần Thơ", "NCMT"), e.InFile(2024, "An Giang", "NCMT")));
+        Assert.Equal(new(null, "Tệp có số nhưng chưa xác nhận đúng cột"), e.InFile(2024, "Phú Thọ", "MSM"));
+        Assert.Equal(new(null, "Chưa có số"), e.InFile(2026, "Phú Thọ", "MSM"));
+        Assert.Equal("Chưa có số", new Tt05Estimates(new([]), []).InFile(2025, "Cao Bằng", "NCMT").Text);
+        Assert.Contains("đã đổi lại", e.FileNote(2025, "Phú Thọ"), StringComparison.Ordinal);
+        Assert.Null(e.FileNote(2024, "Phú Thọ"));
+
+        Assert.Equal("Nhập số của toàn tỉnh hiện nay, gồm Đồng Nai và Bình Phước trước sáp nhập", Tt05Estimates.Scope("Đồng Nai"));
+        Assert.StartsWith("Nhập số của toàn tỉnh hiện nay, gồm Phú Thọ, ", Tt05Estimates.Scope("Phú Thọ"), StringComparison.Ordinal);
+        var provinces = Head.Engine.Geo.AreaCatalog.Default.Provinces;
+        Assert.Equal(23, provinces.Count(p => Tt05Estimates.Scope(p.Name) is not null)); // 34 tỉnh, 11 tỉnh không sáp nhập
+        Assert.Null(Tt05Estimates.Scope("Cao Bằng"));
+        Assert.Null(Tt05Estimates.Scope("Huế"));
+    }
+
+    [Theory]
+    [InlineData("", null), InlineData("  ", null), InlineData("1", 1d), InlineData("1200", 1200d), InlineData("1.200", 1200d), InlineData("1 200", 1200d), InlineData("1\u00a0200", 1200d), InlineData("1.200.000", 1200000d)]
+    public void TypedNumbersAreRead(string text, double? want)
+    {
+        Assert.True(Tt05Estimates.TryRead(text, out var value));
+        Assert.Equal(want, value);
+    }
+
+    [Theory]
+    [InlineData("0"), InlineData("000"), InlineData("-5"), InlineData("12.5"), InlineData("12,5"), InlineData("1.20"), InlineData("1.200 000"), InlineData("khoảng 300"), InlineData("1e3"), InlineData("1234567890123")]
+    public void AnythingElseIsRefused(string text) => Assert.False(Tt05Estimates.TryRead(text, out _));
 
     [Fact]
     public void AnnualReportRefusesAColumnItCannotIdentify()

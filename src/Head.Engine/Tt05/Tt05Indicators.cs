@@ -113,6 +113,9 @@ public sealed record Tt05Result
 
     public IReadOnlyList<string> Notes { get; init; } = [];
 
+    /// <summary>Có dùng số ước tính nhập tay: ngày nhập và nguồn, hoặc số tỉnh khi cộng nhiều tỉnh (QĐ-T63).</summary>
+    public string? Typed { get; init; }
+
     /// <summary>Tỷ lệ có mẫu số dưới 20 (QĐ-T55).</summary>
     public bool SmallDenominator => Den is < 20;
 
@@ -253,6 +256,7 @@ public sealed class Tt05Analytics(Tt05Series series, Tt05External? external = nu
         var outside = num.Concat(den).Where(t => t.Outside).ToList();
         var outsideReasons = new Dictionary<Tt05UnitKey, string>();
         var outsideNotes = new List<string>();
+        var typed = new List<string>();
         var excluded = new Dictionary<Tt05UnitKey, Tt05Exclusion>();
         var partial = new Dictionary<Tt05UnitKey, IReadOnlyList<Tt05Period>>();
         foreach (var (unit, cells) in table)
@@ -275,7 +279,9 @@ public sealed class Tt05Analytics(Tt05Series series, Tt05External? external = nu
             if (lacking.Count > 0) partial[unit] = lacking;
             foreach (var i in summed ? have : have.Where(i => (needLast && i == last) || (needFirst && i == first))) used.Add(i);
 
-            outsideNotes.AddRange(outside.Select(t => external?.Invoke(t.Key, unit, quarters[have[^1]]).Note).OfType<string>());
+            var figures = outside.Select(t => external?.Invoke(t.Key, unit, quarters[have[^1]]) ?? default).ToList();
+            outsideNotes.AddRange(figures.Where(f => !f.Typed).Select(f => f.Note).OfType<string>());
+            if (figures.Find(f => f.Typed).Note is { } own) typed.Add(own);
 
             // Các mục cùng một vế có cùng cách cộng dồn (kiểm thử giữ điều này).
             double Total(IReadOnlyList<TermInfo> side, Func<int, double> at) => side[0] switch
@@ -301,6 +307,8 @@ public sealed class Tt05Analytics(Tt05Series series, Tt05External? external = nu
         if (oneSided > 0 && units.Count > 1) notes.Add($"{oneSided} đơn vị chỉ có tử số hoặc mẫu số, không đưa vào tỷ lệ");
         if (count > 0) notes.AddRange(outsideReasons.Where(r => excluded[r.Key] == Tt05Exclusion.OnlyNumerator).Select(r => r.Value).Distinct().Order(StringComparer.Ordinal));
         notes.AddRange(outsideNotes.Distinct());
+        var byHand = typed.Count == 0 ? null : units.Count == 1 ? typed[0] : $"Có {typed.Count} tỉnh dùng số nhập tay";
+        if (byHand is not null) notes.Add(byHand);
         notes.AddRange(Geography(num.Concat(den).Where(t => !t.Outside).ToList(), units, quarters));
         return new()
         {
@@ -318,6 +326,7 @@ public sealed class Tt05Analytics(Tt05Series series, Tt05External? external = nu
             PeriodLabel = window > 0 ? $"{window} quý đến {Name(span.End)}" : complete || count == 0 ? span.Label : Names(used.Select(i => quarters[i])),
             Reason = reason,
             Notes = notes.Where(n => n.Length > 0).ToList(),
+            Typed = byHand,
         };
     }
 

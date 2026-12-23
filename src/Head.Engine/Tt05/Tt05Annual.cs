@@ -49,6 +49,12 @@ public sealed record Tt05AnnualReport(IReadOnlyList<Tt05AnnualSheet> Sheets)
 /// <summary>Số ngoài tệp quý. <paramref name="Reason"/>: vì sao không có số. <paramref name="Note"/>: ghi chú kèm số (ngày, năm của số).</summary>
 public readonly record struct Tt05Figure(double? Value, string? Reason = null, string? Note = null)
 {
+    /// <summary>Số do người dùng nhập tay (QĐ-T63).</summary>
+    public bool Typed { get; init; }
+
+    /// <summary>Số tỉnh trước sáp nhập còn thiếu số, trên tổng số tỉnh cũ của tỉnh hiện nay.</summary>
+    public (int Missing, int Of)? Lacking { get; init; }
+
     public static implicit operator Tt05Figure(double? value) => new(value);
 }
 
@@ -191,7 +197,7 @@ public sealed class Tt05AnnualSeries
             var missing = found.Count(v => v is null);
             return missing == 0
                 ? new(found.Sum(), Note: $"{char.ToUpperInvariant(what[0])}{what[1..]} cộng từ {parts.Length} tỉnh trước sáp nhập" + (remark is null ? "" : ". " + remark))
-                : new(null, $"Chưa có {what} của {missing} trong {parts.Length} tỉnh trước sáp nhập");
+                : new(null, $"Chưa có {what} của {missing} trong {parts.Length} tỉnh trước sáp nhập") { Lacking = (missing, parts.Length) };
         }
 
         // Một dòng trùng tên cũ và mới, tệp không cho biết theo địa giới nào: dùng nhầm thì mẫu số chỉ là một phần của tỉnh.

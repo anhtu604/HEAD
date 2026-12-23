@@ -18,7 +18,9 @@ namespace Head.App;
 internal sealed partial class Tt05Bridge
 {
     /// <param name="Stamp">Dấu của mọi thứ tạo nên số liệu.</param>
-    private sealed record Model(string Stamp, Tt05Analytics Analytics, Tt05Flags Flags, IReadOnlyList<Tt05Period> Periods);
+    /// <param name="Files">Phần của dấu không tính số ước tính nhập tay: chỉ đổi số nhập tay thì dùng lại mọi tệp đã đọc.</param>
+    private sealed record Model(string Stamp, string Files, Tt05Analytics Analytics, Tt05Flags Flags, IReadOnlyList<Tt05Period> Periods,
+        Tt05AnnualSeries Annual, Tt05Estimates Estimates, Func<Tt05Estimates, Tt05Analytics> With);
 
     private readonly Lock building = new();
 
@@ -93,20 +95,30 @@ internal sealed partial class Tt05Bridge
         var annual = ActiveAnnual(db);
         var merges = ReadMerges(db);
         var populations = AnalysisBridge.ReadPopulationOverrides(db);
+        var typed = ReadEstimates(db);
         var today = DateOnly.FromDateTime(time.GetUtcNow().AddHours(7).Date);
         var hivInfo = db.Datasets.Active(DatasetKinds.HivInfo);
         // Nạp tập gộp trùng, kể cả khi màn TW đang bật chế độ xem dòng gốc.
         var hiv = hivInfo is null ? null : analysis.HivLoader(db, token, null, today);
-        var stamp = new JsonArray(national, 
+        var files = new JsonArray(national, 
             Strings(infos.Concat(annual).Select(i => i.Id + ":" + i.Kind)), JsonSerializer.SerializeToNode(merges, Tt05Json.Default.ListTt05FacilityMerge),
             hivInfo is null ? null : $"{hivInfo.Id}:{hivInfo.ColumnMap}:{DedupSettings.Read(db).Stamp}:{today.Year}",
             db.Settings.Get(AnalysisBridge.PopulationSettingKey)).ToJsonString();
+        var stamp = files + db.Settings.Get(EstimatesKey);
         return () =>
         {
             lock (building)
             {
                 scope.EnsureValid(token);
                 if (models.TryGet(token, out var found) && found!.Stamp == stamp) return found;
+                if (found?.Files == files)
+                {
+                    var estimates = new Tt05Estimates(found.Annual, typed);
+                    var changed = found with { Stamp = stamp, Estimates = estimates, Analytics = found.With(estimates) };
+                    models.SetOrThrow(token, changed);
+                    return changed;
+                }
+
                 var sources = Sources(Stored(token, infos), merges);
                 var years = new Tt05AnnualSeries(Stored(token, annual).Select(s => (s.Info.Id, WorkBridge.Tt05AnnualOf(s.Documents))).ToList());
                 var loaded = hiv?.Invoke();
@@ -115,7 +127,9 @@ internal sealed partial class Tt05Bridge
                 var series = new Tt05Series(sources);
                 var checks = new Tt05Checks(sources);
                 var reports = sources.Select(s => (s.Id, checks.Run(s.Id, national).Findings)).ToList();
-                var model = new Model(stamp, new Tt05Analytics(series, Tt05Outside.Of(years, known, populations)), new Tt05Flags(sources, series, reports), series.Periods);
+                Tt05Analytics With(Tt05Estimates e) => new(series, Tt05Outside.Of(e, known, populations));
+                var own = new Tt05Estimates(years, typed);
+                var model = new Model(stamp, files, With(own), new Tt05Flags(sources, series, reports), series.Periods, years, own, With);
                 models.SetOrThrow(token, model);
                 return model;
             }

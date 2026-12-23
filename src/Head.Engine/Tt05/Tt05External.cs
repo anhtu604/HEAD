@@ -47,11 +47,11 @@ public sealed class Tt05HivKnown
     private static string Day(DateOnly d) => d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
 }
 
-/// <summary>Nối ba nguồn ngoài tệp quý cho <see cref="Tt05Analytics"/>: báo cáo năm, HIV INFO, dân số.</summary>
+/// <summary>Nối các nguồn ngoài tệp quý cho <see cref="Tt05Analytics"/>: báo cáo năm kèm số ước tính nhập tay, HIV INFO, dân số.</summary>
 public static class Tt05Outside
 {
     /// <param name="populations">Dân số người dùng nhập ở màn Báo cáo, theo tên tỉnh.</param>
-    public static Tt05External Of(Tt05AnnualSeries annual, Tt05HivKnown? hiv, IReadOnlyDictionary<string, double> populations)
+    public static Tt05External Of(Tt05Estimates annual, Tt05HivKnown? hiv, IReadOnlyDictionary<string, double> populations)
     {
         var typed = populations.Where(p => !p.Key.Contains('|')).GroupBy(p => Tt05Index.Province(p.Key)).ToDictionary(g => g.Key, g => g.Last().Value);
         return (key, unit, period) =>
