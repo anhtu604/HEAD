@@ -81,7 +81,7 @@ describe("C13: Bản quyền, người phát triển và phiên bản 2.0.3 trê
     };
 
     const el = await render(
-      <TierPicker bridge={bridge} status={STATUS} host={HOST} tier={TIER_TINH} active={null} onDataChanged={() => {}} onEnter={() => {}} />,
+      <TierPicker bridge={bridge} status={STATUS} host={HOST} tier={TIER_TINH} data={{datasets:[], storageBytes:0}} onDataChanged={() => {}} onEnter={() => {}} />,
     );
     await act(async () => {
       await Promise.resolve();

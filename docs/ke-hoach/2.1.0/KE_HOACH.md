@@ -229,11 +229,12 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 
 ### Đợt 3: giao diện
 
-**Bản thử 2.1.0-tt05.1 làm trước một phần G12.** Từ màn chọn tuyến Tỉnh, Viện hoặc TW có thể vào Kiểm tra TT05 mà không nạp danh sách ca HIV INFO. Nạp tệp Xuất theo biểu, lọc và mở từng phát hiện, tra cứu quy tắc (62 mã sau G06c), chọn tệp thứ hai cho C-01, xuất Excel có cột góp ý. Xem địa chỉ ô trên màn hình và các ô tô theo mức L, R, T trong Excel sau G06c. Chưa gồm ghép tên cơ sở, chỉnh ngưỡng hay các tab phân tích G10–G11.
+**Cập nhật G10a.** Sau khi chọn đủ tuyến và địa bàn, có thể vào ngay hoặc nạp nhiều nguồn. Tỉnh, Viện và Trung ương có thẻ Thông tư 05. Xã chưa có thẻ này cho đến khi G10b hoàn tất. [Bảng điều kiện và kiểm thử](G10a.md).
 
 | Commit | Việc | Điều kiện hoàn thành |
 |---|---|---|
-| G10 | **Đã gửi mockup, chờ duyệt** ([ảnh](G05_G07_BAO_CAO.md#mockup-g10)). Mockup màn TT05 theo tuyến, 4 tab: Tổng quan, Theo chủ đề, So sánh địa bàn (Tỉnh: theo cơ sở; Viện: theo tỉnh, mở chi tiết đến cơ sở; TW: 34 tỉnh, 4 Viện), Kiểm tra số liệu | Chủ dự án duyệt |
+| G10a | **Đã triển khai, chờ nghiệm thu**. Chọn tuyến, nguồn tùy chọn, điều hướng theo nguồn đang có và lối tới các tệp xuất sẵn có. | [Bảng thử và ảnh](G10a.md) |
+| G10 | **Đã duyệt 23/12/2026, sửa thêm khi viết màn hình** ([ảnh](G05_G07_BAO_CAO.md#mockup-g10)). Mockup màn TT05 theo tuyến, 4 tab: Tổng quan, Theo chủ đề, So sánh địa bàn (Tỉnh: theo cơ sở; Viện: theo tỉnh, mở chi tiết đến cơ sở; TW: 34 tỉnh, 4 Viện), Kiểm tra số liệu | Chủ dự án duyệt |
 | G11 | Dựng tab Tổng quan, Theo chủ đề, So sánh địa bàn | Kiểm thử giao diện. Đổi bộ lọc dưới 300 ms |
 | G12a | **Đã triển khai, chờ nghiệm thu**. [Giải thích quy tắc, nhóm hiển thị và Excel góp ý](G12a.md). Mặc định hiện đủ 70 mã. Tắt mã theo hồ sơ, vẫn tính đầy đủ. | Thử giao diện và đối chiếu góp ý. Chưa chỉnh ngưỡng. |
 | G12 | Dựng tab Kiểm tra: lọc theo mức, biểu, đơn vị, kỳ; xem ô gốc; xuất Excel tô màu; màn ghép cơ sở. Thêm Cài đặt ngưỡng theo QĐ-T55 | Kiểm thử giao diện |
@@ -245,7 +246,7 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 | G13 | Tệp Excel mẫu nhập chỉ tiêu năm còn thiếu. Nạp, lưu theo năm và tỉnh, giữ nguồn ước tính từ G05a | Kiểm thử nạp tệp đúng, tệp sai mẫu |
 | G14 | Mở rộng biểu đồ Word gốc: `Nd30Word` hiện chỉ có cột và thanh; thêm đường, cột kết hợp đường (trục phụ cho tỷ lệ), tròn | Mở được trong Word, sửa được số trong biểu đồ |
 | G14a | Biểu đồ LTA (CS-08) có đường mục tiêu 90% và nhãn "BN mới bắt đầu ARV được điều trị LTA". Số LTA cả năm là tổng 4 quý (QĐ-T58). Biểu đồ lao ở BN ARV theo QĐ-T57 | Trục tỷ lệ từ 0%. Dùng số kiểu Việt (ví dụ 12.131 và 88,8%). Ghi rõ thời gian khi năm chưa đủ 12 tháng (ví dụ "9 tháng/2026"). Ghi rõ tên tỷ lệ và cách tính dưới biểu đồ |
-| G15 | Báo cáo Word tuyến Tỉnh theo mẫu, Phần II (mục 3–8) và Phần III, có câu nhận xét tự động (QĐ-T09) | Chủ dự án duyệt bản xuất trên dữ liệu giả |
+| G15 | Nút “Xuất Word”. Khi thiếu HIV INFO, chỉ liệt kê phần thật sự để trống, gồm Phần I. 95 thứ nhất cần HIV INFO và số người nhiễm ước tính. 95 thứ hai cần HIV INFO. 95 thứ ba dùng TT05 và thuộc nhóm có số khi đủ dữ liệu. Không thay số biết tình trạng bằng HMED hay TT05. Báo cáo Word tuyến Tỉnh theo mẫu, Phần II (mục 3–8) và Phần III, có câu nhận xét tự động (QĐ-T09) | Chủ dự án duyệt bản xuất trên dữ liệu giả |
 | G16 | Mockup rồi dựng báo cáo Word tuyến Viện và TW: bảng tỉnh × chỉ số, xếp hạng, danh sách cần rà soát theo quyền đã xác nhận ở HL-01 | Chủ dự án duyệt mockup trước khi dựng |
 | G17 | Excel số liệu và PowerPoint cho cả 3 tuyến | Mở được trong Office |
 | G18 | Hướng dẫn sử dụng, README, phiên bản 2.1.0, ghi chú phát hành | CI xanh trên Windows, macOS, Ubuntu |

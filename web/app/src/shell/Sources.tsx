@@ -34,6 +34,8 @@ export function Sources({ bridge, tier, data, onDataChanged }: Props) {
   const history = data.datasets.filter((d) => !d.active);
   return (
     <div className="flex max-w-[980px] flex-col gap-[18px]">
+      {tier === "XA" && data.datasets.some(d => d.active && d.kind === "a6") && !data.datasets.some(d => d.active && d.kind === "hivinfo") &&
+        <p role="status" className="rounded-ctl bg-warn-wash p-4 font-semibold text-warn">Đã có Sổ A6. Nạp thêm HIV INFO để đối chiếu tử vong.</p>}
       {sourcesFor(tier).map((s) =>
         s.kind === "hmed" || s.kind === "a6" || s.kind === "tt05" ? (
           <FilesCard
@@ -339,7 +341,7 @@ function RemoveDialog({ bridge, dataset, onClose, onRemoved }: { bridge: Bridge;
         Dữ liệu của tệp <b className="font-semibold">{dataset.fileName}</b> bị xóa khỏi máy. Thông tin tệp vẫn còn ở mục Lần nạp trước; muốn phân tích lại phải
         nạp lại tệp.
       </p>
-      {isHiv ? <p className="text-body text-muted">Sau khi gỡ, HEAD về màn Chọn tuyến để nạp tệp HIV INFO khác.</p> : null}
+      {isHiv ? <p className="text-body text-muted">Sau khi gỡ, HEAD giữ tuyến hiện tại và mở nguồn còn dùng được hoặc màn Nguồn dữ liệu.</p> : null}
       {error ? (
         <p role="alert" className="text-footnote text-alarm">
           {error}

@@ -56,10 +56,11 @@ export const HELP_SECTIONS: HelpSection[] = [
       {
         list: [
           "Tạo tài khoản lần đầu: đặt mật khẩu và cất mã khôi phục ở nơi an toàn. Mỗi lần mở HEAD, nhập mật khẩu để mở khóa.",
-          "Chọn tuyến và địa bàn. Muốn đổi, bấm tên tuyến trên thanh tiêu đề.",
-          "Vào Nguồn dữ liệu, bấm Nạp tệp HIV INFO và chọn tệp .xlsx hoặc .csv. HEAD đọc, gộp trùng, kiểm tra rồi lưu mã hóa trên máy; lần sau mở lại không phải nạp lại.",
-          "Xem Tình hình dịch, Chất lượng dữ liệu, Vấn đề. Bộ lọc chung ở đầu màn áp dụng ngay khi chọn.",
-          "Vào Báo cáo để xuất Word, Excel, trình chiếu, Phụ lục 4 TT07. Mỗi biểu đồ và bản đồ có nút ⤓ Excel riêng.",
+          "Chọn tuyến và địa bàn. Có thể nạp nhiều nguồn hoặc chọn “Vào, nạp dữ liệu sau”. Muốn đổi tuyến, bấm tên tuyến trên thanh tiêu đề.",
+          "Mọi tuyến dùng được HIV INFO và HMED. Tuyến xã có Sổ A6. Tuyến tỉnh, Viện và Trung ương có Thông tư 05. HEAD lưu dữ liệu mã hóa trên máy.",
+          "Có HIV INFO thì HEAD mở Tình hình dịch. Nếu chưa có, HEAD mở nguồn vừa nạp. Khi chưa có tệp hoặc vừa nạp Sổ A6 mà thiếu HIV INFO, HEAD mở Nguồn dữ liệu.",
+          "Bấm mục có chữ mờ để xem và nạp nguồn còn thiếu. Tại Báo cáo, chọn lối sang Phân tích HMED hoặc Thông tư 05 nếu chưa có HIV INFO.",
+          "Khi đã nạp HIV INFO, vào Báo cáo để xuất Word, Excel, trình chiếu và Phụ lục 4 TT07.",
         ],
       },
       { p: "Nhấn F1 ở bất kỳ màn nào để mở hướng dẫn đúng mục của màn đó." },
@@ -273,7 +274,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     tiers: ["TINH", "VIEN", "TW"],
     screens: ["tt05"],
     blocks: [
-      { p: "Chọn Kiểm tra TT05 ngay sau khi chọn tuyến và địa bàn. Có thể mở lại từ Báo cáo › Thông tư 05. Không cần nạp danh sách ca HIV INFO." },
+      { p: "Nạp tệp Thông tư 05 ngay khi chọn tuyến hoặc vào Báo cáo › Thông tư 05. Không cần nạp danh sách ca HIV INFO." },
       { p: "Chọn một hoặc nhiều tệp .xlsx loại Xuất theo biểu. Mỗi lần xem kết quả của một tệp. Để so hai tệp, chọn thêm tệp Đối chiếu C-01. Chỉ các dòng cùng đơn vị, biểu và kỳ mới được so." },
       { p: "Bấm Cần sửa, Nên xem lại hoặc Chỉ để biết để lọc. Mở một quy tắc để xem số lệch, đơn vị, quý và ô gốc. Chọn Giải thích quy tắc để xem ví dụ hoặc tắt từng mã. Về mặc định bật lại tất cả. HEAD vẫn kiểm cả những mã đã tắt." },
       { p: "Xuất Excel góp ý ghi mọi dòng của các quy tắc đang bật, kể cả dòng ngoài bộ lọc. Điền Kết luận và Giải thích của đơn vị. Nếu có lỗi, sửa ở hệ thống báo cáo, xuất lại tệp rồi nạp vào HEAD. Khi thử, chỉ gửi lại nhận xét hoặc tệp dùng số liệu giả." },

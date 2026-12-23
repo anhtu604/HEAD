@@ -1,7 +1,8 @@
+import { SourceGate, ReportsWithoutHiv } from "./SourceGate";
+import { available, missingLabel, openingScreen } from "../work/sourceAccess";
 // Khung chính sau khi mở khóa và chọn tuyến (concept 4–14): thanh tiêu đề (concept Thanh tiêu đề, phương án A), thanh điều
 // hướng trái chia nhóm (thu gọn được), vùng nội dung bên phải cuộn riêng.
 // Tình hình dịch, Chất lượng và Vấn đề dùng chung một truy vấn phân tích (bộ lọc, kỳ, ngày chốt); các màn chưa dựng hiện trạng thái trống.
-import { Button } from "../ui/controls";
 import { FULL_NAME } from "../ui/brand";
 import { HelpEntry } from "../help/HelpEntry";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
@@ -99,7 +100,6 @@ type Props = {
   onTheme: (t: Theme) => void;
   onStatusChanged: () => void;
   tier: TierSelection;
-  startTt05?: boolean;
   data: DataList;
   onDataChanged: () => void;
   onChangeTier: () => void;
@@ -124,8 +124,8 @@ function useRail(bridge: Bridge) {
   return { wide, toggle };
 }
 
-export function AppShell({ startTt05, bridge, status, host, theme, onTheme, onStatusChanged, tier, data, onDataChanged, onChangeTier, frame }: Props) {
-  const [chosen, setChosen] = useState<ScreenId>(startTt05 ? "tt05" : "epi");
+export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged, tier, data, onDataChanged, onChangeTier, frame }: Props) {
+  const [chosen, setChosen] = useState<ScreenId>(() => openingScreen(data, tier.id));
   const rail = useRail(bridge);
   const chartLabels = useChartLabels(bridge);
   const [settingsRequest, setSettingsRequest] = useState<SettingsRequest | null>(null);
@@ -151,9 +151,18 @@ export function AppShell({ startTt05, bridge, status, host, theme, onTheme, onSt
 
   const nav = navFor(tier.id);
   const items = nav.flatMap((g) => g.items);
-  // Đổi sang tuyến không có màn đang mở (ví dụ TT05 ở tuyến xã) thì về Tình hình dịch.
+  // Chỉ đổi màn tự động lúc gỡ HIV INFO. Giữ thông báo nhập nếu vừa thêm tệp.
   const current = items.find((i) => i.id === chosen) ?? items[0]!;
   const screen = current.id;
+  const have = available(data, tier.id);
+  const hasHiv = have.has("hivinfo");
+  const [hadHiv, setHadHiv] = useState(hasHiv);
+  if (hadHiv !== hasHiv) {
+    setHadHiv(hasHiv);
+    if (!hasHiv) setChosen(openingScreen(data, tier.id));
+  }
+  const needs = (id: ScreenId) => missingLabel(id, tier.id, have);
+  const missing = needs(screen);
   const badge = tierBadge(tier);
   const activeHiv = data.datasets.find((d) => d.kind === "hivinfo" && d.active);
   const activeId = activeHiv?.id ?? null;
@@ -169,11 +178,11 @@ export function AppShell({ startTt05, bridge, status, host, theme, onTheme, onSt
   // Ghép nối và Tử vong A6 dùng chung một lần ghép: đổi tệp HIV INFO, HMED, Sổ A6 hoặc tuyến thì ghép lại từ đầu. Ngày chốt
   // của HIV INFO là ngày chốt đang chọn ở các màn phân tích (như HEAD 1.0).
   const a6List = data.datasets.filter((d) => d.kind === "a6" && d.active);
-  const linkScreen = screen === "link" || screen === "a6";
+  const linkScreen = !missing && (screen === "link" || screen === "a6");
   const linkKey = [analysis.result?.dedupEnabled, activeId, columnRevision, hmedFiles, a6List.map((d) => d.id).sort((a, b) => a - b).join(","), tier.id, tier.areaLabel].join("|");
   const dataCutoff = analysis.query.cutoff ?? "";
   const link = useLink(bridge, linkKey, linkScreen && activeId !== null, dataCutoff);
-  const cascade = useCascade(bridge, screen === "link" ? link.result : null, link.query, dataCutoff);
+  const cascade = useCascade(bridge, linkScreen && screen === "link" ? link.result : null, link.query, dataCutoff);
   // Xuất tệp và danh sách theo trang dùng tham số của lần ghép đang xem (không ghép lại khi vừa đổi ngày chốt).
   const linkExport = link.rows?.params ?? { cutoff: link.query.cutoff ?? "", localProvince: link.query.localProvince, dataCutoff };
   const [deathScope, setDeathScope] = useState<DeathScope>("");
@@ -188,7 +197,7 @@ export function AppShell({ startTt05, bridge, status, host, theme, onTheme, onSt
     jumpTo(t.section);
   };
   const analytic = screen === "epi" || screen === "quality" || screen === "issues" || screen === "reports";
-  const result = analysis.result;
+  const result = activeHiv ? analysis.result : null;
   const [dedupSaving, setDedupSaving] = useState(false);
   const [dedupError, setDedupError] = useState(false);
   async function changeDedup(enabled: boolean) {
@@ -222,7 +231,7 @@ export function AppShell({ startTt05, bridge, status, host, theme, onTheme, onSt
   const hmedSub = `${hmedSets.length} tệp · ${formatNumber(hmedSets.reduce((n, d) => n + d.rowCount, 0))} dòng`;
   // Màn đang chờ lần mở đầu (hoặc báo lỗi của nó): khi có kết quả, cả màn hiện dần (main được dựng lại).
   const waiting =
-    (analytic && !result) ||
+    (analytic && activeId !== null && !result) ||
     (screen === "hmed" && hmedFiles !== "" && !hmed.result) ||
     (linkScreen && !(link.result && link.rows) && link.error?.code !== "link.noSource");
   const group = nav.find((g) => g.items.some((i) => i.id === screen))?.label;
@@ -354,11 +363,11 @@ export function AppShell({ startTt05, bridge, status, host, theme, onTheme, onSt
         className={`flex flex-none flex-col gap-0.5 overflow-x-hidden overflow-y-auto bg-rail pt-1 pb-5 text-on-rail transition-[width] duration-200 ease-out ${rail.wide ? "px-3.5" : "items-center px-0"}`}
         style={{ width: railWidth }}
       >
-        <nav aria-label="Màn hình" className="flex flex-col gap-0.5">
+        <nav aria-label="Màn hình" className="flex shrink-0 flex-col gap-0.5">
           {nav.map((g, gi) => (
             <div key={g.label} className={`flex flex-col gap-0.5 ${rail.wide ? "" : "items-center"}`}>
               {rail.wide ? (
-                <div className="px-3 pt-3.5 pb-1 text-caption whitespace-nowrap text-on-rail-dim">{g.label}</div>
+                <div className="px-3 pt-3.5 pb-1 [@media(max-height:760px)]:pt-1 text-caption whitespace-nowrap text-on-rail-dim">{g.label}</div>
               ) : gi > 0 ? (
                 <span aria-hidden className="my-2 h-px w-7 bg-on-rail-wash" />
               ) : (
@@ -366,23 +375,27 @@ export function AppShell({ startTt05, bridge, status, host, theme, onTheme, onSt
               )}
               {g.items.map((it) => {
                 const on = it.id === screen;
+                const hint = needs(it.id);
+                const label = hint ? it.name + " · " + hint : it.name;
                 const button = (
                   <button
                     key={it.id}
                     type="button"
                     aria-current={on ? "page" : undefined}
-                    aria-label={rail.wide ? undefined : it.name}
+                    aria-label={label}
                     onClick={() => setChosen(it.id)}
-                    className={`press flex min-h-10 cursor-pointer items-center rounded-[10px] text-callout hover:bg-on-rail-wash ${rail.wide ? "gap-3 px-3" : "w-11 justify-center"} ${on ? "bg-on-rail-wash font-semibold text-on-rail" : "text-on-rail-dim"}`}
+                    className={`press flex min-h-10 [@media(max-height:760px)]:min-h-9 cursor-pointer items-center rounded-[10px] text-callout ${hint ? "opacity-75 hover:opacity-100" : ""} hover:bg-on-rail-wash ${rail.wide ? "gap-3 px-3" : "w-11 justify-center"} ${on ? "bg-on-rail-wash font-semibold text-on-rail" : "text-on-rail-dim"}`}
                   >
                     <NavIcon name={it.icon} />
-                    {rail.wide ? <span className="flex-1 text-left whitespace-nowrap">{it.name}</span> : null}
+                    {rail.wide ? <span className="flex-1 py-1 text-left">{it.name}
+                      {hint && <span className="block text-caption leading-tight">{hint}</span>}
+                    </span> : null}
                   </button>
                 );
                 return rail.wide ? (
                   button
                 ) : (
-                  <Tooltip key={it.id} label={it.name} side="right">
+                  <Tooltip key={it.id} label={label} side="right">
                     {button}
                   </Tooltip>
                 );
@@ -391,7 +404,7 @@ export function AppShell({ startTt05, bridge, status, host, theme, onTheme, onSt
           ))}
         </nav>
         {/* Chân thanh điều hướng: nút Góp ý, và tên đầy đủ khi mở rộng (chữ HEAD và biểu tượng đã ở thanh tiêu đề). */}
-        <div className={`mt-auto flex flex-col pt-6 ${rail.wide ? "" : "items-center"}`}>
+        <div className={`mt-auto flex shrink-0 flex-col pt-3 ${rail.wide ? "" : "items-center"}`}>
           <HelpEntry bridge={bridge} wide={rail.wide} tier={tier.id} screen={screen} />
         </div>
         {rail.wide ? (
@@ -471,16 +484,16 @@ export function AppShell({ startTt05, bridge, status, host, theme, onTheme, onSt
             request={settingsRequest}
             onDataSettings={analysis.refresh}
           />
+        ) : screen === "reports" && !activeHiv ? (
+          <ReportsWithoutHiv bridge={bridge} have={have} onDataChanged={onDataChanged} go={setChosen} />
+        ) : missing && screen !== "reports" && screen !== "sources" ? (
+          <SourceGate bridge={bridge} tier={tier.id} have={have} screen={screen} onDataChanged={onDataChanged} />
         ) : screen === "tt05" ? (
-          <Tt05 key={tier.id} bridge={bridge} data={data} onDataChanged={onDataChanged} onSources={() => setChosen("sources")} />
+          <Tt05 tier={tier.id} key={tier.id} bridge={bridge} data={data} onDataChanged={onDataChanged} onSources={() => setChosen("sources")} />
         ) : screen === "sources" ? (
           <Sources bridge={bridge} tier={tier.id} data={data} onDataChanged={onDataChanged} />
-        ) : !activeId && (analytic || linkScreen) ? (
-          <div>Để mở màn này, hãy <Button kind="link" onClick={() => setChosen("sources")}>nạp tệp HIV INFO</Button>.</div>
         ) : screen === "hmed" ? (
-          hmedFiles === "" ? (
-            <NoHmed onSources={() => setChosen("sources")} />
-          ) : hmed.error && !hmed.result && !hmedLoading ? (
+          hmed.error && !hmed.result && !hmedLoading ? (
             <LoadFailed
               title="Không mở được dữ liệu HMED"
               message={hmed.error}
@@ -654,18 +667,6 @@ function linkSub(hmedFiles: number, a6Files: number | null): string {
   if (hmedFiles > 0) parts.push(`${hmedFiles} tệp HMED`);
   if (a6Files !== null && a6Files > 0) parts.push(`${a6Files} tệp Sổ A6`);
   return parts.join(" · ");
-}
-
-function NoHmed({ onSources }: { onSources: () => void }) {
-  return (
-    <div className="flex flex-col items-start gap-3 rounded-card bg-surface px-6 py-8 shadow-[inset_0_0_0_1px_var(--color-divider)]">
-      <span className="text-headline font-semibold">Chưa có tệp HMED</span>
-      <span className="text-body text-muted">Nạp một hoặc nhiều tệp xuất từ HMED ở mục Nguồn dữ liệu; các tệp được gộp và nối ca chuyển cơ sở.</span>
-      <button type="button" onClick={onSources} className="press cursor-pointer text-body font-semibold text-brand hover:text-accent">
-        Mở Nguồn dữ liệu ›
-      </button>
-    </div>
-  );
 }
 
 function NoLinkSource({ xa, onSources }: { xa: boolean; onSources: () => void }) {
