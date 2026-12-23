@@ -113,7 +113,8 @@ for (const [t, first, groups] of [[2, 3, ["hcv", "hcvTreated"]], [6, 3, ["bhyt10
   groups.forEach((g, i) => ["u15.t", "u15.m", "u15.f", "a15.t", "a15.m", "a15.f"].forEach((x, k) => (FIELDS[`${g}.${x}`] = [t, [first + (t === 2 ? 6 : 7) * i + k]])));
 ["opc", "mmt", "dispense", "vct", "prep"].forEach((x, k) => (FIELDS[`site.${x}`] = [4, [3 + k]]));
 ["local", "aid", "private", "social", "copay", "fee"].forEach((g, i) => ["prevent", "treat", "test", "me", "train"].forEach((x, k) => (FIELDS[`fund.${g}.${x}`] = [5, [3 + 5 * i + k]])));
-// Vị trí nhóm trong biểu nguy cơ cao: [số quản lý, số ước tính] theo cột tệp. Bản gộp ghi ngược số ước tính PNBD và MSM (QĐ-T62).
+// Vị trí nhóm trong biểu nguy cơ cao: [số quản lý, số ước tính] theo cột tệp. PNBD và MSM: cột ước tính của
+// năm 2025, vì bản gộp năm đó ghi ngược; các năm khác chưa xác nhận nên không dùng (QĐ-T62).
 const RISK = { NCMT: [3, 4], PNBD: [6, 10], MSM: [9, 7], TG: [12, 13] };
 for (const [g, [managed, estimate]] of Object.entries(RISK)) (FIELDS[`managed.${g}`] = [3, [managed]]), (FIELDS[`estimate.${g}`] = [3, [estimate]]);
 function annualBook(years, units, tweak = () => {}) {
@@ -372,6 +373,7 @@ for (const s of scenarios) {
     return years;
   });
   const annualOf = (y, province, field) => {
+    if (/^estimate\.(PNBD|MSM)$/.test(field) && y !== 2025) return null;
     const [t, cols] = FIELDS[field];
     const old = [...PARTS.get(province)].map(key);
     const cell = (r) => {

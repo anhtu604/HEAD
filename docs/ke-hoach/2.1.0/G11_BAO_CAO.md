@@ -2,7 +2,7 @@
 
 ## Sau khi gộp dev/head-2.1.0 tại `bb9ed2c`
 
-G11 đang chờ nghiệm thu. Màn Chọn tuyến không có thẻ báo cáo năm. Nạp báo cáo năm ở Nguồn dữ liệu rồi mở Thông tư 05, HEAD vẫn hiển thị tên và lý do của từng tệp trùng hoặc bị từ chối. Người dùng có thể đóng thông báo. Khóa phiên hoặc đổi tuyến sẽ xóa thông báo.
+G11 đã nghiệm thu ngày 23/12/2026 tại `21a7fc1`, trừ QĐ-T62. QĐ-T62 đã sửa theo kết quả nghiệm thu. Màn Chọn tuyến không có thẻ báo cáo năm. Nạp báo cáo năm ở Nguồn dữ liệu rồi mở Thông tư 05, HEAD vẫn hiển thị tên và lý do của từng tệp trùng hoặc bị từ chối. Người dùng có thể đóng thông báo. Khóa phiên hoặc đổi tuyến sẽ xóa thông báo.
 
 Đã chạy 279 kiểm thử giao diện, gồm 50 ca điều hướng và nguồn dữ liệu. Ca mới nạp ba tệp năm, kiểm tra cả hai thông báo sau khi chuyển màn và xác nhận chúng biến mất khi bấm Đóng.
 
@@ -15,7 +15,7 @@ Các số đo và ảnh ở phần dưới thuộc lần kiểm tra trước khi
 
 ## Chưa đạt, chưa thử được
 
-- Bản gộp HIV INFO ghi ngược số ước tính PNBD và MSM ở cả 34 tỉnh. Theo QĐ-T62, HEAD đổi lại theo biểu từng tỉnh và ghi chú ở mục Giảm hại. Nếu HIV INFO sửa lỗi này, phải bỏ phần đổi chỗ.
+- Bản gộp HIV INFO năm 2025 ghi ngược số ước tính PNBD và MSM, HEAD đã đổi lại (QĐ-T62). Các năm khác chưa xác nhận đúng cột: CS-03 của hai nhóm này để trống và ghi lý do. Danh sách năm nằm ở `estimateColumns` trong `tt05-annual.json`. Tệp báo cáo năm nạp bằng bản dựng trước phải nạp lại mới có số của hai nhóm này.
 - Đã thử bộ đọc với tiêu đề thật: đủ 6 biểu, đúng cột. Kiểm thử `AnnualReportFindsEveryColumnUnderTheExportedHeaders` giữ tiêu đề và ô gộp, không có số và tên tỉnh.
 - Chưa đọc tệp biểu mẫu mỗi tỉnh một sheet. Tệp này để trống năm báo cáo.
 - Chưa thử trên Windows và macOS bằng tay. CI chỉ dựng và chạy kiểm thử tự động ở hai hệ này. Đã mở ứng dụng thật trên Linux.
@@ -124,10 +124,10 @@ Giao diện bản dựng nối với cầu nối C# thật, chụp bằng Chromi
 
 Thêm: [So sánh 34 tỉnh](anh/G11_so_sanh_34_tinh.png) · [Bấm "Cần sửa"](anh/G11_can_sua_mo_dung_dong.png) · [Chủ đề ARV](anh/G11_chu_de_arv.png) · [Ứng dụng trên Linux](anh/G11_ung_dung_photino_linux.png)
 
-## Câu hỏi
+## Câu hỏi, chủ dự án đã trả lời
 
-1. Báo cáo năm trước 2025 chỉ có một dòng trùng tên cũ và mới (ví dụ tệp chỉ có Phú Thọ) thì không biết số thuộc địa giới nào. Đang không tính và ghi rõ lý do. Đề xuất giữ.
-2. Mốc 95 thứ hai là ngày 14 tháng cuối quý. Đề xuất giữ, để cùng mốc với Đối chiếu nguồn.
-3. Đã chốt (QĐ-T62): số ước tính PNBD và MSM lấy theo biểu từng tỉnh.
-4. Bảng 6 của bản gộp: cột Nam dưới 15 tuổi chép lại cột Tổng ở cả ba mức hưởng. Không ảnh hưởng số HEAD đang dùng, vì tổng lấy từ cột Tổng của hai nhóm tuổi. Đề xuất không hiển thị cột Nam này.
-5. Có đọc tệp biểu mẫu mỗi tỉnh một sheet không? Đề xuất chưa làm, vì cùng số với bản gộp và tệp không ghi năm.
+1. Tệp trước 2025 chỉ có một dòng trùng tên cũ và mới (ví dụ chỉ có Phú Thọ): không tính và ghi lý do.
+2. Mốc 95 thứ hai: ngày 14 tháng cuối quý.
+3. Số ước tính PNBD và MSM: chỉ đổi chỗ cho năm 2025. Năm khác chưa xác nhận thì không lấy số (QĐ-T62).
+4. Bảng 6 của bản gộp, cột Nam dưới 15 tuổi chép lại cột Tổng: không hiển thị. Hiện không màn hình nào dùng cột này.
+5. Tệp biểu mẫu mỗi tỉnh một sheet: chưa làm.

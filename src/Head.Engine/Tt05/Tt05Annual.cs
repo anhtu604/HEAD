@@ -6,8 +6,8 @@ using Head.Engine.Text;
 
 namespace Head.Engine.Tt05;
 
-/// <summary>Một cột của báo cáo năm: khóa, tên và từ khóa (bỏ dấu, bỏ khoảng trắng) phải có hoặc không được có trong tiêu đề. <paramref name="Note"/>: ghi chú luôn đi kèm số của cột.</summary>
-public sealed record Tt05AnnualColumn(string Key, string Label, IReadOnlyList<string> All, IReadOnlyList<string> None, IReadOnlyList<string> Leaf, string? Note = null)
+/// <summary>Một cột của báo cáo năm: khóa, tên và từ khóa (bỏ dấu, bỏ khoảng trắng) phải có hoặc không được có trong tiêu đề.</summary>
+public sealed record Tt05AnnualColumn(string Key, string Label, IReadOnlyList<string> All, IReadOnlyList<string> None, IReadOnlyList<string> Leaf)
 {
     internal bool Matches(string path)
     {
@@ -52,6 +52,47 @@ public readonly record struct Tt05Figure(double? Value, string? Reason = null, s
     public static implicit operator Tt05Figure(double? value) => new(value);
 }
 
+/// <summary>Cách đọc hai cột "Số ước tính" của PNBD và MSM trong bản gộp HIV INFO.</summary>
+public enum Tt05EstimateReading { Unconfirmed, Header, Swapped }
+
+/// <summary>
+/// Cách đọc hai cột ước tính PNBD và MSM theo năm (QĐ-T62), lấy từ <c>tt05-annual.json</c>. Tệp được lưu theo đúng tiêu đề
+/// (<c>column.PNBD</c>, <c>column.MSM</c>); việc đổi chỗ chỉ làm khi tra số, nên đổi danh sách năm không phải nạp lại tệp.
+/// </summary>
+public sealed record Tt05EstimateColumns(IReadOnlyDictionary<int, Tt05EstimateReading> Years, Tt05EstimateReading Other, string Swapped, string Unconfirmed)
+{
+    internal static readonly string[] Keys = ["column.PNBD", "column.MSM"];
+
+    private static readonly Lazy<Tt05EstimateColumns> Embedded = new(Load);
+
+    public static Tt05EstimateColumns Default => Embedded.Value;
+
+    public Tt05EstimateReading Of(int year) => Years.TryGetValue(year, out var reading) ? reading : Other;
+
+    public string SwappedNote(int year) => string.Format(CultureInfo.InvariantCulture, Swapped, year);
+
+    public string UnconfirmedReason(int year) => string.Format(CultureInfo.InvariantCulture, Unconfirmed, year);
+
+    /// <summary>Cột mang tiêu đề của nhóm kia; null với số không thuộc hai cột này.</summary>
+    internal static string? Partner(string key) => key switch { "estimate.PNBD" => "column.MSM", "estimate.MSM" => "column.PNBD", _ => null };
+
+    private static Tt05EstimateColumns Load()
+    {
+        using var stream = Tt05Catalog.Resource("tt05-annual.json");
+        using var doc = JsonDocument.Parse(stream);
+        var e = doc.RootElement.GetProperty("estimateColumns");
+        static Tt05EstimateReading Read(JsonElement x) => x.GetString() switch
+        {
+            "swapped" => Tt05EstimateReading.Swapped,
+            "header" => Tt05EstimateReading.Header,
+            "unconfirmed" => Tt05EstimateReading.Unconfirmed,
+            var other => throw new InvalidDataException($"tt05-annual.json: cách đọc '{other}' không hợp lệ."),
+        };
+        return new(e.GetProperty("years").EnumerateObject().ToDictionary(p => int.Parse(p.Name, CultureInfo.InvariantCulture), p => Read(p.Value)),
+            Read(e.GetProperty("otherYears")), e.GetProperty("swapped").GetString()!, e.GetProperty("unconfirmed").GetString()!);
+    }
+}
+
 /// <summary>
 /// Số của các báo cáo năm, tra theo tỉnh hiện nay như <see cref="Tt05Series"/>: có dòng tỉnh theo địa giới mới thì dùng dòng này; tệp
 /// theo địa giới cũ thì cộng đủ các tỉnh cũ. Một tỉnh cũ thiếu số thì không cộng. Tệp nạp sau được dùng trước. Số quản lý
@@ -59,12 +100,14 @@ public readonly record struct Tt05Figure(double? Value, string? Reason = null, s
 /// </summary>
 public sealed class Tt05AnnualSeries
 {
+    private readonly Tt05EstimateColumns columns;
     private sealed record Slice(Tt05Index.Geography Area, Dictionary<string, Tt05AnnualRow?> Rows);
 
     private readonly List<Dictionary<(int Year, int Table), Slice>> newest;
 
-    public Tt05AnnualSeries(IReadOnlyList<(long Id, Tt05AnnualReport Report)> files)
+    public Tt05AnnualSeries(IReadOnlyList<(long Id, Tt05AnnualReport Report)> files, Tt05EstimateColumns? columns = null)
     {
+        this.columns = columns ?? Tt05EstimateColumns.Default;
         newest = files.OrderByDescending(f => f.Id).Select(f => Index(f.Report)).ToList();
         Years = files.SelectMany(f => f.Report.Years()).Distinct().Order().ToList();
     }
@@ -91,11 +134,38 @@ public sealed class Tt05AnnualSeries
     /// <summary>Số của một tỉnh hiện nay; không có thì kèm lý do.</summary>
     public Tt05Figure Value(int year, string province, string key)
     {
+        if (Tt05EstimateColumns.Partner(key) is not { } partner) return Find(year, province, key, null);
+        var own = "column." + key["estimate.".Length..];
+        if (Unlabelled(year, province)) return new(null, $"Nạp lại tệp báo cáo năm {year}: tệp được đọc bằng bản HEAD cũ");
+        return columns.Of(year) switch
+        {
+            Tt05EstimateReading.Swapped => Find(year, province, partner, columns.SwappedNote(year)),
+            Tt05EstimateReading.Header => Find(year, province, own, null),
+            _ => HasUnconfirmed(year, province) ? new(null, columns.UnconfirmedReason(year)) : Find(year, province, own, null),
+        };
+    }
+
+    /// <summary>Tệp có số ở một trong hai cột ước tính PNBD, MSM của năm chưa xác nhận đúng cột (QĐ-T62).</summary>
+    public bool HasUnconfirmed(int year, string province) => columns.Of(year) == Tt05EstimateReading.Unconfirmed &&
+        RiskRows(year, province).Any(r => Tt05EstimateColumns.Keys.Any(k => r.Values.GetValueOrDefault(k) > 0));
+
+    /// <summary>Tệp nạp trước khi HEAD lưu cột theo tiêu đề: không biết số nằm ở cột nào.</summary>
+    private bool Unlabelled(int year, string province) =>
+        RiskRows(year, province).Any(r => r.Values.ContainsKey("estimate.PNBD") || r.Values.ContainsKey("estimate.MSM"));
+
+    private IEnumerable<Tt05AnnualRow> RiskRows(int year, string province)
+    {
+        var names = Tt05Index.Components(province).Append(Tt05Index.Province(province)).Distinct(StringComparer.Ordinal).ToList();
+        return newest.Select(f => f.GetValueOrDefault((year, Tt05AnnualParser.TableOf("column.MSM")))).OfType<Slice>()
+            .SelectMany(s => names.Select(n => s.Rows.GetValueOrDefault(n))).OfType<Tt05AnnualRow>();
+    }
+
+    private Tt05Figure Find(int year, string province, string key, string? remark)
+    {
         var table = Tt05AnnualParser.TableOf(key);
-        var estimate = key.StartsWith("estimate.", StringComparison.Ordinal);
+        var estimate = key.StartsWith("estimate.", StringComparison.Ordinal) || key.StartsWith("column.", StringComparison.Ordinal);
         var what = estimate ? "số ước tính" : "số";
         var none = $"Chưa có {what} năm {year}";
-        var remark = Tt05AnnualParser.NoteOf(key);
 
         // Thông tư 05, Phụ lục 5, Bảng 3: ghi 0 khi không làm ước tính.
         double? Read(Tt05AnnualRow? row) => row is not null && row.Values.TryGetValue(key, out var v) && !(estimate && v <= 0) ? v : null;
@@ -178,11 +248,6 @@ public static partial class Tt05AnnualParser
         .SelectMany(t => t.Columns.Select(c => c.Key).Concat(t.Totals.Select(x => x.Key)).Select(k => (k, t.Number))).ToDictionary(x => x.k, x => x.Number));
 
     internal static int TableOf(string key) => TableByKey.Value[key];
-
-    private static readonly Lazy<Dictionary<string, string>> Notes = new(() => Tables
-        .SelectMany(t => t.Columns).Where(c => c.Note is not null).ToDictionary(c => c.Key, c => c.Note!));
-
-    internal static string? NoteOf(string key) => Notes.Value.GetValueOrDefault(key);
 
     private static string[] Paths(RawSheet raw)
     {
@@ -292,8 +357,7 @@ public static partial class Tt05AnnualParser
         return doc.RootElement.GetProperty("tables").EnumerateArray().Select(t => new Tt05AnnualTable(
             t.GetProperty("number").GetInt32(), t.GetProperty("name").GetString()!, Strings(t, "title"),
             t.GetProperty("columns").EnumerateArray().Select(c => new Tt05AnnualColumn(
-                c.GetProperty("key").GetString()!, c.GetProperty("label").GetString()!, Strings(c, "all"), Strings(c, "none"), Strings(c, "leaf"),
-                c.TryGetProperty("note", out var note) ? note.GetString() : null)).ToList(),
+                c.GetProperty("key").GetString()!, c.GetProperty("label").GetString()!, Strings(c, "all"), Strings(c, "none"), Strings(c, "leaf"))).ToList(),
             t.TryGetProperty("totals", out var totals) ? totals.EnumerateArray().Select(x => new Tt05AnnualTotal(
                 x.GetProperty("key").GetString()!, x.GetProperty("label").GetString()!, Strings(x, "of"),
                 x.TryGetProperty("side", out var side) ? side.GetString()! : "")).ToList() : [])).ToList();

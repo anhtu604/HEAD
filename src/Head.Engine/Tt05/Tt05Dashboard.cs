@@ -325,10 +325,14 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
                     Tt05IndicatorSet.Default["CS-03"].Variants.Select(v => new Tt05TableRow(v.Label, [Figure("CS-03:" + v.Id)], [Flag("CS-03:" + v.Id)])).ToList()));
             }
 
-            // Số ước tính HEAD đọc khác tiêu đề của tệp thì phải nói ngay trên màn hình.
-            if (Tt05AnnualParser.NoteOf("estimate.MSM") is { } swapped && tables.Any(t => t.Id == "harm.coverageTable") &&
-                Tt05IndicatorSet.Default["CS-03"].Variants.Any(v => Of("CS-03:" + v.Id).Notes.Any(n => n.Contains(swapped, StringComparison.Ordinal))))
-                notices.Add(swapped + ".");
+            // Số ước tính HEAD đọc khác tiêu đề của tệp, hoặc chưa đọc được vì chưa xác nhận cột, thì phải nói ngay trên màn hình.
+            if (tables.Any(t => t.Id == "harm.coverageTable"))
+            {
+                var used = Tt05IndicatorSet.Default["CS-03"].Variants.Select(v => Of("CS-03:" + v.Id)).ToList();
+                var columns = Tt05EstimateColumns.Default;
+                if (used.Any(r => r.Notes.Any(n => n.Contains(columns.SwappedNote(span.Year), StringComparison.Ordinal)))) notices.Add(columns.SwappedNote(span.Year) + ".");
+                if (used.Any(r => r.OutsideReasons.Values.Contains(columns.UnconfirmedReason(span.Year)))) notices.Add(columns.UnconfirmedReason(span.Year) + ".");
+            }
 
             return new("harm", "Giảm hại", charts, tables, notices,
                 $"Đến hết {Tt05Text.Period(span.End)}, có {Say("1.21", "người nhận bơm kim tiêm")}, {Say("1.22", "người nhận bao cao su")}, {Say("1.23", "người nhận chất bôi trơn")}.");

@@ -228,21 +228,63 @@ public sealed class Tt05IndicatorTests(ITestOutputHelper output)
         Assert.Equal(Enumerable.Range(3, 12), Read(2));
         var risk = report.Sheets.Single(s => s.Number == 3).Blocks.Single().Rows.Single().Values;
 
-        // Bản gộp ghi ngược số ước tính: số của PNBD nằm ở cột 10 (tiêu đề MSM), số của MSM ở cột 7 (QĐ-T62). Số quản lý đúng tiêu đề.
-        Assert.Equal((104, 110, 107, 113), (risk["estimate.NCMT"], risk["estimate.PNBD"], risk["estimate.MSM"], risk["estimate.TG"]));
+        // Hai cột ước tính PNBD (7), MSM (10) lưu đúng theo tiêu đề; đổi chỗ khi tra số của năm 2025 (QĐ-T62).
+        Assert.Equal((104, 107, 110, 113), (risk["estimate.NCMT"], risk["column.PNBD"], risk["column.MSM"], risk["estimate.TG"]));
         Assert.Equal((103, 106, 109, 112), (risk["managed.NCMT"], risk["managed.PNBD"], risk["managed.MSM"], risk["managed.TG"]));
-        Assert.Equal(Enumerable.Range(3, 5), Read(4));
-        Assert.Equal(Enumerable.Range(3, 30), Read(5));
-        Assert.Equal([3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 22], Read(6));
-
         var annual = new Tt05AnnualSeries([(1, report)]);
-        Assert.Contains("đổi lại", annual.Estimate(2025, "Hà Tĩnh", "PNBD").Note, StringComparison.Ordinal);
+        Assert.Equal((104, 110, 107, 113), (Estimate(annual, 2025, "NCMT"), Estimate(annual, 2025, "PNBD"), Estimate(annual, 2025, "MSM"), Estimate(annual, 2025, "TG")));
+        Assert.Contains("năm 2025", annual.Estimate(2025, "Hà Tĩnh", "PNBD").Note, StringComparison.Ordinal);
         Assert.Contains("đổi lại", annual.Estimate(2025, "Hà Tĩnh", "MSM").Note, StringComparison.Ordinal);
         Assert.Null(annual.Estimate(2025, "Hà Tĩnh", "NCMT").Note);
         Assert.Null(annual.Value(2025, "Hà Tĩnh", "managed.MSM").Note);
 
+        // Cách đọc lấy từ danh sách năm: "theo tiêu đề" thì không đổi chỗ và không ghi chú.
+        var header = new Tt05AnnualSeries([(1, report)], Tt05EstimateColumns.Default with { Years = new Dictionary<int, Tt05EstimateReading> { [2025] = Tt05EstimateReading.Header } });
+        Assert.Equal((107, 110), (Estimate(header, 2025, "PNBD"), Estimate(header, 2025, "MSM")));
+        Assert.Null(header.Estimate(2025, "Hà Tĩnh", "PNBD").Note);
+
+        // Tệp nạp bằng bản cũ không lưu cột theo tiêu đề: không đoán, yêu cầu nạp lại.
+        var old = new Tt05AnnualReport(report.Sheets.Select(s => s with
+        {
+            Blocks = s.Blocks.Select(b => b with { Rows = b.Rows.Select(r => r with { Values = r.Values.ToDictionary(v => v.Key.Replace("column.", "estimate.", StringComparison.Ordinal), v => v.Value) }).ToList() }).ToList(),
+        }).ToList());
+        var stale = new Tt05AnnualSeries([(1, old)]);
+        Assert.StartsWith("Nạp lại tệp báo cáo năm 2025", stale.Estimate(2025, "Hà Tĩnh", "MSM").Reason, StringComparison.Ordinal);
+        Assert.Equal(104, Estimate(stale, 2025, "NCMT"));
+
         // Cột Tổng ghi sẵn được tìm thấy ở cả sáu chỗ: số giả (thứ tự cột) khác tổng tự cộng.
         Assert.Equal(["C8", "I8", "O8", "I8", "P8", "W8"], report.Sheets.SelectMany(s => s.Differences).Select(d => d.Cell));
+    }
+
+    private static double? Estimate(Tt05AnnualSeries annual, int year, string group) => annual.Estimate(year, "Hà Tĩnh", group).Value;
+
+    /// <summary>Chỉ năm 2025 được đổi chỗ. Năm 2024 tệp có số nhưng chưa xác nhận cột: để trống, nêu lý do; NCMT và TG vẫn tính.</summary>
+    [Fact]
+    public void EstimatesOfUnconfirmedYearsAreLeftBlank()
+    {
+        const string Reason = "Chưa xác nhận cột số ước tính của phụ nữ bán dâm và nam quan hệ tình dục đồng giới năm 2024";
+        var (tt05, annual) = Load("nam-tinh-cu");
+        Tt05Result Coverage(int year, string variant, params string[] names) =>
+            tt05.Indicator("CS-03", Tt05Span.FromStart(year, 4), names.Select(Province).ToList(), variant);
+        foreach (var name in new[] { "Cao Bằng", "Phú Thọ" })
+        {
+            foreach (var variant in new[] { "PNBD.BCS", "MSM.BCS" })
+            {
+                var blank = Coverage(2024, variant, name);
+                Assert.Equal((null, Reason), (blank.Value, blank.Reason));
+            }
+
+            Assert.True(annual.HasUnconfirmed(2024, name));
+            Assert.NotNull(Coverage(2024, "NCMT.BKT", name).Value);
+            Assert.NotNull(annual.Estimate(2024, name, "TG").Value);
+        }
+
+        Assert.Equal(Reason, Coverage(2024, "MSM.BCS", "Cao Bằng", "Phú Thọ").Reason);
+        Assert.False(annual.HasUnconfirmed(2025, "Phú Thọ"));
+        Assert.NotNull(annual.Estimate(2025, "Phú Thọ", "MSM").Value);
+
+        // Không có tệp của năm đó thì là chưa có số, không phải chưa xác nhận.
+        Assert.Equal("Chưa có số ước tính năm 2026", annual.Estimate(2026, "Cao Bằng", "MSM").Reason);
     }
 
     [Fact]

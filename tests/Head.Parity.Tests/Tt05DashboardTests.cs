@@ -238,9 +238,11 @@ public sealed class Tt05DashboardTests(ITestOutputHelper output)
     public void SwappedEstimatesAreStatedOnScreen()
     {
         var (board, units) = Board("toan-quoc");
-        IReadOnlyList<string> Notices(string period) => board.View(Tt05Span.Parse(2025, period)!.Value, new("Toàn quốc", units)).Topics.Single(t => t.Id == "harm").Notices;
+        IReadOnlyList<string> Notices(string period, int year = 2025) => board.View(Tt05Span.Parse(year, period)!.Value, new("Toàn quốc", units)).Topics.Single(t => t.Id == "harm").Notices;
         Assert.Contains(Notices("12"), n => n.Contains("đã đổi lại theo biểu của từng tỉnh", StringComparison.Ordinal));
         Assert.DoesNotContain(Notices("1"), n => n.Contains("đổi lại", StringComparison.Ordinal));
+        Assert.Contains("Chưa xác nhận cột số ước tính của phụ nữ bán dâm và nam quan hệ tình dục đồng giới năm 2026.", Notices("12", 2026));
+        Assert.DoesNotContain(Notices("12", 2026), n => n.Contains("đổi lại", StringComparison.Ordinal));
     }
 }
 
