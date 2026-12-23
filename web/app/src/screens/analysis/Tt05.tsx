@@ -1,3 +1,6 @@
+import { SourceGate } from "../../shell/SourceGate";
+import { available, missingLabel } from "../../work/sourceAccess";
+import type { TierId } from "../../work/work";
 import { useEffect, useState } from "react";
 import type { Bridge } from "../../bridge";
 import { Button, Card } from "../../ui/controls";
@@ -12,9 +15,9 @@ import { ExportStatus, useExport } from "./ExportCard";
 const field = "min-w-0 rounded-ctl border border-edge bg-surface px-3 py-2 text-body text-ink";
 const tone = { fix: "bg-alarm-wash text-alarm", review: "bg-warn-wash text-warn", info: "bg-surface-2 text-brand" };
 const pageSize = 100;
-type Props = { bridge: Bridge; data: DataList; onDataChanged: () => void; onSources: () => void };
+type Props = { tier?: TierId; bridge: Bridge; data: DataList; onDataChanged: () => void; onSources: () => void };
 
-export function Tt05({ bridge, data, onDataChanged, onSources }: Props) {
+export function Tt05({ tier = "TINH", bridge, data, onDataChanged, onSources }: Props) {
   const [rules, setRules] = useState<Guide>(new Map());
   const [ruleError, setRuleError] = useState("");
   useEffect(() => {
@@ -26,6 +29,8 @@ export function Tt05({ bridge, data, onDataChanged, onSources }: Props) {
   }, [bridge]);
   const [tab, setTab] = useState("check");
   const guide = tab === "guide";
+  const have = available(data, tier);
+  const needCompare = missingLabel("compare", tier, have);
   const [target, setTarget] = useState("");
   const [saving, setSaving] = useState(false);
   const update = async (change: Change) => {
@@ -53,7 +58,7 @@ export function Tt05({ bridge, data, onDataChanged, onSources }: Props) {
   return <div className="flex flex-col gap-4 text-body">
     <div className="flex flex-wrap items-center gap-2">
       <Button kind={tab === "check" ? "compact" : "secondary"} aria-pressed={tab === "check"} onClick={() => setTab("check")}>Kiểm tra số liệu</Button>
-      <Button kind={tab === "sources" ? "compact" : "secondary"} aria-pressed={tab === "sources"} onClick={() => setTab("sources")}>Đối chiếu nguồn</Button>
+      <Button kind={tab === "sources" ? "compact" : "secondary"} aria-pressed={tab === "sources"} onClick={() => setTab("sources")}>Đối chiếu nguồn{needCompare && " · " + needCompare}</Button>
       <Button kind={guide ? "compact" : "secondary"} aria-pressed={guide} onClick={() => open("")}><NavIcon name="book" size={16} />Giải thích quy tắc</Button>
       <span className="ml-auto text-footnote text-muted">Bộ quy tắc 0.2 · Bản thử</span>
     </div>
@@ -85,7 +90,8 @@ export function Tt05({ bridge, data, onDataChanged, onSources }: Props) {
           </div>}
           <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
         </Card>
-        {id && tab === "sources" && <SourcePanel actions={actions} key={JSON.stringify([id,data.datasets.filter(d => d.active).map(d => d.id)])} id={id} bridge={bridge} onSources={onSources} />}
+        {id && tab === "sources" && needCompare && <SourceGate bridge={bridge} have={have} screen="compare" tier={tier} onDataChanged={onDataChanged} />}
+        {id && tab === "sources" && !needCompare && <SourcePanel actions={actions} key={JSON.stringify([id,data.datasets.filter(d => d.active).map(d => d.id)])} id={id} bridge={bridge} onSources={onSources} />}
         {id && tab === "check" && <Results actions={actions} key={JSON.stringify([id, compareId, files.map(f => f.id)])} bridge={bridge} request={{ id, compareId }} importing={imp.busy} />}
       </div>
     </div>

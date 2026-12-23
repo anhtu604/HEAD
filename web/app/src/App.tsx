@@ -1,6 +1,7 @@
+import { draftComplete, draftFrom } from "./work/work";
 // Gốc giao diện HEAD 2.0: nối với C#, rồi chọn màn theo trạng thái phiên (thiết kế mục 4.2, 11, 12).
 //   chưa có tài khoản → Khởi tạo; đã khóa → Mở khóa; mở bằng mã khôi phục → Đặt mật khẩu mới;
-//   đã mở mà chưa chọn tuyến hoặc chưa có tệp HIV INFO → Chọn tuyến; đủ cả hai → Khung chính.
+//   đã mở và chọn đủ địa bàn → Khung chính, nếu chưa thì Chọn tuyến.
 // Khi C# được mở với --report (CI), chạy màn tự kiểm tra P0 thay cho giao diện sản phẩm.
 import { useEffect, useState, type ReactNode } from "react";
 import { TierPicker } from "./screens/tier/TierPicker";
@@ -89,19 +90,15 @@ type WorkspaceProps = {
   frame: WindowFrame;
 };
 
-/** Phiên đã mở: vào thẳng phân tích khi đã có tuyến và tệp HIV INFO (concept đã duyệt), không thì màn Chọn tuyến. */
-function Workspace(props: WorkspaceProps) {
+/** Phiên đã mở: chỉ cần tuyến và địa bàn hợp lệ (G10a). */
+export function Workspace(props: WorkspaceProps) {
   const { bridge, status } = props;
   const ws = useWorkspace(bridge);
   const [view, setView] = useState<"picker" | "shell" | null>(null);
-  const [startTt05, setStartTt05] = useState(false);
-  const hasReports = ws.data?.datasets.some(d => d.active && d.kind === "tt05");
-  const ready = ws.tier !== null && (ws.active !== null || (ws.tier.id !== "XA" && (startTt05 || !!hasReports)));
-
+  const ready = !!ws.tier && draftComplete(draftFrom(ws.tier));
   useEffect(() => {
     if (!ws.loaded) return;
-    // Lần đầu: chọn màn theo dữ liệu. Sau đó chỉ tự về Chọn tuyến khi mất điều kiện (gỡ tệp HIV INFO).
-    setView((v) => (v === null ? (ready ? "shell" : "picker") : v === "shell" && !ready ? "picker" : v));
+    setView(v => !ready ? "picker" : v ?? "shell");
   }, [ws.loaded, ready]);
 
   if (ws.error && !ws.loaded) {
@@ -116,7 +113,7 @@ function Workspace(props: WorkspaceProps) {
   }
   if (view === null || !ws.data) return <FrameOverlay frame={props.frame} />;
 
-  if (view === "picker" || !ws.tier) {
+  if (view === "picker" || !ws.tier || !ready) {
     return (
       <>
       <FrameOverlay frame={props.frame} />
@@ -125,10 +122,9 @@ function Workspace(props: WorkspaceProps) {
         status={status}
         host={props.host}
         tier={ws.tier}
-        active={ws.active}
-        onDataChanged={() => void ws.refresh()}
-        onEnter={(t, tt05) => {
-          setStartTt05(tt05);
+        data={ws.data}
+        onDataChanged={ws.refreshData}
+        onEnter={(t) => {
           ws.setTier(t);
           setView("shell");
         }}
@@ -142,7 +138,6 @@ function Workspace(props: WorkspaceProps) {
     <AppShell
       {...props}
       tier={ws.tier}
-      startTt05={startTt05 || !ws.active}
       data={ws.data}
       onDataChanged={() => void ws.refresh()}
       onChangeTier={() => setView("picker")}

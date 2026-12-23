@@ -1,10 +1,11 @@
-// Chọn tuyến và địa bàn (concept 3, đã duyệt): thẻ 4 tuyến, địa bàn theo tuyến, tệp HIV INFO đang dùng, nút Vào phân tích.
-// Mở lần đầu sau khi tạo tài khoản, khi chưa có tệp HIV INFO, hoặc khi người dùng đổi tuyến.
+// G10a. Lưu tuyến trước khi nạp nguồn có giới hạn tuyến, để backend luôn kiểm tra quyền.
+import { SourceButton } from "../../work/SourceButton";
+import { available, descriptions } from "../../work/sourceAccess";
 import { HelpEntry } from "../../help/HelpEntry";
 import { displayVersion, FULL_NAME } from "../../ui/brand";
 import { VietnamMap } from "../../ui/VietnamMap";
 import { VN_PROVINCES } from "../../ui/vietnamMapData";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { BridgeRequestError, type Bridge } from "../../bridge";
 import type { HostInfo } from "../../host";
 import { initials, type SessionStatus } from "../../session/session";
@@ -12,8 +13,7 @@ import { Avatar, Button } from "../../ui/controls";
 import { NavIcon } from "../../ui/icons";
 import { Logo } from "../../ui/Logo";
 import { Picker } from "../../ui/Picker";
-import { ImportFeedback } from "../../work/ImportFeedback";
-import { useImport } from "../../work/useWork";
+
 import {
   datasetLine,
   draftComplete,
@@ -22,7 +22,7 @@ import {
   TIER_CARDS,
   type Catalog,
   type Commune,
-  type Dataset,
+  sourcesFor, type DatasetKind, type DataList,
   type Draft,
   type TierId,
   type TierSelection,
@@ -33,22 +33,23 @@ type Props = {
   status: SessionStatus;
   host?: HostInfo | null;
   tier: TierSelection | null;
-  active: Dataset | null;
+  data: DataList;
   onDataChanged: () => void;
-  onEnter: (tier: TierSelection, tt05: boolean) => void;
+  onEnter: (tier: TierSelection) => void;
   /** Có khi mở từ khung chính để đổi tuyến: quay lại mà không lưu. */
   onCancel?: (() => void) | undefined;
 };
 
 const BARS = [8, 13, 18, 22];
 
-export function TierPicker({ bridge, status, host, tier, active, onDataChanged, onEnter, onCancel }: Props) {
+export function TierPicker({ bridge, status, host, tier, data, onDataChanged, onEnter, onCancel }: Props) {
   const [draft, setDraft] = useState<Draft>(() => draftFrom(tier));
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [communes, setCommunes] = useState<{ province: string; list: Commune[] } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const imp = useImport(bridge, "hivinfo", onDataChanged);
+  const [loading, setLoading] = useState(false);
+  const busy = loading || saving;
 
   useEffect(() => {
     bridge
@@ -82,20 +83,26 @@ export function TierPicker({ bridge, status, host, tier, active, onDataChanged, 
     institute: catalog?.institutes.find((i) => i.id === draft.institute)?.name,
   };
 
-  const enter = useCallback(async (tt05 = false) => {
-    setSaving(true);
+  const save = async (choice: Draft) => {
     setError(null);
-    try {
-      const saved = await bridge.call<TierSelection>("tier.set", {
-        id: draft.id,
-        area: { provinceCode: draft.provinceCode, communeCode: draft.communeCode, institute: draft.institute },
-      });
-      onEnter(saved, tt05);
-    } catch (e) {
+    const { id, ...area } = choice;
+    try { return await bridge.call<TierSelection>("tier.set", { id, area }); }
+    catch (e) {
       setError(e instanceof BridgeRequestError ? e.message : "Không lưu được tuyến.");
-      setSaving(false);
+      return null;
     }
-  }, [bridge, draft, onEnter]);
+  };
+  const prepare = async (kind: DatasetKind) =>
+    (kind !== "a6" && kind !== "tt05") || !!(await save(draft));
+  const enter = async (cancel = false) => {
+    setSaving(true);
+    const saved = await save(cancel ? draftFrom(tier) : draft);
+    if (saved) {
+      if (cancel) onCancel?.();
+      else onEnter(saved);
+    }
+    setSaving(false);
+  };
 
   const complete = draftComplete(draft);
   const mapHighlight =
@@ -104,7 +111,8 @@ export function TierPicker({ bridge, status, host, tier, active, onDataChanged, 
       : (draft.id === "XA" || draft.id === "TINH") && draft.provinceCode
         ? [draft.provinceCode]
         : [];
-  const blocker = !complete ? "Chọn đủ địa bàn để vào phân tích" : !active ? "Chọn tệp HIV INFO để vào phân tích" : null;
+  const blocker = !complete ? "Chọn đủ địa bàn để vào phân tích" : null;
+  const have = available(data, draft.id);
 
   return (
     <div className="flex min-h-screen flex-wrap bg-canvas">
@@ -149,7 +157,7 @@ export function TierPicker({ bridge, status, host, tier, active, onDataChanged, 
           </span>
         </div>
 
-        <section className="flex flex-col gap-4">
+        <section inert={busy} className="flex flex-col gap-4">
           <h1 className="text-title1 font-semibold">Tuyến công tác</h1>
           <div role="radiogroup" aria-label="Tuyến công tác" className="grid max-w-[1000px] grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3.5">
             {TIER_CARDS.map((t) => {
@@ -181,7 +189,7 @@ export function TierPicker({ bridge, status, host, tier, active, onDataChanged, 
           </div>
         </section>
 
-        <section className="flex flex-col gap-4">
+        <section inert={busy} className="flex flex-col gap-4">
           <h2 className="text-title2 font-semibold">Địa bàn</h2>
           <div className="grid max-w-[760px] grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-3.5">
             {draft.id === "XA" || draft.id === "TINH" ? (
@@ -224,41 +232,29 @@ export function TierPicker({ bridge, status, host, tier, active, onDataChanged, 
           </div>
         </section>
 
-        <section className="flex max-w-[760px] flex-col gap-4">
-          <h2 className="text-title2 font-semibold">Dữ liệu HIV INFO</h2>
-          <div className="flex flex-wrap items-center gap-[18px] rounded-[16px] bg-surface px-[18px] py-4 shadow-[inset_0_0_0_1px_var(--color-edge)]">
-            <span className="grid size-11 flex-none place-items-center rounded-[12px] bg-surface-2 text-brand" aria-hidden>
-              <NavIcon name="file" size={22} />
-            </span>
-            <span className="flex min-w-0 flex-[1_1_300px] flex-col gap-0.5">
-              {imp.busy ? (
-                <>
-                  <span className="text-headline font-semibold">Đang đọc tệp</span>
-                  <span className="text-footnote text-muted">Chọn tệp trong hộp thoại; HEAD kiểm tra cột và gộp trùng trước khi lưu</span>
-                </>
-              ) : active ? (
-                <>
-                  <span className="truncate text-headline font-semibold">{active.fileName}</span>
-                  <span className="text-footnote text-muted">{datasetLine(active)}</span>
-                </>
-              ) : (
-                <>
-                  <span className="text-headline font-semibold">Chưa có tệp</span>
-                  <span className="text-footnote text-muted">Tệp .xlsx hoặc .csv xuất từ HIV INFO; dữ liệu được mã hóa và lưu trên máy này</span>
-                </>
-              )}
-            </span>
-            {active && !imp.busy ? (
-              <span className="flex items-center gap-2 text-footnote font-semibold text-ok">
-                <span className="size-2 rounded-pill bg-ok" aria-hidden />
-                Đủ cột bắt buộc
-              </span>
-            ) : null}
-            <Button kind="secondary" className="min-h-11 px-[18px]" busy={imp.busy} onClick={() => void imp.run()}>
-              {active ? "Chọn tệp khác" : "Chọn tệp"}
-            </Button>
+        <section className="flex max-w-[1000px] flex-col gap-3">
+          <h2 className="text-title2 font-semibold">Bạn đang có dữ liệu nào?</h2>
+          <p className="text-footnote text-muted">Có thể nạp nhiều nguồn hoặc vào HEAD trước. Nạp {draft.id === "XA" ? "Sổ A6" : "Thông tư 05"} sẽ lưu tuyến đang chọn.</p>
+          <div className="grid grid-cols-3 gap-3">
+            {sourcesFor(draft.id).map(({ kind, name }) => {
+              const files = data.datasets.filter(d => d.active && d.kind === kind);
+              const restricted = kind === "tt05" || kind === "a6";
+              return <div key={kind} className="flex min-w-0 flex-col gap-2 rounded-[16px] border border-edge bg-surface p-4">
+                <h3 className="text-headline font-semibold text-brand">{kind === "a6" ? "Sổ A6" : name}</h3>
+                <p className="text-footnote text-muted">{descriptions[kind === "hivinfo" ? "epi" : kind]}</p>
+                {!!files.length && <div className="max-h-36 overflow-y-auto text-footnote">
+                  {files.map(file => <div className="border-t border-divider py-1" key={file.id}>
+                    <b className="break-all">{file.fileName}</b>
+                    <p className="text-muted">{datasetLine(file)}</p>
+                  </div>)}
+                </div>}
+                <div className="mt-auto flex flex-col items-start gap-2 [&>button]:order-last">
+                  <SourceButton bridge={bridge} kind={kind} onDataChanged={onDataChanged} prepare={prepare} onBusy={setLoading}
+                    disabled={busy || (restricted && !complete)} label={!files.length ? "Nạp tệp" : kind === "hivinfo" ? "Chọn tệp khác" : "Nạp thêm"} />
+                </div>
+              </div>;
+            })}
           </div>
-          <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
         </section>
 
         {error ? (
@@ -268,19 +264,16 @@ export function TierPicker({ bridge, status, host, tier, active, onDataChanged, 
         ) : null}
 
         <div className="flex flex-wrap items-center gap-[18px] pt-1">
-          <Button kind="primary" className="px-[26px] text-headline" busy={saving} disabled={!!blocker || imp.busy} onClick={() => void enter()}>
-            Vào phân tích
+          <Button kind="primary" className="px-[26px] text-headline" busy={saving} disabled={!!blocker || busy} onClick={() => void enter()}>
+            {have.size ? "Vào HEAD" : "Vào, nạp dữ liệu sau"}
             <NavIcon name="arrow" />
           </Button>
-          {draft.id !== "XA" && <Button kind="secondary" className="min-h-11" disabled={!complete || saving || imp.busy} onClick={() => void enter(true)}>
-            Kiểm tra TT05
-          </Button>}
           {onCancel ? (
-            <Button kind="secondary" className="min-h-11" onClick={onCancel}>
+            <Button kind="secondary" className="min-h-11" disabled={busy} onClick={() => void enter(true)}>
               Giữ tuyến cũ
             </Button>
           ) : null}
-          <span className="text-footnote text-muted">{complete && !active && draft.id !== "XA" ? "Kiểm tra TT05 không cần nạp HIV INFO." : blocker ?? "Có thể đổi tuyến bất cứ lúc nào trong Cài đặt"}</span>
+          <span className="text-footnote text-muted">{blocker ?? "Có thể đổi tuyến bất cứ lúc nào trong Cài đặt"}</span>
         </div>
       </main>
     </div>

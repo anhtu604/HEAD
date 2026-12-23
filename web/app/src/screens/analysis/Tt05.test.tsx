@@ -146,7 +146,7 @@ it("Tắt từng mã, mở trực tiếp từ cảnh báo và khôi phục cả 
   const check = (selector:string) => act(async () => el.querySelector<HTMLInputElement>(selector)!.click());
   try {
     await act(async () => root.render(<Tt05 bridge={{call} as unknown as Bridge} data={{datasets:[{ id:1, active:true, kind:"tt05", fileName:"gia.xlsx",
-      fingerprint:"",rowCount:3,importedAt:"",exportDate:null }],storageBytes:0}} onDataChanged={vi.fn()} onSources={vi.fn()} />));
+      fingerprint:"",rowCount:3,importedAt:"",exportDate:null }, {id:2,active:true,kind:"hmed",fileName:"hmed.xlsx",fingerprint:"",rowCount:1,importedAt:"",exportDate:null }],storageBytes:0}} onDataChanged={vi.fn()} onSources={vi.fn()} />));
     const first = el.querySelector("details.finding")!;
     expect(first.textContent).toContain("2 dòng · 2 cơ sở");
     await act(async () => { first.setAttribute("open",""); first.dispatchEvent(new Event("toggle")); });

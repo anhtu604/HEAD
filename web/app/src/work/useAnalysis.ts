@@ -19,7 +19,7 @@ export function useAnalysis(bridge: Bridge, datasetId: number | null, columnRevi
   }, [datasetId, columnRevision]);
 
   useEffect(() => {
-    if (datasetId === null) return;
+    if (datasetId === null) { seq.current++; setBusy(false); setError(null); return; }
     const mine = ++seq.current;
     setBusy(true);
     // Chờ một nhịp ngắn: bấm liên tiếp nhiều mục lọc chỉ chạy một lần phân tích.

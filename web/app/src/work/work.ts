@@ -109,7 +109,7 @@ export function tierBadge(sel: TierSelection | null): { title: string; sub: stri
 
 /** Nguồn dữ liệu theo tuyến (thiết kế 7.1): HIV INFO mọi tuyến; HMED mọi tuyến; A6 chỉ tuyến xã; TT05 từ tuyến tỉnh. */
 export const SOURCES: { kind: DatasetKind; name: string; use: string; tiers: TierId[] }[] = [
-  { kind: "hivinfo", name: "HIV INFO", use: "Giám sát ca bệnh · dùng cho mọi màn", tiers: ["XA", "TINH", "VIEN", "TW"] },
+  { kind: "hivinfo", name: "HIV INFO", use: "Giám sát ca bệnh · tình hình dịch và chất lượng dữ liệu", tiers: ["XA", "TINH", "VIEN", "TW"] },
   { kind: "hmed", name: "HMED", use: "Điều trị ARV · dùng cho Ghép nối và Phân tích HMED", tiers: ["XA", "TINH", "VIEN", "TW"] },
   { kind: "a6", name: "Sổ tử vong A6", use: "Tử vong tại trạm y tế · chỉ tuyến xã", tiers: ["XA"] },
   { kind: "tt05", name: "Thông tư 05", use: "Số liệu báo cáo theo Thông tư 05", tiers: ["TINH", "VIEN", "TW"] },
