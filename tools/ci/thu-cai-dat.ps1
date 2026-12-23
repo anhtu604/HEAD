@@ -99,7 +99,7 @@ function Get-BanSao($c) { return @(Get-ChildItem -LiteralPath $c.luu -Directory)
 function Write-Ca([string] $Ten, [string[]] $Loi, $KetQuaLenh) {
     $loi = @($Loi | Where-Object { $_ })
     if ($loi.Count -eq 0) { Write-NhatKy "ĐẠT   $Ten" } else { $script:hong++; Write-NhatKy "HỎNG  $Ten"; foreach ($l in $loi) { Write-NhatKy "        $l" } }
-    foreach ($d in $KetQuaLenh.chu.Split("`n")) { if ($d.Trim()) { [void]$nhatKy.Add("        | " + $d.TrimEnd().Replace($tamGoc, "<thư mục thử>")) } }
+    foreach ($d in $KetQuaLenh.chu.Split("`n")) { if ($d.Trim()) { Write-NhatKy ("        | " + $d.TrimEnd().Replace($tamGoc, "<thư mục thử>")) } }
 }
 
 function Test-Ma($k, [int] $Ma, [string] $Chu) {

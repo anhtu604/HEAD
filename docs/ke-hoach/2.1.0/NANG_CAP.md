@@ -80,3 +80,27 @@ powershell -ExecutionPolicy Bypass -File cai-dat-thu.ps1 -TepMoi "D:\Tải về\
 - **Trong lúc cài**, lệnh giữ `head.lock` nên HEAD không mở lên được giữa chừng.
 - **Khi quay về**, bản sao được chép ra cạnh thư mục dữ liệu và so từng tệp trước, rồi mới đổi tên dữ liệu hiện tại thành `HEAD.truoc-quay-ve-<ngày giờ>`. Tệp HEAD mới cũng được giữ lại với tên tương tự.
 - **Dữ liệu nhập sau khi cài** không có trong bản quay về, chỉ còn trong thư mục được giữ lại.
+
+### Kết quả thử trên Windows
+
+`tools/ci/thu-cai-dat.ps1` chạy trong mỗi lượt CI trên Windows, một lần bằng Windows PowerShell 5.1 và một lần bằng PowerShell 7. Mỗi lần 31 ca, đạt cả 31. Dữ liệu là hồ sơ giả ở trên, đường dẫn có dấu cách, dấu `[ ]` và tiếng Việt. Sau mỗi ca lỗi, mọi tệp ở nơi để dữ liệu, bản cài và lối tắt được so SHA256 với lúc trước khi chạy.
+
+| Nhóm | Ca thử | Kết quả |
+|---|---|---|
+| Cài bị dừng | Sai SHA256; SHA256 thiếu ký tự; không chỉ tệp HEAD cũ; thiếu chỗ trống; nơi sao lưu nằm trong thư mục dữ liệu | Giữ nguyên mọi tệp |
+| HEAD đang mở | `head.lock` bị giữ; tệp HEAD cũ đang chạy; HEAD thật mở trên thư mục dữ liệu | Dừng, không tắt HEAD |
+| Lỗi giữa chừng khi cài | Tệp dữ liệu bị giữ; ổ đĩa đầy khi đang chép (ổ ảo 16 MB); không thay được tệp HEAD; không ghi được lối tắt | Trả lại như trước, không để bản sao lưu dở |
+| Cài được | Thay tệp cũ tại chỗ; tệp cũ ở nơi khác; máy chưa từng cài | Bản mới đúng SHA256, dữ liệu không đổi |
+| Quay về bị dừng | HEAD đang mở; tệp dữ liệu bị giữ; lỗi sau khi đã đổi tên dữ liệu; thiếu chỗ trống; bản sao lưu hỏng; không phải bản sao lưu | Giữ nguyên mọi tệp |
+| Quay về được | Chạy đúng câu lệnh đã in ra | Từng tệp giống ban đầu, dữ liệu của bản mới được giữ lại |
+
+Lần thử đầu trên Windows lộ một lỗi đã sửa: câu lệnh quay về in ra không chạy được bằng PowerShell 5.1.
+
+## Chưa thử
+
+- Mở và dùng bằng cửa sổ của bản 2.0.3 đã phát hành trên Windows. Phần 2.0.3 ở trên thử bằng mã nguồn: phần xử lý dữ liệu chạy trên Linux, màn Nguồn dữ liệu dựng riêng với dữ liệu đó.
+- Cài bằng tệp HEAD 2.1.0 đóng gói thật và mở bằng cách bấm lối tắt. Bộ thử dùng tệp giả làm tệp HEAD.
+- Các đường dẫn mặc định trong `%LOCALAPPDATA%` và màn hình nền, vì bộ thử không được đụng tới thư mục thật.
+- Máy mất điện hoặc cửa sổ lệnh bị đóng giữa chừng. Khi đó tập lệnh không tự dọn; bản sao lưu đã xong thì vẫn dùng được.
+- Phần mềm diệt virus hoặc chính sách của cơ quan chặn chạy tập lệnh.
+- Tệp HMED do bản có G07e lưu rồi mở bằng 2.0.3, vì nền G07e chưa gộp vào nhánh này.
