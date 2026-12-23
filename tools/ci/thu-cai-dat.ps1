@@ -250,10 +250,12 @@ try {
             $loi = @()
             if ($lenh.Count -ne 1) { $loi += "không có đúng một câu lệnh quay về" }
             $duoi = $lenh[0].Trim().Substring("powershell ".Length)
-            $tepRa = Join-Path ([IO.Path]::GetTempPath()) "head-thu-ra-$PID.txt"
-            $p = Start-Process -FilePath $Shell -ArgumentList $duoi -PassThru -Wait -WindowStyle Hidden -RedirectStandardOutput $tepRa
-            $k = [pscustomobject]@{ ma = $p.ExitCode; chu = "powershell $duoi`n" + [IO.File]::ReadAllText($tepRa, [Console]::OutputEncoding) }
-            [IO.File]::Delete($tepRa)
+            # Tiến trình con dùng chung bảng mã UTF-8 của cửa sổ này. Mở cửa sổ riêng thì PowerShell 5.1 ghi ra bằng bảng mã cũ, mất dấu tiếng Việt.
+            $mo = New-Object Diagnostics.ProcessStartInfo $Shell, $duoi
+            $mo.UseShellExecute = $false; $mo.RedirectStandardOutput = $true; $mo.StandardOutputEncoding = [Text.UTF8Encoding]::new($false)
+            $p = [Diagnostics.Process]::Start($mo)
+            $ra = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
+            $k = [pscustomobject]@{ ma = $p.ExitCode; chu = "powershell $duoi`n" + $ra }
             $loi += @(Test-Ma $k 0 "")
             $giuLai = @(Get-ChildItem -LiteralPath (Split-Path -Parent $c.duLieu) -Directory | Where-Object { $_.Name -like "HEAD.truoc-quay-ve-*" })
             if ($giuLai.Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $giuLai[0].FullName "tệp của bản mới.txt"))) { $loi += "không giữ lại dữ liệu của bản mới" }
