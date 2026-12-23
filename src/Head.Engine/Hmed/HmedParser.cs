@@ -570,9 +570,14 @@ public static partial class HmedParser
                     Detail = Clean(get(["Kết quả xét nghiệm chi tiết"])),
                 };
             });
-            var byTb = IndexByUuid(tb, get => new TbRecord(
-                Date(get(["Ngày sàng lọc"])).Length > 0 || !IsUnknown(get(["Kết quả sàng lọc lao"])),
-                Yes(get(["Có điều trị bệnh"])) || Date(get(["Ngày bắt đầu điều trị lao"])).Length > 0));
+            var byTb = IndexByUuid(tb, get =>
+            {
+                var start = Date(get(["Ngày bắt đầu điều trị lao"]));
+                return new TbRecord(
+                    Date(get(["Ngày sàng lọc"])).Length > 0 || !IsUnknown(get(["Kết quả sàng lọc lao"])),
+                    Yes(get(["Có điều trị bệnh"])) || start.Length > 0,
+                    start);
+            });
 
             var allVisitDates = visits is null ? [] : visits.Rows.Select(row => Date(visits.Get(row, VisitDate))).ToList();
             var uuidCounts = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -625,6 +630,7 @@ public static partial class HmedParser
 
                 var lastVL = Latest(viralLoads, lab => lab.Date);
                 var tbHistory = sharedHistory ? [] : byTb.GetValueOrDefault(uuid) ?? [];
+                var firstTbStart = Date(Get("Ngày bắt đầu ĐT lao lần đầu"));
                 var current = lastEpisode ?? b;
                 var lastVisitDate = IsoMax([current.LastVisitDate, b.LastVisitDate, lastVisit?.Date]);
 
@@ -720,7 +726,8 @@ public static partial class HmedParser
                     LastVL = lastVL,
                     ViralLoads = viralLoads,
                     TbScreened = tbHistory.Any(t => t.Screened) || visitHistory.Any(v => v.Screened),
-                    TbTreated = Yes(Get("Đang điều trị lao")) || Date(Get("Ngày bắt đầu ĐT lao lần đầu")).Length > 0 || tbHistory.Any(t => t.Treated),
+                    TbTreated = Yes(Get("Đang điều trị lao")) || firstTbStart.Length > 0 || tbHistory.Any(t => t.Treated),
+                    TbStarts = HmedTbStart.Sorted([new(firstTbStart, true), .. tbHistory.Select(t => new HmedTbStart(t.StartDate, false))]),
                     LtbiTreated = ltbi?.Treated,
                     LtbiCompleted = ltbi?.Completed,
                     EpisodeHistory = history.Count > 0 ? history : hasEpisode ? [b] : [],
@@ -765,5 +772,5 @@ public static partial class HmedParser
         }
     }
 
-    private sealed record TbRecord(bool Screened, bool Treated);
+    private sealed record TbRecord(bool Screened, bool Treated, string StartDate);
 }

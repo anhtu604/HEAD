@@ -59,6 +59,17 @@ public sealed class HmedLab
 }
 
 /// <summary>
+/// Một ngày bắt đầu điều trị lao. <see cref="First"/> đúng khi lấy từ cột "Ngày bắt đầu ĐT lao lần đầu" của sheet bệnh nhân,
+/// sai khi lấy từ cột "Ngày bắt đầu điều trị lao" của sheet DIEU_TRI_LAO_. Giữ riêng vì hai cột có thể ghi khác nhau.
+/// </summary>
+public sealed record HmedTbStart(string Date, bool First)
+{
+    /// <summary>Bỏ dòng trùng cả ngày và nguồn, xếp theo ngày rồi tới nguồn.</summary>
+    internal static List<HmedTbStart> Sorted(IEnumerable<HmedTbStart> starts) =>
+        [.. starts.Where(s => s.Date.Length > 0).Distinct().OrderBy(s => s.Date, StringComparer.Ordinal).ThenBy(s => s.First)];
+}
+
+/// <summary>
 /// Một bệnh nhân HMED như <c>parseHmed</c>, <c>mergeHmed</c> của HEAD 1.0 trả về. Trường null có chú thích
 /// <c>WhenWritingNull</c> là trường không có trong đối tượng JS; <see cref="BirthYear"/> null là null của JS.
 /// </summary>
@@ -111,6 +122,13 @@ public sealed class HmedPatient
     public List<HmedLab> ViralLoads { get; set; } = [];
     public bool TbScreened { get; set; }
     public bool TbTreated { get; set; }
+
+    /// <summary>
+    /// Các ngày bắt đầu điều trị lao đọc được, xếp theo ngày (G07e; HEAD 1.0 không có trường này). Rỗng: tệp không ghi ngày nào,
+    /// kể cả khi <see cref="TbTreated"/> đúng nhờ cột có/không. Null: tệp nạp trước khi HEAD giữ ngày, cần nạp lại mới có.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<HmedTbStart>? TbStarts { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? LtbiTreated { get; set; }

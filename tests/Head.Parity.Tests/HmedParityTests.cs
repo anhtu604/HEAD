@@ -54,6 +54,14 @@ public sealed class HmedParityTests
 
     internal static JsonNode? Node<T>(T value) => Canon(JsonSerializer.SerializeToNode(value, typeof(T), HmedJson.Default));
 
+    /// <summary>Bệnh nhân C# bỏ đúng một trường mà HEAD 1.0 không có (<c>tbStarts</c>, G07e, kiểm ở <see cref="HmedTbStartTests"/>).</summary>
+    private static JsonNode? Head10(HmedPatient patient)
+    {
+        var node = Node(patient)!.AsObject();
+        Assert.True(node.Remove("tbStarts"));
+        return node;
+    }
+
     /// <summary>Đường dẫn tới chỗ lệch đầu tiên giữa hai JSON (null khi giống nhau), kèm hai giá trị.</summary>
     internal static string? Diff(JsonNode? expected, JsonNode? actual, string path = "$")
     {
@@ -118,7 +126,7 @@ public sealed class HmedParityTests
                 () => $"{name}: {patients.GetArrayLength()} bệnh nhân, C# {parsed.Patients.Count}");
             for (var i = 0; i < Math.Min(patients.GetArrayLength(), parsed.Patients.Count); i++)
             {
-                var d = Diff(Node(patients[i]), Node(parsed.Patients[i]));
+                var d = Diff(Node(patients[i]), Head10(parsed.Patients[i]));
                 mismatches.Check(d is null, () => $"{name} bệnh nhân {i}: {d}");
             }
 
@@ -150,7 +158,7 @@ public sealed class HmedParityTests
                 () => $"{name}: {patients.GetArrayLength()} bệnh nhân, C# {merged.Patients.Count}");
             for (var i = 0; i < Math.Min(patients.GetArrayLength(), merged.Patients.Count); i++)
             {
-                var d = Diff(Node(patients[i]), Node(merged.Patients[i]));
+                var d = Diff(Node(patients[i]), Head10(merged.Patients[i]));
                 mismatches.Check(d is null, () => $"{name} bệnh nhân {i}: {d}");
             }
 

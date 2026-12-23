@@ -1075,6 +1075,9 @@ public static partial class HmedMerge
             row.LastVL = last;
             row.TbScreened = group.Any(g => g.Row.TbScreened);
             row.TbTreated = group.Any(g => g.Row.TbTreated);
+            row.TbStarts = group.All(g => g.Row.TbStarts is null)
+                ? null
+                : HmedTbStart.Sorted(group.SelectMany(g => g.Row.TbStarts ?? []));
             if (group.Any(g => g.Row.LtbiTreated == true))
             {
                 row.LtbiTreated = true;
