@@ -91,7 +91,8 @@ function putTmf(arr, base, m, f) {
   arr[base + 2] = f;
 }
 
-function facilityModel(seed, scale, services) {
+// list: các quý liên tiếp đánh số từ 1; quý 5 là quý I của năm thứ hai (lũy tích của Bảng 1 bắt đầu lại).
+function facilityModel(seed, scale, services, list = QUARTERS) {
   const r = rng(seed);
   const int = (max) => Math.floor(r() * (max + 1));
   const sc = (n) => Math.max(0, Math.round(n * scale));
@@ -101,7 +102,7 @@ function facilityModel(seed, scale, services) {
   const prep = services.prep ? [sc(int(10)), sc(30 + int(60)), sc(int(8)), sc(int(6)), sc(5 + int(15))] : [0, 0, 0, 0, 0];
   const quarters = {};
   const starts = [];
-  for (const q of QUARTERS) {
+  for (const q of list) {
     const s = {};
     // Bảng 1: 6 nhóm × (BKT, BCS, CBT); BKT chủ yếu cho người sử dụng ma túy.
     const b1 = blank("Bảng 1");
@@ -112,7 +113,7 @@ function facilityModel(seed, scale, services) {
       b1[base + 2] = g === 2 || g === 3 ? sc(int(120)) : sc(int(4));
       for (let k = 0; k < 3; k++) b1[21 + k] += b1[base + k];
     }
-    if (q > 1) for (let c = 3; c <= 23; c++) b1[c] += quarters[q - 1]["Bảng 1"][c];
+    if (q % 4 !== 1) for (let c = 3; c <= 23; c++) b1[c] += quarters[q - 1]["Bảng 1"][c];
     s["Bảng 1"] = b1;
 
     // Bảng 2: mỗi nhóm × (lượt XN, lượt dương, người XN, người dương) × (Tổng, Nam, Nữ). Sinh riêng từng giới để
@@ -272,9 +273,9 @@ function facilityModel(seed, scale, services) {
 }
 
 // Dòng tỉnh = tổng các cơ sở; ô trống ở mọi cơ sở thì là 0, trừ khối luôn trống của Bảng 4.
-function sumModels(models) {
+function sumModels(models, list = QUARTERS) {
   const out = {};
-  for (const q of QUARTERS) {
+  for (const q of list) {
     out[q] = {};
     for (const sheet of Object.keys(SHEET_COLS)) {
       const arr = blank(sheet);
@@ -296,7 +297,7 @@ const SERVICE_PATTERNS = [
   { arv: false, mmt: false, prep: true },
 ];
 
-function provinceUnits(seed, index, province) {
+function provinceUnits(seed, index, province, list = QUARTERS) {
   const r = rng(seed ^ Math.imul(index + 1, 0x9e3779b1));
   const count = 5 + Math.floor(r() * 4);
   const scale = 0.4 + r() * 1.6;
@@ -306,10 +307,10 @@ function provinceUnits(seed, index, province) {
     const kind = services.arv ? "TTYT KV" : services.mmt ? "Cơ sở Methadone" : "Trạm Y tế";
     facilities.push({
       name: `${kind} Giả ${String(f + 1).padStart(2, "0")}`,
-      model: facilityModel((seed + 7919 * (index + 1) + 104729 * (f + 1)) >>> 0, scale, services),
+      model: facilityModel((seed + 7919 * (index + 1) + 104729 * (f + 1)) >>> 0, scale, services, list),
     });
   }
-  return { ...province, facilities, model: sumModels(facilities.map((f) => f.model)) };
+  return { ...province, facilities, model: sumModels(facilities.map((f) => f.model), list) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -892,4 +893,4 @@ function swapColumns(ws, a, b) {
 
 if (require.main === module) main();
 
-module.exports = { provinces, provinceUnits, buildWorkbook, writeWorkbook };
+module.exports = { provinces, provinceUnits, buildWorkbook, writeWorkbook, clone };

@@ -14,5 +14,9 @@
     <!-- Bộ quy tắc kiểm tra TT05 (dự thảo, chờ người phụ trách chuyên môn duyệt): mức, bật tắt, công thức cột. -->
     <EmbeddedResource Include="Data\tt05-rules.json" LogicalName="Head.Engine.Data.tt05-rules.json" />
     <EmbeddedResource Include="Data\tt05-sources.json" LogicalName="Head.Engine.Data.tt05-sources.json" />
+    <!-- Cách lấy số cả năm của từng cột (G05), danh mục chỉ số (G07), mẫu báo cáo năm Phụ lục 5 (G05a). -->
+    <EmbeddedResource Include="Data\tt05-periods.json" LogicalName="Head.Engine.Data.tt05-periods.json" />
+    <EmbeddedResource Include="Data\tt05-indicators.json" LogicalName="Head.Engine.Data.tt05-indicators.json" />
+    <EmbeddedResource Include="Data\tt05-annual.json" LogicalName="Head.Engine.Data.tt05-annual.json" />
   </ItemGroup>
 </Project>

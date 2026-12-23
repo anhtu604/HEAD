@@ -10,7 +10,27 @@ namespace Head.Engine.Tt05;
 /// lượng HIV dưới 1000 cp/ml" của Bảng 4 (mốc 6 tháng, cột 73–79, và hằng năm, cột 87–93) có cùng đường dẫn, vì chữ phân biệt
 /// nằm ở khối đứng trước chứ không ở tiêu đề cha. Hai khối được nhận theo thứ tự xuất hiện.
 /// </param>
-public sealed record Tt05Column(string Sheet, int Col, string Path, string Key, int Occurrence = 1);
+public sealed record Tt05Column(string Sheet, int Col, string Path, string Key, int Occurrence = 1)
+{
+    /// <summary>Cách lấy số của kỳ nhiều quý (KE_HOACH.md mục 1a).</summary>
+    public Tt05Accumulation Accumulation { get; init; }
+}
+
+/// <summary>Cách lấy số 6, 9, 12 tháng từ các quý (<c>Data/tt05-periods.json</c>).</summary>
+public enum Tt05Accumulation
+{
+    /// <summary>Tiêu đề nhóm, không dùng làm số liệu (QĐ-T24).</summary>
+    None,
+
+    /// <summary>Tổng các quý.</summary>
+    Sum,
+
+    /// <summary>Quý mới nhất trong kỳ.</summary>
+    Latest,
+
+    /// <summary>Quý đầu tiên trong kỳ.</summary>
+    First,
+}
 
 /// <summary>Mẫu một biểu: tên sheet, số cột, chữ tiêu đề dòng 1–8, ô gộp tiêu đề và các cột số liệu.</summary>
 public sealed record Tt05SheetSpec(
@@ -29,7 +49,7 @@ public sealed record Tt05SheetSpec(
 /// Danh mục 9 biểu "Xuất theo biểu" của HIV-INFO (Thông tư 05/2023/TT-BYT). Lấy từ <c>Data/tt05-layout.json</c>: chữ và ô gộp
 /// của dòng tiêu đề, chép từ tệp xuất thật (không có số liệu), giống <c>oracle/lib/tt05-layout.json</c>. Mỗi cột số liệu được
 /// nhận theo đường dẫn tiêu đề (chữ dòng 3–8, nối bằng " &gt; "), không theo vị trí, nên tệp đổi chỗ cột vẫn đọc đúng.
-/// Loại chỉ tiêu (trong kỳ, thời điểm…) chưa có ở đây: chờ người phụ trách chuyên môn chốt (kế hoạch 2.1.0, G05).
+/// Cách lấy số của kỳ nhiều quý nằm ở <c>Data/tt05-periods.json</c> (G05).
 /// </summary>
 public sealed partial class Tt05Catalog
 {
@@ -43,11 +63,17 @@ public sealed partial class Tt05Catalog
     private Tt05Catalog(IReadOnlyList<Tt05SheetSpec> sheets)
     {
         Sheets = sheets;
+        byKey = new(() => sheets.SelectMany(s => s.Columns).ToDictionary(c => c.Key, StringComparer.Ordinal));
     }
 
     public static Tt05Catalog Default => Embedded.Value;
 
     public IReadOnlyList<Tt05SheetSpec> Sheets { get; }
+
+    /// <summary>Cột theo khóa "4.65".</summary>
+    public Tt05Column Column(string key) => byKey.Value[key];
+
+    private readonly Lazy<Dictionary<string, Tt05Column>> byKey;
 
     public Tt05SheetSpec? Sheet(string name) => Sheets.FirstOrDefault(s => s.Name == name);
 
@@ -55,6 +81,7 @@ public sealed partial class Tt05Catalog
     {
         using var doc = JsonDocument.Parse(json);
         var sheets = new List<Tt05SheetSpec>();
+        var accumulation = Accumulations();
         foreach (var s in doc.RootElement.GetProperty("sheets").EnumerateArray())
         {
             var name = s.GetProperty("name").GetString()!;
@@ -71,7 +98,7 @@ public sealed partial class Tt05Catalog
                 .Select(c =>
                 {
                     var n = counts[paths[c]] = counts.GetValueOrDefault(paths[c]) + 1;
-                    return new Tt05Column(name, c, paths[c], $"{number}.{c}", n);
+                    return new Tt05Column(name, c, paths[c], $"{number}.{c}", n) { Accumulation = accumulation[$"{number}.{c}"] };
                 })
                 .ToList();
             sheets.Add(new Tt05SheetSpec(name, number, cols, cells, merges, columns));
@@ -180,6 +207,30 @@ public sealed partial class Tt05Catalog
 
     /// <summary>Địa chỉ ô "C10" theo cột, dòng từ 1.</summary>
     public static string Address(int col, int row) => ColumnName(col) + row.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static Dictionary<string, Tt05Accumulation> Accumulations()
+    {
+        using var stream = Resource("tt05-periods.json");
+        using var doc = JsonDocument.Parse(stream);
+        var result = new Dictionary<string, Tt05Accumulation>(StringComparer.Ordinal);
+        foreach (var table in doc.RootElement.GetProperty("tables").EnumerateObject())
+        {
+            foreach (var item in table.Value.EnumerateArray())
+            {
+                var range = item[0].GetString()!.Split('-').Select(x => int.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                for (var c = range[0]; c <= range[1]; c++)
+                {
+                    result.Add($"{table.Name}.{c}", Enum.Parse<Tt05Accumulation>(item[1].GetString()!, ignoreCase: true));
+                }
+            }
+        }
+
+        return result;
+    }
+
+    internal static Stream Resource(string file) =>
+        typeof(Tt05Catalog).Assembly.GetManifestResourceStream("Head.Engine.Data." + file)
+            ?? throw new InvalidOperationException($"Thiếu dữ liệu nhúng Head.Engine.Data.{file}");
 
     private static Tt05Catalog LoadDefault()
     {

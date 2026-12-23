@@ -112,6 +112,10 @@ jobs:
       - run: node oracle/tt05-boundary.cjs
       - run: node oracle/make-synth-tt05-sources.cjs
 
+      # Cộng dồn kỳ, báo cáo năm và chỉ số TT05 tính độc lập bằng JS (HEAD 2.1.0, G05, G05a, G07).
+      - name: Đối chứng chỉ số TT05
+        run: node oracle/tt05-indicators.cjs
+
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 

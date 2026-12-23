@@ -60,6 +60,8 @@ internal sealed class Tt05Index
         }
     }
 
+    internal IEnumerable<Tt05UnitKey> Units() => slices.Values.SelectMany(s => s.Rows.Keys).Distinct();
+
     internal Slice? Get(string sheet, Tt05Period period) => slices.GetValueOrDefault((sheet, period));
 
     internal const string Duplicate = "trùng tên", Boundary = "khác địa giới", Missing = "thiếu đơn vị";

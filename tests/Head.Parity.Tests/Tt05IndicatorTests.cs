@@ -1,0 +1,274 @@
+using System.Globalization;
+using System.Text.Json;
+using Head.Engine.Tt05;
+using Head.Import;
+
+namespace Head.Parity.Tests;
+
+/// <summary>Cộng dồn kỳ, báo cáo năm và chỉ số TT05 so với bộ tính JS độc lập <c>oracle/tt05-indicators.cjs</c>.</summary>
+public sealed class Tt05IndicatorTests(ITestOutputHelper output)
+{
+    private static readonly Lazy<JsonElement> Expected = new(() =>
+        JsonDocument.Parse(Tt05Fixture.Bytes("indicators/expected.json")).RootElement);
+
+    private static readonly Dictionary<string, (Tt05Analytics Tt05, Tt05AnnualReport? Annual)> Loaded = [];
+
+    private static JsonElement Scenario(string id) =>
+        Expected.Value.GetProperty("scenarios").EnumerateArray().Single(s => s.GetProperty("id").GetString() == id);
+
+    private static (Tt05Analytics Tt05, Tt05AnnualReport? Annual) Load(string id)
+    {
+        lock (Loaded)
+        {
+            if (Loaded.TryGetValue(id, out var done)) return done;
+            var s = Scenario(id);
+            var sources = s.GetProperty("files").EnumerateArray()
+                .Select((f, i) => new Tt05Source(i + 1, f.GetString()!, Tt05Fixture.Read("indicators/" + f.GetString()))).ToList();
+            var annual = s.GetProperty("annual").GetString() is { } file ? Annual("indicators/" + file) : null;
+            var external = s.GetProperty("external");
+            double? Outside(string key, Tt05UnitKey unit, int year) => unit.Facility is not null ? null
+                : key.StartsWith("estimate.", StringComparison.Ordinal) ? annual?.Estimate(year, unit.Province, key[9..])
+                : external.TryGetProperty($"{year}|{unit.Province}|{key}", out var v) ? v.GetDouble() : null;
+            return Loaded[id] = (new(new Tt05Series(sources), Outside), annual);
+        }
+    }
+
+    private static Tt05AnnualReport Annual(string file) => Tt05AnnualParser.Parse(SpreadsheetImport.ReadWorkbook(Tt05Fixture.Bytes(file)));
+
+    private static List<Tt05UnitKey> Units(JsonElement scenario, string unit)
+    {
+        var units = scenario.GetProperty("units");
+        IEnumerable<Tt05UnitKey> Facilities() => units.GetProperty("facilities").EnumerateArray().Select(f => new Tt05UnitKey(f[0].GetString()!, f[1].GetString()));
+        return unit switch
+        {
+            "*" => units.GetProperty("provinces").EnumerateArray().Select(p => new Tt05UnitKey(p.GetString()!, null)).ToList(),
+            "cs" => Facilities().ToList(),
+            _ when unit.Split('|') is [var p, var f] => [new(p, f)],
+            _ => [new(unit, null)],
+        };
+    }
+
+    private static Tt05UnitKey Province(string name) => new(name, null);
+
+    [Fact]
+    public void EveryValueMatchesTheIndependentCalculator()
+    {
+        var compared = 0;
+        var values = 0;
+        var wrong = new List<string>();
+        foreach (var scenario in Expected.Value.GetProperty("scenarios").EnumerateArray())
+        {
+            var id = scenario.GetProperty("id").GetString()!;
+            var (tt05, _) = Load(id);
+            var units = new Dictionary<string, List<Tt05UnitKey>>();
+            foreach (var c in scenario.GetProperty("cases").EnumerateArray())
+            {
+                var name = c[0].GetString()!;
+                if (!units.TryGetValue(name, out var list)) units[name] = list = Units(scenario, name);
+                var code = c[1].GetString()!;
+                var span = new Tt05Span(c[3][0].GetInt32(), c[3][1].GetInt32(), c[3][2].GetInt32());
+                var r = char.IsDigit(code[0]) ? tt05.Measure(code, span, list) : tt05.Indicator(code, span, list, c[2].GetString());
+                static double? Num(JsonElement e) => e.ValueKind == JsonValueKind.Null ? null : e.GetDouble();
+                var missing = string.Join(";", r.MissingQuarters.Select(q => $"{q.Year},{q.Quarter}"));
+                var wantMissing = string.Join(";", c[9].EnumerateArray().Select(q => $"{q[0]},{q[1]}"));
+                compared++;
+                if (r.Value is not null) values++;
+                if (!Same(r.Value, Num(c[4])) || !Same(r.Num, Num(c[5])) || !Same(r.Den, Num(c[6])) || r.UnitsUsed != c[7].GetInt32() ||
+                    r.OneSided != c[8].GetInt32() || missing != wantMissing || r.Complete != c[10].GetBoolean())
+                    wrong.Add($"{id} {name} {code} {c[2]} {c[3]}: C# {r.Num}/{r.Den} đv {r.UnitsUsed}, lẻ {r.OneSided}, thiếu [{missing}], đủ {r.Complete}; JS {c[5]}/{c[6]} đv {c[7]}, lẻ {c[8]}, thiếu [{wantMissing}], đủ {c[10]}");
+            }
+        }
+
+        output.WriteLine($"Đã so {compared} kết quả ({values} có giá trị), lệch {wrong.Count}.");
+        Assert.True(values > 50_000, "Bộ số chuẩn quá ít giá trị");
+        Assert.True(wrong.Count == 0, $"Lệch {wrong.Count}/{compared}:\n" + string.Join("\n", wrong.Take(15)));
+    }
+
+    private static bool Same(double? a, double? b) => a is null || b is null ? a is null == b is null : Math.Abs(a.Value - b.Value) <= 1e-9 * Math.Max(1, Math.Abs(b.Value));
+
+    [Fact]
+    public void AnnualReportSeparatesManagedFromEstimated()
+    {
+        var estimates = 0;
+        foreach (var scenario in Expected.Value.GetProperty("scenarios").EnumerateArray())
+        {
+            if (Load(scenario.GetProperty("id").GetString()!).Annual is not { } annual) continue;
+            Assert.All(annual.Sheets, s => Assert.Equal(Tt05SheetStatus.Ok, s.Status));
+            Assert.Equal(6, annual.Sheets.Count);
+            foreach (var p in scenario.GetProperty("annualValues").EnumerateObject())
+            {
+                var parts = p.Name.Split('|');
+                double? want = p.Value.ValueKind == JsonValueKind.Number ? p.Value.GetDouble() : null;
+                Assert.Equal(want, annual.Value(int.Parse(parts[0], CultureInfo.InvariantCulture), parts[1], parts[2]));
+                estimates++;
+            }
+        }
+
+        Assert.True(estimates > 500);
+        var one = Load("tinh").Annual!;
+        Assert.Equal(5000, one.Value(2025, "Hà Tĩnh", "managed.NCMT"));
+        Assert.Equal(1100, one.Estimate(2025, "Hà Tĩnh", "NCMT"));
+
+        // Ghi 0 nghĩa là không làm ước tính; ô trống là chưa có số.
+        Assert.Equal(0, one.Value(2025, "Hà Tĩnh", "estimate.TG"));
+        Assert.Null(one.Estimate(2025, "Hà Tĩnh", "TG"));
+        Assert.Null(one.Estimate(2025, "Hà Tĩnh", "PNBD"));
+        Assert.Null(one.Estimate(2026, "Hà Tĩnh", "NCMT"));
+    }
+
+    [Fact]
+    public void AnnualReportRefusesAColumnItCannotIdentify()
+    {
+        var raw = SpreadsheetImport.ReadWorkbook(Tt05Fixture.Bytes("indicators/tinh-nam.xlsx"));
+        var sheet = raw.Sheet("Bảng 3")!;
+        var rows = Enumerable.Range(0, sheet.Range!.Value.EndRow + 1)
+            .ToDictionary(r => r, r => Enumerable.Range(0, sheet.Range.Value.EndCol + 1)
+                .Select(c => sheet.Cell(r, c) is string s ? s.Replace("Số ước tính (2)", "Số người (2)", StringComparison.Ordinal) : sheet.Cell(r, c)).ToArray());
+        var changed = raw with { Sheets = raw.Sheets.ToDictionary(p => p.Key, p => p.Key == "Bảng 3" ? new(sheet.Range, sheet.Merges, rows) : p.Value) };
+        var annual = Tt05AnnualParser.Parse(changed);
+        var risk = annual.Sheets.Single(s => s.Number == 3);
+        Assert.Equal(Tt05SheetStatus.Mismatch, risk.Status);
+        Assert.Equal(4, risk.Problems.Count);
+        Assert.Null(annual.Value(2025, "Hà Tĩnh", "managed.NCMT"));
+        Assert.All(annual.Sheets.Where(s => s.Number != 3), s => Assert.Equal(Tt05SheetStatus.Ok, s.Status));
+
+        var quarterly = SpreadsheetImport.ReadWorkbook(Tt05Fixture.Bytes("indicators/tinh-1.xlsx"));
+        Assert.False(Tt05AnnualParser.Recognizes(quarterly));
+        Assert.Throws<Tt05ParseException>(() => Tt05AnnualParser.Parse(quarterly));
+    }
+
+    [Fact]
+    public void MissingQuarterIsNamedAndNeverCalledAFullPeriod()
+    {
+        var (tt05, _) = Load("thieu-quy");
+        Tt05UnitKey[] unit = [Province("Lạng Sơn")];
+        var year = tt05.Measure("2.171", Tt05Span.FromStart(2024, 4), unit);
+        Assert.Equal("Quý 1, Quý 3, Quý 4 năm 2024", year.PeriodLabel);
+        Assert.Equal(["Thiếu kỳ báo cáo Quý 2 năm 2024"], year.Notes);
+        Assert.False(year.Complete);
+        Assert.Equal("Quý 1 năm 2024", tt05.Measure("2.171", Tt05Span.FromStart(2024, 2), unit).PeriodLabel);
+
+        // Số ở cuối kỳ không phụ thuộc quý ở giữa.
+        var current = tt05.Measure("4.65", Tt05Span.FromStart(2024, 4), unit);
+        Assert.True(current.Complete);
+        Assert.Equal("Cả năm 2024", current.PeriodLabel);
+        Assert.Equal("Quý 3 năm 2025", tt05.Measure("4.65", Tt05Span.FromStart(2025, 4), unit).PeriodLabel);
+
+        var none = tt05.Measure("2.171", Tt05Span.OfQuarter(2026, 1), unit);
+        Assert.Null(none.Value);
+        Assert.Equal(Tt05Analytics.NoValue, none.Reason);
+
+        // Độ bao phủ cần Quý IV; độ phủ tải lượng cần đủ 4 quý.
+        Assert.Equal("Chưa đủ quý để tính", tt05.Indicator("CS-03", Tt05Span.FromStart(2025, 4), unit, "NCMT.BKT").Reason);
+        Assert.Equal("Chỉ tính theo năm", tt05.Indicator("CS-03", Tt05Span.OfQuarter(2024, 4), unit, "NCMT.BKT").Reason);
+        Assert.Equal("Chưa đủ quý để tính", tt05.Indicator("CS-07", Tt05Span.OfQuarter(2024, 4), unit).Reason);
+
+        // Bỏ trị, tử vong: thiếu Quý 1 thì mẫu số là đầu kỳ của quý đầu tiên được cộng.
+        var lost = tt05.Indicator("CS-05", Tt05Span.FromStart(2026, 2), unit);
+        Assert.Equal(tt05.Measure("4.9", Tt05Span.OfQuarter(2026, 2), unit).Value, lost.Den);
+        Assert.False(lost.Complete);
+    }
+
+    [Fact]
+    public void RatioOver100IsKeptWithAReason()
+    {
+        var (tt05, _) = Load("o-trong");
+        Tt05UnitKey[] unit = [Province("Cao Bằng")];
+        var over = tt05.Indicator("CS-08", Tt05Span.OfQuarter(2024, 1), unit);
+        Assert.Equal(1.5, over.Value);
+        Assert.Contains(over.Notes, n => n.StartsWith("Trên 100%.", StringComparison.Ordinal));
+        Assert.Equal("Mẫu số bằng 0", tt05.Indicator("CS-08", Tt05Span.OfQuarter(2025, 1), unit).Reason);
+        Assert.Equal(1, tt05.Indicator("QD-T57", Tt05Span.OfQuarter(2024, 2), unit).Value);
+        Assert.Null(tt05.Indicator("CS-06", Tt05Span.OfQuarter(2024, 1), unit).Value);
+    }
+
+    [Fact]
+    public void ManyUnitsReportHowManyHaveData()
+    {
+        var (tt05, _) = Load("toan-quoc");
+        var quarter = tt05.Measure("4.65", Tt05Span.OfQuarter(2026, 4), Tt05Series.AllProvinces);
+        Assert.Equal((33, 34), (quarter.UnitsUsed, quarter.UnitsTotal));
+        var sum = tt05.Measure("2.171", Tt05Span.FromStart(2026, 4), Tt05Series.AllProvinces);
+        Assert.Equal([Province("Sơn La")], sum.PartialUnits.Keys);
+        Assert.False(sum.Complete);
+        Assert.Contains("1 đơn vị thiếu một số quý", sum.Notes);
+        Assert.NotEqual("Cả năm 2026", sum.PeriodLabel);
+
+        var tpt = tt05.Indicator("CS-08", Tt05Span.OfQuarter(2025, 4), Tt05Series.AllProvinces);
+        Assert.Equal(2, tpt.OneSided);
+        Assert.Contains("2 đơn vị chỉ có tử số hoặc mẫu số, không đưa vào tỷ lệ", tpt.Notes);
+        Assert.Equal(Tt05Exclusion.OnlyDenominator, tpt.Excluded[Province("Lai Châu")]);
+
+        Assert.Contains("Có quý cộng từ số của các tỉnh trước sáp nhập", tt05.Measure("4.65", Tt05Span.OfQuarter(2025, 1), Tt05Series.AllProvinces).Notes);
+        Assert.NotNull(Tt05Analytics.Compare(tpt, tpt).Change);
+        Assert.NotNull(Tt05Analytics.Compare(quarter, tt05.Measure("4.65", Tt05Span.OfQuarter(2025, 3), Tt05Series.AllProvinces)).Reason);
+    }
+
+    [Fact]
+    public void MergedProvinceNeedsEveryFormerProvince()
+    {
+        var (tt05, _) = Load("sap-nhap");
+        var second = tt05.Measure("4.65", Tt05Span.OfQuarter(2025, 2), [Province("Cần Thơ")]);
+        Assert.Null(second.Value);
+        Assert.Contains("Có quý không dùng được: thiếu số của 1 trong 3 tỉnh trước sáp nhập", second.Notes);
+        Assert.Contains("Chưa rõ số của một số quý theo địa giới trước hay sau sáp nhập",
+            tt05.Measure("4.65", Tt05Span.OfQuarter(2024, 4), [Province("Cần Thơ")]).Notes);
+    }
+
+    [Fact]
+    public void ProgressAgainstTheYearlyTarget()
+    {
+        var (tt05, _) = Load("tinh");
+        var result = tt05.Measure("4.23", Tt05Span.FromStart(2026, 3), [Province("Hà Tĩnh")]);
+        var progress = Tt05Analytics.Progress(result, 400);
+        Assert.Equal(result.Value / 400, progress.Value);
+        Assert.Equal("9 tháng năm 2026", progress.PeriodLabel);
+        Assert.Equal("Chưa có chỉ tiêu", Tt05Analytics.Progress(result, null).Reason);
+        Assert.Null(Tt05Analytics.Progress(result, 0).Value);
+        Assert.Null(Tt05Analytics.Progress(new Tt05Result(), 400).Value);
+    }
+
+    [Fact]
+    public void DuplicateRowsAreNotChosenAtRandom()
+    {
+        var row = new Tt05Row("Hà Tĩnh", 10, 1, Enumerable.Repeat<double?>(5, 94).ToArray(), null);
+        var sheet = new Tt05Sheet("Bảng 4", Tt05SheetStatus.Ok, [], [], [new("Quý 1 - Năm 2026", 9, [], [row, row with { Row = 11 }])]);
+        var tt05 = new Tt05Analytics(new Tt05Series([new(1, "a.xlsx", new([sheet]))]));
+        var result = tt05.Measure("4.65", Tt05Span.OfQuarter(2026, 1), [Province("Hà Tĩnh")]);
+        Assert.Null(result.Value);
+        Assert.Contains("Có quý không dùng được: trùng tên", result.Notes);
+        Assert.Throws<ArgumentException>(() => tt05.Measure("4.10", Tt05Span.OfQuarter(2026, 1), [Province("Hà Tĩnh")]));
+    }
+
+    [Fact]
+    public void IndicatorListIsConsistentAndMatchesThePublishedGuide()
+    {
+        var set = Tt05IndicatorSet.Default;
+        Assert.Equal(["CS-01", "CS-02", "CS-05"], set.Indicators.Where(i => i.WordOnly).Select(i => i.Id));
+        Assert.DoesNotContain(set.Indicators, i => i.Code == "CS-04");
+        Assert.Equal(set.Indicators.Count, set.Indicators.Select(i => i.Id).Distinct().Count());
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(dir.FullName, "Head.slnx"))) dir = dir.Parent!;
+        var guide = File.ReadAllText(Path.Combine(dir.FullName, "docs/ke-hoach/2.1.0/CHI_SO_TT05.md"));
+        var vi = CultureInfo.GetCultureInfo("vi-VN");
+        foreach (var i in set.Indicators)
+        {
+            var e = i.Explanation;
+            string[] fields = [i.Code, e.Name, e.About, e.Formula, e.Source, e.Example, e.Note];
+            Assert.DoesNotContain(fields, string.IsNullOrWhiteSpace);
+            Assert.Contains("| " + string.Join(" | ", fields) + " |", guide, StringComparison.Ordinal);
+
+            // Ví dụ phải ra đúng kết quả đã ghi.
+            var ratio = i.ExampleNum / i.ExampleDen;
+            Assert.EndsWith("= " + (i.Percent ? (100 * ratio).ToString("0.#", vi) + "%." : ratio.ToString("0.0#", vi) + "."), e.Example, StringComparison.Ordinal);
+
+            // Hai mục trong một vế phải có cùng cách cộng dồn.
+            foreach (var side in i.Variants.SelectMany(v => new[] { v.Num, v.Den }).Where(s => !s[0].StartsWith("ext:", StringComparison.Ordinal)))
+            {
+                var kinds = side.Select(k => Tt05Catalog.Default.Column(k).Accumulation).Distinct().ToList();
+                Assert.Single(kinds);
+                Assert.NotEqual(Tt05Accumulation.None, kinds[0]);
+            }
+        }
+    }
+}
