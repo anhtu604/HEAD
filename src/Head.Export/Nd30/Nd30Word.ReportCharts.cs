@@ -17,24 +17,26 @@ public static partial class Nd30Word
             || spec.Series.Any(s => s.Data.Count != n || !s.Data.Any(double.IsFinite)))
             throw new ArgumentException("Thiếu dữ liệu biểu đồ.", nameof(spec));
 
-        string[] colors = ["173B57", "87B5C4", "414B53", "D6DCE0", "81715D"];
-        string Fill(string color) => $"""<a:solidFill><a:srgbClr val="{color}"/></a:solidFill>""";
+        // Phân biệt được cả khi in đen trắng, kể cả trong chú giải.
+        string[] patterns = ["wdUpDiag", "horz", "diagCross", "vert", "wdDnDiag", "cross"];
+        const string ink = """<a:solidFill><a:srgbClr val="000000"/></a:solidFill>""";
+        string Pattern(int index) =>
+            $"""<a:pattFill prst="{patterns[index % patterns.Length]}"><a:fgClr><a:srgbClr val="000000"/></a:fgClr><a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr></a:pattFill><a:ln w="9525">{ink}</a:ln>""";
         string Series(int i, bool line)
         {
             var s = spec.Series[i];
             var col = XlsxWriter.ColumnName(i + 1);
-            var color = s.Color?.TrimStart('#') ?? (combo ? (line ? "0B2236" : i == 0 ? "B4CED8" : "5C7387") : colors[i % colors.Length]);
             var fmt = spec.IsPercent || (line && combo) ? "0.0%" : "#,##0";
             var shape = line
-                ? $"""<a:ln w="28575">{Fill(color)}<a:prstDash val="{(i > 0 && !combo ? "dash" : "solid")}"/></a:ln>"""
-                : Fill(color);
+                ? $"""<a:ln w="28575">{ink}<a:prstDash val="{(i > 0 && !combo ? "dash" : "solid")}"/></a:ln>"""
+                : Pattern(i);
             var symbol = line
-                ? $"""<c:marker><c:symbol val="{(i > 0 && !combo ? "diamond" : "circle")}"/><c:size val="6"/><c:spPr>{Fill(color)}</c:spPr></c:marker>"""
+                ? $"""<c:marker><c:symbol val="{(i > 0 && !combo ? "diamond" : "circle")}"/><c:size val="6"/><c:spPr>{ink}</c:spPr></c:marker>"""
                 : "";
             var slices = pie ? string.Concat(Enumerable.Range(0, n).Select(k =>
-                $"""<c:dPt><c:idx val="{k}"/><c:spPr>{Fill(new[] { "7F9EAC", "D4E5EB", "AEB9A0", "EBD5AD", "BBACA8" }[k % 5])}</c:spPr></c:dPt>""")) : "";
+                $"""<c:dPt><c:idx val="{k}"/><c:spPr>{Pattern(k)}</c:spPr></c:dPt>""")) : "";
             var labels = count > 3 || (combo && !line && i == 0) || (line && !combo && i > 0) ? "" :
-                $"""<c:dLbls><c:numFmt formatCode="{fmt}" sourceLinked="0"/>{TxPr(900, true, pie ? "101820" : "172D41")}<c:dLblPos val="{(pie ? "ctr" : line ? "t" : "outEnd")}"/><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>""";
+                $"""<c:dLbls><c:numFmt formatCode="{fmt}" sourceLinked="0"/>{TxPr(900, true, "000000")}<c:dLblPos val="{(pie ? "outEnd" : line ? "t" : "outEnd")}"/><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>""";
             return $"""
                 <c:ser><c:idx val="{i}"/><c:order val="{i}"/>
                 <c:tx><c:strRef><c:f>Sheet1!${col}$1</c:f>{StrCache([s.Name])}</c:strRef></c:tx>
@@ -50,10 +52,10 @@ public static partial class Nd30Word
             return $"""
                 <c:catAx><c:axId val="{id}"/><c:scaling><c:orientation val="minMax"/></c:scaling>
                 <c:delete val="{(secondary ? 1 : 0)}"/><c:axPos val="b"/><c:tickLblPos val="{(secondary ? "none" : "low")}"/>
-                {TxPr(920)}<c:crossAx val="{id + 1}"/><c:crosses val="autoZero"/><c:lblAlgn val="ctr"/></c:catAx>
+                {TxPr(920, false, "000000")}<c:crossAx val="{id + 1}"/><c:crosses val="autoZero"/><c:lblAlgn val="ctr"/></c:catAx>
                 <c:valAx><c:axId val="{id + 1}"/><c:scaling><c:orientation val="minMax"/><c:min val="0"/></c:scaling>
                 <c:axPos val="{(secondary ? "r" : "l")}"/><c:numFmt formatCode="{fmt}" sourceLinked="0"/>
-                <c:tickLblPos val="nextTo"/>{TxPr(900)}<c:crossAx val="{id}"/><c:crosses val="{(secondary ? "max" : "autoZero")}"/>
+                <c:tickLblPos val="nextTo"/>{TxPr(900, false, "000000")}<c:crossAx val="{id}"/><c:crosses val="{(secondary ? "max" : "autoZero")}"/>
                 <c:crossBetween val="between"/></c:valAx>
                 """;
         }
@@ -69,7 +71,7 @@ public static partial class Nd30Word
         if (combo) plot += $"""<c:lineChart><c:grouping val="standard"/>{Series(count - 1, true)}<c:smooth val="0"/><c:axId val="3"/><c:axId val="4"/></c:lineChart>""";
         if (!pie) plot += Axes(1, false);
         if (combo) plot += Axes(3, true);
-        var legend = count > 1 || pie ? $"""<c:legend><c:legendPos val="b"/><c:overlay val="0"/>{TxPr(960)}</c:legend>""" : "";
+        var legend = count > 1 || pie ? $"""<c:legend><c:legendPos val="b"/><c:overlay val="0"/>{TxPr(960, false, "000000")}</c:legend>""" : "";
         return XmlHead + $"""
             <c:chartSpace xmlns:c="{NsC}" xmlns:a="{NsA}" xmlns:r="{NsR}"><c:lang val="vi-VN"/>
             <c:chart><c:autoTitleDeleted val="1"/><c:plotArea><c:layout/>{plot}</c:plotArea>{legend}

@@ -51,7 +51,16 @@ public sealed partial class ProvinceWordTests
             XNamespace x = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
             var cells = Read(book.GetEntry("xl/worksheets/sheet1.xml")!).Descendants(x + "c")
                 .ToDictionary(cell => cell.Attribute("r")!.Value, cell => cell.Element(x + "v")?.Value);
-            foreach (var val in Read(charts[i]).Descendants(c + "val"))
+            var chart = Read(charts[i]);
+            XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+            var fills = chart.Descendants(c + "barChart").Elements(c + "ser")
+                .Concat(chart.Descendants(c + "dPt"))
+                .Select(el => el.Element(c + "spPr")!.Element(a + "pattFill")!.Attribute("prst")!.Value).ToArray();
+            Assert.Distinct(fills);
+            var lines = chart.Descendants(c + "lineChart").Elements(c + "ser").ToArray();
+            Assert.Distinct(lines.Select(el => el.Descendants(a + "prstDash").Single().Attribute("val")!.Value));
+            Assert.Distinct(lines.Select(el => el.Descendants(c + "symbol").Single().Attribute("val")!.Value));
+            foreach (var val in chart.Descendants(c + "val"))
             {
                 var col = val.Descendants(c + "f").Single().Value.Split('$')[1];
                 var points = val.Descendants(c + "pt").ToArray();
