@@ -181,8 +181,8 @@ Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhi�
 
 | Commit | Việc | Điều kiện hoàn thành |
 |---|---|---|
-| G05 | **Đã làm, chờ nghiệm thu** ([báo cáo](G05_G07_BAO_CAO.md)). Ghi loại chỉ tiêu Phần III vào `Tt05Catalog`. Tính 6/9/12 tháng theo bảng mục 1a (QĐ-T17–T23, QĐ-T58). Giữ B1-03. Xử lý thiếu kỳ theo NT-07 | Thử số lũy tích, số cuối kỳ, số cộng, kỳ thiếu và năm chưa đủ quý. Đối chiếu tệp 6 tháng khi nhận được |
-| G05a | **Đã làm bộ đọc, chờ nghiệm thu và chờ tệp xuất thật** ([báo cáo](G05_G07_BAO_CAO.md)). Đọc riêng báo cáo năm Phụ lục 5 (6 biểu, nhãn "Năm - yyyy"). Ở biểu "Số lượng đối tượng nguy cơ cao", tách số quản lý và số ước tính | Lấy đúng số ước tính theo tỉnh, năm và nhóm cho B1 và CS-03. Không dùng số quản lý thay thế |
+| G05 | **Đã nghiệm thu 23/12/2026** ([báo cáo](G05_G07_BAO_CAO.md)). Ghi loại chỉ tiêu Phần III vào `Tt05Catalog`. Tính 6/9/12 tháng theo bảng mục 1a (QĐ-T17–T23, QĐ-T58). Giữ B1-03. Xử lý thiếu kỳ theo NT-07 | Thử số lũy tích, số cuối kỳ, số cộng, kỳ thiếu và năm chưa đủ quý. Đối chiếu tệp 6 tháng khi nhận được |
+| G05a | **Đã sửa sau nghiệm thu, chờ thử với tiêu đề thật** ([báo cáo](G11_BAO_CAO.md#bước-1b)). Đọc riêng báo cáo năm Phụ lục 5 (6 biểu, nhãn "Năm - yyyy"). Ở biểu "Số lượng đối tượng nguy cơ cao", tách số quản lý và số ước tính | Lấy đúng số ước tính theo tỉnh, năm và nhóm cho B1 và CS-03. Không dùng số quản lý thay thế |
 | G05b | Nạp tệp đối chiếu tên đơn vị cũ và mới cho S-05. Xác định khu vực theo kỳ khi đối chiếu giữa các tuyến | Thử cả trước và sau sáp nhập, không cộng trùng đơn vị |
 | G06 | **Đã nghiệm thu, còn chờ Hỏi lại số 03** (`1c889c6`, `d9f2ad6`). [Giải thích 62 quy tắc và 8 phép đối chiếu](QUY_TAC_TT05_02.md). Kiểm theo ô, giới, nhóm tuổi, biểu và quý. B4-10 chỉ chạy ở tuyến TW khi đủ 34 tỉnh mới hoặc 63 tỉnh cũ. | Đối chiếu mã, kỳ, đơn vị và ô với bộ kiểm tra JS. Thử đúng ngưỡng, vượt ngưỡng, mẫu số nhỏ và quý I qua năm. Xuất phiên bản và các ngưỡng thực dùng. |
 | G06c | **Đã nghiệm thu phần mã**. Rà lại kiểm tra TT05 trước G07b–G07d. Tra liên tệp, ghép theo tỉnh và tên, xử lý địa giới, phát hiện S-10, thống kê phép bỏ qua, hiển thị số và ngưỡng | [Báo cáo và bảng quyết định](G06C_BAO_CAO.md). Chờ [Hỏi lại số 03](HOI_LAI_CHUYEN_TRACH_03.md) |
@@ -235,7 +235,7 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 |---|---|---|
 | G10a | **Đã triển khai, chờ nghiệm thu**. Chọn tuyến, nguồn tùy chọn, điều hướng theo nguồn đang có và lối tới các tệp xuất sẵn có. | [Bảng thử và ảnh](G10a.md) |
 | G10 | **Đã duyệt 23/12/2026, sửa thêm khi viết màn hình** ([ảnh](G05_G07_BAO_CAO.md#mockup-g10)). Mockup màn TT05 theo tuyến, 4 tab: Tổng quan, Theo chủ đề, So sánh địa bàn (Tỉnh: theo cơ sở; Viện: theo tỉnh, mở chi tiết đến cơ sở; TW: 34 tỉnh, 4 Viện), Kiểm tra số liệu | Chủ dự án duyệt |
-| G11 | Dựng tab Tổng quan, Theo chủ đề, So sánh địa bàn | Kiểm thử giao diện. Đổi bộ lọc dưới 300 ms |
+| G11 | **Đã làm, chờ nghiệm thu** ([báo cáo](G11_BAO_CAO.md)). Dựng tab Tổng quan, Theo chủ đề, So sánh địa bàn | Kiểm thử giao diện. Đổi bộ lọc dưới 300 ms |
 | G12a | **Đã triển khai, chờ nghiệm thu**. [Giải thích quy tắc, nhóm hiển thị và Excel góp ý](G12a.md). Mặc định hiện đủ 70 mã. Tắt mã theo hồ sơ, vẫn tính đầy đủ. | Thử giao diện và đối chiếu góp ý. Chưa chỉnh ngưỡng. |
 | G12 | Dựng tab Kiểm tra: lọc theo mức, biểu, đơn vị, kỳ; xem ô gốc; xuất Excel tô màu; màn ghép cơ sở. Thêm Cài đặt ngưỡng theo QĐ-T55 | Kiểm thử giao diện |
 

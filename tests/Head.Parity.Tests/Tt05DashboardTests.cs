@@ -77,7 +77,7 @@ public sealed class Tt05DashboardTests(ITestOutputHelper output)
         }
 
         output.WriteLine($"Đã so {compared} số trên màn hình ({values} có giá trị), lệch {wrong.Count}.");
-        Assert.Empty(Tt05Metric.All.Select(m => m.Id).Except(seen).Where(m => m != "CS-10:all")); // không số liệu nào lọt khỏi phép so
+        Assert.Equal([], Tt05Metric.All.Select(m => m.Id).Where(m => m != "CS-10:all" && !seen.Contains(m)).ToArray()); // không số liệu nào lọt khỏi phép so
         Assert.True(values > 20_000, $"Quá ít số để so: {values}");
         Assert.True(wrong.Count == 0, $"Lệch {wrong.Count}/{compared}:\n" + string.Join("\n", wrong.Take(15)));
     }
