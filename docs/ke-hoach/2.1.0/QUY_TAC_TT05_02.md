@@ -118,7 +118,7 @@ Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ư
 
 | Mã | Mức | Khi nào HEAD báo? | Cần đối chiếu gì? | Tệp giả và ô minh họa |
 |---|---|---|---|---|
-| C-01 | L | Hai tệp có ô khác nhau ở cùng biểu, nhãn kỳ và tên đơn vị, kể cả trống so với có số. Khi cộng các tỉnh trước sáp nhập, bỏ qua phép so sánh ở ô có tỉnh thiếu số. | Dùng khi đối chiếu hai tệp. Xác định bản đã chốt. | `C-01.xlsx + tw.xlsx` · C10 |
+| C-01 | L | Hai tệp có ô khác nhau ở cùng biểu, nhãn kỳ và tên đơn vị, kể cả trống so với có số. | Dùng khi đối chiếu hai tệp. Xác định bản đã chốt. | `C-01.xlsx + tw.xlsx` · C10 |
 
 ## Bảng 1 · Can thiệp giảm hại
 
@@ -193,7 +193,7 @@ Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ư
 
 | Mã | Mức | Khi nào HEAD báo? | Cần đối chiếu gì? | Tệp giả và ô minh họa |
 |---|---|---|---|---|
-| B7-01 | R | Tổng khác âm tính + dương tính + không xác định trong từng khối PCR. | Ví dụ giả, tổng 10 nhưng 7 âm, 1 dương, 1 chưa xác định chỉ cộng được 9. Nên xem lại. | `B7-01.xlsx` · C10, K10 |
+| B7-01 | R | Tổng khác âm tính + dương tính + không xác định trong từng khối PCR. | Ví dụ giả, tổng 10 nhưng 7 âm, 1 dương, 1 chưa xác định chỉ cộng được 9. Cần rà soát. | `B7-01.xlsx` · C10, K10 |
 | B7-02 | L | PCR lần 1 khác tổng nhóm dưới 2 tháng và nhóm từ 2 đến 18 tháng. | So riêng tổng và từng loại kết quả. | `B7-02.xlsx` · C10, D10 |
 | B7-03 | R | PCR lần 1 vượt tổng trẻ đẻ sống của quý này và quý liền trước ở Bảng 6. | Kiểm đủ hai quý và nguồn chuyển đến. | `B7-03.xlsx` · C10 |
 | B7-04 | R | Bảng 6, chênh lệch tuyệt đối giữa số trẻ đẻ sống và tổng số mẹ chia tổng số mẹ vượt 10%. | Kiểm khi có ít nhất 20 mẹ. Đối chiếu cột 7 với tổng cột 4, 5 và 6. | `B7-04.xlsx` · G10 |
