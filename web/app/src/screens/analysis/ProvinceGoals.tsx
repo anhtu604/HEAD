@@ -133,7 +133,7 @@ function Conflict({ label, conflict, disabled, onKeep }: { label: string; confli
     <tr className={cell}><td>{label}</td><td colSpan={3} className="text-alarm"><span role="alert">{conflict.text} Báo cáo để trống 95 thứ nhất đến khi chọn.</span>{failure && <span role="alert" className="block">{failure}</span>}</td></tr>
     {conflict.numbers.map(n => <tr key={n.area} className="[&_td]:px-3 [&_td]:pb-2.5">
       <td className="!pl-6 text-footnote text-muted">{n.area}</td><td className="text-right font-semibold tabular-nums">{n.value}</td>
-      <td className="[overflow-wrap:anywhere]">{n.source || "Chưa ghi"}</td>
+      <td className="[overflow-wrap:anywhere]">{n.source || "Chưa ghi"}{n.date && `, nhập ${n.date}`}</td>
       <td><Button aria-label={`Giữ số ${n.value}, ${n.area}`} disabled={disabled || busy} onClick={() => keep(n)}>Giữ số này</Button></td>
     </tr>)}
   </>;

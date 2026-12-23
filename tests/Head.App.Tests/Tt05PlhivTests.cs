@@ -137,13 +137,14 @@ public sealed partial class Tt05BridgeTests
         else
         {
             Put(OldStore, """{"Hồ Chí Minh":50000}""");
-            Put(YearStore, """{"Hồ Chí Minh|2026":{"value":60500,"source":"","date":""},"Thành phố Hồ Chí Minh|2026":{"value":61000,"source":"Nguồn giả","date":""},"Hồ Chí Minh|2025":{"value":59000,"source":"","date":""}}""");
+            Put(YearStore, """{"Hồ Chí Minh|2026":{"value":60500,"source":"","date":""},"Thành phố Hồ Chí Minh|2026":{"value":61000,"source":"Nguồn giả","date":"2026-12-01"},"Hồ Chí Minh|2025":{"value":59000,"source":"","date":""}}""");
         }
 
         var reason = $"Số người nhiễm ước tính {when} có hai số khác nhau (60.500 và 61.000), cần giữ lại một số.";
         var goal = Run("tt05.goals")["plhiv"]![0]!;
         Assert.Equal("Có hai số khác nhau, giữ lại một số.", (string?)goal["conflict"]!["text"]);
         Assert.StartsWith($"{year}=[Hồ Chí Minh:60.500 Thành phố Hồ Chí Minh:61.000]", Plhiv(), StringComparison.Ordinal);
+        Assert.Equal(["", year is null ? "" : "01/12/2026"], goal["conflict"]!["numbers"]!.AsArray().Select(n => (string)n!["date"]!));
         var card = Card();
         Assert.Null(card["estimate"]);
         Assert.Null(card["rates"]![0]);

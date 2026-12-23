@@ -109,16 +109,16 @@ it("sửa tay chỉ gửi ô đã đổi, ô sai thì không lưu, C# từ chố
 });
 
 it("cùng năm có hai số khác nhau: hiện tên đã lưu, giữ một số; số của một phần tỉnh chỉ là dòng chữ", async () => {
-  const number = (area: string, value: string, source: string) => ({ area, year: 2026, value, source, date: "" });
-  const conflict = { text: "Có hai số khác nhau, giữ lại một số.", numbers: [number("Hồ Chí Minh", "60.500", ""), number("Thành phố Hồ Chí Minh", "61.000", "Nguồn giả")] };
+  const number = (area: string, value: string, source: string, date: string) => ({ area, year: 2026, value, source, date });
+  const conflict = { text: "Có 3 số khác nhau, giữ lại một số.", numbers: [number("Hồ Chí Minh", "60.500", "", ""), number("Thành phố Hồ Chí Minh", "61.000", "Khảo sát giả 2026", "01/12/2026"), number("TP. Hồ Chí Minh", "62.000", "", "02/12/2026")] };
   const part = "Đã có số nhập cho Bình Dương: 5.000. Chưa dùng vì chưa gồm cả tỉnh hiện nay.";
   const g = await mount(bridge => <ProvinceGoals bridge={bridge} onBack={vi.fn()} onSaved={vi.fn()} />, method => method === "tt05.saveGoals" ? captured.goals
     : { ...captured.goals, plhiv: [{ year: 2026, value: "", source: "", date: "", conflict }], plhivParts: [part] });
   expect(g.el.textContent).not.toContain(part);
   await g.click([...g.el.querySelectorAll("button")].find(b => b.textContent === "Số người nhiễm ước tính")!);
-  for (const text of [part, conflict.text, "Hồ Chí Minh60.500Chưa ghi", "Thành phố Hồ Chí Minh61.000Nguồn giả"]) expect(g.el.textContent).toContain(text);
-  await g.click(g.button("Giữ số này"));
-  expect(g.sent("tt05.saveGoals")).toEqual([{ items: [{ kind: "plhiv", year: 2026, key: "", value: "61.000", source: "Nguồn giả" }] }]);
+  for (const text of [part, conflict.text, "Hồ Chí Minh60.500Chưa ghiGiữ số này", "Thành phố Hồ Chí Minh61.000Khảo sát giả 2026, nhập 01/12/2026Giữ số này", "TP. Hồ Chí Minh62.000Chưa ghi, nhập 02/12/2026Giữ số này"]) expect(g.el.textContent).toContain(text);
+  await g.click(g.el.querySelector('[aria-label="Giữ số 61.000, Thành phố Hồ Chí Minh"]')!);
+  expect(g.sent("tt05.saveGoals")).toEqual([{ items: [{ kind: "plhiv", year: 2026, key: "", value: "61.000", source: "Khảo sát giả 2026" }] }]);
   expect(g.el.textContent).toContain("Đã giữ số 61.000.");
   expect(g.el.textContent).not.toContain(conflict.text);
 });

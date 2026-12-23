@@ -24,7 +24,7 @@ Số của một phần tỉnh vẫn nằm trong kho. Phần Chỉ tiêu ghi "Đ
 ## Nhiều số cho cùng tỉnh, cùng năm
 
 - **Bằng nhau:** coi là một số, lấy nguồn của số có ghi nguồn.
-- **Khác nhau:** phần Chỉ tiêu hiện từng số kèm tên đã lưu và nút "Giữ số này" ([ảnh](anh/13-hai-so-khac-nhau.png)). Đến khi chọn, 95 thứ nhất để trống ở Tình hình dịch, Word tỉnh và NĐ30, kèm lý do. Không lấy số năm trước. Tệp Excel có số của năm đó thì HEAD hỏi trước khi lưu.
+- **Khác nhau:** phần Chỉ tiêu hiện từng số kèm tên đã lưu, nguồn, ngày nhập (nếu có) và nút "Giữ số này" ([ảnh](anh/13-hai-so-khac-nhau.png)). Đến khi chọn, 95 thứ nhất để trống ở Tình hình dịch, Word tỉnh và NĐ30, kèm lý do. Không lấy số năm trước. Tệp Excel có số của năm đó thì HEAD hỏi trước khi lưu.
 - **Sửa hoặc xóa:** áp dụng cho mọi tên của tỉnh ở năm đó.
 
 ## Chỗ lưu
