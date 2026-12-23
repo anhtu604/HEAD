@@ -184,16 +184,16 @@ Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhi�
 | G05a | Đọc riêng báo cáo năm Phụ lục 5 (6 biểu, nhãn "Năm - yyyy"). Ở biểu "Số lượng đối tượng nguy cơ cao", tách số quản lý và số ước tính | Lấy đúng số ước tính theo tỉnh, năm và nhóm cho B1 và CS-03. Không dùng số quản lý thay thế |
 | G05b | Nạp tệp đối chiếu tên đơn vị cũ và mới cho S-05. Xác định khu vực theo kỳ khi đối chiếu giữa các tuyến | Thử cả trước và sau sáp nhập, không cộng trùng đơn vị |
 | G06 | **Đã nghiệm thu, còn chờ Hỏi lại số 03** (`1c889c6`, `d9f2ad6`). [Tra cứu 62 quy tắc và hướng dẫn góp ý](QUY_TAC_TT05_02.md). Kiểm theo ô, giới, nhóm tuổi, biểu và quý. B4-10 chỉ chạy ở tuyến TW khi đủ 34 tỉnh mới hoặc 63 tỉnh cũ. | Đối chiếu mã, kỳ, đơn vị và ô với bộ kiểm tra JS. Thử đúng ngưỡng, vượt ngưỡng, mẫu số nhỏ và quý I qua năm. Xuất phiên bản và các ngưỡng thực dùng. |
-| G06c | **Đã nghiệm thu, còn chờ Hỏi lại số 03**. Rà lại kiểm tra TT05 trước G07b–G07d. Tra liên tệp, ghép theo tỉnh và tên, xử lý địa giới, phát hiện S-10, thống kê phép bỏ qua, hiển thị số và ngưỡng | [Báo cáo và bảng quyết định](G06C_BAO_CAO.md). Chờ [Hỏi lại số 03](HOI_LAI_CHUYEN_TRACH_03.md) |
+| G06c | **Đã nghiệm thu phần mã**. Rà lại kiểm tra TT05 trước G07b–G07d. Tra liên tệp, ghép theo tỉnh và tên, xử lý địa giới, phát hiện S-10, thống kê phép bỏ qua, hiển thị số và ngưỡng | [Báo cáo và bảng quyết định](G06C_BAO_CAO.md). Chờ [Hỏi lại số 03](HOI_LAI_CHUYEN_TRACH_03.md) |
 | B7-04 | G06c, QĐ-T40. Bảng 6, mức R. Chênh lệch tuyệt đối giữa cột 7 và tổng cột 4–6 chia tổng cột 4–6 | Tổng từ 20 mẹ và tỷ lệ trên 10%. Thử cả hai chiều và hai biên |
 | B7-05 | Sau G06c, QĐ-T41. Kiểm tỷ lệ lây truyền mẹ con theo PCR | Đối chiếu mục tiêu dưới 2% |
 | B4-06 năm | Sau G05, QĐ-T31. Kiểm tải lượng hằng năm theo tổng bốn quý | Kiểm đủ kỳ và đúng giới hạn |
 | B9-02 | Sau khi có nguồn dân số theo địa bàn, QĐ-T49 và T55 | Kiểm trên ba lần dân số, báo khi thiếu mẫu số |
 | G06a | Áp dụng NT-02, NT-05 và NT-07. Giữ ô trống khác số 0. Ẩn tiêu đề nhóm B4 theo NV-15 ở đợt 3 | Kiểm quyền theo tuyến, chặn sửa số và thử cả hai cách nhận kỳ khi thiếu nhãn |
 | G07 | Cập nhật chỉ số Phần V theo mục 1, gồm CS-03 năm, CS-06 và phần giữ lại của CS-09. Tính CS-08 bằng B5 chỉ số 1 chia số bắt đầu ARV lần đầu. Bổ sung tỷ số điều trị lại / bỏ trị. Nối TT05 vào 95-95-95 và báo cáo NĐ30 | Thử mẫu số trống hoặc 0 và chỉ số chỉ có theo năm. Thử giới hạn trước khi cộng theo QĐ-T57 và nguồn năm theo QĐ-T58 |
-| G07b | **Đã triển khai, chờ nghiệm thu**. Đối chiếu nguồn ([DOI_CHIEU_NGUON.md](DOI_CHIEU_NGUON.md)): sinh dữ liệu giả TT05 khớp với HMED và HIV INFO, và bộ đếm JS tham chiếu cho các mục đợt đầu | Script tự kiểm và cho cùng byte khi cùng seed |
-| G07c | **Đã triển khai, chờ nghiệm thu**. `Tt05Sources` và `tt05-sources.json`: số TT05 cạnh số đếm từ HMED và HIV INFO, cùng kỳ, cùng đơn vị, có ngưỡng | Thử ranh giới ngày 14, 15; nguồn chưa phủ kỳ; cơ sở chưa ghép; ô trống; đúng bằng ngưỡng |
-| G07d | **Đã triển khai, chờ nghiệm thu**. Bridge `tt05.sources`, trang Excel "Đối chiếu nguồn", tệp riêng "Ca đã đếm", mục đối chiếu trong tab Kiểm tra (cùng G12) | Kiểm thử bridge và giao diện |
+| G07b | **Đã nghiệm thu phần mã, chờ thử đối chiếu trên dữ liệu thật**. Đối chiếu nguồn ([DOI_CHIEU_NGUON.md](DOI_CHIEU_NGUON.md)): sinh dữ liệu giả TT05 khớp với HMED và HIV INFO, và bộ đếm JS tham chiếu cho các mục đợt đầu | Script tự kiểm và cho cùng byte khi cùng seed |
+| G07c | **Đã nghiệm thu phần mã, chờ thử đối chiếu trên dữ liệu thật**. `Tt05Sources` và `tt05-sources.json`: số TT05 cạnh số đếm từ HMED và HIV INFO, cùng kỳ, cùng đơn vị, có ngưỡng | Thử ranh giới ngày 14, 15; nguồn chưa phủ kỳ; cơ sở chưa ghép; ô trống; đúng bằng ngưỡng |
+| G07d | **Đã nghiệm thu phần mã, chờ thử đối chiếu trên dữ liệu thật**. Bridge `tt05.sources`, trang Excel "Đối chiếu nguồn", tệp riêng "Ca đã đếm", mục đối chiếu trong tab Kiểm tra (cùng G12) | Kiểm thử bridge và giao diện |
 | G07e | Bộ đọc HMED giữ ngày điều trị lao và lao tiềm ẩn, rồi đối chiếu B5 (X-08) | Kết quả HMED hiện có không đổi |
 
 #### G07b–G07d · Thử đối chiếu nguồn

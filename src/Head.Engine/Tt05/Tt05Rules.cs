@@ -69,6 +69,8 @@ public sealed record Tt05Rule(
     string Code, Tt05Level Level, string Kind, string? Sheet, string Title, bool Enabled, IReadOnlyList<Tt05Comparison> Comparisons,
     double? Threshold = null, double MinDenominator = 0, string ConditionTemplate = "", string AdviceTemplate = "")
 {
+    internal Tt05Explanation Template { get; init; } = new("review", Title, "", "", "", "");
+    public Tt05Explanation Explanation => Template.Format(Threshold, MinDenominator);
     public string Condition => Format(ConditionTemplate);
     public string Advice => Format(AdviceTemplate);
     public string Limit => (Threshold * 100)?.ToString("0.####", CultureInfo.InvariantCulture) + "%";
@@ -169,7 +171,7 @@ public sealed class Tt05RuleSet
 
             rules.Add(new Tt05Rule(code, level, kind, sheet, r.GetProperty("title").GetString()!, enabled, comparisons, threshold, minDen,
                 r.TryGetProperty("condition", out var condition) ? condition.GetString()! : "",
-                r.TryGetProperty("advice", out var advice) ? advice.GetString()! : ""));
+                r.TryGetProperty("advice", out var advice) ? advice.GetString()! : "") { Template = Tt05Explanation.Read(r) });
         }
 
         return new Tt05RuleSet(root.GetProperty("version").GetString()!, rules);

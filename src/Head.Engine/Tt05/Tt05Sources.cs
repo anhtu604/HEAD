@@ -7,7 +7,10 @@ using Head.Engine.Records;
 namespace Head.Engine.Tt05;
 
 public sealed record Tt05SourceRule(string Code, string Sheet, int[] Cols, string Source, string Counter, string Scope,
-    string Level, double? Limit, int Min, string Title, string Note);
+    string Level, double? Limit, int Min, string Title, string Note, Tt05Explanation Template)
+{
+    public Tt05Explanation Explanation => Template.Format(Limit, Min);
+}
 
 public sealed record Tt05Hiv(CaseRecord Record, string Code);
 public sealed record Tt05SourceInput(IReadOnlyList<HmedPatient>? Patients, IReadOnlyList<Tt05Hiv>? Cases, string? ExportDate);
@@ -42,7 +45,7 @@ public sealed partial class Tt05Sources
             if (level is not ("R" or "T")) throw new InvalidDataException("Mức đối chiếu không hợp lệ.");
             return new Tt05SourceRule(Get("code"), Get("sheet"), r.GetProperty("cols").EnumerateArray().Select(c => c.GetInt32()).ToArray(),
                 Get("source"), Get("counter"), Get("scope"), level, level == "R" ? r.GetProperty("limit").GetDouble() : null,
-                level == "R" ? r.GetProperty("min").GetInt32() : 0, Get("title"), Get("note"));
+                level == "R" ? r.GetProperty("min").GetInt32() : 0, Get("title"), Get("note"), Tt05Explanation.Read(r));
         }).ToArray();
     }
 
@@ -214,7 +217,7 @@ public sealed partial class Tt05Sources
     private bool Covered(Tt05SourceRule rule, Tt05UnitKey key, string end) =>
         string.CompareOrdinal(rule.Source == Hmed ? visits.GetValueOrDefault(key) : input.ExportDate, end) >= 0;
 
-    private static string Status(Tt05SourceRule rule, double tt, int count)
+    public static string Status(Tt05SourceRule rule, double tt, int count)
     {
         if (tt == count) return "Khớp";
         if (rule.Level == "T") return "Tham khảo";
