@@ -5,7 +5,7 @@ Mọi số trong tài liệu này là số giả. Bản 2.0.3 dựng từ commit
 ## Kết luận
 
 - **Nâng cấp lên bản mới:** không mất gì. Mọi giá trị 2.0.3 đã lưu và đã tính đều giữ nguyên. Lược đồ dữ liệu không đổi (vẫn là phiên bản 1).
-- **Quay về 2.0.3 phải dùng bản sao lưu.** 2.0.3 vẫn mở được dữ liệu đã dùng với bản mới và không báo lỗi. Nhưng khi người dùng sửa hoặc xóa **một** số ước tính người nhiễm bằng 2.0.3, nó ghi lại cả bảng và **xóa hết các số ước tính có ghi năm**, không báo gì. Lỗi nằm trong 2.0.3 đã phát hành nên không sửa được từ bản mới.
+- **Quay về 2.0.3 tuyệt đối phải dùng bản sao lưu.** Không mở dữ liệu đã dùng với bản mới bằng 2.0.3. 2.0.3 vẫn mở được dữ liệu đã dùng với bản mới và không báo lỗi. Nhưng khi người dùng sửa hoặc xóa **một** số ước tính người nhiễm bằng 2.0.3, nó ghi lại cả bảng và **xóa hết các số ước tính có ghi năm**, không báo gì. Lỗi nằm trong 2.0.3 đã phát hành nên không sửa được từ bản mới.
 
 ## Hồ sơ thử
 
@@ -33,6 +33,7 @@ Hai mục trong yêu cầu không có gì để thử, vì **2.0.3 không lưu**
 | 5. Mở lại bằng 2.0.3 | Mở được, xem bảng dưới |
 | 6. Lên lại bản mới, 2.0.3 chỉ mở xem | Không khác bước 4 |
 | 7. 2.0.3 sửa một số ước tính, rồi lên lại bản mới | **Mất cả 2 số người nhiễm có năm.** Chỉ tiêu, số ước tính nhóm, tệp TT05 còn |
+| 8. Bản mới nạp lại 2 tệp HMED (có thêm ngày điều trị lao, G07e), rồi mở bằng 2.0.3 | Mọi số như bước 1 |
 
 Bước 2 so toàn bộ kết quả các màn Tình hình dịch, Gộp trùng, Cảnh báo, Phụ lục 4 Thông tư 07, Phân tích HMED, Ghép nối và chuỗi 95-95-95, ở tuyến Tỉnh và Trung ương.
 
@@ -58,7 +59,7 @@ Tệp HIV INFO có thể ghi một tỉnh theo hai cách, ví dụ "Hồ Chí Mi
 
 Phần chạy trong CI trên cả ba hệ điều hành là `UpgradeTests`: mở hồ sơ mẫu do 2.0.3 tạo (`tests/Head.App.Tests/Fixtures/head-2.0.3`), so mọi số với bản chụp của 2.0.3, nạp TT05, đóng rồi mở lại (các bước 2 đến 4).
 
-Các bước dùng 2.0.3 (1, 5, 6, 7) chỉ chạy tay, vì CI không dựng 2.0.3:
+Các bước dùng 2.0.3 (1, 5, 6, 7, 8) chỉ chạy tay, vì CI không dựng 2.0.3:
 
 ```bash
 bash tools/upgrade/thu-nang-cap.sh /tmp/thu-nang-cap
@@ -94,7 +95,9 @@ powershell -ExecutionPolicy Bypass -File cai-dat-thu.ps1 -TepMoi "D:\Tải về\
 | Quay về bị dừng | HEAD đang mở; tệp dữ liệu bị giữ; lỗi sau khi đã đổi tên dữ liệu; thiếu chỗ trống; bản sao lưu hỏng; không phải bản sao lưu | Giữ nguyên mọi tệp |
 | Quay về được | Chạy đúng câu lệnh đã in ra | Từng tệp giống ban đầu, dữ liệu của bản mới được giữ lại |
 
-Lần thử đầu trên Windows lộ một lỗi đã sửa: câu lệnh quay về in ra không chạy được bằng PowerShell 5.1.
+Hai lỗi lộ ra khi thử trên Windows, đã sửa: câu lệnh quay về in ra không chạy được bằng PowerShell 5.1; tệp dữ liệu bị chương trình khác giữ thì lời báo không nói đúng lý do. Bộ thử nay kiểm cả lời báo của từng ca lỗi.
+
+Nhật ký từng ca nằm ở bước "Thử lệnh cài và lệnh quay về (Windows)" của mỗi lượt CI. Lỗi do Windows báo thì phần sau tên bước là lời của Windows, theo ngôn ngữ của máy.
 
 ## Chưa thử
 
@@ -103,4 +106,3 @@ Lần thử đầu trên Windows lộ một lỗi đã sửa: câu lệnh quay v
 - Các đường dẫn mặc định trong `%LOCALAPPDATA%` và màn hình nền, vì bộ thử không được đụng tới thư mục thật.
 - Máy mất điện hoặc cửa sổ lệnh bị đóng giữa chừng. Khi đó tập lệnh không tự dọn; bản sao lưu đã xong thì vẫn dùng được.
 - Phần mềm diệt virus hoặc chính sách của cơ quan chặn chạy tập lệnh.
-- Tệp HMED do bản có G07e lưu rồi mở bằng 2.0.3, vì nền G07e chưa gộp vào nhánh này.

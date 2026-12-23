@@ -28,7 +28,17 @@ $PhienBanSaoLuu = 1
 $TepMoTa = "sao-luu.json"
 $TepKhoa = "head.lock"
 
-function Dung([string] $LyDo) { throw [InvalidOperationException]::new($LyDo) }
+# Lý do dừng do tập lệnh tự nêu thì in nguyên; lỗi của Windows thì nói thêm đang ở bước nào.
+$dungRo = $false
+$buoc = "kiểm tra"
+function Dung([string] $LyDo) { $script:dungRo = $true; throw [InvalidOperationException]::new($LyDo) }
+
+function Get-LyDo($Loi) {
+    $e = $Loi.Exception
+    if ($script:dungRo) { return $e.Message }
+    while ($e.InnerException) { $e = $e.InnerException }
+    return "Lỗi khi $($script:buoc): $($e.Message.Trim())"
+}
 
 function Get-DuongDanDu([string] $DuongDan) {
     $du = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DuongDan)
@@ -40,7 +50,16 @@ function Test-NamTrong([string] $Con, [string] $Cha) {
     return $Con.Equals($Cha, [StringComparison]::OrdinalIgnoreCase) -or $Con.StartsWith($dau, [StringComparison]::OrdinalIgnoreCase)
 }
 
-function Get-Bam([string] $Tep) { return (Get-FileHash -LiteralPath $Tep -Algorithm SHA256).Hash.ToLowerInvariant() }
+# Không dùng Get-FileHash: ở PowerShell 5.1 tệp không đọc được thì lệnh này chỉ cảnh báo rồi trả về rỗng.
+function Get-Bam([string] $Tep) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $luong = $null
+    try {
+        $luong = [IO.File]::Open($Tep, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+        return [BitConverter]::ToString($sha.ComputeHash($luong)).Replace("-", "").ToLowerInvariant()
+    }
+    finally { if ($luong) { $luong.Dispose() }; $sha.Dispose() }
+}
 
 # Mọi tệp trong thư mục: đường dẫn tương đối, kích thước, SHA256. Bỏ head.lock: tệp khóa rỗng, HEAD tự tạo lại.
 function Get-DanhSachTep([string] $ThuMuc) {
@@ -162,6 +181,7 @@ try {
     $khoa = Enter-Khoa $duLieu
     Write-Host "2. HEAD đang đóng."
 
+    $buoc = "chép bản sao lưu ra"
     # 3. Chép ra cạnh chỗ cần đặt và so từng tệp, trước khi đụng tới dữ liệu hiện tại.
     $gio = Get-Date -Format "yyyy-MM-dd_HHmmss"
     $duoi = "truoc-quay-ve-$gio"
@@ -188,6 +208,7 @@ try {
         [IO.File]::Copy((Join-Path $BanSaoLuu "HEAD-cu.lnk"), $datLoiTat, $false)
     }
 
+    $buoc = "đặt bản cũ về chỗ"
     # 4. Đổi tên để giữ lại những gì đang có, rồi đặt bản cũ vào. Nhả khóa vì Windows không đổi tên thư mục còn tệp đang mở.
     Exit-Khoa $khoa; $khoa = $null
     $giuDuLieu = ""
@@ -219,7 +240,7 @@ try {
     exit 0
 }
 catch {
-    $loi = $_.Exception.Message
+    $loi = Get-LyDo $_
     $sach = $true
     for ($i = $daLam.Count - 1; $i -ge 0; $i--) {
         $tu, $den = $daLam[$i]

@@ -46,8 +46,14 @@ step "$root" open ban-sao 6-len-lai-ban-moi
 step "$old" estimate ban-sao 7-sua-uoc-tinh-bang-203
 step "$root" open ban-sao 8-len-lai-sau-khi-sua
 
+# Tệp HMED do bản mới lưu có thêm ngày điều trị lao (G07e). Nạp lại đúng hai tệp cũ nên 2.0.3 phải ra đúng số cũ.
+cp -r "$out/goc" "$out/ban-sao-hmed"
+step "$root" hmed ban-sao-hmed 9-nap-lai-hmed-bang-ban-moi
+step "$old" open ban-sao-hmed 10-mo-hmed-moi-bang-203
+
 compare "2.0.3 so với bản mới mở lần đầu" 1-tao-bang-203 2-mo-bang-ban-moi
 compare "Bản mới: trước và sau khi đóng, mở lại" 3-them-tt05 4-mo-lai-bang-ban-moi
 compare "2.0.3 lúc đầu so với 2.0.3 mở hồ sơ đã qua bản mới" 1-tao-bang-203 5-quay-ve-203
 compare "Bản mới: trước và sau khi 2.0.3 chỉ mở xem" 4-mo-lai-bang-ban-moi 6-len-lai-ban-moi
 compare "Bản mới: trước và sau khi 2.0.3 sửa một số ước tính" 6-len-lai-ban-moi 8-len-lai-sau-khi-sua
+compare "2.0.3 lúc đầu so với 2.0.3 mở tệp HMED do bản mới lưu" 1-tao-bang-203 10-mo-hmed-moi-bang-203

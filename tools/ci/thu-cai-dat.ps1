@@ -103,6 +103,7 @@ function Write-Ca([string] $Ten, [string[]] $Loi, $KetQuaLenh) {
 }
 
 function Test-Ma($k, [int] $Ma, [string] $Chu) {
+    foreach ($xau in @("Chưa dọn hết", "Chưa trả", "Chưa nhả", "cannot be found")) { if ($k.chu.Contains($xau)) { "in: $xau" } }
     if ($k.ma -ne $Ma) { "mã thoát $($k.ma), cần $Ma" }
     if ($Chu -and -not $k.chu.Contains($Chu)) { "không in: $Chu" }
 }
@@ -142,7 +143,7 @@ try {
     $c = New-Canh; Test-CaiLoi "Có dữ liệu nhưng không chỉ tệp HEAD cũ" $c "-TepHeadCu" @{ ThuMucCai = (Join-Path $c.goc "Chỗ khác") }
     $c = New-Canh; Test-CaiLoi "Thiếu chỗ trống" $c "thiếu chỗ trống" @{ ChoTrongThu = 1000 }
     $c = New-Canh; Test-CaiLoi "Nơi sao lưu nằm trong thư mục dữ liệu" $c "không được nằm trong" @{ ThuMucSaoLuu = (Join-Path $c.duLieu "sao lưu") }
-    $c = New-Canh; Test-CaiLoi "Có chương trình khác đang giữ head.db" $c "" @{} { Open-Giu (Join-Path $c.duLieu "head.db") ([IO.FileShare]::None) }.GetNewClosure()
+    $c = New-Canh; Test-CaiLoi "Có chương trình khác đang giữ head.db" $c "Lỗi khi sao lưu" @{} { Open-Giu (Join-Path $c.duLieu "head.db") ([IO.FileShare]::None) }.GetNewClosure()
 
     if (-not $DiaNho -and $onWindows) {
         $tepDia = Join-Path ([IO.Path]::GetTempPath()) "head-thu-$PID.vhd"
@@ -156,13 +157,13 @@ try {
     if ($DiaNho) {
         $c = New-Canh
         $lon = [byte[]]::new(24MB); [Random]::new(7).NextBytes($lon); [IO.File]::WriteAllBytes((Join-Path $c.duLieu "tệp lớn giả.bin"), $lon)
-        Test-CaiLoi "Ổ đĩa đầy giữa chừng khi đang chép bản sao lưu (ổ thật 16 MB)" $c "" @{ ThuMucSaoLuu = $DiaNho; ChoTrongThu = 1000000000 } $null $DiaNho
+        Test-CaiLoi "Ổ đĩa đầy giữa chừng khi đang chép bản sao lưu (ổ thật 16 MB)" $c "Lỗi khi sao lưu" @{ ThuMucSaoLuu = $DiaNho; ChoTrongThu = 1000000000 } $null $DiaNho
     }
     else { $hong++; Write-NhatKy "HỎNG  Chưa thử được ổ đĩa đầy: không có ổ nhỏ" }
 
     if ($onWindows) {
-        $c = New-Canh; Test-CaiLoi "Tệp HEAD cũ bị giữ, không thay được (lỗi sau khi sao lưu)" $c "" @{} { [IO.File]::Open($c.cu, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read) }.GetNewClosure()
-        $c = New-Canh; Test-CaiLoi "Không ghi được lối tắt (lỗi ở bước cuối)" $c "" @{} { [IO.File]::Open((Join-Path $c.loiTat "HEAD.lnk"), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read) }.GetNewClosure()
+        $c = New-Canh; Test-CaiLoi "Tệp HEAD cũ bị giữ, không thay được (lỗi sau khi sao lưu)" $c "Lỗi khi đặt bản mới" @{} { [IO.File]::Open($c.cu, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read) }.GetNewClosure()
+        $c = New-Canh; Test-CaiLoi "Không ghi được lối tắt (lỗi ở bước cuối)" $c "Lỗi khi tạo lối tắt" @{} { [IO.File]::Open((Join-Path $c.loiTat "HEAD.lnk"), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read) }.GetNewClosure()
 
         # Tiến trình thật chạy từ tệp HEAD cũ, trên một thư mục dữ liệu khác nên chỉ lộ ra qua đường dẫn tiến trình.
         $c = New-Canh; [IO.File]::Copy((Join-Path $env:SystemRoot "System32\PING.EXE"), $c.cu, $true)
@@ -221,7 +222,7 @@ try {
             Write-Ca "Quay về khi có chương trình giữ tệp dữ liệu" @((Test-Ma $k 1 "Không đổi tên được"), $(if ((Get-Anh $noi) -ne $sauDung) { "có tệp bị đổi" })) $k
             $giu = [IO.File]::Open($dich, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
             try { $k = Invoke-Lenh $quay @{} } finally { $giu.Dispose() }
-            Write-Ca "Quay về lỗi sau khi đã đổi tên dữ liệu: trả lại như cũ" @((Test-Ma $k 1 "giữ nguyên"), $(if ((Get-Anh $noi) -ne $sauDung) { "có tệp bị đổi" }), $(if (@(Get-ChildItem -LiteralPath (Split-Path -Parent $c.duLieu)).Count -ne 1) { "còn thư mục thừa" })) $k
+            Write-Ca "Quay về lỗi sau khi đã đổi tên dữ liệu: trả lại như cũ" @((Test-Ma $k 1 "Lỗi khi đặt bản cũ về chỗ"), $(if ((Get-Anh $noi) -ne $sauDung) { "có tệp bị đổi" }), $(if (@(Get-ChildItem -LiteralPath (Split-Path -Parent $c.duLieu)).Count -ne 1) { "còn thư mục thừa" })) $k
             $k = Invoke-Lenh $quay @{ ChoTrongThu = 1000 }
             Write-Ca "Quay về khi thiếu chỗ trống" @((Test-Ma $k 1 "thiếu chỗ trống"), $(if ((Get-Anh $noi) -ne $sauDung) { "có tệp bị đổi" })) $k
             $hongTep = Join-Path $luu "du-lieu/keystore.json"; $goc1 = [IO.File]::ReadAllBytes($hongTep)
@@ -266,7 +267,7 @@ try {
         Write-Ca "Máy chưa từng cài: quay về, dữ liệu mới được giữ lại" $loi $k
     }
     else {
-        $c = New-Canh; Test-CaiLoi "Không tạo được lối tắt (không phải Windows)" $c ""
+        $c = New-Canh; Test-CaiLoi "Không tạo được lối tắt (không phải Windows)" $c "Lỗi khi tạo lối tắt"
         Write-NhatKy "Không phải Windows: bỏ qua các ca cài thành công và quay về."
     }
 }

@@ -23,6 +23,7 @@ public sealed partial class UpgradeManual
         var version = Env("VERSION")!;
         using var profile = Env("STEP") == "create" ? UpgradeProfile.Create(dir, Env("SOURCES")!, version) : UpgradeProfile.Open(dir, version);
         if (Env("STEP") == "tt05") AddTt05(profile);
+        if (Env("STEP") == "hmed") Assert.True(profile.ReloadHmed(Env("SOURCES")!) > 0, "Tệp HMED giả không có ngày điều trị lao nên không thử được gì.");
         if (Env("STEP") == "estimate")
         {
             // Sửa một số ước tính bằng chính bản đang chạy.

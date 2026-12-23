@@ -93,14 +93,24 @@ internal sealed class UpgradeProfile : IDisposable
         return ((epi["population"] ?? epi["populationInfo"])!["key"]!.GetValue<string>(), epi["cascade"]!["key"]!.GetValue<string>());
     }
 
+    private static string Source(string sources, string name)
+    {
+        var path = Path.Combine(sources, name);
+        File.SetLastWriteTimeUtc(path, new DateTime(2026, 11, 30, 20, 0, 0, DateTimeKind.Utc));
+        return path;
+    }
+
+    /// <summary>Nạp lại hai tệp HMED bằng bản đang chạy, thay tệp cũ. Trả số bệnh nhân có ngày bắt đầu điều trị lao đã lưu.</summary>
+    public int ReloadHmed(string sources)
+    {
+        Work.CommitHmedImport(Work.PrepareHmedImport([.. HmedFiles.Select(f => Source(sources, f))], true, []));
+        hmed.Forget();
+        return Rows("SELECT cells FROM source_rows").Count(r => r![0]!.GetValue<string>().Contains("\"tbStarts\":[{", StringComparison.Ordinal));
+    }
+
     private void Fill(string sources)
     {
-        string Fake(string name)
-        {
-            var path = Path.Combine(sources, name);
-            File.SetLastWriteTimeUtc(path, new DateTime(2026, 11, 30, 20, 0, 0, DateTimeKind.Utc));
-            return path;
-        }
+        string Fake(string name) => Source(sources, name);
 
         Work.CommitImport(Work.PrepareImport(DatasetKinds.HivInfo, Fake("HIVINFO_GhepNoi.xlsx")));
         Work.CommitHmedImport(Work.PrepareHmedImport([.. HmedFiles.Select(Fake)], true, Work.HmedKnownFiles()));

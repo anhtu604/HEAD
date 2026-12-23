@@ -60,7 +60,17 @@ $PhienBanSaoLuu = 1
 $TepMoTa = "sao-luu.json"
 $TepKhoa = "head.lock"
 
-function Dung([string] $LyDo) { throw [InvalidOperationException]::new($LyDo) }
+# Lý do dừng do tập lệnh tự nêu thì in nguyên; lỗi của Windows thì nói thêm đang ở bước nào.
+$dungRo = $false
+$buoc = "kiểm tra"
+function Dung([string] $LyDo) { $script:dungRo = $true; throw [InvalidOperationException]::new($LyDo) }
+
+function Get-LyDo($Loi) {
+    $e = $Loi.Exception
+    if ($script:dungRo) { return $e.Message }
+    while ($e.InnerException) { $e = $e.InnerException }
+    return "Lỗi khi $($script:buoc): $($e.Message.Trim())"
+}
 
 function Get-DuongDanDu([string] $DuongDan) {
     $du = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DuongDan)
@@ -72,7 +82,16 @@ function Test-NamTrong([string] $Con, [string] $Cha) {
     return $Con.Equals($Cha, [StringComparison]::OrdinalIgnoreCase) -or $Con.StartsWith($dau, [StringComparison]::OrdinalIgnoreCase)
 }
 
-function Get-Bam([string] $Tep) { return (Get-FileHash -LiteralPath $Tep -Algorithm SHA256).Hash.ToLowerInvariant() }
+# Không dùng Get-FileHash: ở PowerShell 5.1 tệp không đọc được thì lệnh này chỉ cảnh báo rồi trả về rỗng.
+function Get-Bam([string] $Tep) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    $luong = $null
+    try {
+        $luong = [IO.File]::Open($Tep, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+        return [BitConverter]::ToString($sha.ComputeHash($luong)).Replace("-", "").ToLowerInvariant()
+    }
+    finally { if ($luong) { $luong.Dispose() }; $sha.Dispose() }
+}
 
 # Mọi tệp trong thư mục: đường dẫn tương đối, kích thước, SHA256. Bỏ head.lock: tệp khóa rỗng, HEAD tự tạo lại.
 function Get-DanhSachTep([string] $ThuMuc) {
@@ -231,6 +250,7 @@ try {
     $khoa = Enter-Khoa $ThuMucDuLieu
     Write-Host "2. HEAD đang đóng."
 
+    $buoc = "sao lưu"
     # 3. Sao lưu vào thư mục tạm, so từng tệp, rồi mới đổi sang tên có ngày giờ.
     $tep = @(); $thuMucCon = @()
     if ($coDuLieu) { $tep = Get-DanhSachTep $ThuMucDuLieu; $thuMucCon = Get-DanhSachThuMuc $ThuMucDuLieu }
@@ -275,6 +295,7 @@ try {
     $tam = $null
     Write-Host "3. Đã sao lưu $(@($tep).Count) tệp dữ liệu, so khớp từng tệp."
 
+    $buoc = "đặt bản mới"
     # 4. Đặt bản mới, tạo lối tắt. Bản cũ ở cùng chỗ được giữ tên khác cho tới khi xong mọi bước.
     [IO.Directory]::CreateDirectory($ThuMucCai) | Out-Null
     $dichMoi = "$dich.moi"; $dichCu = "$dich.cu"
@@ -286,6 +307,7 @@ try {
     [IO.File]::Move($dichMoi, $dich)
     [IO.Directory]::CreateDirectory($ThuMucLoiTat) | Out-Null
     $trangThai.daTaoLoiTat = $true
+    $buoc = "tạo lối tắt"
     New-LoiTat $loiTat $dich
     $trangThai.daDoi = $false; $trangThai.daTaoLoiTat = $false
     if (Test-Path -LiteralPath $dichCu) { [IO.File]::Delete($dichCu) }
@@ -303,7 +325,7 @@ try {
     exit 0
 }
 catch {
-    $loi = $_.Exception.Message
+    $loi = Get-LyDo $_
     # Trả tệp HEAD cũ và lối tắt về như trước.
     try {
         if ($trangThai.daDoi) {
@@ -315,9 +337,14 @@ catch {
         }
         if ($trangThai.daTaoLoiTat) {
             $luu = Join-Path $banSao "HEAD-cu.lnk"
-            if (Test-Path -LiteralPath $luu) { [IO.File]::Copy($luu, $loiTat, $true) }
+            if (Test-Path -LiteralPath $luu) {
+                if (-not (Test-Path -LiteralPath $loiTat) -or (Get-Bam $luu) -ne (Get-Bam $loiTat)) { [IO.File]::Copy($luu, $loiTat, $true) }
+            }
             elseif (Test-Path -LiteralPath $loiTat -PathType Leaf) { [IO.File]::Delete($loiTat) }
         }
+    }
+    catch { Write-Host "Chưa trả lại hết: $($_.Exception.Message). Bản cũ còn trong $banSao." }
+    try {
         if ($dichMoi -and $loi -notlike "Còn tệp của lần cài trước*" -and (Test-Path -LiteralPath $dichMoi)) { [IO.File]::Delete($dichMoi) }
         if ($tam -and (Test-Path -LiteralPath $tam)) { [IO.Directory]::Delete($tam, $true) }
     }
