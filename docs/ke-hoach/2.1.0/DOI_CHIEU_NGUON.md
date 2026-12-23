@@ -36,7 +36,7 @@ Mức và ngưỡng dưới đây là đề xuất, chưa được chuyên trác
 | X-06 | B4 chuyển đến (37), chuyển đi (44) | HMED: ngày chuyển đến, đợt kết thúc vì chuyển đi trong kỳ | Cơ sở | T | Chuyển giữa hai cơ sở cùng tỉnh vẫn được tính | Sau |
 | X-07 | B4 điều trị lại (30), bỏ trị (51) | HMED: đợt điều trị lại bắt đầu trong kỳ; trạng thái "Bỏ trị / Mất dấu" xuất hiện trong kỳ | Cơ sở | T | Người bỏ trị rồi quay lại trong cùng quý được tính ở cả hai mục. Định nghĩa bỏ trị của HMED (`HmedStatus`) chưa chắc trùng định nghĩa KK-KK-KK-B của TT05 | Sau |
 | C-02 | B4 đang điều trị ARV (65) | Số đang quản lý sau khi ghép HIV INFO với HMED (QĐ-T45) | Tỉnh | T | Khó đối chiếu (QĐ-T45) | Sau |
-| X-08 | B5 lao tiềm ẩn, lao | HMED có cờ điều trị lao và lao tiềm ẩn nhưng **không giữ ngày**, nên chưa xếp được vào kỳ | — | Chưa làm | Cần sửa bộ đọc HMED để giữ ngày bắt đầu và ngày hoàn thành điều trị | Sau |
+| X-08 | B5 lao tiềm ẩn, lao | HMED có cờ điều trị lao và lao tiềm ẩn. Phần nền G07e đã giữ ngày bắt đầu điều trị lao; lao tiềm ẩn **chưa có ngày** | — | Chưa làm | Chờ tệp mẫu và chốt cách khớp. Chỉ coi không có ngày là 0 khi `TbStartsComplete` đúng, nếu không thì báo thiếu ngày | Sau |
 
 Ngoài phạm vi: Sổ A6 chỉ có ở tuyến xã, không có tệp TT05. Chuỗi 95-95-95 (CS-12) đã nằm trong G07.
 
