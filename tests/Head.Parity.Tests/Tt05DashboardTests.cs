@@ -117,6 +117,35 @@ public sealed class Tt05DashboardTests(ITestOutputHelper output)
         Assert.True(hidden > 0, "Dữ liệu giả phải có biểu đồ mẫu số nhỏ");
     }
 
+    /// <summary>Hai kiểu kỳ trỏ sang kỳ khác cùng kiểu; bản <c>ToString</c> tự sinh từng làm tràn ngăn xếp khi ghi lỗi.</summary>
+    [Fact]
+    public void PeriodsCanBePrinted()
+    {
+        Assert.Equal("Quý 1 - Năm 2026", new Tt05Period(2026, 1).ToString());
+        Assert.Equal("2026 Q1-Q4", Tt05Span.FromStart(2026, 4).ToString());
+    }
+
+    /// <summary>So sánh địa bàn: một quý so quý trước, nhiều quý so cùng kỳ. Chênh lệch tính lại từ hai lần dựng riêng.</summary>
+    [Fact]
+    public void ComparisonUsesTheRightEarlierPeriod()
+    {
+        var (board, units) = Board("nam-tinh-cu");
+        var areas = units.Select(u => new Tt05Area(u.Province, [u])).ToList();
+        foreach (var (span, before, against) in new[]
+        {
+            (Tt05Span.OfQuarter(2025, 1), Tt05Span.OfQuarter(2024, 4), "So quý trước"),
+            (Tt05Span.FromStart(2025, 2), Tt05Span.FromStart(2024, 2), "So cùng kỳ"),
+            (Tt05Span.FromStart(2025, 4), Tt05Span.FromStart(2024, 4), "So cùng kỳ"),
+        })
+        {
+            var now = board.Compare("4.23", span, areas);
+            var earlier = board.Compare("4.23", before, areas);
+            Assert.Equal(against, now.Against);
+            Assert.NotNull(now.Total.Delta.Change);
+            Assert.Equal(now.Total.Figure.Value - earlier.Total.Figure.Value, now.Total.Delta.Change);
+        }
+    }
+
     [Fact]
     public void MissingQuartersAndSheetsAreStated()
     {
@@ -146,6 +175,7 @@ public sealed class Tt05DashboardTests(ITestOutputHelper output)
         var areas = units.Select(u => new Tt05Area(u.Province, [u])).ToList();
         var pcr = board.Compare("CS-09b", Tt05Span.OfQuarter(2026, 2), areas);
         Assert.NotEmpty(pcr.Small);
+        Assert.Equal(areas.Count, pcr.Rows.Count + pcr.Small.Count + pcr.Missing.Count); // mỗi đơn vị đứng đúng một nhóm
         Assert.All(pcr.Rows, r => Assert.True(r.Figure.Den >= 20));
         Assert.All(pcr.Small, r => Assert.True(r.Figure.Den < 20));
         Assert.Equal(pcr.Rows.OrderByDescending(r => r.Figure.Value).Select(r => r.Name), pcr.Rows.Select(r => r.Name));

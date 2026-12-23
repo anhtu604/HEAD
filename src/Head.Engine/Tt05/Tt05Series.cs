@@ -26,6 +26,9 @@ public readonly record struct Tt05Span(int Year, int From, int To)
 
     public bool IsYear => From == 1 && To == 4;
 
+    /// <summary>Bản tự sinh in cả <see cref="LastYear"/> nên gọi mãi không dừng.</summary>
+    public override string ToString() => $"{Year} Q{From}-Q{To}";
+
     public Tt05Period End => new(Year, To);
 
     public IEnumerable<Tt05Period> Quarters

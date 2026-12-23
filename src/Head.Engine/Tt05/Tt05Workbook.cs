@@ -13,6 +13,9 @@ public readonly partial record struct Tt05Period(int Year, int Quarter) : ICompa
     /// <summary>Kỳ ngay trước (quý 1 → quý 4 năm trước).</summary>
     public Tt05Period Previous => Quarter == 1 ? new(Year - 1, 4) : new(Year, Quarter - 1);
 
+    /// <summary>Bản tự sinh in cả <see cref="Previous"/> nên gọi mãi không dừng.</summary>
+    public override string ToString() => Label;
+
     /// <summary>Kỳ lùi <paramref name="quarters"/> quý (0 là chính kỳ này).</summary>
     public Tt05Period Back(int quarters)
     {
