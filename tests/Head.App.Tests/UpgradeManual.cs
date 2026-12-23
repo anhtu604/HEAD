@@ -12,6 +12,8 @@ public sealed partial class UpgradeManual
     /// <summary>Phần chỉ có ở bản hiện tại (UpgradeTests.cs); trong mã 2.0.3 không có thân nên lệnh gọi bị bỏ.</summary>
     static partial void AddTt05(UpgradeProfile profile);
 
+    static partial void KeepOne(UpgradeProfile profile);
+
     private static string? Env(string name) => Environment.GetEnvironmentVariable("HEAD_UPGRADE_" + name);
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -21,8 +23,9 @@ public sealed partial class UpgradeManual
     {
         if (Env("DIR") is not { Length: > 0 } dir) return;
         var version = Env("VERSION")!;
-        using var profile = Env("STEP") == "create" ? UpgradeProfile.Create(dir, Env("SOURCES")!, version) : UpgradeProfile.Open(dir, version);
+        using var profile = Env("STEP") is "create" or "create-one" ? UpgradeProfile.Create(dir, Env("SOURCES")!, version, Env("STEP") == "create") : UpgradeProfile.Open(dir, version);
         if (Env("STEP") == "tt05") AddTt05(profile);
+        if (Env("STEP") == "keep") KeepOne(profile);
         if (Env("STEP") == "hmed") Assert.True(profile.ReloadHmed(Env("SOURCES")!) > 0, "Tệp HMED giả không có ngày điều trị lao nên không thử được gì.");
         if (Env("STEP") == "estimate")
         {

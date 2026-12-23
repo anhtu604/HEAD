@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Head.App;
 using Head.Data;
@@ -8,6 +10,8 @@ namespace Head.App.Tests;
 public sealed partial class UpgradeManual
 {
     static partial void AddTt05(UpgradeProfile profile) => UpgradeTests.AddTt05(profile);
+
+    static partial void KeepOne(UpgradeProfile profile) => UpgradeTests.KeepOne(profile);
 }
 
 /// <summary>
@@ -19,9 +23,13 @@ public sealed class UpgradeTests : IDisposable
     private const string Version = "2.1.0-test";
     private readonly DirectoryInfo dir = Directory.CreateTempSubdirectory("head-nang-cap-");
 
-    public UpgradeTests()
+    /// <summary>Chép hồ sơ mẫu ra thư mục thử, trả bản chụp của 2.0.3.</summary>
+    private JsonObject Load(string fixture)
     {
-        foreach (var name in new[] { "head.db", "keystore.json" }) File.Copy(Path.Combine(Fixture, name), Path.Combine(dir.FullName, name));
+        var from = Path.Combine(Root, "tests", "Head.App.Tests", "Fixtures", fixture);
+        foreach (var name in new[] { "head.db", "keystore.json" }) File.Copy(Path.Combine(from, name), Path.Combine(dir.FullName, name));
+        using var gzip = new GZipStream(File.OpenRead(Path.Combine(from, "snapshot.json.gz")), CompressionMode.Decompress);
+        return JsonNode.Parse(gzip)!.AsObject();
     }
 
     public void Dispose()
@@ -40,29 +48,33 @@ public sealed class UpgradeTests : IDisposable
         }
     }
 
-    private static string Fixture => Path.Combine(Root, "tests", "Head.App.Tests", "Fixtures", "head-2.0.3");
-
-    private static JsonObject Expected()
-    {
-        using var gzip = new GZipStream(File.OpenRead(Path.Combine(Fixture, "snapshot.json.gz")), CompressionMode.Decompress);
-        return JsonNode.Parse(gzip)!.AsObject();
-    }
-
     private T Use<T>(Func<UpgradeProfile, T> action)
     {
         using var profile = UpgradeProfile.Open(dir.FullName, Version);
         return action(profile);
     }
 
-    private static string? Text(JsonNode? n) => n?.ToJsonString();
+    private static readonly JsonSerializerOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    /// <summary>Chỗ khác nhau giữa hai bản chụp. Trường bản mới thêm vào thì không tính, trường mất hoặc đổi thì có.</summary>
-    private static IEnumerable<string> Changes(JsonNode? old, JsonNode? now, string path = "$") => (old, now) switch
+    private static string Text(JsonNode? n) => n?.ToJsonString(Readable) ?? "null";
+
+    /// <summary>Mọi chỗ khác nhau giữa hai bản chụp, kể cả trường thêm vào: đường dẫn, giá trị cũ, giá trị mới.</summary>
+    private static IEnumerable<string> Changes(JsonNode? old, JsonNode? now, string path) => (old, now) switch
     {
-        (JsonObject a, JsonObject b) => a.SelectMany(p => b.ContainsKey(p.Key) ? Changes(p.Value, b[p.Key], path + "." + p.Key) : [$"{path}.{p.Key}: mất"]),
+        (JsonObject a, JsonObject b) => a.SelectMany(p => b.ContainsKey(p.Key) ? Changes(p.Value, b[p.Key], path + "." + p.Key) : [$"{path}.{p.Key}: {Text(p.Value)} -> mất"])
+            .Concat(b.Where(p => !a.ContainsKey(p.Key)).Select(p => $"{path}.{p.Key}: chưa có -> {Text(p.Value)}")),
         (JsonArray a, JsonArray b) when a.Count == b.Count => a.SelectMany((x, i) => Changes(x, b[i], $"{path}[{i}]")),
-        _ => Text(old) == Text(now) ? [] : [$"{path}: {Text(old)?[..Math.Min(80, Text(old)!.Length)]} thành {Text(now)?[..Math.Min(80, Text(now)!.Length)]}"],
+        _ => Text(old) == Text(now) ? [] : [$"{path}: {Text(old)} -> {Text(now)}"],
     };
+
+    private static void AssertOnly(IEnumerable<string> allowed, IEnumerable<string> changes) =>
+        Assert.Equal(allowed.Order(StringComparer.Ordinal), changes.Order(StringComparer.Ordinal));
+
+    private const string Cascade = ".analysis.run.epi.cascade";
+
+    /// <summary>Ba trường bản mới thêm vào thẻ chuỗi 95-95-95, không đổi trường nào của 2.0.3.</summary>
+    private static string[] Added(string tier, string year, string source, string conflict = "null") =>
+        [$"{tier}{Cascade}.estimateYear: chưa có -> {year}", $"{tier}{Cascade}.estimateSource: chưa có -> {source}", $"{tier}{Cascade}.estimateConflict: chưa có -> {conflict}"];
 
     /// <summary>Phần 2.1.0 thêm vào hồ sơ: tệp TT05 quý và năm, chỉ tiêu, số ước tính có năm.</summary>
     internal static void AddTt05(UpgradeProfile profile)
@@ -81,50 +93,88 @@ public sealed class UpgradeTests : IDisposable
     private static JsonNode Goals(UpgradeProfile profile, string method, JsonObject? p = null) =>
         new Tt05Bridge(profile.Session).BeginScoped(method, p, profile.Work.CurrentTier()).Compute()!;
 
-    private static void SaveGoals(UpgradeProfile profile, params (string Kind, int Year, string Key, string Value, string Source)[] items) =>
+    private static void SaveGoals(UpgradeProfile profile, params (string Kind, int? Year, string Key, string Value, string Source)[] items) =>
         Goals(profile, "tt05.saveGoals", new JsonObject
         {
             ["items"] = new JsonArray(items.Select(i => (JsonNode?)new JsonObject { ["kind"] = i.Kind, ["year"] = i.Year, ["key"] = i.Key, ["value"] = i.Value, ["source"] = i.Source }).ToArray()),
         });
 
-    [Fact]
-    public void Data_from_203_opens_with_every_file_number_decision_and_setting_unchanged()
+    /// <summary>Bấm "Giữ số này" ở số 61.000 trong phần Chỉ tiêu.</summary>
+    internal static void KeepOne(UpgradeProfile profile)
     {
-        var expected = Expected();
+        profile.SetTier("TINH");
+        SaveGoals(profile, ("plhiv", null, "", "61.000", ""));
+    }
 
+    private static void AssertHasEverything(JsonObject snapshot)
+    {
         // Bản chụp phải có đủ thứ cần giữ, để phép so không đạt chỉ vì hồ sơ mẫu rỗng.
-        Assert.Equal(["a6", "hmed", "hmed", "hivinfo"], expected["data"]!["datasets"]!.AsArray().Select(d => (string)d!["kind"]!));
-        Assert.Equal(2, expected["dedup"]!.AsArray().Count);
-        Assert.Superset(new HashSet<string> { "plhiv.estimates", "population.overrides", "phcr.params", "session.idleMinutes", "tier" }, expected["settings"]!.AsObject().Select(p => p.Key).ToHashSet());
-        Assert.Contains(expected["settings"]!.AsObject(), p => p.Key.StartsWith("tt07", StringComparison.Ordinal));
+        Assert.Equal(["a6", "hmed", "hmed", "hivinfo"], snapshot["data"]!["datasets"]!.AsArray().Select(d => (string)d!["kind"]!));
+        Assert.Equal(2, snapshot["dedup"]!.AsArray().Count);
+        Assert.Superset(new HashSet<string> { "plhiv.estimates", "population.overrides", "phcr.params", "session.idleMinutes", "tier" }, snapshot["settings"]!.AsObject().Select(p => p.Key).ToHashSet());
+        Assert.Contains(snapshot["settings"]!.AsObject(), p => p.Key.StartsWith("tt07", StringComparison.Ordinal));
+        Assert.Equal(61_000, (double)snapshot["TINH"]!["analysis.run"]!["epi"]!["cascade"]!["estimate"]!);
+    }
 
-        var actual = Use(p => p.Snapshot());
-        Assert.Empty(Changes(expected, actual).Take(20));
+    /// <summary>Hồ sơ thông thường, mỗi tỉnh một số ước tính: mọi số giữ nguyên, không ngoại lệ. Bản mới chỉ thêm trường.</summary>
+    [Fact]
+    public void Ordinary_data_from_203_opens_with_every_number_unchanged()
+    {
+        var expected = Load("head-2.0.3-mot-so");
+        AssertHasEverything(expected);
+        Assert.Equal(["Đồng Nai", "Hồ Chí Minh|Thành phố Hồ Chí Minh"], expected["settings"]!["plhiv.estimates"]!.AsObject().Select(p => p.Key).Where(k => k.Split('|').Length < 3).Order(StringComparer.Ordinal).Reverse());
+        for (var i = 0; i < 2; i++) AssertOnly([.. Added("$.TINH", "null", "\"\""), .. Added("$.TW", "null", "\"\"")], Changes(expected, Use(p => p.Snapshot()), "$"));
+    }
+
+    /// <summary>
+    /// Hồ sơ có hai số khác nhau, chưa ghi năm, dưới hai tên của TP. Hồ Chí Minh (60.500 và 61.000). 2.0.3 lấy một số, bản mới để trống 95
+    /// thứ nhất đến khi người dùng giữ lại một số. Danh sách ghi đích danh từng chỗ đổi; khác một chữ là đỏ.
+    /// </summary>
+    [Fact]
+    public void Two_different_estimates_from_203_only_blank_the_first_95_until_one_is_kept()
+    {
+        var expected = Load("head-2.0.3");
+        AssertHasEverything(expected);
+        const string reason = "\"Số người nhiễm ước tính chưa ghi năm có hai số khác nhau (60.500 và 61.000), cần giữ lại một số.\"";
+        string[] blank =
+        [
+            $"$.TINH{Cascade}.estimate: 61000 -> null",
+            $"$.TINH{Cascade}.rates[0]: 0.002377049180327869 -> null",
+            .. Added("$.TINH", "null", "null", reason), .. Added("$.TW", "null", "\"\""),
+        ];
 
         // Mở lần hai vẫn vậy, và không cần nâng lược đồ nên không tạo bản sao lưu.
-        Assert.Empty(Changes(expected, Use(p => p.Snapshot())).Take(20));
+        for (var i = 0; i < 2; i++) AssertOnly(blank, Changes(expected, Use(p => p.Snapshot()), "$"));
         Assert.False(Directory.Exists(Path.Combine(dir.FullName, HeadDatabase.BackupFolder)));
+
+        // Giữ 61.000: mọi màn trở lại đúng bản chụp 2.0.3, chỉ số 60.500 trong kho đổi thành số được giữ.
+        Use(p => { KeepOne(p); return 0; });
+        AssertOnly(["$.settings.plhiv.estimates.Thành phố Hồ Chí Minh: 60500 -> 61000", .. Added("$.TINH", "null", "\"\""), .. Added("$.TW", "null", "\"\"")],
+            Changes(expected, Use(p => p.Snapshot()), "$"));
     }
 
     [Fact]
     public void Tt05_files_and_dated_numbers_are_added_next_to_the_old_data_and_survive_reopening()
     {
-        var expected = Expected();
+        var expected = Load("head-2.0.3");
         var saved = Use(p => { AddTt05(p); return p.Snapshot(); });
         var reopened = Use(p => p.Snapshot());
         Assert.Equal(Text(saved), Text(reopened));
 
         // Tệp, quyết định, cài đặt cũ còn nguyên; số ước tính chưa có năm vẫn nằm cạnh số có năm.
-        foreach (var part in new[] { "user", "recovery", "idleMinutes", "dedup", "settings", "tier" }) Assert.Empty(Changes(expected[part], reopened[part], part));
+        foreach (var part in new[] { "user", "recovery", "idleMinutes", "schema", "dedup", "tier" }) Assert.Empty(Changes(expected[part], reopened[part], part));
+        Assert.Equal(["plhiv.estimatesByYear", "tt05.estimates", "tt05.targets"], reopened["settings"]!.AsObject().Select(p => p.Key).Except(expected["settings"]!.AsObject().Select(p => p.Key)));
+        foreach (var (key, value) in expected["settings"]!.AsObject()) Assert.Empty(Changes(value, reopened["settings"]![key], key));
         foreach (var old in expected["data"]!["datasets"]!.AsArray())
-            Assert.Empty(Changes(old, reopened["data"]!["datasets"]!.AsArray().Single(d => (long)d!["id"]! == (long)old!["id"]!)));
+            Assert.Empty(Changes(old, reopened["data"]!["datasets"]!.AsArray().Single(d => (long)d!["id"]! == (long)old!["id"]!), "tệp"));
         Assert.Equal(["tt05", "tt05", "tt05year"], reopened["data"]!["datasets"]!.AsArray().Select(d => (string)d!["kind"]!).Where(k => k.StartsWith("tt05", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
         var goals = Use(p => Goals(p, "tt05.goals"));
         Assert.Equal((2, 1), (goals["targets"]!.AsArray().Count, goals["groups"]!.AsArray().Count));
-        Assert.Equal(["65.000", "64.000", "60.500"], goals["plhiv"]!.AsArray().Select(n => (string)n!["value"]!));
+        Assert.Equal(["65.000", "64.000", ""], goals["plhiv"]!.AsArray().Select(n => (string)n!["value"]!));
+        Assert.Equal(["61.000", "60.500"], goals["plhiv"]![2]!["conflict"]!["numbers"]!.AsArray().Select(n => (string)n!["value"]!));
 
         // Màn cũ chỉ đổi đúng chỗ dùng số ước tính của năm đang xem (chuỗi 95-95-95).
-        Assert.All(Changes(expected["TINH"], reopened["TINH"]), c => Assert.Contains(".cascade.", c, StringComparison.Ordinal));
-        Assert.Empty(Changes(expected["TW"], reopened["TW"]).Take(20));
+        AssertOnly([$"TINH{Cascade}.key: \"Hồ Chí Minh|Thành phố Hồ Chí Minh\" -> \"Hồ Chí Minh|2026\"", $"TINH{Cascade}.estimate: 61000 -> 65000", $"TINH{Cascade}.rates[0]: 0.002377049180327869 -> 0.0022307692307692306", .. Added("TINH", "2026", "\"Quyết định giả\"")], Changes(expected["TINH"], reopened["TINH"], "TINH"));
+        AssertOnly(Added("TW", "null", "\"\""), Changes(expected["TW"], reopened["TW"], "TW"));
     }
 }

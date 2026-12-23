@@ -318,6 +318,11 @@ try {
     if ($TepHeadCu -and -not $TepHeadCu.Equals($dich, [StringComparison]::OrdinalIgnoreCase)) {
         Write-Host "   Bản cũ vẫn ở $TepHeadCu. Đừng mở bản cũ trên dữ liệu đã dùng với bản mới; muốn dùng lại thì chạy lệnh quay về."
     }
+    if ($coDuLieu) {
+        Write-Host ""
+        Write-Host "Việc cần làm sau khi cài: nếu HEAD báo có hai số người nhiễm ước tính khác nhau, mở Báo cáo, vào Chỉ tiêu và số ước tính,"
+        Write-Host "rồi bấm `"Giữ số này`" ở số đúng. Trong lúc chờ chọn, 95 thứ nhất để trống. Cả hai số vẫn còn trong máy."
+    }
     Write-Host ""
     Write-Host "Bản sao lưu: $banSao"
     Write-Host "Quay về bản cũ, dữ liệu trở lại như lúc $gio (đóng HEAD trước khi chạy):"

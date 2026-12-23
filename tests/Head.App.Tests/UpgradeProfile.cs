@@ -59,11 +59,12 @@ internal sealed class UpgradeProfile : IDisposable
         return result.Outcome == UnlockOutcome.Success ? profile : throw new InvalidOperationException($"Không mở được: {result.Outcome}");
     }
 
-    public static UpgradeProfile Create(string directory, string sources, string version)
+    /// <param name="twoEstimates">Thêm số ước tính thứ hai, khác số thứ nhất, dưới một tên khác của cùng tỉnh. Hồ sơ thông thường thì không.</param>
+    public static UpgradeProfile Create(string directory, string sources, string version, bool twoEstimates)
     {
         var profile = new UpgradeProfile(directory, version);
         profile.Session.CreateAccount("Cán bộ thử", Password, withRecovery: true);
-        profile.Fill(sources);
+        profile.Fill(sources, twoEstimates);
         return profile;
     }
 
@@ -108,7 +109,7 @@ internal sealed class UpgradeProfile : IDisposable
         return Rows("SELECT cells FROM source_rows").Count(r => r![0]!.GetValue<string>().Contains("\"tbStarts\":[{", StringComparison.Ordinal));
     }
 
-    private void Fill(string sources)
+    private void Fill(string sources, bool twoEstimates)
     {
         string Fake(string name) => Source(sources, name);
 
@@ -127,7 +128,8 @@ internal sealed class UpgradeProfile : IDisposable
         Numbers(13_579_000, 61_000);
 
         // Số nhập khi lọc đúng một cách viết tên tỉnh. Tệp giả ghi tỉnh theo hai cách nên số 61.000 ở trên có khóa gồm cả hai tên.
-        Call("analysis.estimateSet", new JsonObject { ["key"] = "Thành phố Hồ Chí Minh", ["value"] = 60_500 });
+        // Hồ sơ thông thường: mỗi tỉnh một số, thêm số của một tỉnh khác.
+        Call("analysis.estimateSet", twoEstimates ? new JsonObject { ["key"] = "Thành phố Hồ Chí Minh", ["value"] = 60_500 } : new JsonObject { ["key"] = "Đồng Nai", ["value"] = 12_000 });
         Call("analysis.kvpnSet", new JsonObject { ["natAlive"] = "240000", ["natDead"] = "110000", ["natDate"] = "2026-09-30", ["regAlive"] = "90000", ["regDead"] = "40000", ["regDate"] = "2026-09-30" });
         Call("analysis.tt07Set", new JsonObject { ["d1"] = "entry", ["d2"] = "htct", ["d3"] = "recentTestDate", ["d4"] = "exclude", ["d5"] = "permanent" });
         Call("analysis.phcrSet", new JsonObject { ["minExcess"] = 3 });

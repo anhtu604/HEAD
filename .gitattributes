@@ -13,3 +13,4 @@ src/Head.Export/Embed/style.css binary
 
 # Hồ sơ giả do HEAD 2.0.3 tạo, để thử nâng cấp: giữ nguyên từng byte.
 tests/Head.App.Tests/Fixtures/head-2.0.3/* binary
+tests/Head.App.Tests/Fixtures/head-2.0.3-mot-so/* binary

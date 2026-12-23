@@ -114,6 +114,12 @@ function Test-GiuLai($k, [string] $ThuMuc) {
     foreach ($x in @("Dữ liệu nhập sau khi cài bản mới không có trong bản quay về.", "Thư mục đang giữ dữ liệu đó: $ThuMuc")) { if (-not $chu.Contains($x)) { "không in: $x" } }
 }
 
+# Cài xong trên máy đã có dữ liệu thì nhắc cách xử lý khi có hai số ước tính khác nhau; máy mới thì không.
+function Test-NhacGiuSo($k, [bool] $Can) {
+    $chu = $k.chu.Replace("`r", "").Replace("`n", "")
+    foreach ($x in @("Việc cần làm sau khi cài", "mở Báo cáo, vào Chỉ tiêu và số ước tính", "bấm `"Giữ số này`"")) { if ($chu.Contains($x) -ne $Can) { "$(if ($Can) { 'không in' } else { 'in thừa' }): $x" } }
+}
+
 # Chạy lệnh cài phải lỗi: dữ liệu, bản cài, lối tắt, tệp tải về y nguyên và không để lại bản sao lưu làm dở.
 function Test-CaiLoi([string] $Ten, $c, [string] $Chu, [hashtable] $Them = @{}, [scriptblock] $GiuMo = $null, [string] $Luu = "") {
     $noi = @($c.duLieu, $c.cai, $c.loiTat, (Join-Path $c.goc "Tải về"))
@@ -205,6 +211,7 @@ try {
             $them = @{}; if ($noiKhac) { $them = @{ TepHeadCu = $c.cu } }
             $k = Invoke-Cai $c $them
             $loi = @(Test-Ma $k 0 "Quay về bản cũ")
+            $loi += @(Test-NhacGiuSo $k $true)
             $dich = Join-Path $c.cai "HEAD.exe"
             if (-not (Test-Path -LiteralPath $dich) -or (Get-FileHash -LiteralPath $dich).Hash -ne $c.sha) { $loi += "bản mới không đúng" }
             if ((Get-Anh @($c.duLieu)) -ne $duLieuTruoc) { $loi += "cài xong dữ liệu bị đổi" }
@@ -264,6 +271,7 @@ try {
         $c = New-Canh -ChuaCai
         $k = Invoke-Cai $c
         $loi = @(Test-Ma $k 0 "Đã sao lưu 0 tệp")
+        $loi += @(Test-NhacGiuSo $k $false)
         if (Test-Path -LiteralPath $c.duLieu) { $loi += "tập lệnh tự tạo thư mục dữ liệu" }
         Write-Ca "Máy chưa từng cài" $loi $k
         [IO.Directory]::CreateDirectory($c.duLieu) | Out-Null; [IO.File]::WriteAllText((Join-Path $c.duLieu "head.db"), "mới")
