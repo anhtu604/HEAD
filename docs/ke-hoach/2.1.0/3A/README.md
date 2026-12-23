@@ -21,7 +21,7 @@ Bản thử chín tháng đầu năm 2026 của tỉnh giả An Hòa. TT05 chố
 
 Dùng bộ số giả `tinh` từ `oracle/tt05-indicators.cjs` cho các quý, tệp liệt kê cơ sở và báo cáo năm. Đổi tên địa bàn để minh họa hai khu vực giả. Hồ sơ HIV INFO tạo với hạt giống 20261223, qua bộ chuẩn hóa và tổng hợp có sẵn. Số nhập tay và chỉ tiêu được đặt trong bộ dữ liệu thử. Có ba năm số liệu TT05, trong đó năm cuối chỉ dùng chín tháng. Báo cáo giữ năm phần theo mẫu, không nhúng tệp mẫu.
 
-Biểu đồ cột và tròn dùng năm họa tiết đen trắng (sọc chéo, ca rô nhỏ, sọc ngang, hình thoi và lưới vuông). Đường dùng nét liền với điểm tròn và nét đứt với điểm hình thoi. Đã xem trên màn hình ở thang xám, chưa in giấy.
+Biểu đồ cột và tròn dùng các mẫu tô của Word (lưới hoa thị, sóng, chấm, gạch ngắt, hình thoi, ca rô, sọc chéo, lưới vuông). LibreOffice thay một số họa tiết bằng nét gạch gần nhất nên ảnh xem trước có thể khác Word. Đường dùng nét liền với điểm tròn và nét đứt với điểm hình thoi. Đã xem trên màn hình ở thang xám, chưa in giấy.
 
 Mỗi biểu đồ là DrawingML với một sổ Excel nhúng. Đã đối chiếu điểm vẽ với dữ liệu trong sổ, kiểm tra cấu trúc bằng Open XML SDK và mở cả hai tệp bằng LibreOffice để chụp trang. Chưa thử Microsoft Word. Phân trang có thể thay đổi theo phông chữ và máy in. Đã ghi mục thử tay ở 4a.
 

@@ -18,7 +18,12 @@ public static partial class Nd30Word
             throw new ArgumentException("Thiếu dữ liệu biểu đồ.", nameof(spec));
 
         // Phân biệt được cả khi in đen trắng, kể cả trong chú giải.
-        string[] patterns = ["wdUpDiag", "smCheck", "horz", "dotDmnd", "lgGrid"];
+        string[] patterns = (pie, n) switch
+        {
+            (true, 2) => ["trellis", "pct20"],
+            (true, _) => ["wave", "pct20", "dashVert", "dotDmnd", "smCheck"],
+            _ => ["wdUpDiag", "smCheck", "dashHorz", "dotDmnd", "lgGrid"]
+        };
         const string ink = """<a:solidFill><a:srgbClr val="000000"/></a:solidFill>""";
         string Pattern(int index) =>
             $"""<a:pattFill prst="{patterns[index % patterns.Length]}"><a:fgClr><a:srgbClr val="000000"/></a:fgClr><a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr></a:pattFill><a:ln w="9525">{ink}</a:ln>""";
