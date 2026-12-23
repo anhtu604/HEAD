@@ -13,7 +13,7 @@
         "name": "Độ bao phủ giảm hại",
         "about": "Trong số người thuộc nhóm nguy cơ cao ước tính có ở tỉnh, bao nhiêu phần trăm đã nhận dịch vụ trong năm.",
         "formula": "Số người nhận dịch vụ ở Quý IV (đã cộng dồn từ đầu năm) chia số người ước tính của nhóm đó.",
-        "source": "Tử số: Bảng 1, cột của từng nhóm và từng dịch vụ, Quý IV. Mẫu số: báo cáo năm, biểu Số lượng đối tượng nguy cơ cao, cột Số ước tính (không dùng cột Số quản lý).",
+        "source": "Tử số: Bảng 1, cột của từng nhóm và từng dịch vụ, Quý IV. Mẫu số: báo cáo năm, biểu Số lượng đối tượng nguy cơ cao, cột Số ước tính (không dùng cột Số quản lý). Bản gộp của HIV INFO ghi ngược hai cột này giữa phụ nữ bán dâm và nam quan hệ tình dục đồng giới, HEAD đã đổi lại.",
         "example": "Quý IV có 300 người nhận bơm kim tiêm, ước tính có 500 người: 300 / 500 = 60%.",
         "note": "Chỉ tính theo năm và cần có Quý IV. Bảng 1 ghi “người sử dụng ma tuý” và “người bán dâm”, báo cáo năm ghi “nghiện chích ma túy” và “phụ nữ bán dâm”, nên hai bên có thể không cùng một nhóm người."
       },

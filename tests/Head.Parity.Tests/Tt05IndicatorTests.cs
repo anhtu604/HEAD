@@ -227,11 +227,19 @@ public sealed class Tt05IndicatorTests(ITestOutputHelper output)
         Assert.Equal([4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20], Read(1));
         Assert.Equal(Enumerable.Range(3, 12), Read(2));
         var risk = report.Sheets.Single(s => s.Number == 3).Blocks.Single().Rows.Single().Values;
-        Assert.Equal((104, 107, 110, 113), (risk["estimate.NCMT"], risk["estimate.PNBD"], risk["estimate.MSM"], risk["estimate.TG"]));
+
+        // Bản gộp ghi ngược số ước tính: số của PNBD nằm ở cột 10 (tiêu đề MSM), số của MSM ở cột 7 (QĐ-T62). Số quản lý đúng tiêu đề.
+        Assert.Equal((104, 110, 107, 113), (risk["estimate.NCMT"], risk["estimate.PNBD"], risk["estimate.MSM"], risk["estimate.TG"]));
         Assert.Equal((103, 106, 109, 112), (risk["managed.NCMT"], risk["managed.PNBD"], risk["managed.MSM"], risk["managed.TG"]));
         Assert.Equal(Enumerable.Range(3, 5), Read(4));
         Assert.Equal(Enumerable.Range(3, 30), Read(5));
         Assert.Equal([3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 22], Read(6));
+
+        var annual = new Tt05AnnualSeries([(1, report)]);
+        Assert.Contains("đổi lại", annual.Estimate(2025, "Hà Tĩnh", "PNBD").Note, StringComparison.Ordinal);
+        Assert.Contains("đổi lại", annual.Estimate(2025, "Hà Tĩnh", "MSM").Note, StringComparison.Ordinal);
+        Assert.Null(annual.Estimate(2025, "Hà Tĩnh", "NCMT").Note);
+        Assert.Null(annual.Value(2025, "Hà Tĩnh", "managed.MSM").Note);
 
         // Cột Tổng ghi sẵn được tìm thấy ở cả sáu chỗ: số giả (thứ tự cột) khác tổng tự cộng.
         Assert.Equal(["C8", "I8", "O8", "I8", "P8", "W8"], report.Sheets.SelectMany(s => s.Differences).Select(d => d.Cell));

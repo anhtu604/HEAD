@@ -325,6 +325,11 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
                     Tt05IndicatorSet.Default["CS-03"].Variants.Select(v => new Tt05TableRow(v.Label, [Figure("CS-03:" + v.Id)], [Flag("CS-03:" + v.Id)])).ToList()));
             }
 
+            // Số ước tính HEAD đọc khác tiêu đề của tệp thì phải nói ngay trên màn hình.
+            if (Tt05AnnualParser.NoteOf("estimate.MSM") is { } swapped && tables.Any(t => t.Id == "harm.coverageTable") &&
+                Tt05IndicatorSet.Default["CS-03"].Variants.Any(v => Of("CS-03:" + v.Id).Notes.Any(n => n.Contains(swapped, StringComparison.Ordinal))))
+                notices.Add(swapped + ".");
+
             return new("harm", "Giảm hại", charts, tables, notices,
                 $"Đến hết {Tt05Text.Period(span.End)}, có {Say("1.21", "người nhận bơm kim tiêm")}, {Say("1.22", "người nhận bao cao su")}, {Say("1.23", "người nhận chất bôi trơn")}.");
         }

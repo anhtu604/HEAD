@@ -91,7 +91,7 @@ const ANNUAL = [
     "Số bệnh nhân nhiễm HIV đồng nhiễm viêm gan C trong kỳ báo cáo",
     "Số bệnh nhân nhiễm HIV đồng nhiễm viêm gan C được bắt đầu điều trị viêm gan C trong kỳ báo cáo",
   ].flatMap(ages).concat([["Tổng"]])],
-  ["Số lượng đối tượng nguy cơ cao", ["Nghiện chích ma túy", "Nam có quan hệ tình dục với nam", "Phụ nữ bán dâm", "Người chuyển đổi giới tính (TG)"]
+  ["Số lượng đối tượng nguy cơ cao", ["Nghiện chích ma túy", "Phụ nữ bán dâm", "Nam có quan hệ tình dục với nam", "Người chuyển đổi giới tính (TG)"]
     .flatMap((g) => ["Số quản lý (1)", "Số ước tính (2)", "Phương pháp ước tính"].map((t) => [g, t]))],
   ["Điểm cung cấp dịch vụ", ["Số phòng khám ngoại trú (OPC)", "Số cơ sở điều trị Methadone", "Số cơ sở cấp phát thuốc Methadone",
     "Số cơ sở tư vấn xét nghiệm tự nguyện", "Số cơ sở điều trị PrEP"].map((t) => [t])],
@@ -113,8 +113,8 @@ for (const [t, first, groups] of [[2, 3, ["hcv", "hcvTreated"]], [6, 3, ["bhyt10
   groups.forEach((g, i) => ["u15.t", "u15.m", "u15.f", "a15.t", "a15.m", "a15.f"].forEach((x, k) => (FIELDS[`${g}.${x}`] = [t, [first + (t === 2 ? 6 : 7) * i + k]])));
 ["opc", "mmt", "dispense", "vct", "prep"].forEach((x, k) => (FIELDS[`site.${x}`] = [4, [3 + k]]));
 ["local", "aid", "private", "social", "copay", "fee"].forEach((g, i) => ["prevent", "treat", "test", "me", "train"].forEach((x, k) => (FIELDS[`fund.${g}.${x}`] = [5, [3 + 5 * i + k]])));
-// Vị trí nhóm trong biểu nguy cơ cao: [số quản lý, số ước tính] theo cột tệp.
-const RISK = { NCMT: [3, 4], MSM: [6, 7], PNBD: [9, 10], TG: [12, 13] };
+// Vị trí nhóm trong biểu nguy cơ cao: [số quản lý, số ước tính] theo cột tệp. Bản gộp ghi ngược số ước tính PNBD và MSM (QĐ-T62).
+const RISK = { NCMT: [3, 4], PNBD: [6, 10], MSM: [9, 7], TG: [12, 13] };
 for (const [g, [managed, estimate]] of Object.entries(RISK)) (FIELDS[`managed.${g}`] = [3, [managed]]), (FIELDS[`estimate.${g}`] = [3, [estimate]]);
 function annualBook(years, units, tweak = () => {}) {
   const wb = XLSX.utils.book_new();

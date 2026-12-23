@@ -6,8 +6,8 @@ using Head.Engine.Text;
 
 namespace Head.Engine.Tt05;
 
-/// <summary>Một cột của báo cáo năm: khóa, tên và từ khóa (bỏ dấu, bỏ khoảng trắng) phải có hoặc không được có trong tiêu đề.</summary>
-public sealed record Tt05AnnualColumn(string Key, string Label, IReadOnlyList<string> All, IReadOnlyList<string> None, IReadOnlyList<string> Leaf)
+/// <summary>Một cột của báo cáo năm: khóa, tên và từ khóa (bỏ dấu, bỏ khoảng trắng) phải có hoặc không được có trong tiêu đề. <paramref name="Note"/>: ghi chú luôn đi kèm số của cột.</summary>
+public sealed record Tt05AnnualColumn(string Key, string Label, IReadOnlyList<string> All, IReadOnlyList<string> None, IReadOnlyList<string> Leaf, string? Note = null)
 {
     internal bool Matches(string path)
     {
@@ -95,6 +95,7 @@ public sealed class Tt05AnnualSeries
         var estimate = key.StartsWith("estimate.", StringComparison.Ordinal);
         var what = estimate ? "số ước tính" : "số";
         var none = $"Chưa có {what} năm {year}";
+        var remark = Tt05AnnualParser.NoteOf(key);
 
         // Thông tư 05, Phụ lục 5, Bảng 3: ghi 0 khi không làm ước tính.
         double? Read(Tt05AnnualRow? row) => row is not null && row.Values.TryGetValue(key, out var v) && !(estimate && v <= 0) ? v : null;
@@ -111,7 +112,7 @@ public sealed class Tt05AnnualSeries
                 continue;
             }
 
-            return row is null ? new(null, $"Báo cáo năm {year} có hai dòng cùng tên tỉnh") : Read(row) is { } v ? new(v) : new(null, none);
+            return row is null ? new(null, $"Báo cáo năm {year} có hai dòng cùng tên tỉnh") : Read(row) is { } v ? new(v, Note: remark) : new(null, none);
         }
 
         if (parts.Length > 1 && slices.Where(s => s.Area == Tt05Index.Geography.Former).ToList() is { Count: > 0 } former && parts.Any(p => former.Any(s => s.Rows.ContainsKey(p))))
@@ -119,7 +120,7 @@ public sealed class Tt05AnnualSeries
             var found = parts.Select(p => Read(former.FirstOrDefault(s => s.Rows.ContainsKey(p))?.Rows[p])).ToList();
             var missing = found.Count(v => v is null);
             return missing == 0
-                ? new(found.Sum(), Note: $"{char.ToUpperInvariant(what[0])}{what[1..]} cộng từ {parts.Length} tỉnh trước sáp nhập")
+                ? new(found.Sum(), Note: $"{char.ToUpperInvariant(what[0])}{what[1..]} cộng từ {parts.Length} tỉnh trước sáp nhập" + (remark is null ? "" : ". " + remark))
                 : new(null, $"Chưa có {what} của {missing} trong {parts.Length} tỉnh trước sáp nhập");
         }
 
@@ -177,6 +178,11 @@ public static partial class Tt05AnnualParser
         .SelectMany(t => t.Columns.Select(c => c.Key).Concat(t.Totals.Select(x => x.Key)).Select(k => (k, t.Number))).ToDictionary(x => x.k, x => x.Number));
 
     internal static int TableOf(string key) => TableByKey.Value[key];
+
+    private static readonly Lazy<Dictionary<string, string>> Notes = new(() => Tables
+        .SelectMany(t => t.Columns).Where(c => c.Note is not null).ToDictionary(c => c.Key, c => c.Note!));
+
+    internal static string? NoteOf(string key) => Notes.Value.GetValueOrDefault(key);
 
     private static string[] Paths(RawSheet raw)
     {
@@ -286,7 +292,8 @@ public static partial class Tt05AnnualParser
         return doc.RootElement.GetProperty("tables").EnumerateArray().Select(t => new Tt05AnnualTable(
             t.GetProperty("number").GetInt32(), t.GetProperty("name").GetString()!, Strings(t, "title"),
             t.GetProperty("columns").EnumerateArray().Select(c => new Tt05AnnualColumn(
-                c.GetProperty("key").GetString()!, c.GetProperty("label").GetString()!, Strings(c, "all"), Strings(c, "none"), Strings(c, "leaf"))).ToList(),
+                c.GetProperty("key").GetString()!, c.GetProperty("label").GetString()!, Strings(c, "all"), Strings(c, "none"), Strings(c, "leaf"),
+                c.TryGetProperty("note", out var note) ? note.GetString() : null)).ToList(),
             t.TryGetProperty("totals", out var totals) ? totals.EnumerateArray().Select(x => new Tt05AnnualTotal(
                 x.GetProperty("key").GetString()!, x.GetProperty("label").GetString()!, Strings(x, "of"),
                 x.TryGetProperty("side", out var side) ? side.GetString()! : "")).ToList() : [])).ToList();

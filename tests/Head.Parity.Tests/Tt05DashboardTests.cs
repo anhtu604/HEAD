@@ -232,6 +232,16 @@ public sealed class Tt05DashboardTests(ITestOutputHelper output)
         Assert.Null(goal.Value);
         Assert.Equal("Cần HIV INFO", goal.Reason);
     }
+
+    /// <summary>Số ước tính PNBD, MSM đọc khác tiêu đề của bản gộp (QĐ-T62): màn hình phải nói rõ, chỉ khi có dùng số này.</summary>
+    [Fact]
+    public void SwappedEstimatesAreStatedOnScreen()
+    {
+        var (board, units) = Board("toan-quoc");
+        IReadOnlyList<string> Notices(string period) => board.View(Tt05Span.Parse(2025, period)!.Value, new("Toàn quốc", units)).Topics.Single(t => t.Id == "harm").Notices;
+        Assert.Contains(Notices("12"), n => n.Contains("đã đổi lại theo biểu của từng tỉnh", StringComparison.Ordinal));
+        Assert.DoesNotContain(Notices("1"), n => n.Contains("đổi lại", StringComparison.Ordinal));
+    }
 }
 
 [CollectionDefinition(DisableParallelization = true)]

@@ -1,5 +1,5 @@
 {
-  "source": "Thông tư 05/2023/TT-BYT, Phụ lục 5. Vị trí cột Tổng của Bảng 1, 2, 6 theo tệp hệ thống xuất (chủ dự án đối chiếu 23/12/2026). Tổng được tự tính từ các cột thành phần. Không dùng cột 15 của Bảng 2 vì cộng cả số đồng nhiễm và số đã điều trị.",
+  "source": "Thông tư 05/2023/TT-BYT, Phụ lục 5. Vị trí cột Tổng của Bảng 1, 2, 6 theo tệp hệ thống xuất (chủ dự án đối chiếu 23/12/2026). Tổng được tự tính từ các cột thành phần. Bảng 3: cột Số ước tính của phụ nữ bán dâm và nam quan hệ tình dục đồng giới bị ghi ngược trong bản gộp, đọc đổi chỗ theo biểu từng tỉnh (QĐ-T62). Không dùng cột 15 của Bảng 2 vì cộng cả số đồng nhiễm và số đã điều trị.",
   "tables": [
     {"number": 1, "name": "Duy trì điều trị PrEP", "title": ["duytridieutriduphong"], "columns": [
       {"key": "start.NCMT", "label": "Bắt đầu PrEP trong năm, NCMT", "all": ["batdaudieutriprep"], "none": ["duytridieutri", "botri"], "leaf": ["ncmt", "nghienchichmatuy"]},
@@ -43,9 +43,9 @@
       {"key": "managed.NCMT", "label": "Nghiện chích ma túy, số quản lý", "all": ["soquanly", "nghienchichmatuy"], "none": ["phuongphap"]},
       {"key": "estimate.NCMT", "label": "Nghiện chích ma túy, số ước tính", "all": ["souoctinh", "nghienchichmatuy"], "none": ["phuongphap"]},
       {"key": "managed.MSM", "label": "Nam có quan hệ tình dục với nam, số quản lý", "all": ["soquanly", "quanhetinhducvoinam"], "none": ["phuongphap"]},
-      {"key": "estimate.MSM", "label": "Nam có quan hệ tình dục với nam, số ước tính", "all": ["souoctinh", "quanhetinhducvoinam"], "none": ["phuongphap"]},
+      {"key": "estimate.MSM", "label": "Nam có quan hệ tình dục với nam, số ước tính (tệp ghi ở cột Phụ nữ bán dâm)", "all": ["souoctinh", "phunubandam"], "none": ["phuongphap"], "note": "HIV INFO xuất bản gộp ghi ngược hai cột số ước tính của phụ nữ bán dâm và nam quan hệ tình dục đồng giới, HEAD đã đổi lại theo biểu của từng tỉnh"},
       {"key": "managed.PNBD", "label": "Phụ nữ bán dâm, số quản lý", "all": ["soquanly", "phunubandam"], "none": ["phuongphap"]},
-      {"key": "estimate.PNBD", "label": "Phụ nữ bán dâm, số ước tính", "all": ["souoctinh", "phunubandam"], "none": ["phuongphap"]},
+      {"key": "estimate.PNBD", "label": "Phụ nữ bán dâm, số ước tính (tệp ghi ở cột Nam có quan hệ tình dục với nam)", "all": ["souoctinh", "quanhetinhducvoinam"], "none": ["phuongphap"], "note": "HIV INFO xuất bản gộp ghi ngược hai cột số ước tính của phụ nữ bán dâm và nam quan hệ tình dục đồng giới, HEAD đã đổi lại theo biểu của từng tỉnh"},
       {"key": "managed.TG", "label": "Người chuyển đổi giới tính, số quản lý", "all": ["soquanly", "chuyendoigioitinh"], "none": ["phuongphap"]},
       {"key": "estimate.TG", "label": "Người chuyển đổi giới tính, số ước tính", "all": ["souoctinh", "chuyendoigioitinh"], "none": ["phuongphap"]}
     ]},
