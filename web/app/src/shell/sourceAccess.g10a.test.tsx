@@ -32,12 +32,18 @@ afterEach(async () => {
   el.remove();
   vi.useRealTimers();
 });
-function host(tier: TierSelection | null, data: DataList) {
+function host(tier: TierSelection | null, data: DataList, load?: DatasetKind) {
   const call = vi.fn(async (method:string) => {
     if (method === "tier.get") return tier;
     if (method === "tier.set") return selection("TW");
     if (method === "tier.catalog") return {provinces:[],institutes:[]};
     if (method === "tier.communes") return [];
+    if (method === "data.import" && load) {
+      data.datasets = dataOf([load]).datasets;
+      return load === H
+        ? { cases: 10, secondary: 0, warnings: ["Ngày ARV không hợp lệ"], reusedMapping: true, appliedManual: 2 }
+        : { accepted: data.datasets, skipped: [], rejected: [{ name: load + "-loi.xlsx", reason: "Thiếu cột" }] };
+    }
     if (method === "data.list") return structuredClone(data);
     if (method === "data.remove") { data.datasets[0]!.active = false; return {}; }
     if (method === "tt05.rules") return mockRules;
@@ -147,3 +153,20 @@ it("Chọn xã cần đủ xã và không có thẻ TT05 trước G10b", async (
   expect(el.textContent).not.toContain("Thông tư 05");
   expect([...el.querySelectorAll("button")].find(b => b.textContent?.includes("Vào, nạp dữ liệu sau"))?.disabled).toBe(true);
 });
+
+for (const [kind, screen, label] of [[M,"Phân tích HMED","HMED"], [T,"Thông tư 05","TT05"], [H,"Tình hình dịch","HIV INFO"]] as const) {
+  it("Cần nguồn · giữ thông báo " + label + " trên màn vừa mở đến khi đóng", async () => {
+    const {bridge} = host(selection("TINH"), dataOf([]), kind);
+    await mount(bridge);
+    await click(el.querySelector('nav [aria-label^="' + screen + ' · Cần"]'));
+    const button = (text: string) => [...el.querySelectorAll("main button")].find(b => b.textContent === text);
+    await click(button("Nạp " + label));
+    expect(page()).toBe(screen);
+    const message = kind === H ? "Ngày ARV không hợp lệ" : kind + "-loi.xlsx";
+    expect(el.textContent).toContain(message);
+    if (kind === H) expect(el.textContent).toContain("Đã áp dụng cách ghép cột đã lưu (2 cột)");
+    else expect(el.textContent).toContain("Từ chối 1 tệp");
+    await click(button("Đóng"));
+    expect(el.textContent).not.toContain(message);
+  });
+}

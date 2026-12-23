@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Bridge } from "../../bridge";
 import { Button, Card, Dialog } from "../../ui/controls";
-import type { Actions } from "../../work/tt05";
+import { groups, type Actions } from "../../work/tt05";
 import { fold, formatDate, formatNumber } from "../../work/work";
 import { ExportStatus, useExport } from "./ExportCard";
 
@@ -18,6 +18,7 @@ type Report = {
 type Pair = Unit & { source: string; name: string | null; options: string[]; confirmed: boolean };
 type Props = { actions?: Actions; id: number; bridge: Bridge; onSources: () => void };
 const field = "min-w-0 rounded-ctl border border-edge bg-surface px-3 py-2 text-body text-ink";
+const statusLabel = (status: string) => status === "Cần rà soát" ? groups.review : status;
 const statuses = ["Khớp", "Lệch trong ngưỡng", "Cần rà soát", "Tham khảo", "Không so được"];
 const number = (v: number | null) => v === null ? "—" : formatNumber(v);
 const percent = (v: number | null) => v === null ? "—" : (100*v).toLocaleString("vi-VN",{ maximumFractionDigits: 2 })+"%";
@@ -62,7 +63,7 @@ export function SourcePanel({ id, bridge, onSources, actions }: Props) {
     {actions && disabled.length > 0 && <p>Đang tắt {disabled.length} quy tắc, {report.rows.length - visible.length} dòng. <Button kind="link" disabled={actions.saving} onClick={() => actions.update({reset:true})}>Hiện lại</Button></p>}
     <div className="flex flex-wrap items-center gap-3">
       <select className={field} aria-label="Trạng thái đối chiếu" value={status} onChange={e=>setStatus(e.target.value)}>
-        <option value="">Mọi trạng thái</option>{statuses.map(s=><option key={s}>{s}</option>)}
+        <option value="">Mọi trạng thái</option>{statuses.map(s=><option key={s} value={s}>{statusLabel(s)}</option>)}
       </select>
       <select className={field} aria-label="Tỉnh đối chiếu" value={province} onChange={e=>setProvince(e.target.value)}>
         <option value="">Tổng hợp theo tỉnh</option>{provinces.map(s=><option key={s}>{s}</option>)}
@@ -86,7 +87,7 @@ export function SourcePanel({ id, bridge, onSources, actions }: Props) {
           <td className="p-2 text-right tabular-nums">{r.count && report.canCases ? <button className="font-semibold text-brand underline" onClick={()=>setDetail(r)}
             aria-label={"Ca đã đếm "+r.code+" "+(r.facility||r.province)}>{number(r.count)}</button> : number(r.count)}</td>
           <td className="p-2 text-right tabular-nums">{number(r.difference)}</td><td className="p-2 text-right">{percent(r.rate)}</td>
-          <td className="p-2"><span className={"rounded-ctl px-2 py-1 font-semibold "+(r.status==="Cần rà soát"?"bg-warn-wash text-warn":r.status==="Khớp"?"bg-ok-wash text-ok":"bg-surface-2 text-brand")}>{r.status}</span>
+          <td className="p-2"><span className={"rounded-ctl px-2 py-1 font-semibold "+(r.status==="Cần rà soát"?"bg-warn-wash text-warn":r.status==="Khớp"?"bg-ok-wash text-ok":"bg-surface-2 text-brand")}>{statusLabel(r.status)}</span>
             {r.reason && <div className="mt-1 max-w-xs">{r.reason}</div>}
             {!r.facility && r.total>0 && <div className="mt-1 text-muted">Đã ghép {r.matched}/{r.total} cơ sở · Đủ kỳ {r.covered}</div>}
             {r.source==="HMED" && r.unknown>0 && <div className="text-warn">{r.unknown} ca chưa xác định ARV tại ngày chốt</div>}</td>

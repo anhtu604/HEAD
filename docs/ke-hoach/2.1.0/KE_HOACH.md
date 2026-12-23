@@ -233,10 +233,10 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 
 | Commit | Việc | Điều kiện hoàn thành |
 |---|---|---|
-| G10a | **Đã triển khai, chờ nghiệm thu**. Chọn tuyến, nguồn tùy chọn, điều hướng theo nguồn đang có và lối tới các tệp xuất sẵn có. | [Bảng thử và ảnh](G10a.md) |
+| G10a | **Đã nghiệm thu**. Chọn tuyến, nguồn tùy chọn, điều hướng theo nguồn đang có và lối tới các tệp xuất sẵn có. | [Bảng thử và ảnh](G10a.md) |
 | G10 | **Đã duyệt 23/12/2026, sửa thêm khi viết màn hình** ([ảnh](G05_G07_BAO_CAO.md#mockup-g10)). Mockup màn TT05 theo tuyến, 4 tab: Tổng quan, Theo chủ đề, So sánh địa bàn (Tỉnh: theo cơ sở; Viện: theo tỉnh, mở chi tiết đến cơ sở; TW: 34 tỉnh, 4 Viện), Kiểm tra số liệu | Chủ dự án duyệt |
 | G11 | **Đã làm, chờ nghiệm thu** ([báo cáo](G11_BAO_CAO.md)). Dựng tab Tổng quan, Theo chủ đề, So sánh địa bàn | Kiểm thử giao diện. Đổi bộ lọc dưới 300 ms |
-| G12a | **Đã triển khai, chờ nghiệm thu**. [Giải thích quy tắc, nhóm hiển thị và Excel góp ý](G12a.md). Mặc định hiện đủ 70 mã. Tắt mã theo hồ sơ, vẫn tính đầy đủ. | Thử giao diện và đối chiếu góp ý. Chưa chỉnh ngưỡng. |
+| G12a | **Đã nghiệm thu**. [Giải thích quy tắc, nhóm hiển thị và Excel góp ý](G12a.md). Mặc định hiện đủ 70 mã. Tắt mã theo hồ sơ, vẫn tính đầy đủ. | Thử giao diện và đối chiếu góp ý. Chưa chỉnh ngưỡng. |
 | G12 | Dựng tab Kiểm tra: lọc theo mức, biểu, đơn vị, kỳ; xem ô gốc; xuất Excel tô màu; màn ghép cơ sở. Thêm Cài đặt ngưỡng theo QĐ-T55 | Kiểm thử giao diện |
 
 ### Đợt 4: báo cáo và phát hành
