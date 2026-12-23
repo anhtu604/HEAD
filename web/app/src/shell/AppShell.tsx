@@ -1,3 +1,5 @@
+import { SourceReport, useSourceReports } from "../work/SourceButton";
+import type { ImportOutcome } from "../work/useWork";
 import { SourceGate, ReportsWithoutHiv } from "./SourceGate";
 import { available, missingLabel, openingScreen } from "../work/sourceAccess";
 // Khung chính sau khi mở khóa và chọn tuyến (concept 4–14): thanh tiêu đề (concept Thanh tiêu đề, phương án A), thanh điều
@@ -99,6 +101,7 @@ type Props = {
   theme: Theme;
   onTheme: (t: Theme) => void;
   onStatusChanged: () => void;
+  initialReports?: ImportOutcome[];
   tier: TierSelection;
   data: DataList;
   onDataChanged: () => void;
@@ -124,7 +127,8 @@ function useRail(bridge: Bridge) {
   return { wide, toggle };
 }
 
-export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged, tier, data, onDataChanged, onChangeTier, frame }: Props) {
+export function AppShell({ initialReports, bridge, status, host, theme, onTheme, onStatusChanged, tier, data, onDataChanged, onChangeTier, frame }: Props) {
+  const { report, notices } = useSourceReports(initialReports);
   const [chosen, setChosen] = useState<ScreenId>(() => openingScreen(data, tier.id));
   const rail = useRail(bridge);
   const chartLabels = useChartLabels(bridge);
@@ -471,6 +475,8 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
         {analytic && result ? (
           <FilterBar result={result} query={analysis.query} update={analysis.update} withPeriod={screen !== "quality"} />
         ) : null}
+        {notices}
+        <SourceReport value={report}>
         {screen === "settings" ? (
           <Settings
             bridge={bridge}
@@ -605,6 +611,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
         ) : (
           <Empty />
         )}
+        </SourceReport>
       </main>
       </div>
       {funnelItem && screen === "epi" && result ? (

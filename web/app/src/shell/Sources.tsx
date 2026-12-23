@@ -3,12 +3,13 @@
 // HMED gồm nhiều tệp (mỗi tệp theo một tài khoản tỉnh cũ), như màn Ghép nối của HEAD 1.0: danh sách tệp đang dùng (số bệnh
 // nhân, tỉnh và cơ sở, ngày khám mới nhất), thêm tệp, thay tất cả, gỡ từng tệp hoặc gỡ tất cả. Sổ A6 (tuyến xã) cũng gồm nhiều
 // tệp, mỗi tệp một trạm y tế hay một kỳ: cùng khung thẻ, mỗi tệp ghi xã/phường và khoảng ngày tử vong.
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { BridgeRequestError, type Bridge } from "../bridge";
 import { Button, Card, Dialog } from "../ui/controls";
 import { NavIcon } from "../ui/icons";
 import { ColumnMapping, type MappingView } from "../work/ColumnMapping";
 import { ImportFeedback } from "../work/ImportFeedback";
+import { SourceReport } from "../work/SourceButton";
 import { useImport } from "../work/useWork";
 import {
   formatDate,
@@ -199,7 +200,8 @@ const FILES_TEXT = {
 } as const;
 
 function FilesCard({ bridge, kind, name, use, files, onDataChanged }: { bridge: Bridge; kind: keyof typeof FILES_TEXT; name: string; use: string; files: Dataset[]; onDataChanged: () => void }) {
-  const imp = useImport(bridge, kind, onDataChanged);
+  const report = useContext(SourceReport);
+  const imp = useImport(bridge, kind, onDataChanged, kind === "tt05year" ? report : undefined);
   const text = FILES_TEXT[kind];
   const [removing, setRemoving] = useState<Dataset | "all" | null>(null);
   const rows = files.reduce((n, f) => n + f.rowCount, 0);

@@ -20,7 +20,8 @@ public static class Tt05SourceWorkbook
             var e = r.Rule.Explanation;
             colors[(rows.Count, 16)] = e.Order;
             rows.Add([r.Rule.Code, r.Period.Label, r.Unit.Province, r.Unit.Facility ?? "", r.Rule.Source, r.Reported, r.Count,
-                r.Difference, r.Rate is { } d ? XlsxCell.Num(d, "0.00%") : (XlsxCell?)null, r.Status, r.Reason, r.Matched,
+                r.Difference, r.Rate is { } d ? XlsxCell.Num(d, "0.00%") : (XlsxCell?)null,
+                r.Status == "Cần rà soát" ? "Nên xem lại" : r.Status, r.Reason, r.Matched,
                 r.Covered, r.Total, r.Rule.Scope == "diagnosis" ? (XlsxCell?)null : r.Unknown, r.Rule.Note,
                 e.Label, e.Name, e.MayBeValid == "Không có." ? "" : e.MayBeValid, e.Action, null, null]);
         }

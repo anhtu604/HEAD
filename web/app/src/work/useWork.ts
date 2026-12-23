@@ -40,18 +40,23 @@ export type ImportOutcome =
  * Nạp một loại nguồn: mở hộp thoại chọn tệp ở C#, chờ đọc và kiểm tra xong. Bấm Hủy trong hộp thoại thì không báo gì.
  * HMED, TT05, Sổ A6 chọn được nhiều tệp, `mode` là thay mọi tệp đang dùng hay thêm vào.
  */
-export function useImport(bridge: Bridge, kind: DatasetKind, onImported: () => void) {
+export function useImport(bridge: Bridge, kind: DatasetKind, onImported: () => void, report?: (result: ImportOutcome) => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ImportOutcome | null>(null);
 
   const [mapping, setMapping] = useState<MappingView | null>(null);
+  const publish = useCallback((result: ImportOutcome) => {
+    if (report) report(result);
+    else setOutcome(result);
+  }, [report]);
+
   const imported = useCallback(async (reply: ImportReply & { reusedMapping?: boolean; appliedManual?: number }) => {
     if (reply.cancelled) return;
-    setOutcome({ kind: "cases", cases: reply.cases, secondary: reply.secondary, warnings: reply.warnings,
+    publish({ kind: "cases", cases: reply.cases, secondary: reply.secondary, warnings: reply.warnings,
       reusedMapping: reply.reusedMapping, appliedManual: reply.appliedManual });
     await onImported();
-  }, [onImported]);
+  }, [onImported, publish]);
 
   const applyMapping = async (manual: Assignment[], save: boolean, allowMissingDx: boolean) => {
     const reply = await bridge.call<ImportReply & { appliedManual: number }>(
@@ -73,7 +78,7 @@ export function useImport(bridge: Bridge, kind: DatasetKind, onImported: () => v
       if (kind === "hmed" || kind === "a6" || kind === "tt05" || kind === "tt05year") {
         const reply = await bridge.call<HmedImportReply>("data.import", { kind, mode }, { wait: "unbounded" });
         if (!reply.cancelled) {
-          setOutcome({ kind: "files", accepted: reply.accepted.length, skipped: reply.skipped, rejected: reply.rejected });
+          publish({ kind: "files", accepted: reply.accepted.length, skipped: reply.skipped, rejected: reply.rejected });
           if (reply.accepted.length > 0) await onImported();
         }
         return;
@@ -86,7 +91,7 @@ export function useImport(bridge: Bridge, kind: DatasetKind, onImported: () => v
     } finally {
       setBusy(false);
     }
-  }, [bridge, kind, onImported, imported]);
+  }, [bridge, kind, onImported, imported, publish]);
 
   return { busy, error, outcome, run, mapping, applyMapping, cancelMapping, dismiss: () => (setError(null), setOutcome(null)) };
 }

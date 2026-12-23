@@ -1,5 +1,6 @@
+import type { ImportOutcome } from "../../work/useWork";
 // G10a. Lưu tuyến trước khi nạp nguồn có giới hạn tuyến, để backend luôn kiểm tra quyền.
-import { SourceButton } from "../../work/SourceButton";
+import { SourceButton, SourceReport, useSourceReports } from "../../work/SourceButton";
 import { available, descriptions } from "../../work/sourceAccess";
 import { HelpEntry } from "../../help/HelpEntry";
 import { displayVersion, FULL_NAME } from "../../ui/brand";
@@ -35,7 +36,7 @@ type Props = {
   tier: TierSelection | null;
   data: DataList;
   onDataChanged: () => void;
-  onEnter: (tier: TierSelection) => void;
+  onEnter: (tier: TierSelection, reports: ImportOutcome[]) => void;
   /** Có khi mở từ khung chính để đổi tuyến: quay lại mà không lưu. */
   onCancel?: (() => void) | undefined;
 };
@@ -44,6 +45,8 @@ const BARS = [8, 13, 18, 22];
 
 export function TierPicker({ bridge, status, host, tier, data, onDataChanged, onEnter, onCancel }: Props) {
   const [draft, setDraft] = useState<Draft>(() => draftFrom(tier));
+  const { report, reports, notices, setReports } = useSourceReports();
+  useEffect(() => setReports([]), [draft.id, draft.provinceCode, draft.communeCode, draft.institute, setReports]);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [communes, setCommunes] = useState<{ province: string; list: Commune[] } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -99,7 +102,7 @@ export function TierPicker({ bridge, status, host, tier, data, onDataChanged, on
     const saved = await save(cancel ? draftFrom(tier) : draft);
     if (saved) {
       if (cancel) onCancel?.();
-      else onEnter(saved);
+      else onEnter(saved, reports);
     }
     setSaving(false);
   };
@@ -236,6 +239,7 @@ export function TierPicker({ bridge, status, host, tier, data, onDataChanged, on
           <h2 className="text-title2 font-semibold">Bạn đang có dữ liệu nào?</h2>
           <p className="text-footnote text-muted">Có thể nạp nhiều nguồn hoặc vào HEAD trước. Nạp {draft.id === "XA" ? "Sổ A6" : "Thông tư 05"} sẽ lưu tuyến đang chọn.</p>
           <div className="grid grid-cols-3 gap-3">
+            <SourceReport value={report}>
             {sourcesFor(draft.id).filter(s => s.kind !== "tt05year").map(({ kind, name }) => {
               const files = data.datasets.filter(d => d.active && d.kind === kind);
               const restricted = kind === "tt05" || kind === "a6";
@@ -254,7 +258,9 @@ export function TierPicker({ bridge, status, host, tier, data, onDataChanged, on
                 </div>
               </div>;
             })}
+            </SourceReport>
           </div>
+          {notices}
         </section>
 
         {error ? (

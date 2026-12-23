@@ -1,6 +1,17 @@
 # Bước 1b và Bước 2 · Màn Thông tư 05
 
-Mọi số và ảnh dưới đây lấy từ dữ liệu giả có hạt giống cố định.
+## Sau khi gộp dev/head-2.1.0 tại `bb9ed2c`
+
+G11 đang chờ nghiệm thu. Màn Chọn tuyến không có thẻ báo cáo năm. Nạp báo cáo năm ở Nguồn dữ liệu rồi mở Thông tư 05, HEAD vẫn hiển thị tên và lý do của từng tệp trùng hoặc bị từ chối. Người dùng có thể đóng thông báo. Khóa phiên hoặc đổi tuyến sẽ xóa thông báo.
+
+Đã chạy 279 kiểm thử giao diện, gồm 50 ca điều hướng và nguồn dữ liệu. Ca mới nạp ba tệp năm, kiểm tra cả hai thông báo sau khi chuyển màn và xác nhận chúng biến mất khi bấm Đóng.
+
+Hai ảnh mới chụp trực tiếp giao diện web sau khi gộp bằng Chromium với dữ liệu giả. Cầu nối phát triển trả về một tệp nhận, một tệp trùng và một tệp sai cấu trúc để thử luồng thông báo.
+
+- [Bước 1b · Kiểm tra báo cáo năm, 6/6 biểu và nhãn Nên xem lại](anh/G11_kiem_tra_nam.png)
+- [Bước 2 · Thông báo trên Tổng quan sau khi rời Nguồn dữ liệu](anh/G11_nap_nam.png)
+
+Các số đo và ảnh ở phần dưới thuộc lần kiểm tra trước khi gộp, dùng dữ liệu giả có hạt giống cố định.
 
 ## Chưa đạt, chưa thử được
 
@@ -50,7 +61,7 @@ Mọi số và ảnh dưới đây lấy từ dữ liệu giả có hạt giốn
 
 Lần CI đầu (`0d96cf3`) đỏ ở Ubuntu vì phép đo này: 90% số lần dưới 495 ms, khi máy CI chạy nhiều kiểm thử cùng lúc. Đã cho phần tính nhớ kết quả của các quý trùng nhau giữa các kỳ, và chạy phép đo tách khỏi các ca khác. Ngưỡng 300 ms giữ nguyên.
 
-Kiểm thử: Head.Parity.Tests 818, Head.App.Tests 236, giao diện 275, đều đạt.
+Trước khi gộp, 818 ca Head.Parity.Tests, 236 ca Head.App.Tests và 275 ca giao diện đều đạt.
 
 ## Lỗi cố ý
 
