@@ -131,5 +131,6 @@ public sealed record Tt05Workbook(IReadOnlyList<Tt05Sheet> Sheets)
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Tt05Sheet))]
 [JsonSerializable(typeof(Tt05Workbook))]
+[JsonSerializable(typeof(Tt05AnnualSheet))]
 [JsonSerializable(typeof(List<Tt05FacilityMerge>))]
 public sealed partial class Tt05Json : JsonSerializerContext;

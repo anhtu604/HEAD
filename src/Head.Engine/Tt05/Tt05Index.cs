@@ -26,11 +26,14 @@ internal sealed class Tt05Index
 
     internal enum Geography { Unknown, Former, Current }
 
-    internal static Geography Classify(Tt05Block block)
+    internal static Geography Classify(Tt05Block block) => Classify(
+        Tt05Units.Group(block).Select(g => g.Province.Name).ToList(), block.Period is { } p && p.CompareTo(new(2025, 3)) >= 0);
+
+    /// <param name="afterMerge">Số liệu chốt từ Quý 3/2025 trở đi.</param>
+    internal static Geography Classify(IReadOnlyCollection<string> names, bool afterMerge)
     {
-        var names = Tt05Units.Group(block).Select(g => g.Province.Name).ToList();
         if (names.Any(Tt05Units.IsFormerProvince)) return Geography.Former;
-        if (block.Period is { } p && p.CompareTo(new(2025, 3)) >= 0 ||
+        if (afterMerge ||
             names.Select(Province).ToHashSet().SetEquals(AreaCatalog.Default.Provinces.Select(p => Province(p.Name))))
             return Geography.Current;
         return Geography.Unknown;

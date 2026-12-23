@@ -69,33 +69,53 @@ function scenario(id, files, units, annual) {
     writeWorkbook(buildWorkbook(blocks), path.join(OUT, file));
     return file;
   });
-  if (annual) writeWorkbook(annual, path.join(OUT, `${id}-nam.xlsx`));
-  scenarios.push({ id, files: names, annual: annual ? `${id}-nam.xlsx` : null, units });
+  const yearly = [annual ?? []].flat().map((book, n) => {
+    const file = `${id}-nam${n ? n + 1 : ""}.xlsx`;
+    writeWorkbook(book, path.join(OUT, file));
+    return file;
+  });
+  scenarios.push({ id, files: names, annual: yearly, units });
 }
 
-// Báo cáo năm Phụ lục 5. Tiêu đề theo Thông tư, dạng dòng đơn vị như tệp quý. Chưa có tệp xuất thật để đối chiếu.
+// Báo cáo năm Phụ lục 5. Cột "Tổng" đặt như tệp hệ thống xuất: không nằm dưới tiêu đề nhóm. Bảng 1 đứng trước nhóm (cột 3, 9, 15),
+// Bảng 6 đứng sau nhóm (cột 9, 16, 23), Bảng 2 chỉ có một cột 15 cộng cả số đồng nhiễm và số đã điều trị.
 const SEXES = ["Tổng", "Nam", "Nữ"];
-const ages = (t) => [...SEXES.map((s) => [t, "Dưới 15 tuổi", s]), ...SEXES.map((s) => [t, "Từ 15 tuổi trở lên", s]), [t, "Tổng"]];
+const ages = (t) => [...SEXES.map((s) => [t, "Dưới 15 tuổi", s]), ...SEXES.map((s) => [t, "Từ 15 tuổi trở lên", s])];
 const ANNUAL = [
   ["Duy trì điều trị dự phòng trước phơi nhiễm HIV (PrEP)", [
     "Số khách hàng bắt đầu điều trị PrEP trong năm (số khách hàng điều trị lần đầu và số khách hàng đã điều trị của các năm trước điều trị lại)",
     "Số khách hàng bắt đầu điều trị PrEP trong năm duy trì điều trị trong 3 tháng liên tục",
     "Số khách hàng bắt đầu điều trị PrEP trong năm bỏ trị",
-  ].flatMap((t) => ["Tổng", "NCMT", "MSM", "PNBD", "TG", "Khác"].map((g) => [t, g]))],
+  ].flatMap((t) => [["Tổng"], ...["NCMT", "MSM", "PNBD", "TG", "Khác"].map((g) => [t, g])])],
   ["Điều trị đồng nhiễm HIV và viêm gan C", [
     "Số bệnh nhân nhiễm HIV đồng nhiễm viêm gan C trong kỳ báo cáo",
     "Số bệnh nhân nhiễm HIV đồng nhiễm viêm gan C được bắt đầu điều trị viêm gan C trong kỳ báo cáo",
-  ].flatMap(ages)],
+  ].flatMap(ages).concat([["Tổng"]])],
   ["Số lượng đối tượng nguy cơ cao", ["Nghiện chích ma túy", "Nam có quan hệ tình dục với nam", "Phụ nữ bán dâm", "Người chuyển đổi giới tính (TG)"]
     .flatMap((g) => ["Số quản lý (1)", "Số ước tính (2)", "Phương pháp ước tính"].map((t) => [g, t]))],
   ["Điểm cung cấp dịch vụ", ["Số phòng khám ngoại trú (OPC)", "Số cơ sở điều trị Methadone", "Số cơ sở cấp phát thuốc Methadone",
     "Số cơ sở tư vấn xét nghiệm tự nguyện", "Số cơ sở điều trị PrEP"].map((t) => [t])],
   ["Kinh phí triển khai các dịch vụ phòng, chống HIV/AIDS", ["Ngân sách địa phương", "Viện trợ", "Khu vực tư nhân", "Xã hội hóa", "Đồng chi trả ARV", "Thu phí dịch vụ"]
     .flatMap((t) => ["Dự phòng", "Điều trị", "Xét nghiệm", "Theo dõi đánh giá", "Nâng cao năng lực"].map((p) => [t, p]))],
-  ["Bảo hiểm y tế", [100, 95, 80].flatMap((p) => ages(`Số người đang điều trị ARV đến cuối kỳ báo cáo có thẻ BHYT được chi trả ${p}% chi phí khám, chữa bệnh`))],
+  ["Bảo hiểm y tế", [100, 95, 80].flatMap((p) => [...ages(`Số người đang điều trị ARV đến cuối kỳ báo cáo có thẻ BHYT được chi trả ${p}% chi phí khám, chữa bệnh`), ["Tổng"]])],
 ];
+// Cột "Tổng" ghi trong tệp: [biểu, cột, các cột cộng].
+const WRITTEN = [[1, 3, [4, 5, 6, 7, 8]], [1, 9, [10, 11, 12, 13, 14]], [1, 15, [16, 17, 18, 19, 20]], [2, 15, [3, 6, 9, 12]], [6, 9, [3, 6]], [6, 16, [10, 13]], [6, 23, [17, 20]]];
+// Khóa của C# → [biểu, các cột cộng], viết riêng ở đây. Tổng Bảng 2 không lấy cột 15.
+const FIELDS = {};
+["start", "kept", "quit"].forEach((g, i) => {
+  FIELDS[`${g}.all`] = [1, WRITTEN[i][2]];
+  ["NCMT", "MSM", "PNBD", "TG", "KHAC"].forEach((x, k) => (FIELDS[`${g}.${x}`] = [1, [4 + 6 * i + k]]));
+});
+["hcv", "hcvTreated"].forEach((g, i) => (FIELDS[`${g}.all`] = [2, [3 + 6 * i, 6 + 6 * i]]));
+[100, 95, 80].forEach((g, i) => (FIELDS[`bhyt${g}.all`] = [6, [3 + 7 * i, 6 + 7 * i]]));
+for (const [t, first, groups] of [[2, 3, ["hcv", "hcvTreated"]], [6, 3, ["bhyt100", "bhyt95", "bhyt80"]]])
+  groups.forEach((g, i) => ["u15.t", "u15.m", "u15.f", "a15.t", "a15.m", "a15.f"].forEach((x, k) => (FIELDS[`${g}.${x}`] = [t, [first + (t === 2 ? 6 : 7) * i + k]])));
+["opc", "mmt", "dispense", "vct", "prep"].forEach((x, k) => (FIELDS[`site.${x}`] = [4, [3 + k]]));
+["local", "aid", "private", "social", "copay", "fee"].forEach((g, i) => ["prevent", "treat", "test", "me", "train"].forEach((x, k) => (FIELDS[`fund.${g}.${x}`] = [5, [3 + 5 * i + k]])));
 // Vị trí nhóm trong biểu nguy cơ cao: [số quản lý, số ước tính] theo cột tệp.
 const RISK = { NCMT: [3, 4], MSM: [6, 7], PNBD: [9, 10], TG: [12, 13] };
+for (const [g, [managed, estimate]] of Object.entries(RISK)) (FIELDS[`managed.${g}`] = [3, [managed]]), (FIELDS[`estimate.${g}`] = [3, [estimate]]);
 function annualBook(years, units, tweak = () => {}) {
   const wb = XLSX.utils.book_new();
   ANNUAL.forEach(([title, cols], t) => {
@@ -105,13 +125,15 @@ function annualBook(years, units, tweak = () => {}) {
       units.forEach((u, n) => {
         const values = cols.map((c, k) => (c[1] === "Phương pháp ước tính" ? "Vẽ bản đồ" : 100 + ((y * 7 + t * 131 + k * 53 + (key(u).length + n) * 17) % 900)));
         const row = [n + 1, u, ...values];
-        tweak(row, t + 1, y, u);
+        const sums = () => WRITTEN.filter((w) => w[0] === t + 1).forEach(([, c, of]) => (row[c - 1] = of.some((k) => row[k - 1] === null) ? null : of.reduce((a, k) => a + row[k - 1], 0)));
+        sums();
+        if (tweak(row, t + 1, y, u) === "cộng lại") sums();
         grid.push(row);
       });
     }
     const ws = XLSX.utils.aoa_to_sheet(grid);
-    // Gộp ô tiêu đề giống nhau ở dòng 3, 4 như tệp quý.
-    ws["!merges"] = [];
+    // Gộp ô tiêu đề giống nhau ở dòng 3, 4 như tệp quý; cột "Tổng" riêng gộp dọc 3 dòng.
+    ws["!merges"] = cols.flatMap((c, k) => (c.length === 1 && c[0] === "Tổng" ? [{ s: { r: 2, c: k + 2 }, e: { r: 4, c: k + 2 } }] : []));
     for (const r of [2, 3]) for (let c = 2; c < grid[r].length; ) {
       let e = c;
       while (e + 1 < grid[r].length && grid[r][e + 1] !== null && grid[r][e + 1] === grid[r][c] && (r === 2 || grid[2][e + 1] === grid[2][c])) e++;
@@ -173,6 +195,34 @@ scenario("sap-nhap", [
   [block(5, NOW.map((n) => nowRow(n, 5))), block(8, [nowRow(merged, 8)])],
   [block(4, [nowRow(merged, 4)]), block(3, parts.map((n) => oldRow(n, 3)))],
 ], { provinces: [merged] });
+
+// 6. Báo cáo năm theo tỉnh cũ (năm 2024) và tỉnh mới (năm 2025). Số viết tay để tính nhẩm được, xem kiểm thử C#.
+{
+  const names = ["Phú Thọ", "Cần Thơ", "An Giang", "Lào Cai", "Cao Bằng"];
+  const olds = names.flatMap((n) => [...PARTS.get(n)]);
+  // [bơm kim tiêm NCMT Quý 4, số ước tính NCMT] theo tỉnh cũ. Cần Thơ có tỉnh ghi 0, An Giang có tỉnh để trống.
+  const hand = (n) => written[key(n)];
+  const written = Object.fromEntries(Object.entries({ "Phú Thọ": [120, 400], "Vĩnh Phúc": [90, 350], "Hòa Bình": [40, 250], "Cần Thơ": [50, 300], "Sóc Trăng": [60, 0], "Hậu Giang": [30, 200],
+    "An Giang": [70, 500], "Kiên Giang": [80, null], "Lào Cai": [30, 100], "Yên Bái": [45, 150], "Cao Bằng": [20, 80] }).map(([n, v]) => [key(n), v]));
+  const est = (row, v) => (row[RISK.NCMT[1] - 1] = v);
+  const quarters = [1, 2, 3, 4, 5, 6].map((i) => block(i, olds.map((n) => edit(oldRow(n, i), i === 4 ? { "1.3": hand(n)[0] } : {}))));
+  scenario("nam-tinh-cu", [[...quarters, ...[7, 8].map((i) => block(i, names.map((n) => edit(nowRow(n, i), i === 8 && n === "Phú Thọ" ? { "1.3": 330 } : {}))))]],
+    { provinces: names }, [
+      // Tệp nạp trước: tỉnh cũ, cả năm 2024 và 2025. Tệp nạp sau: tỉnh mới, năm 2025; Lào Cai ghi 0.
+      annualBook([2024, 2025], olds, (row, t, y, u) => {
+        if (t === 3) est(row, y === 2024 ? hand(u)[1] : 11);
+        if (t === 1 && y === 2024 && u === "Vĩnh Phúc") return (row[5] = null), "cộng lại"; // thành phần trống
+        if (t === 1 && y === 2024 && u === "Yên Bái") row[2] += 7; // cột Tổng ghi sai
+        if (t === 6 && y === 2024 && u === "Cao Bằng") row[8] -= 5;
+        if (t === 2 && y === 2024 && u === "Cao Bằng") Object.assign(row, { 2: 10, 5: 40, 8: 6, 11: 14, 14: 70 });
+      }),
+      annualBook([2025], names.slice(0, 4), (row, t, y, u) => {
+        if (t === 3) est(row, u === "Phú Thọ" ? 1100 : u === "Lào Cai" ? 0 : 700);
+      }),
+    ]);
+  // 7. Năm 2024 chỉ có một dòng "Phú Thọ": không biết là tỉnh cũ hay tỉnh hiện nay.
+  scenario("nam-chua-ro", [[1, 2, 3, 4].map((i) => block(i, [nowRow("Phú Thọ", i)]))], { provinces: ["Phú Thọ"] }, annualBook([2024], ["Phú Thọ"]));
+}
 
 // ---- Đọc lại tệp và tra số ---------------------------------------------------------------------------------------
 function load(s) {
@@ -303,20 +353,41 @@ const result = { seed: SEED, scenarios: [] };
 let total = 0;
 for (const s of scenarios) {
   const provinces = s.units.provinces.map((p) => [p]);
-  const annual = {};
-  if (s.annual) {
-    const wb = XLSX.read(fs.readFileSync(path.join(OUT, s.annual)), { type: "buffer" });
-    const grid = XLSX.utils.sheet_to_json(wb.Sheets["Bảng 3"], { header: 1, defval: null });
-    let year = null;
-    for (const r of grid) {
-      const m = /^Năm - (\d{4})$/.exec(r[1] ?? "");
-      if (m) year = Number(m[1]);
-      else if (year && isNum(r[0])) for (const [g, [managed, estimate]] of Object.entries(RISK)) {
-        annual[`${year}|${r[1]}|managed.${g}`] = r[managed - 1];
-        annual[`${year}|${r[1]}|estimate.${g}`] = r[estimate - 1];
+  // Tra báo cáo năm theo tỉnh hiện nay: tệp nạp sau trước; dòng tỉnh hiện nay chỉ dùng khi biết chắc theo địa giới mới.
+  const books = [...s.annual].reverse().map((file) => {
+    const wb = XLSX.read(fs.readFileSync(path.join(OUT, file)), { type: "buffer" });
+    const years = {};
+    for (let t = 1; t <= 6; t++) {
+      let now = null;
+      for (const r of XLSX.utils.sheet_to_json(wb.Sheets[`Bảng ${t}`], { header: 1, defval: null })) {
+        const m = /^Năm - (\d{4})$/.exec(r[1] ?? "");
+        if (m) now = years[m[1]] ??= { names: new Set(), rows: {} };
+        else if (now && isNum(r[0])) now.names.add(key(r[1])), (now.rows[`${t}|${key(r[1])}`] = r);
       }
     }
-  }
+    for (const [y, v] of Object.entries(years)) {
+      const all = [...v.names];
+      v.era = all.some((n) => !nowKeys.has(n)) ? "old" : Number(y) >= 2025 || all.length === 34 ? "new" : "?";
+    }
+    return years;
+  });
+  const annualOf = (y, province, field) => {
+    const [t, cols] = FIELDS[field];
+    const old = [...PARTS.get(province)].map(key);
+    const cell = (r) => {
+      const vals = cols.map((c) => r?.[c - 1]);
+      const v = vals.every(isNum) ? vals.reduce((a, b) => a + b, 0) : null;
+      return field.startsWith("estimate.") && !(v > 0) ? null : v; // 0: không làm ước tính
+    };
+    const views = books.map((b) => b[y]).filter(Boolean);
+    const direct = views.find((v) => v.rows[`${t}|${key(province)}`] && (old.length === 1 || v.era === "new"));
+    if (direct) return cell(direct.rows[`${t}|${key(province)}`]);
+    if (old.length === 1) return null;
+    const list = old.map((p) => cell(views.find((v) => v.era === "old" && v.rows[`${t}|${p}`])?.rows[`${t}|${p}`]));
+    return list.every(isNum) ? list.reduce((a, b) => a + b, 0) : null;
+  };
+  const annual = {};
+  if (s.annual.length) for (const [p] of provinces) for (const y of [2024, 2025, 2026]) for (const f of Object.keys(FIELDS)) annual[`${y}|${p}|${f}`] = annualOf(y, p, f);
   const external = {};
   for (const [p] of provinces) for (const y of [2024, 2025, 2026]) {
     external[`${y}|${p}|population`] = 900000 + key(p).length * 50000 + (y - 2024) * 9000;
@@ -324,7 +395,7 @@ for (const s of scenarios) {
   }
   const outside = (name, u, y) => {
     if (u[1]) return null;
-    if (name.startsWith("estimate.")) return annual[`${y}|${u[0]}|${name}`] || null; // 0: không làm ước tính
+    if (name.startsWith("estimate.")) return annual[`${y}|${u[0]}|${name}`] ?? null;
     return external[`${y}|${u[0]}|${name}`] ?? null;
   };
   const compute = calculator(s, outside);
@@ -360,6 +431,9 @@ for (const s of scenarios) {
   assert.equal(pick("sap-nhap", "*", "4.65", [2025, 2, 2]).value, null);
   assert.equal(pick("sap-nhap", "*", "4.65", [2025, 1, 1]).value, parts.reduce((a, p) => a + model.get(p).model[5]["Bảng 4"][65], 0));
   assert.equal(pick("sap-nhap", "*", "CS-07", [2025, 4, 4]).value, null);
+  assert.deepEqual([pick("nam-tinh-cu", "Phú Thọ", "CS-03", [2024, 1, 4], "NCMT.BKT")].map((x) => [x.num, x.den]), [[250, 1000]]);
+  assert.equal(pick("nam-tinh-cu", "Cần Thơ", "CS-03", [2024, 1, 4], "NCMT.BKT").value, null);
+  assert.equal(pick("nam-chua-ro", "*", "CS-03", [2024, 1, 4], "NCMT.BKT").value, null);
 }
 fs.writeFileSync(path.join(OUT, "expected.json"), JSON.stringify(result));
 console.log(`tt05-indicators: ${scenarios.length} tình huống, ${total} kết quả → ${OUT}`);

@@ -91,6 +91,9 @@ public sealed record Tt05Result
     /// <summary>Đơn vị được tính nhưng thiếu một số quý.</summary>
     public IReadOnlyDictionary<Tt05UnitKey, IReadOnlyList<Tt05Period>> PartialUnits { get; init; } = new Dictionary<Tt05UnitKey, IReadOnlyList<Tt05Period>>();
 
+    /// <summary>Vì sao thiếu số ngoài tệp quý, theo đơn vị bị bỏ ra.</summary>
+    public IReadOnlyDictionary<Tt05UnitKey, string> OutsideReasons { get; init; } = new Dictionary<Tt05UnitKey, string>();
+
     public IReadOnlyDictionary<Tt05UnitKey, Tt05Exclusion> Excluded { get; init; } = new Dictionary<Tt05UnitKey, Tt05Exclusion>();
     public int UnitsUsed { get; init; }
     public int UnitsTotal { get; init; }
@@ -114,8 +117,8 @@ public sealed record Tt05Result
 /// <summary>Chênh lệch với kỳ khác. Tỷ lệ phần trăm: <see cref="Change"/> là hiệu hai tỷ lệ (nhân 100 thành điểm phần trăm).</summary>
 public sealed record Tt05Change(double? Change, double? Relative, string? Reason, Tt05Result Other);
 
-/// <summary>Số ngoài tệp quý theo khóa, đơn vị, năm; không có thì null.</summary>
-public delegate double? Tt05External(string key, Tt05UnitKey unit, int year);
+/// <summary>Số ngoài tệp quý theo khóa, đơn vị và quý lấy số; không có thì kèm lý do.</summary>
+public delegate Tt05Figure Tt05External(string key, Tt05UnitKey unit, Tt05Period period);
 
 /// <summary>
 /// Tính số liệu và chỉ số TT05 (G05, G07). Màn hình, Word, Excel và PowerPoint cùng dùng kết quả của lớp này. Mỗi đơn vị chỉ dùng
@@ -182,7 +185,7 @@ public sealed class Tt05Analytics(Tt05Series series, Tt05External? external = nu
         double sum = 0;
         foreach (var t in terms)
         {
-            var value = t.Outside ? external?.Invoke(t.Key, unit, period.Year) : Tt05Series.Sum(series.Rows(unit, period, t.Key).Rows, t.Col);
+            var value = t.Outside ? external?.Invoke(t.Key, unit, period).Value : Tt05Series.Sum(series.Rows(unit, period, t.Key).Rows, t.Col);
             if (value is not { } n) return null;
             sum += n;
         }
@@ -232,6 +235,9 @@ public sealed class Tt05Analytics(Tt05Series series, Tt05External? external = nu
 
         double a = 0, b = 0;
         var used = new SortedSet<int>();
+        var outside = num.Concat(den).Where(t => t.Outside).ToList();
+        var outsideReasons = new Dictionary<Tt05UnitKey, string>();
+        var outsideNotes = new List<string>();
         var excluded = new Dictionary<Tt05UnitKey, Tt05Exclusion>();
         var partial = new Dictionary<Tt05UnitKey, IReadOnlyList<Tt05Period>>();
         foreach (var (unit, cells) in table)
@@ -244,6 +250,7 @@ public sealed class Tt05Analytics(Tt05Series series, Tt05External? external = nu
                 excluded[unit] = have.Count > 0 || (hasNum && (hasDen || !ratio)) ? Tt05Exclusion.MissingQuarter
                     : hasNum ? Tt05Exclusion.OnlyNumerator
                     : hasDen ? Tt05Exclusion.OnlyDenominator : Tt05Exclusion.NoData;
+                if (outside.Select(t => external?.Invoke(t.Key, unit, quarters[last >= 0 ? last : quarters.Count - 1]).Reason).FirstOrDefault(r => r is not null) is { } why) outsideReasons[unit] = why;
                 continue;
             }
 
@@ -252,6 +259,8 @@ public sealed class Tt05Analytics(Tt05Series series, Tt05External? external = nu
             var lacking = needed.Where(i => any.Contains(i) && !have.Contains(i)).Select(i => quarters[i]).ToList();
             if (lacking.Count > 0) partial[unit] = lacking;
             foreach (var i in summed ? have : have.Where(i => (needLast && i == last) || (needFirst && i == first))) used.Add(i);
+
+            outsideNotes.AddRange(outside.Select(t => external?.Invoke(t.Key, unit, quarters[have[^1]]).Note).OfType<string>());
 
             // Các mục cùng một vế có cùng cách cộng dồn (kiểm thử giữ điều này).
             double Total(IReadOnlyList<TermInfo> side, Func<int, double> at) => side[0] switch
@@ -267,13 +276,16 @@ public sealed class Tt05Analytics(Tt05Series series, Tt05External? external = nu
         var missing = needed.Where(i => !any.Contains(i)).Select(i => quarters[i]).ToList();
         var complete = count > 0 && missing.Count == 0 && partial.Count == 0;
         string? reason = count == 0 ? (missing.Count > 0 && excluded.Values.Contains(Tt05Exclusion.MissingQuarter)
-                ? "Chưa đủ quý để tính" : excluded.Values.Any(e => e is Tt05Exclusion.OnlyNumerator) ? "Chưa có mẫu số"
+                ? "Chưa đủ quý để tính" : excluded.Values.Any(e => e is Tt05Exclusion.OnlyNumerator)
+                    ? outsideReasons.Values.Distinct().ToList() is [var only] ? only : "Chưa có mẫu số"
                 : excluded.Values.Contains(Tt05Exclusion.MissingQuarter) ? "Chưa đủ quý để tính" : NoValue)
             : ratio && b <= 0 ? "Mẫu số bằng 0" : null;
         var notes = missing.Select(p => $"Thiếu kỳ báo cáo Quý {p.Quarter} năm {p.Year}").ToList();
         if (partial.Count > 0) notes.Add(units.Count == 1 ? "" : $"{partial.Count} đơn vị thiếu một số quý");
         var oneSided = excluded.Values.Count(e => e is Tt05Exclusion.OnlyNumerator or Tt05Exclusion.OnlyDenominator);
         if (oneSided > 0 && units.Count > 1) notes.Add($"{oneSided} đơn vị chỉ có tử số hoặc mẫu số, không đưa vào tỷ lệ");
+        if (count > 0) notes.AddRange(outsideReasons.Where(r => excluded[r.Key] == Tt05Exclusion.OnlyNumerator).Select(r => r.Value).Distinct().Order(StringComparer.Ordinal));
+        notes.AddRange(outsideNotes.Distinct());
         notes.AddRange(Geography(num.Concat(den).Where(t => !t.Outside).ToList(), units, quarters));
         return new()
         {
@@ -284,6 +296,7 @@ public sealed class Tt05Analytics(Tt05Series series, Tt05External? external = nu
             MissingQuarters = missing,
             PartialUnits = partial,
             Excluded = excluded,
+            OutsideReasons = outsideReasons,
             UnitsUsed = count,
             UnitsTotal = units.Count,
             Complete = complete,

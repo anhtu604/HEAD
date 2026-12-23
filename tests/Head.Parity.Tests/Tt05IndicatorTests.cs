@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Head.Domain.Tables;
 using Head.Engine.Tt05;
 using Head.Import;
 
@@ -11,12 +12,12 @@ public sealed class Tt05IndicatorTests(ITestOutputHelper output)
     private static readonly Lazy<JsonElement> Expected = new(() =>
         JsonDocument.Parse(Tt05Fixture.Bytes("indicators/expected.json")).RootElement);
 
-    private static readonly Dictionary<string, (Tt05Analytics Tt05, Tt05AnnualReport? Annual)> Loaded = [];
+    private static readonly Dictionary<string, (Tt05Analytics Tt05, Tt05AnnualSeries Annual)> Loaded = [];
 
     private static JsonElement Scenario(string id) =>
         Expected.Value.GetProperty("scenarios").EnumerateArray().Single(s => s.GetProperty("id").GetString() == id);
 
-    private static (Tt05Analytics Tt05, Tt05AnnualReport? Annual) Load(string id)
+    private static (Tt05Analytics Tt05, Tt05AnnualSeries Annual) Load(string id)
     {
         lock (Loaded)
         {
@@ -24,11 +25,11 @@ public sealed class Tt05IndicatorTests(ITestOutputHelper output)
             var s = Scenario(id);
             var sources = s.GetProperty("files").EnumerateArray()
                 .Select((f, i) => new Tt05Source(i + 1, f.GetString()!, Tt05Fixture.Read("indicators/" + f.GetString()))).ToList();
-            var annual = s.GetProperty("annual").GetString() is { } file ? Annual("indicators/" + file) : null;
+            var annual = new Tt05AnnualSeries(s.GetProperty("annual").EnumerateArray().Select((f, i) => ((long)i + 1, Annual("indicators/" + f.GetString()))).ToList());
             var external = s.GetProperty("external");
-            double? Outside(string key, Tt05UnitKey unit, int year) => unit.Facility is not null ? null
-                : key.StartsWith("estimate.", StringComparison.Ordinal) ? annual?.Estimate(year, unit.Province, key[9..])
-                : external.TryGetProperty($"{year}|{unit.Province}|{key}", out var v) ? v.GetDouble() : null;
+            Tt05Figure Outside(string key, Tt05UnitKey unit, Tt05Period at) => unit.Facility is not null ? default
+                : key.StartsWith("estimate.", StringComparison.Ordinal) ? annual.Value(at.Year, unit.Province, key)
+                : external.TryGetProperty($"{at.Year}|{unit.Province}|{key}", out var v) ? new(v.GetDouble()) : default;
             return Loaded[id] = (new(new Tt05Series(sources), Outside), annual);
         }
     }
@@ -92,28 +93,107 @@ public sealed class Tt05IndicatorTests(ITestOutputHelper output)
         var estimates = 0;
         foreach (var scenario in Expected.Value.GetProperty("scenarios").EnumerateArray())
         {
-            if (Load(scenario.GetProperty("id").GetString()!).Annual is not { } annual) continue;
-            Assert.All(annual.Sheets, s => Assert.Equal(Tt05SheetStatus.Ok, s.Status));
-            Assert.Equal(6, annual.Sheets.Count);
+            var annual = Load(scenario.GetProperty("id").GetString()!).Annual;
+            foreach (var file in scenario.GetProperty("annual").EnumerateArray())
+            {
+                var report = Annual("indicators/" + file.GetString());
+                Assert.Equal(6, report.Sheets.Count);
+                Assert.All(report.Sheets, s => Assert.Equal(Tt05SheetStatus.Ok, s.Status));
+            }
+
             foreach (var p in scenario.GetProperty("annualValues").EnumerateObject())
             {
                 var parts = p.Name.Split('|');
                 double? want = p.Value.ValueKind == JsonValueKind.Number ? p.Value.GetDouble() : null;
-                Assert.Equal(want, annual.Value(int.Parse(parts[0], CultureInfo.InvariantCulture), parts[1], parts[2]));
+                Assert.Equal(want, annual.Value(int.Parse(parts[0], CultureInfo.InvariantCulture), parts[1], parts[2]).Value);
                 estimates++;
             }
         }
 
-        Assert.True(estimates > 500);
-        var one = Load("tinh").Annual!;
-        Assert.Equal(5000, one.Value(2025, "Hà Tĩnh", "managed.NCMT"));
-        Assert.Equal(1100, one.Estimate(2025, "Hà Tĩnh", "NCMT"));
+        output.WriteLine($"Đã so {estimates} số của báo cáo năm.");
+        Assert.True(estimates > 5_000);
+        var one = Load("tinh").Annual;
+        Assert.Equal(5000, one.Value(2025, "Hà Tĩnh", "managed.NCMT").Value);
+        Assert.Equal(1100, one.Estimate(2025, "Hà Tĩnh", "NCMT").Value);
 
         // Ghi 0 nghĩa là không làm ước tính; ô trống là chưa có số.
-        Assert.Equal(0, one.Value(2025, "Hà Tĩnh", "estimate.TG"));
-        Assert.Null(one.Estimate(2025, "Hà Tĩnh", "TG"));
-        Assert.Null(one.Estimate(2025, "Hà Tĩnh", "PNBD"));
-        Assert.Null(one.Estimate(2026, "Hà Tĩnh", "NCMT"));
+        Assert.Null(one.Estimate(2025, "Hà Tĩnh", "TG").Value);
+        Assert.Null(one.Estimate(2025, "Hà Tĩnh", "PNBD").Value);
+        Assert.Equal("Chưa có số ước tính năm 2026", one.Estimate(2026, "Hà Tĩnh", "NCMT").Reason);
+    }
+
+    /// <summary>Số mong đợi tính tay từ các số viết tay trong tình huống 6, 7 của bộ tính JS, không lấy từ expected.json.</summary>
+    [Fact]
+    public void CoverageUsesEveryFormerProvinceInTheDenominator()
+    {
+        var (tt05, annual) = Load("nam-tinh-cu");
+        Tt05Result Coverage(int year, params string[] names) =>
+            tt05.Indicator("CS-03", Tt05Span.FromStart(year, 4), names.Select(Province).ToList(), "NCMT.BKT");
+
+        // Phú Thọ hiện nay gồm Phú Thọ, Vĩnh Phúc, Hòa Bình: (120 + 90 + 40) / (400 + 350 + 250) = 25%, không phải 250 / 400.
+        var phuTho = Coverage(2024, "Phú Thọ");
+        Assert.Equal((250d, 1000d, 0.25), (phuTho.Num, phuTho.Den, phuTho.Value));
+        Assert.Contains("Số ước tính cộng từ 3 tỉnh trước sáp nhập", phuTho.Notes);
+
+        // Lào Cai và Yên Bái: (30 + 45) / (100 + 150) = 30%. Cao Bằng không sáp nhập: 20 / 80 = 25%.
+        Assert.Equal((75d, 250d, 0.3), (Coverage(2024, "Lào Cai").Num, Coverage(2024, "Lào Cai").Den, Coverage(2024, "Lào Cai").Value));
+        Assert.Equal(0.25, Coverage(2024, "Cao Bằng").Value);
+
+        // Cần Thơ có Sóc Trăng ghi 0, An Giang có Kiên Giang để trống: không cộng một phần.
+        Assert.Null(Coverage(2024, "Cần Thơ").Value);
+        Assert.Equal("Chưa có số ước tính của 1 trong 3 tỉnh trước sáp nhập", Coverage(2024, "Cần Thơ").Reason);
+        Assert.Equal("Chưa có số ước tính của 1 trong 2 tỉnh trước sáp nhập", Coverage(2024, "An Giang").Reason);
+
+        // Nhóm tỉnh: (250 + 75 + 20) / (1000 + 250 + 80); hai tỉnh thiếu số ước tính không góp cả tử số.
+        var all = Coverage(2024, "Phú Thọ", "Cần Thơ", "An Giang", "Lào Cai", "Cao Bằng");
+        Assert.Equal((345d, 1330d, 3, 2), (all.Num, all.Den, all.UnitsUsed, all.OneSided));
+        Assert.Contains("Chưa có số ước tính của 1 trong 3 tỉnh trước sáp nhập", all.Notes);
+
+        // Năm 2025 có tệp theo tỉnh mới: chỉ dùng dòng mới (330 / 1100), kể cả khi dòng đó ghi 0 mà tệp tỉnh cũ có số.
+        Assert.Equal((330d, 1100d, 0.3), (Coverage(2025, "Phú Thọ").Num, Coverage(2025, "Phú Thọ").Den, Coverage(2025, "Phú Thọ").Value));
+        Assert.Equal("Chưa có số ước tính năm 2025", Coverage(2025, "Lào Cai").Reason);
+        Assert.Equal(11, annual.Estimate(2025, "Cao Bằng", "NCMT").Value);
+
+        // Năm 2024 chỉ có một dòng "Phú Thọ": không đoán.
+        var unclear = Load("nam-chua-ro");
+        Assert.Equal("Chưa rõ số ước tính năm 2024 theo địa giới trước hay sau sáp nhập",
+            unclear.Tt05.Indicator("CS-03", Tt05Span.FromStart(2024, 4), [Province("Phú Thọ")], "NCMT.BKT").Reason);
+        Assert.Null(unclear.Annual.Value(2024, "Phú Thọ", "site.opc").Value);
+    }
+
+    [Fact]
+    public void AnnualTotalsAreRecomputedFromTheirParts()
+    {
+        var annual = Load("nam-tinh-cu").Annual;
+
+        // Bảng 2 của Cao Bằng: 10 + 40 đồng nhiễm, 6 + 14 đã điều trị; cột 15 của tệp ghi 70.
+        Assert.Equal((50, 20), (annual.Value(2024, "Cao Bằng", "hcv.all").Value, annual.Value(2024, "Cao Bằng", "hcvTreated.all").Value));
+
+        // Bảng 1: Vĩnh Phúc trống cột PNBD nên tổng của Phú Thọ hiện nay trống.
+        Assert.Equal("Chưa có số của 1 trong 3 tỉnh trước sáp nhập", annual.Value(2024, "Phú Thọ", "start.all").Reason);
+        Assert.NotNull(annual.Value(2024, "Phú Thọ", "start.MSM").Value);
+
+        var differences = Annual("indicators/nam-tinh-cu-nam.xlsx").Sheets.SelectMany(s => s.Differences).ToList();
+        Assert.Equal([("Yên Bái", 1, 7d), ("Cao Bằng", 6, -5d)], differences.Select(d => (d.Province, d.Table, d.Written - d.Computed)));
+        Assert.StartsWith("C", differences[0].Cell, StringComparison.Ordinal);
+        Assert.StartsWith("I", differences[1].Cell, StringComparison.Ordinal);
+        Assert.DoesNotContain(Tt05AnnualParser.Tables.Single(t => t.Number == 2).Totals, t => t.Side.Length > 0);
+    }
+
+    [Theory]
+    [InlineData("12 tháng năm 2024", "Tệp số liệu cả năm, HEAD tự cộng từ 4 quý")]
+    [InlineData("Năm - 2024", "Tệp số liệu cả năm, HEAD tự cộng từ 4 quý")]
+    [InlineData("6 tháng đầu năm 2024", "Tệp số liệu 6 tháng, HEAD tự cộng từ các quý")]
+    public void CumulativeFileIsNotReadAsAQuarter(string label, string message)
+    {
+        var raw = SpreadsheetImport.ReadWorkbook(Tt05Fixture.Bytes("indicators/sap-nhap-2.xlsx"));
+        var changed = raw with
+        {
+            Sheets = raw.Sheets.ToDictionary(p => p.Key, p => new RawSheet(p.Value.Range, p.Value.Merges,
+                Enumerable.Range(0, p.Value.Range!.Value.EndRow + 1).ToDictionary(r => r, r => Enumerable.Range(0, p.Value.Range.Value.EndCol + 1)
+                    .Select(c => p.Value.Cell(r, c) is string s && s.StartsWith("Quý ", StringComparison.Ordinal) ? label : p.Value.Cell(r, c)).ToArray()))),
+        };
+        Assert.StartsWith(message, Assert.Throws<Tt05ParseException>(() => Tt05Parser.Parse(changed, "quy-4-2024.xlsx")).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -129,10 +209,11 @@ public sealed class Tt05IndicatorTests(ITestOutputHelper output)
         var risk = annual.Sheets.Single(s => s.Number == 3);
         Assert.Equal(Tt05SheetStatus.Mismatch, risk.Status);
         Assert.Equal(4, risk.Problems.Count);
-        Assert.Null(annual.Value(2025, "Hà Tĩnh", "managed.NCMT"));
+        Assert.Null(new Tt05AnnualSeries([(1, annual)]).Value(2025, "Hà Tĩnh", "managed.NCMT").Value);
         Assert.All(annual.Sheets.Where(s => s.Number != 3), s => Assert.Equal(Tt05SheetStatus.Ok, s.Status));
 
         var quarterly = SpreadsheetImport.ReadWorkbook(Tt05Fixture.Bytes("indicators/tinh-1.xlsx"));
+        Assert.Contains("báo cáo năm", Assert.Throws<Tt05ParseException>(() => Tt05Parser.Parse(raw, "nam.xlsx")).Message, StringComparison.Ordinal);
         Assert.False(Tt05AnnualParser.Recognizes(quarterly));
         Assert.Throws<Tt05ParseException>(() => Tt05AnnualParser.Parse(quarterly));
     }

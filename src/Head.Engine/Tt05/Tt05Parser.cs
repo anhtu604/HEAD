@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Head.Domain.Tables;
 
 namespace Head.Engine.Tt05;
@@ -14,7 +15,7 @@ public sealed class Tt05ParseException(string message) : Exception(message);
 /// cột B trống nhưng vẫn có số tổng), dòng có cột A là dòng đơn vị. Ô trống (kể cả chuỗi rỗng hay chỉ có khoảng trắng) là null,
 /// không phải 0. Giá trị lưu sẵn của dòng nhãn kỳ (công thức SUM) không dùng làm số tổng.
 /// </summary>
-public static class Tt05Parser
+public static partial class Tt05Parser
 {
     public static Tt05Workbook Parse(RawWorkbook workbook) => Parse(workbook, Tt05Catalog.Default);
 
@@ -27,12 +28,29 @@ public static class Tt05Parser
         var sheets = catalog.Sheets.Select(spec => ParseSheet(workbook.Sheet(spec.Name), spec, fallback)).ToList();
         if (sheets.All(s => s.Status != Tt05SheetStatus.Ok))
         {
+            if (Tt05AnnualParser.Recognizes(workbook))
+            {
+                throw new Tt05ParseException("Đây là báo cáo năm Thông tư 05. Nạp tệp ở mục Báo cáo năm Thông tư 05.");
+            }
+
             throw new Tt05ParseException(
                 "Không nhận ra tệp TT05. Cần tệp \"Xuất theo biểu\" (Bảng 1 đến Bảng 9) xuất từ HIV-INFO; tệp \"Xuất tổng hợp\" không dùng được.");
         }
 
+        // Đủ 9 biểu nhưng là số cộng sẵn nhiều quý: nhận vào thì một quý thành số của cả năm.
+        var labels = sheets.SelectMany(s => s.Blocks).Select(b => b.Label).Distinct(StringComparer.Ordinal).ToList();
+        if (!labels.Any(l => Tt05Period.Parse(l) is not null) && labels.Select(l => Cumulative().Match(l)).FirstOrDefault(m => m.Success) is { } span)
+        {
+            throw new Tt05ParseException(span.Groups[1].Value is "6" or "9"
+                ? $"Tệp số liệu {span.Groups[1].Value} tháng, HEAD tự cộng từ các quý. Cần tệp của từng quý."
+                : "Tệp số liệu cả năm, HEAD tự cộng từ 4 quý. Cần tệp của từng quý.");
+        }
+
         return new Tt05Workbook(sheets);
     }
+
+    [GeneratedRegex(@"^(?:(\d{1,2}) tháng|cả năm|năm)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Cumulative();
 
     private static Tt05Sheet ParseSheet(RawSheet? raw, Tt05SheetSpec spec, string? fallbackLabel)
     {
