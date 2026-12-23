@@ -33,3 +33,21 @@ Chủ dự án duyệt mockup ngày 23/12/2026, kèm 5 bổ sung ở cuối. Ả
 ## Chỗ lưu
 
 Cài đặt `tt05.estimates` trong CSDL của tài khoản, là danh sách `Tt05TypedEstimate`: mã tỉnh hiện nay, năm, nhóm, số, ngày nhập, nguồn. Tệp Excel mẫu (G13) sẽ ghi vào cùng chỗ này. Sửa số hoặc nguồn thì ngày nhập đổi theo, hàng không sửa giữ ngày cũ.
+
+## Ảnh
+
+Màn hình thật ở 1100×700, dữ liệu giả.
+
+| Màn | Sáng | Tối |
+|---|---|---|
+| Khối thiếu số ước tính | [ảnh](anh/QD_T63_thieu_so_sang.png) | [ảnh](anh/QD_T63_thieu_so_toi.png) |
+| Chưa có số nào | [ảnh](anh/QD_T63_chua_co_so_sang.png) | [ảnh](anh/QD_T63_chua_co_so_toi.png) |
+| Số nhập tay khác số trong tệp | [ảnh](anh/QD_T63_khac_so_tep_sang.png) | [ảnh](anh/QD_T63_khac_so_tep_toi.png) |
+| Sau khi lưu | [ảnh](anh/QD_T63_sau_khi_luu_sang.png) | [ảnh](anh/QD_T63_sau_khi_luu_toi.png) |
+| Năm chưa xác nhận cột | [ảnh](anh/QD_T63_chua_xac_nhan_cot_sang.png) | [ảnh](anh/QD_T63_chua_xac_nhan_cot_toi.png) |
+| Ô nhập sai, nguồn không có số | [ảnh](anh/QD_T63_nhap_sai_sang.png) | [ảnh](anh/QD_T63_nhap_sai_toi.png) |
+| Tỉnh sáp nhập | [ảnh](anh/QD_T63_tinh_sap_nhap_sang.png) | [ảnh](anh/QD_T63_tinh_sap_nhap_toi.png) |
+| Hỏi khi còn số chưa lưu | [ảnh](anh/QD_T63_hoi_chua_luu_sang.png) | [ảnh](anh/QD_T63_hoi_chua_luu_toi.png) |
+| Trung ương chọn tỉnh để nhập | [ảnh](anh/QD_T63_trung_uong_nhap_sang.png) | [ảnh](anh/QD_T63_trung_uong_nhap_toi.png) |
+| Trung ương có 3 tỉnh dùng số nhập tay | [ảnh](anh/QD_T63_trung_uong_sang.png) | [ảnh](anh/QD_T63_trung_uong_toi.png) |
+| So sánh địa bàn | [ảnh](anh/QD_T63_trung_uong_so_sanh_sang.png) | [ảnh](anh/QD_T63_trung_uong_so_sanh_toi.png) |

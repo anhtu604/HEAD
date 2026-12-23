@@ -220,7 +220,8 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
         {
             var lacking = Coverage.Select(id => Of(id).OutsideReasons.Keys).Where(k => k.Any()).ToList();
             if (lacking.Count == 0) return "";
-            var who = area.Units.Count > 1 ? $"ở {lacking.SelectMany(k => k).Distinct().Count()} tỉnh" : $"của {lacking.Count} nhóm";
+            var names = lacking.SelectMany(k => k).Select(u => u.Province).Distinct().ToList();
+            var who = area.Units.Count > 1 ? $"ở {names.Count} tỉnh ({string.Join(", ", names.Take(5))}{(names.Count > 5 ? "…" : "")})" : $"của {lacking.Count} nhóm";
             return $"Thiếu số ước tính {who}. Nạp báo cáo năm hoặc nhập tay để tính độ bao phủ.";
         }
 

@@ -331,7 +331,8 @@ public sealed class Tt05IndicatorTests(ITestOutputHelper output)
         Assert.Equal(new(null, "Chưa có số"), e.InFile(2026, "Phú Thọ", "MSM"));
         Assert.Equal("Chưa có số", new Tt05Estimates(new([]), []).InFile(2025, "Cao Bằng", "NCMT").Text);
         Assert.Contains("đã đổi lại", e.FileNote(2025, "Phú Thọ"), StringComparison.Ordinal);
-        Assert.Null(e.FileNote(2024, "Phú Thọ"));
+        Assert.Equal("Nhập tay số ước tính của hai nhóm chưa xác nhận để tính độ bao phủ năm 2024.", e.FileNote(2024, "Phú Thọ"));
+        Assert.Equal("Chưa nạp báo cáo năm 2026. Vẫn tính được độ bao phủ bằng số nhập tay.", e.FileNote(2026, "Phú Thọ"));
 
         Assert.Equal("Nhập số của toàn tỉnh hiện nay, gồm Đồng Nai và Bình Phước trước sáp nhập", Tt05Estimates.Scope("Đồng Nai"));
         Assert.StartsWith("Nhập số của toàn tỉnh hiện nay, gồm Phú Thọ, ", Tt05Estimates.Scope("Phú Thọ"), StringComparison.Ordinal);

@@ -67,10 +67,14 @@ public sealed partial class Tt05Estimates
         return new(null, f.Reason is null || f.Reason.StartsWith("Chưa có số ước tính năm", StringComparison.Ordinal) ? Tt05Analytics.NoValue : f.Reason);
     }
 
-    /// <summary>Ghi chú của các nhóm đang hiện số trong tệp mà HEAD đọc khác tiêu đề; không có thì null.</summary>
-    public string? FileNote(int year, string province) =>
-        annual.Estimate(year, province, "PNBD").Note is null && annual.Estimate(year, province, "MSM").Note is null || Tt05EstimateColumns.Default.Of(year) != Tt05EstimateReading.Swapped
-            ? null : Tt05EstimateColumns.Default.SwappedNote(year) + ".";
+    /// <summary>Câu ở chân bảng nhập: chưa nạp báo cáo năm, năm chưa xác nhận cột, hoặc số trong tệp đã được đổi chỗ.</summary>
+    public string? FileNote(int year, string province)
+    {
+        var columns = Tt05EstimateColumns.Default;
+        if (!annual.Years.Contains(year)) return $"Chưa nạp báo cáo năm {year}. Vẫn tính được độ bao phủ bằng số nhập tay.";
+        if (annual.HasUnconfirmed(year, province)) return $"Nhập tay số ước tính của hai nhóm chưa xác nhận để tính độ bao phủ năm {year}.";
+        return columns.Of(year) == Tt05EstimateReading.Swapped && new[] { "PNBD", "MSM" }.Any(g => annual.Estimate(year, province, g).Value is not null) ? columns.SwappedNote(year) + "." : null;
+    }
 
     /// <summary>"Nhập số của toàn tỉnh hiện nay, gồm … trước sáp nhập"; tỉnh không sáp nhập thì null.</summary>
     public static string? Scope(string province)

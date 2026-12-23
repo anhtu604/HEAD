@@ -276,7 +276,8 @@ public sealed class Tt05DashboardTests(ITestOutputHelper output)
 
         // Lai Châu, Sơn La thiếu số ước tính MSM trong tệp.
         Assert.StartsWith("Thiếu số ước tính của 1 nhóm.", Chart(Harm(With(), "Sơn La")).Estimates, StringComparison.Ordinal);
-        Assert.StartsWith("Thiếu số ước tính ở 2 tỉnh.", Chart(Harm(With())).Estimates, StringComparison.Ordinal);
+        Assert.StartsWith("Thiếu số ước tính ở 2 tỉnh (", Chart(Harm(With())).Estimates, StringComparison.Ordinal);
+        Assert.Contains("Sơn La", Chart(Harm(With())).Estimates, StringComparison.Ordinal);
         var filled = With(("Sơn La", "MSM"), ("Lai Châu", "MSM"));
         Assert.Equal("", Chart(Harm(filled)).Estimates);
         Assert.Equal("Có 2 tỉnh dùng số nhập tay", Chart(Harm(filled)).Lines[0].Points[2].Typed);

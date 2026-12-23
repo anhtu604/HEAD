@@ -108,7 +108,7 @@ export function Tt05Estimates({ bridge, start, onClose, onSaved }: { bridge: Bri
               const entry = at(r), error = shown(r), blur = () => setTouched(t => ({ ...t, [r.group]: true }));
               const hint = changed(r) ? "Chưa lưu." : r.status;
               return <div key={r.group} role="group" aria-label={r.name} className={`${columns} items-center border-t border-divider py-2`}>
-                <span className="font-medium">{r.name}</span>
+                <span className="font-medium text-balance">{r.name}</span>
                 <span className={r.hasFile ? "text-right tabular-nums" : `text-muted ${r.file.length > 14 ? "text-caption leading-tight" : "text-right text-footnote"}`}>{r.file}</span>
                 <input aria-label={`Số nhập tay, ${r.name}`} aria-invalid={error ? true : undefined} inputMode="numeric" autoComplete="off" placeholder="Chưa nhập" value={entry.value} onBlur={blur} onChange={e => edit(r, { value: e.target.value })}
                   className={`${box} text-right tabular-nums ${error ? "shadow-[inset_0_0_0_2px_var(--color-alarm)]" : "shadow-[inset_0_0_0_1px_var(--color-edge)]"}`} />
