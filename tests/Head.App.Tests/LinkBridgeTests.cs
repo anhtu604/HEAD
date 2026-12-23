@@ -627,6 +627,40 @@ public sealed partial class LinkBridgeTests : IDisposable
         return o.ToJsonString();
     }
 
+    /// <summary>Bước 3B: có kết quả ghép với HMED thì báo cáo NĐ30 giữ nguồn đó dù đã nạp TT05; gỡ tệp HMED thì thôi dùng.</summary>
+    [Fact]
+    public void Nd30_prefers_the_linked_result_over_tt05()
+    {
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        ImportHiv();
+        ImportHmed();
+        var quarterly = Path.Combine(dir.FullName, "tt05.xlsx");
+        File.Copy(Path.Combine(RepoRoot(), "oracle", "out", "tt05", "indicators", "toan-quoc-1.xlsx"), quarterly);
+        work.CommitHmedImport(work.PrepareTt05Import([quarterly], true, work.KnownFiles(DatasetKinds.Tt05), true));
+        var tt05 = new Tt05Bridge(session, analysis: analysis, hmed: hmed) { Linked = link.Linked };
+        analysis.Cascade95 = tt05.PrepareNd30;
+        string Word()
+        {
+            var bytes = analysis.BeginExport("analysis.exportNd30", new JsonObject { ["format"] = "docx", ["cutoff"] = "2026-11-30" }, work.CurrentTier())().Bytes;
+            using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(bytes));
+            using var reader = new StreamReader(zip.GetEntry("word/document.xml")!.Open());
+            return reader.ReadToEnd();
+        }
+
+        Assert.Contains("Số báo cáo TT05 (Bảng 4)", Word(), StringComparison.Ordinal);
+        Call("link.run", Job(""));
+        var linked = Word();
+        var expected = Call("link.cascade", Job(""))["result"]!;
+        Assert.Contains("Bản ghi sau ghép HIV INFO – HMED", linked, StringComparison.Ordinal);
+        Assert.DoesNotContain("TT05 (Bảng 4)", linked, StringComparison.Ordinal);
+        Assert.Contains("HMED (đã nạp và ghép nối)", linked, StringComparison.Ordinal);
+        Assert.Contains("Mẫu số là số đang điều trị ARV", linked, StringComparison.Ordinal);
+        Assert.Contains($">{expected["treated"]!.GetValue<double>():0}<", linked.Replace(".", "", StringComparison.Ordinal), StringComparison.Ordinal);
+
+        foreach (var file in session.Database.Datasets.List(DatasetKinds.Hmed)) work.Invoke("data.remove", new JsonObject { ["id"] = file.Id });
+        Assert.Contains("Số báo cáo TT05 (Bảng 4)", Word(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Trung_uong_links_with_national_or_one_reference_province()
     {

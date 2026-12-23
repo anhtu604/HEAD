@@ -59,6 +59,9 @@ public static class Nd30Tier
         public string Second95 { get; init; } = "";
         public string Coverage { get; init; } = "";
         public string Third95 { get; init; } = "";
+
+        /// <summary>Ghi chú mẫu số của 95 thứ ba; TT05 chia cho số được xét nghiệm nên phải ghi khác.</summary>
+        public string Third95Note { get; init; } = "";
         public IReadOnlyList<string> Notes { get; init; } = [];
     }
 
@@ -401,6 +404,7 @@ public static class Nd30Tier
                 Second95 = Clean(Get(r95, "second95"), "—"),
                 Coverage = Clean(Get(r95, "coverage"), "—"),
                 Third95 = Clean(Get(r95, "third95"), "—"),
+                Third95Note = Clean(Get(r95, "third95Note"), "Mẫu số là số đang điều trị ARV"),
                 Notes = CleanList(Get(r95, "notes")),
             }
             : new Cascade { Available = false, SourceLabel = Clean(Get(r95, "sourceLabel"), "Chưa chọn"), Notes = CleanList(Get(r95, "notes")) };
@@ -682,7 +686,7 @@ public static class Nd30Tier
 
         rows.Add(new object[] { "95 thứ hai · Đang điều trị ARV", N(c.Treated), c.Second95, $"Nguồn: {c.SourceLabel}" });
         rows.Add(new object[] { "Độ phủ xét nghiệm TLVR 12 tháng", N(c.ViralTested), c.Coverage, "Mẫu số là số đang điều trị ARV" });
-        rows.Add(new object[] { "95 thứ ba · Ức chế TLVR < 1.000 bản sao/ml", N(c.Suppressed), c.Third95, "Mẫu số là số đang điều trị ARV" });
+        rows.Add(new object[] { "95 thứ ba · Ức chế TLVR < 1.000 bản sao/ml", N(c.Suppressed), c.Third95, c.Third95Note });
         return rows;
     }
 
