@@ -50,7 +50,7 @@ public static class Tt05CheckWorkbook
         var rows = new List<IReadOnlyList<XlsxCell?>>
         {
             new XlsxCell?[] { "Kết quả kiểm tra số liệu TT05: " + fileName },
-            new XlsxCell?[] { $"Bộ quy tắc {rules.Version}. L = lỗi logic, R = cần rà soát, T = thông tin. Ô theo tệp gốc. Bảng quy tắc ở dưới danh sách." },
+            Array.Empty<XlsxCell?>(),
             new XlsxCell?[] { "Mã", "Mức", "Biểu", "Kỳ", "Đơn vị", "Ô", "Tên quy tắc", "Giá trị và chênh lệch", "Tệp đối chiếu", "HEAD kiểm gì", "Nhóm", "Trường hợp vẫn đúng", "Cần làm", "Kết luận", "Giải thích của đơn vị" },
         };
         var order = findings
@@ -71,7 +71,7 @@ public static class Tt05CheckWorkbook
                 f.Sheet == "*" ? "Mọi biểu" : f.Sheet,
                 f.Period ?? "",
                 f.Unit ?? "",
-                string.Join(", ", f.Cells.Take(20)) + (f.Cells.Count > 20 ? $" (và {f.Cells.Count - 20} ô khác)" : ""),
+                string.Join(", ", f.Cells),
                 e.Name, string.Join(" | ", f.Details), string.Join(", ", f.Sources), e.Checks,
                 e.Label, e.MayBeValid == "Không có." ? "" : e.MayBeValid, e.Action, null, null,
             });
@@ -86,7 +86,7 @@ public static class Tt05CheckWorkbook
         var lastFinding = rows.Count;
         rows.Add([]);
         rows.Add(["Bộ quy tắc " + rules.Version + " – Ngưỡng đã dùng và góp ý"]);
-        rows.Add(["Mã", "Mức", "Áp dụng", "Ngưỡng", "Mẫu số tối thiểu", "So với mặc định", "Nội dung kiểm tra", "Góp ý", "Đã chạy", "Bỏ qua", "Lý do và số lần", "Cần đối chiếu"]);
+        rows.Add(["Mã", "Mức", "Chạy kiểm tra", "Ngưỡng", "Mẫu số tối thiểu", "So với mặc định", "Nội dung kiểm tra", "Góp ý", "Đã chạy", "Bỏ qua", "Lý do và số lần", "Cần đối chiếu"]);
         foreach (var rule in rules.Rules)
         {
             var stat = report?.Coverage.GetValueOrDefault(rule.Code);

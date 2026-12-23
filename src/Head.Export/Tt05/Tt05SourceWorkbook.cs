@@ -12,7 +12,7 @@ public static class Tt05SourceWorkbook
         var colors = new Dictionary<(int, int), int>();
         var rows = new List<IReadOnlyList<XlsxCell?>>
         {
-            new XlsxCell?[] { "Đối chiếu nguồn", "Ngày sửa tệp HIV INFO", report.ExportDate ?? "—", "Chẩn đoán mới nhất", report.LastDiagnosis ?? "—", notice, report.HasHiv ? $"{unknown} ca không rõ tỉnh chẩn đoán trong cả tệp HIV INFO (các quý đối chiếu)" : "" },
+            new XlsxCell?[] { "Đối chiếu nguồn", "Ngày sửa tệp HIV INFO", report.ExportDate ?? "—", "Chẩn đoán mới nhất", report.LastDiagnosis ?? "—", notice, null, null, null, null, report.HasHiv && unknown > 0 ? $"{unknown} ca không rõ tỉnh chẩn đoán trong cả tệp HIV INFO (các quý đối chiếu)" : "" },
             new XlsxCell?[] { "Mã", "Kỳ", "Tỉnh", "Cơ sở", "Nguồn", "TT05", "Đếm lại", "TT05 − nguồn", "Tỷ lệ lệch", "Trạng thái", "Lý do", "Đã ghép", "Đủ kỳ", "Tổng cơ sở", "Chưa rõ", "Ghi chú", "Nhóm", "Tên quy tắc", "Trường hợp vẫn đúng", "Cần làm", "Kết luận", "Giải thích của đơn vị" },
         };
         foreach (var r in report.Rows.Where(r => !hidden.Contains(r.Rule.Code)).OrderBy(r => r.Rule.Explanation.Order))
@@ -36,6 +36,7 @@ public static class Tt05SourceWorkbook
         }
         return new("Đối chiếu nguồn", rows, [18, 40, 25, 32, 18, 18, 14, 18, 20, 24, 46, 14, 14, 15, 15, 85, 18, 68, 75, 72, 24, 54])
         {
+            Merges = [(0, 5, 0, 9), (0, 10, 0, 15)],
             Highlights = colors.Keys.ToHashSet(), HighlightLevels = colors, Freeze = (1, 2),
             ListValidation = last == 2 ? null : ($"U3:U{last}", Tt05CheckWorkbook.Conclusions),
         };
