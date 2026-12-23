@@ -44,7 +44,9 @@ Mọi số và ảnh dưới đây lấy từ dữ liệu giả có hạt giốn
 | Số của báo cáo năm | 12.384 | | 0 |
 | Số trên màn hình với JS | 126.811 | 72.440 | 0 |
 
-Đổi bộ lọc, 34 tỉnh × 8 quý: phần tính trung vị 40,8 ms, chậm nhất 212,1 ms (lần đầu). Từ lúc bấm đến lúc hiện số trong trình duyệt: 59–94 ms. Lần mở đầu tiên sau khi nạp tệp đo được 240–543 ms vì phải đọc tệp đã lưu. Máy đo: 4 nhân Intel Xeon 2,10 GHz, 15 GB RAM.
+Đổi bộ lọc, 34 tỉnh × 8 quý: phần tính trung vị 19,1 ms, chậm nhất 226,4 ms (lần đầu). Từ lúc bấm đến lúc hiện số trong trình duyệt: 59–94 ms. Lần mở đầu tiên sau khi nạp tệp đo được 240–543 ms vì phải đọc tệp đã lưu. Máy đo: 4 nhân Intel Xeon 2,10 GHz, 15 GB RAM.
+
+Lần CI đầu (`0d96cf3`) đỏ ở Ubuntu vì phép đo này: 90% số lần dưới 495 ms, khi máy CI chạy nhiều kiểm thử cùng lúc. Đã cho phần tính nhớ kết quả của các quý trùng nhau giữa các kỳ, và chạy phép đo tách khỏi các ca khác. Ngưỡng 300 ms giữ nguyên.
 
 Kiểm thử: Head.Parity.Tests 818, Head.App.Tests 236, giao diện 275, đều đạt.
 

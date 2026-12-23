@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 
@@ -133,13 +134,23 @@ public sealed class Tt05Analytics(Tt05Series series, Tt05External? external = nu
     private const string External = "ext:";
     public const string NoValue = "Chưa có số";
 
+    // Bảng 5 quý và xu hướng 6 quý của các kỳ gần nhau chồng lên nhau, nên nhớ kết quả của vùng nhiều đơn vị. Nguồn không đổi trong đời
+    // đối tượng này: nạp tệp, đổi dân số hay khóa phiên đều dựng đối tượng mới.
+    private readonly ConcurrentDictionary<(string Id, string? Variant, Tt05Span Span, string Units), Tt05Result> known = new();
+
+    private Tt05Result Remember(string id, string? variant, Tt05Span span, IReadOnlyList<Tt05UnitKey> units, Func<Tt05Result> run) =>
+        units.Count < 2 ? run() : known.GetOrAdd((id, variant, span, string.Join('\n', units.Select(u => u.Province + "\t" + u.Facility))), _ => run());
+
     public Tt05Series Series => series;
 
     /// <summary>Số của một cột ở một kỳ, cho một hay nhiều đơn vị.</summary>
     public Tt05Result Measure(string column, Tt05Span span, IReadOnlyList<Tt05UnitKey> units) =>
-        Run([Term(column)], [], span, units, capped: false, window: 0);
+        Remember(column, null, span, units, () => Run([Term(column)], [], span, units, capped: false, window: 0));
 
-    public Tt05Result Indicator(string id, Tt05Span span, IReadOnlyList<Tt05UnitKey> units, string? variant = null)
+    public Tt05Result Indicator(string id, Tt05Span span, IReadOnlyList<Tt05UnitKey> units, string? variant = null) =>
+        Remember(id, variant, span, units, () => Evaluate(id, span, units, variant));
+
+    private Tt05Result Evaluate(string id, Tt05Span span, IReadOnlyList<Tt05UnitKey> units, string? variant)
     {
         var indicator = Tt05IndicatorSet.Default[id];
         var v = indicator.Variant(variant);

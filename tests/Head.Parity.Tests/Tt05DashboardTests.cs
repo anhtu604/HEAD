@@ -232,16 +232,24 @@ public sealed class Tt05DashboardTests(ITestOutputHelper output)
         Assert.Null(goal.Value);
         Assert.Equal("Cần HIV INFO", goal.Reason);
     }
+}
 
+[CollectionDefinition(DisableParallelization = true)]
+public sealed class Timing;
+
+/// <summary>Đo thời gian đổi bộ lọc. Chạy riêng, không chung lúc với các kiểm thử khác của bộ này.</summary>
+[Collection(typeof(Timing))]
+public sealed class Tt05SpeedTests(ITestOutputHelper output)
+{
     [Fact]
     public void ChangingTheFilterStaysUnder300Milliseconds()
     {
-        var (_, units) = Board("toan-quoc");
+        var units = Tt05IndicatorTests.Units(Tt05IndicatorTests.Scenario("toan-quoc"), "*");
         var series = new Tt05Series(Tt05IndicatorTests.Sources("toan-quoc"));
         var board = new Tt05Dashboard(new(series, Tt05Outside.Of(Tt05IndicatorTests.Load("toan-quoc").Annual, null, new Dictionary<string, double>())));
         var areas = units.Select(u => new Tt05Area(u.Province, [u])).ToList();
         var times = new List<double>();
-        foreach (var (year, period) in from y in new[] { 2025, 2026 } from p in Periods select (y, p))
+        foreach (var (year, period) in from y in new[] { 2025, 2026 } from p in new[] { "1", "2", "3", "4", "6", "9", "12" } select (y, p))
         {
             var span = Tt05Span.Parse(year, period)!.Value;
             var clock = Stopwatch.StartNew();
