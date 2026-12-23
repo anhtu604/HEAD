@@ -29,7 +29,7 @@ Quy định chung:
 | QĐ-T43 | Tỷ số điều trị lại / bỏ trị | So số người quay lại điều trị ARV với số người bỏ trị trong cùng kỳ. | Số bệnh nhân điều trị lại chia số bệnh nhân bỏ trị. | Bảng 4, cột Tổng: tử số cột 30, mẫu số cột 51. | Có 12 người quay lại, 10 người bỏ trị: 12 / 10 = 1,2. | Đây là tỷ số, không phải phần trăm. Lớn hơn 1 nghĩa là số quay lại nhiều hơn số bỏ trị trong kỳ. Người quay lại có thể đã bỏ trị từ kỳ trước. |
 | QĐ-T57 | Bệnh nhân ARV mắc lao được điều trị lao | Trong số người đang điều trị ARV được chẩn đoán mắc lao, bao nhiêu phần trăm bắt đầu điều trị lao. | Ở từng tỉnh và từng quý, lấy số nhỏ hơn giữa số chẩn đoán mắc lao và số bắt đầu điều trị lao. Cộng các số đó rồi chia tổng số chẩn đoán mắc lao. | Bảng 5: số bắt đầu điều trị lao cột 44, số chẩn đoán mắc lao cột 37. | Quý 1: 10 chẩn đoán, 12 điều trị, lấy 10. Quý 2: 10 chẩn đoán, 6 điều trị, lấy 6. (10 + 6) / 20 = 80%. | Đã giới hạn theo từng tỉnh, từng quý, vì người bắt đầu điều trị lao có thể được chẩn đoán từ kỳ trước. |
 
-CS-14 (so với chỉ tiêu) là kết quả chia chỉ tiêu năm, tính khi đã có tệp chỉ tiêu (G13).
+CS-14 (so với chỉ tiêu) là kết quả chia chỉ tiêu năm, tính khi đã nhập hoặc nạp chỉ tiêu (G13).
 
 ## Chỉ dùng trong báo cáo Word tuyến Tỉnh (QĐ-T61)
 
@@ -39,7 +39,7 @@ CS-14 (so với chỉ tiêu) là kết quả chia chỉ tiêu năm, tính khi đ
 | CS-02 | Tỷ trọng lượt xét nghiệm của nhóm | Lượt xét nghiệm của một nhóm chiếm bao nhiêu phần trăm tổng số lượt. | Lượt xét nghiệm của nhóm chia tổng lượt xét nghiệm của Bảng 2. | Bảng 2: tử số cột Tổng số của phần Số lượt người theo nhóm, mẫu số cột 171. | Nhóm có 400 lượt trong tổng số 2.000 lượt: 400 / 2.000 = 20%. | Mẫu số dưới 20 thì tỷ lệ dễ thay đổi mạnh, nên xem cả số người. |
 | CS-05 | Tỷ lệ bỏ trị, tử vong | Số người bỏ trị và tử vong trong kỳ so với số người đang điều trị ARV lúc đầu kỳ. | Cộng số bỏ trị và số tử vong của các quý, chia số người đang điều trị đầu quý đầu tiên trong kỳ. | Bảng 4, cột Tổng: tử số cột 51 và 58, mẫu số cột 9. | Đầu kỳ có 1.000 người. Hai quý có 14 người bỏ trị và 6 người tử vong: 20 / 1.000 = 2%. | Ngưỡng 3% của quy tắc B4-09 chỉ đặt cho một quý. Không dùng ngưỡng này cho kỳ nhiều quý. |
 
-## Bản Word tuyến Tỉnh · chặng 3A
+## Bản Word tuyến Tỉnh
 
 [Bản duyệt và ảnh từng trang](3A/README.md) lấy toàn tỉnh. HIV INFO tính đến ngày chốt, TT05 kết thúc vào ngày 14 tháng cuối quý. Số phát hiện mới và tử vong được so với cùng kỳ các năm trước.
 
@@ -47,7 +47,18 @@ CS-14 (so với chỉ tiêu) là kết quả chia chỉ tiêu năm, tính khi đ
 - **Xét nghiệm (QĐ-T61).** Dùng 12 nhóm đã ghép ở G11, không đếm lại hai nhóm con của phụ nữ mang thai. Dòng Tổng lấy từ Bảng 2. CS-01 của dòng này bằng cột 174 chia cột 171. CS-02 của mỗi nhóm bằng lượt nhóm chia cột 171. Bảng gộp bốn quý liên tiếp gần nhất, kể cả qua năm: cộng lượt của bốn quý rồi mới chia (`Tt05Analytics.LastQuarters`). Thiếu một quý thì để trống. Tách số lượt dương tính khỏi số người được khẳng định tại tỉnh.
 - **Điều trị.** CS-05 lấy bỏ trị và tử vong trong kỳ chia số đầu kỳ. Dòng "Tổng" của bảng cơ sở lấy từ dòng tỉnh; tổng các cơ sở khác dòng tỉnh thì ghi số chênh. CS-04 để trống. CS-08 dùng số bắt đầu điều trị lao tiềm ẩn trên số mới bắt đầu ARV, đường mục tiêu 90%. Tỷ lệ điều trị lao giới hạn tử số theo từng tỉnh và quý trước khi cộng theo QĐ-T57.
 - **Nhóm tuổi (QĐ-T67).** Người còn sống và người mới phát hiện cùng dùng 0–14, 15–29, 30–39, 40–49, 50+ và "Không rõ" nếu có, xếp theo tuổi (`HivClassifier.ReportAgeGroup`). Chỉ dùng cho báo cáo này.
-- **Tỷ lệ trên biểu đồ.** Kỳ có mẫu số dưới 20 không vẽ điểm tỷ lệ, ghi tử số/mẫu số dưới biểu đồ. Tỷ lệ trong Word làm tròn giống màn hình: một chữ số thập phân, nửa thì tròn lên (5/80 là 6,3%). Hiện vài tỷ lệ đúng nửa còn bị sai số (23/80 ra 28,7%); 3B sửa thành 28,8% theo QĐ-T68.
+- **Tỷ lệ trên biểu đồ.** Kỳ có mẫu số dưới 20 không vẽ điểm tỷ lệ, ghi tử số/mẫu số dưới biểu đồ. Tỷ lệ trong Word làm tròn giống màn hình: một chữ số thập phân, nửa thì tròn lên (5/80 là 6,3%). Từ 3B, làm tròn một lần từ tử số và mẫu số nguyên: 23/80 là 28,8% (QĐ-T68).
 - **Kinh phí.** Đổi sang triệu đồng, tối đa một chữ số thập phân. Dưới 0,1 triệu thì ghi bằng đồng.
 - **Chỉ tiêu năm.** Dòng 1–4 và 8 lấy quý cuối kỳ ở các cột 1.3, 1.7, 1.10, 3.3 và 4.65. Dòng 5 dùng 8.9 theo danh mục cộng dồn. Dòng 6 lấy số phát hiện mới từ HIV INFO. Dòng 7, 9, 10 cộng 2.171, 4.86, 4.93 từ đầu năm. Dòng 11 cộng ba tổng mức hưởng BHYT ở Bảng 6 năm (I, P, W). Chỉ tính tiến độ khi cùng năm.
 - **Ba mục tiêu 95.** Còn sống chia số người nhiễm ước tính, đang ARV chia số còn sống, dưới 1.000 bản sao/ml chia số có kết quả tải lượng (CS-06). CS-06 gồm cả mốc 6 tháng và hằng năm. CS-07 nêu riêng độ phủ trong bốn quý. Chênh lệch tính theo điểm phần trăm. Số tuyệt đối cần đạt bằng 95% mẫu số làm tròn lên.
+
+## Chuỗi 95-95-95 trong báo cáo NĐ30
+
+Dùng TT05 khi đã nạp tệp quý, không bật bộ lọc và chưa có kết quả ghép nối HMED. Lấy quý gần nhất kết thúc không sau ngày chốt.
+
+- **95 thứ nhất:** còn sống (HIV INFO) chia số người nhiễm ước tính.
+- **95 thứ hai (CS-12b):** đang điều trị ARV cuối quý chia số còn sống.
+- **Độ phủ xét nghiệm tải lượng (CS-07):** tính trong bốn quý.
+- **95 thứ ba (CS-06):** dưới 1.000 bản sao/ml chia số xét nghiệm tải lượng có kết quả, cộng từ đầu năm.
+
+Khi dùng kết quả ghép nối HMED, 95 thứ ba vẫn chia cho số đang điều trị như trước. Bảng ghi rõ mẫu số đang dùng.

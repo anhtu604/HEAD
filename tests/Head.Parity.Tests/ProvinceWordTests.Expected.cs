@@ -152,4 +152,19 @@ public sealed partial class ProvinceWordTests
         Assert.NotNull(new Tt05Analytics(new(half)).Measure("2.174", new(2026, 1, 1), unit).Value);
         Assert.Throws<ArgumentException>(() => data.LastQuarters("CS-07", new(2026, 3), 4, unit));
     }
+
+    /// <summary>Chỉ có chỉ tiêu năm trước thì không mượn cho năm báo cáo. Kết quả khác năm chỉ tiêu cũng không có tiến độ.</summary>
+    [Fact]
+    public void ProgressNeedsTheTargetOfTheSameYear()
+    {
+        var all = JsonDocument.Parse("""{"hiv":true,"tt05":true,"annual":true,"targets":true,"estimates":true}""").RootElement;
+        var input = new Sample(all).Input();
+        double?[] every = [.. Enumerable.Repeat((double?)1000, Tt05Goals.Names.Count)];
+        var old = new Tt05ProvinceFigures(input with { Targets = new Dictionary<int, double?[]> { [2025] = every } }).Goals();
+        Assert.All(old, g => Assert.Equal((null, false), (g.Target, g.HasProgress)));
+        Assert.All(old, g => Assert.NotNull(g.Value));
+        var now = new Tt05ProvinceFigures(input with { Targets = new Dictionary<int, double?[]> { [2026] = every } }).Goals();
+        Assert.Equal([Tt05Goals.Insurance], Enumerable.Range(0, now.Count).Where(i => !now[i].HasProgress));
+        Assert.Equal(2025, now[Tt05Goals.Insurance].ValueYear);
+    }
 }

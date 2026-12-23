@@ -113,7 +113,7 @@ public sealed partial class ProvinceWordTests
                 [.. s.Workbook.Sheets.Select(x => x with { Blocks = [.. x.Blocks.Where(b => b.Period != new Tt05Period(at[0], at[1]))] })] } })]);
         }
 
-        private Tt05ProvinceInput Input()
+        public Tt05ProvinceInput Input()
         {
             var annual = On("annual") ? Tt05IndicatorTests.Load("tinh").Annual : new([]);
             var code = Tt05Units.CurrentProvince(Key)!.Code;
