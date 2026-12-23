@@ -249,9 +249,9 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 | Commit | Việc | Điều kiện hoàn thành |
 |---|---|---|
 | G13 | Tệp Excel mẫu nhập chỉ tiêu năm còn thiếu. Nạp, lưu theo năm và tỉnh, giữ nguồn ước tính từ G05a | Kiểm thử nạp tệp đúng, tệp sai mẫu |
-| G14 | Mở rộng biểu đồ Word gốc: `Nd30Word` hiện chỉ có cột và thanh; thêm đường, cột kết hợp đường (trục phụ cho tỷ lệ), tròn | Mở được trong Word, sửa được số trong biểu đồ |
-| G14a | Biểu đồ LTA (CS-08) có đường mục tiêu 90% và nhãn "BN mới bắt đầu ARV được điều trị LTA". Số LTA cả năm là tổng 4 quý (QĐ-T58). Biểu đồ lao ở BN ARV theo QĐ-T57 | Trục tỷ lệ từ 0%. Dùng số kiểu Việt (ví dụ 12.131 và 88,8%). Ghi rõ thời gian khi năm chưa đủ 12 tháng (ví dụ "9 tháng/2026"). Ghi rõ tên tỷ lệ và cách tính dưới biểu đồ |
-| G15 | Nút “Xuất Word”. Khi thiếu HIV INFO, chỉ liệt kê phần thật sự để trống, gồm Phần I. 95 thứ nhất cần HIV INFO và số người nhiễm ước tính. 95 thứ hai cần HIV INFO. 95 thứ ba dùng TT05 và thuộc nhóm có số khi đủ dữ liệu. Không thay số biết tình trạng bằng HMED hay TT05. Báo cáo Word tuyến Tỉnh theo mẫu, Phần II (mục 3–8) và Phần III, có câu nhận xét tự động (QĐ-T09) | Chủ dự án duyệt bản xuất trên dữ liệu giả |
+| G14 | **3A chờ duyệt**. Đã thêm đường, cột kết hợp đường (trục phụ cho tỷ lệ) và tròn vào `Nd30Word` | Mở được trong Word, sửa được số trong biểu đồ |
+| G14a | **3A chờ duyệt**. Biểu đồ LTA (CS-08) có đường mục tiêu 90% và nhãn "BN mới bắt đầu ARV được điều trị LTA". Số LTA cả năm là tổng 4 quý (QĐ-T58). Biểu đồ lao ở BN ARV theo QĐ-T57 | Trục tỷ lệ từ 0%. Dùng số kiểu Việt (ví dụ 12.131 và 88,8%). Ghi rõ thời gian khi năm chưa đủ 12 tháng (ví dụ "9 tháng/2026"). Ghi rõ tên tỷ lệ và cách tính dưới biểu đồ |
+| G15 | **[Bản Word và hai mockup 3A](3A/README.md) chờ duyệt, chưa nối vào ứng dụng.** Nút “Xuất Word”. Khi thiếu HIV INFO, chỉ liệt kê phần thật sự để trống, gồm Phần I. 95 thứ nhất cần HIV INFO và số người nhiễm ước tính. 95 thứ hai cần HIV INFO. 95 thứ ba dùng TT05 và thuộc nhóm có số khi đủ dữ liệu. Không thay số biết tình trạng bằng HMED hay TT05. Báo cáo Word tuyến Tỉnh theo mẫu, Phần II (mục 3–8) và Phần III, có câu nhận xét tự động (QĐ-T09) | Chủ dự án duyệt bản xuất trên dữ liệu giả |
 | G16 | Mockup rồi dựng báo cáo Word tuyến Viện và TW: bảng tỉnh × chỉ số, xếp hạng, danh sách cần rà soát theo quyền đã xác nhận ở HL-01 | Chủ dự án duyệt mockup trước khi dựng |
 | G17 | Excel số liệu và PowerPoint cho cả 3 tuyến | Mở được trong Office |
 | G18 | Hướng dẫn sử dụng, README, phiên bản 2.1.0, ghi chú phát hành | CI xanh trên Windows, macOS, Ubuntu. Làm xong [danh sách trước phát hành](#4a-trước-phát-hành) |
@@ -264,6 +264,7 @@ Thử tay trên bản HEAD cài ở Windows. Dùng dữ liệu giả cho mọi v
 |---|---|---|
 | Nhập tay số ước tính (QĐ-T63) | Lưu xong, độ bao phủ đổi ngay và ghi "Số ước tính nhập tay", ngày nhập, nguồn. Xóa xong, HEAD dùng lại số trong tệp hoặc để trống | Chưa thử |
 | Đóng rồi mở lại HEAD | Số nhập tay, ngày nhập và nguồn còn nguyên | Chưa thử |
+| Mở cả hai báo cáo tỉnh trong Microsoft Word trên Windows | Bố cục đúng, bấm “Sửa dữ liệu” và đổi được số trong sổ Excel nhúng của từng loại biểu đồ cột, đường, cột kết hợp đường với trục phụ và tròn. Số trên biểu đồ cập nhật sau khi sửa | Chưa thử |
 | "Chép ảnh" biểu đồ rồi dán vào Word | Ảnh rõ, đủ tiêu đề, chú giải và ghi chú nhập tay | Chưa thử |
 | Máy chỉ có tệp TT05, không có HIV INFO | Vào được HEAD, nạp được tệp quý và báo cáo năm, mở được đủ 4 tab. Các mục cần HIV INFO ghi rõ lý do chưa có số | Chưa thử |
 | Cài 2.1.0 đè lên bản 2.0.3 đang có dữ liệu | Mở được HEAD 2.1.0, dữ liệu và cài đặt cũ còn nguyên | Chưa thử |
@@ -277,7 +278,7 @@ Thử tay trên bản HEAD cài ở Windows. Dùng dữ liệu giả cho mọi v
 | R2 | Phần mềm TT05 đổi mẫu tiêu đề hoặc thêm cột | Trung bình | Nhận cột theo đường dẫn tiêu đề; cột lạ thì báo, không đoán |
 | R3 | Danh sách cơ sở thay đổi theo quý, tên cũ và tên mới lẫn lộn sau sáp nhập | Trung bình | G02 gợi ý ghép, người dùng xác nhận; tổng tỉnh luôn lấy từ dòng tỉnh khi có |
 | R4 | Đọc `.xls` (TongHopQuy) trái với QĐ-09 | Trung bình | Đề xuất ở CH-T6 |
-| R5 | Biểu đồ Word mới (đường, kết hợp, tròn) chưa có trong `Nd30Word` | Trung bình | G14 tách riêng, thử mở trong Word trước khi dùng cho báo cáo |
+| R5 | Biểu đồ Word mới đã mở bằng LibreOffice, chưa thử sửa dữ liệu trong Microsoft Word | Trung bình | G14 tách riêng, thử mở trong Word trước khi dùng cho báo cáo |
 | R6 | Thiếu số liệu thật để nghiệm thu vì số liệu thật không được đưa vào repo | Trung bình | Chạy so tại máy chủ dự án, chỉ in số lượng và mã quy tắc, không in số liệu |
 | R7 | Nhầm quyền xem chi tiết với quyền sửa số liệu | Cao | Thử xem chi tiết tỉnh ở Viện và kiểm tra mọi tuyến đều không được sửa số liệu (HL-01, HL-02) |
 
