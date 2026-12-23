@@ -1,5 +1,7 @@
 # Bản duyệt 3A · Báo cáo Word tuyến Tỉnh
 
+**Đã nghiệm thu ngày 23/12/2026** tại `1fffb75`, kèm tài liệu `e508849`.
+
 Bản thử chín tháng đầu năm 2026 của tỉnh giả An Hòa. TT05 chốt ngày 14/09, HIV INFO chốt ngày 30/09. Tất cả số liệu đều giả.
 
 | Bản | Word | Ảnh từng trang | Bảng | Biểu đồ |
@@ -26,7 +28,7 @@ Dùng bộ số giả `tinh` từ `oracle/tt05-indicators.cjs` cho các quý, t�
 
 Biểu đồ nhiều chuỗi dùng màu của HEAD với độ đậm nhạt khác nhau, thêm họa tiết để in đen trắng vẫn phân biệt. Biểu đồ một chuỗi tô một màu đặc. Đường tỷ lệ nét liền, đường mục tiêu nét đứt, cả hai nối thẳng giữa các điểm. LibreOffice thay một số họa tiết bằng nét gạch gần nhất và hiện số trong biểu đồ kiểu Anh (1,325; 1.4%). Word hiện số theo thiết lập vùng của Windows.
 
-Mọi bảng có số, mọi biểu đồ và các câu nêu số chính được so với `oracle/tt05-word.cjs`, bộ tính viết riêng bằng JS đọc thẳng tệp giả. Mỗi biểu đồ là DrawingML với một sổ Excel nhúng. Đã đối chiếu điểm vẽ với dữ liệu trong sổ, kiểm tra cấu trúc bằng Open XML SDK và mở cả hai tệp bằng LibreOffice để chụp trang. Chưa thử Microsoft Word. Phân trang có thể thay đổi theo phông chữ và máy in. Đã ghi mục thử tay ở 4a.
+Mọi bảng có số, mọi biểu đồ và các câu nêu số chính được so với `oracle/tt05-word.cjs`, bộ tính viết riêng bằng JS đọc thẳng tệp giả. Mỗi biểu đồ là DrawingML với một sổ Excel nhúng. Đã đối chiếu điểm vẽ với dữ liệu trong sổ, kiểm tra cấu trúc bằng Open XML SDK và mở cả hai tệp bằng LibreOffice để chụp trang. Chủ dự án đã thử một phần trong Microsoft Word: trục hiện đủ, số kiểu Việt, "Sửa dữ liệu" mở được ở biểu đồ cột, tròn và kết hợp. Chưa thử sửa số ở biểu đồ đường và kết hợp. Phân trang có thể thay đổi theo phông chữ và máy in. Đã ghi mục thử tay ở 4a.
 
 Để dựng lại, chạy các lệnh dưới đây từ thư mục HEAD với .NET 10 và Node 24. Thư mục nhận kết quả phải tồn tại.
 
@@ -42,6 +44,9 @@ HEAD_PREVIEW_DIR=/tmp/word-3a dotnet test --project tests/Head.Parity.Tests -c R
 - Biến `full` đang gộp mọi nguồn thành một. Tách riêng HIV INFO, TT05 quý, báo cáo năm, chỉ tiêu và số ước tính. Thử từng tổ hợp thiếu một nguồn, gồm chỉ có HIV INFO.
 - Bảng ước tính quần thể: năm báo cáo chưa có số thì lấy năm gần nhất có số, ghi đúng năm và nguồn của từng dòng.
 - Tỉnh giả, tên khu vực và ngày đang gõ cứng.
-- Làm tròn tỷ lệ theo QĐ-T68. Phép nhân với 100 đang làm 23/80 thành 28,7%. Sửa cùng lúc `web/app/src/work/tt05View.ts`, `ProvinceWord.Percent`, `src/Head.Export/Tt05/Tt05ChartSheets.cs` và `oracle/tt05-word.cjs`. Cột chênh lệch của `Tt05ChartSheets` đang dùng `Math.Round` mặc định (nửa về số chẵn), sửa cùng quy tắc. Kiểm thử mọi trường hợp đúng nửa, so ba nơi với phép chia số nguyên.
+- Làm tròn tỷ lệ theo QĐ-T68. Phép nhân với 100 đang làm 23/80 thành 28,7%. Sửa cùng lúc `web/app/src/work/tt05View.ts`, `ProvinceWord.Percent`, `src/Head.Export/Tt05/Tt05ChartSheets.cs` và `oracle/tt05-word.cjs`. Cột chênh lệch của `Tt05ChartSheets` đang dùng `Math.Round` mặc định (nửa về số chẵn), sửa cùng quy tắc. Kiểm thử mọi trường hợp đúng nửa, so ba nơi với phép chia số nguyên. Số âm đúng nửa làm tròn ra xa số 0, gồm cả cột chênh lệch.
+- Thêm phép thử `LastQuarters` khi một quý có tử số nhưng thiếu mẫu số: kết quả phải để trống.
+- Biểu đồ chỉ có một điểm tỷ lệ thì bỏ đường, ghi tỷ lệ đó ở chú thích.
+- Bảng 12 nhóm bị trống thì ghi rõ thiếu quý nào.
 
 Chưa thực hiện 3B. Chưa làm giao diện, nạp hay lưu tệp chỉ tiêu, nối NĐ30 hoặc cung cấp lệnh xuất trong ứng dụng.
