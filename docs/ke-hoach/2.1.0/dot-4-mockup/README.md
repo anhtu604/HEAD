@@ -49,9 +49,7 @@ Mọi số trong thư mục này là **số giả**, sinh từ một hạt giố
 |---|---|---|---|
 | G05b | Đối chiếu tên đơn vị cũ và mới cho S-05; xác định khu vực theo kỳ | Bộ đọc và mẫu Excel để nhập tên cũ, tên mới; kiểm thử bằng tệp giả. Bảng tỉnh cũ sang tỉnh mới đã có trong HEAD | Tệp đối chiếu tên cơ sở thật. Danh sách tỉnh của từng Viện trước QĐ 1108/QĐ-BYT ngày 21/4/2026 và ngày bắt đầu áp dụng theo kỳ báo cáo |
 | G07e | Giữ ngày điều trị lao và lao tiềm ẩn từ HMED, rồi đối chiếu với Bảng 5 (X-08) | Giữ thêm ngày trong bộ đọc. HEAD đã đọc cột "Ngày bắt đầu điều trị lao" nhưng chỉ dùng để biết có điều trị hay không. Kiểm thử để kết quả HMED hiện có không đổi | Tệp HMED mẫu đã xóa định danh để biết cột ngày của lao tiềm ẩn. Định nghĩa khớp với Bảng 5 và ngưỡng lệch do người phụ trách chuyên môn chốt |
-| G10b | Thông tư 05 cho tuyến xã | Chưa có phần nào. Quy định hiện nay là tuyến xã không vào phần Thông tư 05 | Quyết định có mở cho tuyến xã không, xã được xem gì, và một tệp TT05 mẫu có số của xã |
-
-Yêu cầu của đợt 2.1.0 không gồm G07e, nên cần chủ dự án cho phép trước khi làm.
+| G10b | Thông tư 05 cho tuyến xã. Đã xác nhận xã, phường dùng TT05 (Bảng 1, 2, 9) | Chưa có phần nào, vì chưa biết bố cục tệp của xã | Một tệp TT05 mẫu có số của xã, phường |
 
 ## Câu cần chủ dự án quyết định
 
