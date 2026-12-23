@@ -10,3 +10,6 @@ src/Head.Export/Pptx/Parts/*.xml binary
 # Mã chạy và kiểu của trang HTML nhúng (chép nguyên văn từ HEAD 1.0, ký tự xuống dòng LF như trong git): giữ nguyên từng byte.
 src/Head.Export/Embed/runtime.js binary
 src/Head.Export/Embed/style.css binary
+
+# Hồ sơ giả do HEAD 2.0.3 tạo, để thử nâng cấp: giữ nguyên từng byte.
+tests/Head.App.Tests/Fixtures/head-2.0.3/* binary
