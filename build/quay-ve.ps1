@@ -233,7 +233,10 @@ try {
     }
     else { Write-Host "3. Lúc sao lưu máy chưa có dữ liệu HEAD, nên không có dữ liệu để đặt về." }
     if ($exeCu) { Write-Host "4. Tệp HEAD cũ: $exeCu" } else { Write-Host "4. Lúc sao lưu không có tệp HEAD cũ." }
-    if ($giuDuLieu) { Write-Host "Dữ liệu của bản mới vẫn còn ở: $giuDuLieu" }
+    if ($giuDuLieu) {
+        Write-Host "Dữ liệu nhập sau khi cài bản mới không có trong bản quay về."
+        Write-Host "Thư mục đang giữ dữ liệu đó: $giuDuLieu"
+    }
     # Lối tắt trỏ tới bản mới không còn dùng được; bản cũ của nó (nếu có) đã đặt về ở trên.
     $loiTatMoi = "$($m.loiTat).$duoi"
     if (Test-Path -LiteralPath $loiTatMoi -PathType Leaf) { [IO.File]::Delete($loiTatMoi) }

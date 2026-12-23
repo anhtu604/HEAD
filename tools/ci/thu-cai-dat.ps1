@@ -108,6 +108,12 @@ function Test-Ma($k, [int] $Ma, [string] $Chu) {
     if ($Chu -and -not $k.chu.Contains($Chu)) { "không in: $Chu" }
 }
 
+# Quay về xong phải nói rõ dữ liệu nhập sau khi cài không có trong bản quay về, và đang nằm ở thư mục nào. Bỏ dấu xuống dòng vì PowerShell có thể ngắt dòng dài.
+function Test-GiuLai($k, [string] $ThuMuc) {
+    $chu = $k.chu.Replace("`r", "").Replace("`n", "")
+    foreach ($x in @("Dữ liệu nhập sau khi cài bản mới không có trong bản quay về.", "Thư mục đang giữ dữ liệu đó: $ThuMuc")) { if (-not $chu.Contains($x)) { "không in: $x" } }
+}
+
 # Chạy lệnh cài phải lỗi: dữ liệu, bản cài, lối tắt, tệp tải về y nguyên và không để lại bản sao lưu làm dở.
 function Test-CaiLoi([string] $Ten, $c, [string] $Chu, [hashtable] $Them = @{}, [scriptblock] $GiuMo = $null, [string] $Luu = "") {
     $noi = @($c.duLieu, $c.cai, $c.loiTat, (Join-Path $c.goc "Tải về"))
@@ -244,6 +250,7 @@ try {
             $loi += @(Test-Ma $k 0 "")
             $giuLai = @(Get-ChildItem -LiteralPath (Split-Path -Parent $c.duLieu) -Directory | Where-Object { $_.Name -like "HEAD.truoc-quay-ve-*" })
             if ($giuLai.Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $giuLai[0].FullName "tệp của bản mới.txt"))) { $loi += "không giữ lại dữ liệu của bản mới" }
+            else { $loi += @(Test-GiuLai $k $giuLai[0].FullName) }
             $giuExe = @(Get-ChildItem -LiteralPath $c.cai | Where-Object { $_.Name -like "HEAD.exe.truoc-quay-ve-*" })
             if ($giuExe.Count -ne 1) { $loi += "không giữ lại tệp HEAD mới" } else { [IO.File]::Delete($giuExe[0].FullName) }
             [IO.File]::WriteAllText((Join-Path $c.duLieu "head.lock"), "")
@@ -263,6 +270,7 @@ try {
         $k = Invoke-Lenh (Join-Path (Get-BanSao $c) "quay-ve.ps1") @{}
         $loi = @(Test-Ma $k 0 "chưa có dữ liệu")
         if ((Test-Path -LiteralPath $c.duLieu) -or @(Get-ChildItem -LiteralPath (Split-Path -Parent $c.duLieu)).Count -ne 1) { $loi += "không giữ lại dữ liệu mới" }
+        else { $loi += @(Test-GiuLai $k @(Get-ChildItem -LiteralPath (Split-Path -Parent $c.duLieu))[0].FullName) }
         if (@(Get-ChildItem -LiteralPath $c.loiTat).Count -ne 0) { $loi += "còn lối tắt" }
         Write-Ca "Máy chưa từng cài: quay về, dữ liệu mới được giữ lại" $loi $k
     }
