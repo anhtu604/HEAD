@@ -157,6 +157,11 @@ scenario("tinh", [
   [9, 10, 11].map((i) => block(i, withFacilities(one, i))),
 ], { provinces: [one], facilities: model.get(one).facilities.map((f) => [one, `${f.name} ${one}`]) },
 annualBook([2024, 2025], [one], (row, t, y) => {
+  // Viêm gan C, mạng lưới và kinh phí (đồng) cỡ một tỉnh, để duyệt được cách trình bày trong báo cáo Word.
+  const put = (first, values) => values.forEach((v, k) => (row[first - 1 + k] = v));
+  if (t === 2) return put(3, y === 2024 ? [2, 1, 1, 169, 127, 42, 1, 1, 0, 96, 71, 25] : [2, 1, 1, 186, 138, 48, 1, 0, 1, 121, 90, 31]), "cộng lại";
+  if (t === 4) return put(3, [4, 3, 5, 14, 3]);
+  if (t === 5) return row.forEach((v, k) => { if (k > 1) row[k] = v * (k < 7 ? 612_500 : k < 12 ? 487_300 : 95_400); });
   if (t !== 3) return;
   row[RISK.NCMT[1] - 1] = y === 2024 ? 900 : 1100;
   row[RISK.NCMT[0] - 1] = 5000;
@@ -455,3 +460,4 @@ for (const s of scenarios) {
 }
 fs.writeFileSync(path.join(OUT, "expected.json"), JSON.stringify(result));
 console.log(`tt05-indicators: ${scenarios.length} tình huống, ${total} kết quả → ${OUT}`);
+require("./tt05-word.cjs");
