@@ -39,6 +39,12 @@ function host(tier: TierSelection | null, data: DataList, load?: DatasetKind) {
     if (method === "tier.catalog") return {provinces:[],institutes:[]};
     if (method === "tier.communes") return [];
     if (method === "data.import" && load) {
+      if (load === "tt05year") {
+        const file = { ...dataOf([load]).datasets[0]!, id: 2, tt05Years: [2025] };
+        data.datasets.push(file);
+        return { accepted: [file], skipped: [{ name: "nam-trung.xlsx", reason: "Đã nạp" }],
+          rejected: [{ name: "nam-loi.xlsx", reason: "Thiếu biểu" }] };
+      }
       data.datasets = dataOf([load]).datasets;
       return load === H
         ? { cases: 10, secondary: 0, warnings: ["Ngày ARV không hợp lệ"], reusedMapping: true, appliedManual: 2 }
@@ -170,3 +176,19 @@ for (const [kind, screen, label] of [[M,"Phân tích HMED","HMED"], [T,"Thông t
     expect(el.textContent).not.toContain(message);
   });
 }
+
+it("Giữ cả tệp báo cáo năm bị từ chối và bị bỏ qua khi chuyển màn", async () => {
+  const {bridge, call} = host(selection("TINH"), dataOf([T]), "tt05year");
+  await mount(bridge);
+  await click(el.querySelector('nav [aria-label="Nguồn dữ liệu"]'));
+  const card = [...el.querySelectorAll("main h2")].find(h => h.textContent === "Báo cáo năm Thông tư 05")?.closest("section");
+  await click(card?.querySelector("button"));
+  expect(call).toHaveBeenCalledWith("data.import", { kind: "tt05year", mode: "replace" }, { wait: "unbounded" });
+  await click(el.querySelector('nav [aria-label="Thông tư 05"]'));
+  expect(page()).toBe("Thông tư 05");
+  expect(el.textContent).toContain("nam-trung.xlsx");
+  expect(el.textContent).toContain("nam-loi.xlsx");
+  await click([...el.querySelectorAll("main button")].find(b => b.textContent === "Đóng"));
+  expect(el.textContent).not.toContain("nam-trung.xlsx");
+  expect(el.textContent).not.toContain("nam-loi.xlsx");
+});
