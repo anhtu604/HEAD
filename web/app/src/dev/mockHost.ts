@@ -107,6 +107,7 @@ export function mockTransport(): Transport {
   let twDedup = true;
   const popOverrides = new Map<string, number>();
   let phcr: PhcrParams = { minExcess: 2, sdMode: "sample", evalMonth: "", minMonthlyByProvince: {} };
+  let tt05Rules = mockRules;
   const datasets: MockDataset[] = [];
   let nextDataset = 1;
   const addDataset = (fileName: string, exportDate: string, rowCount: number, importedAt = new Date().toISOString()) => {
@@ -685,19 +686,36 @@ export function mockTransport(): Transport {
     },
     "tt05.sources": () => mockSourceReport(),
     "tt05.sourceCases": () => Array.from({length:18},(_,i)=>"TEST-"+(1000+i)),
-    "tt05.sourceFacilities": () => [{province:"Tỉnh An Hòa",facility:"Điểm thử A",source:"HMED",name:"Điểm thử A",options:["Điểm thử A","Điểm thử B"],confirmed:false}],
+    "tt05.sourceFacilities": () => [
+      {province:"Tỉnh An Hòa",facility:"Điểm thử B",source:"HMED",name:null,options:["Điểm thử B"],confirmed:false},
+      {province:"Tỉnh An Hòa",facility:"Điểm thử C",source:"HIV INFO",name:"Điểm thử C",options:["Điểm thử C"],confirmed:true},
+      {province:"Tỉnh An Hòa",facility:"Điểm thử A",source:"HMED",name:"Điểm thử A",options:["Điểm thử A","Điểm thử B"],confirmed:false}],
     "tt05.setSourceFacilities": () => [],
     "tt05.exportSourceCases": () => ({saved:true,fileName:"TT05_Ca_da_dem.xlsx",folder:"Thư mục giả lập"}),
-    "tt05.rules": () => mockRules,
+    "tt05.rules": () => tt05Rules,
+    "tt05.setVisibility": p => {
+      tt05Rules = p.reset ? mockRules : tt05Rules.map(r => r.code === p.code ? { ...r, visible: !!p.visible } : r);
+      return tt05Rules;
+    },
     "tt05.findings": () => {
       requireOpen();
       return {
         sheets: Array.from({ length: 9 }, (_, i) => ({ name: "Bảng " + (i + 1), status: "ok", missingColumns: [] })),
         notices: [], comparedRows: null,
-        coverage: { "B4-08": { ran: 1, skipped: 0, reasons: {} }, "B4-03": { ran: 0, skipped: 7, reasons: { "Thiếu kỳ báo cáo Quý 1 năm 2026": 7 } } },
-        counts: { L: 0, R: 1, T: 0 },
-        findings: [{ code: "B4-08", level: "R", title: "Tỷ lệ ức chế tải lượng vi rút dưới 90%",
-          sheet: "Bảng 4", period: "Quý 2 - Năm 2026", unit: "Tỉnh giả định", cells: ["CA10"], details: ["CA10 · 17 / 20, tỷ lệ 85%, ngưỡng 90%"], sources: [] }],
+        missing: ["Chưa so được với quý trước vì chưa nạp Quý 1/2026", "Chưa so được với hai quý trước vì chưa nạp Quý 4/2025"],
+        coverage: { "B4-08": { ran: 1, skipped: 0, reasons: {} }, "B4-03": { ran: 0, skipped: 3, reasons: { "Thiếu kỳ báo cáo Quý 1 năm 2026": 3 } },
+          "B4-05": { ran: 0, skipped: 3, reasons: { "Thiếu kỳ báo cáo Quý 4 năm 2025": 3 } } },
+        counts: { L: 3, R: 1, T: 1 },
+        findings: [
+          ["B2-01", "Bảng 2", "Tỉnh An Hòa", "C10", "Tổng 120, Nam 65 + Nữ 53 = 118, lệch 2"],
+          ["B2-01", "Bảng 2", "Tỉnh Bình An", "C11", "Tổng 90, Nam 45 + Nữ 43 = 88, lệch 2"],
+          ["B4-08", "Bảng 4", "Tỉnh An Hòa", "CA10", "170 / 200, tỷ lệ 85%, ngưỡng 90%"],
+          ["B5-02", "Bảng 5", "Tỉnh An Hòa", "C10", "Điều trị lao tiềm ẩn 35, mới ARV 30, lệch 5"],
+          ["S-04", "Bảng 2", "", "C9", "Dòng tổng 214, cộng các tỉnh 210, lệch 4"],
+        ].map(([code, sheet, unit, cell, detail]) => ({
+          code, sheet, unit, period: "Quý 2 - Năm 2026", level: mockRules.find(r => r.code === code)!.level,
+          cells: [cell], details: [cell + " · " + detail], sources: [],
+        })),
       };
     },
     "tt05.exportCheck": () => {

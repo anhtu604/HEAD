@@ -93,6 +93,16 @@ public sealed class Tt05BridgeTests : IDisposable
     }
 
     [Fact]
+    public void MissingQuarterMessagesUseTheActualComparison()
+    {
+        var result = Run("tt05.findings", Request("q2"));
+        var messages = result["missing"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray();
+        Assert.Contains("Chưa so được với quý trước vì chưa nạp Quý 1/2026", messages);
+        Assert.Contains("Chưa so được với hai quý trước vì chưa nạp Quý 4/2025", messages);
+        Assert.Equal(messages.Length, messages.Distinct().Count());
+    }
+
+    [Fact]
     public void VisibilityPersistsWithoutChangingFindingsOrSourceCounts()
     {
         Import(true, Copy(ListingFile));

@@ -5,6 +5,7 @@ namespace Head.Engine.Tt05;
 
 public sealed record Tt05Finding(string Code, Tt05Level Level, string Sheet, string? Period, string? Unit, IReadOnlyList<string> Cells)
 {
+    public bool IsFacility { get; init; }
     public List<string> Details { get; } = [];
     public HashSet<string> Sources { get; } = [];
 }
@@ -395,7 +396,7 @@ public static class Tt05Checker
             if (!Coverage.ContainsKey(code)) return;
             var k = (code, sheet, period, unit);
             if (!map.TryGetValue(k, out var entry))
-                map[k] = entry = new(code, rules.Rule(code)!.Level, sheet, period, unit?.Display, new List<string>());
+                map[k] = entry = new(code, rules.Rule(code)!.Level, sheet, period, unit?.Display, new List<string>()) { IsFacility = unit?.Facility is not null };
             if (cell is not null && !entry.Cells.Contains(cell)) ((List<string>)entry.Cells).Add(cell);
             entry.Details.Add(cell is null ? detail : cell + " · " + detail);
             if (files is not null) entry.Sources.UnionWith(files);

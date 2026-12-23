@@ -272,8 +272,6 @@ internal sealed partial class Tt05Bridge
 
     private static JsonObject Findings(Tt05Source source, Tt05Report report)
     {
-        var facilities = source.Workbook.Sheets.SelectMany(s => s.Blocks).SelectMany(Tt05Units.Entries)
-            .Where(e => e.Key.Facility is not null).Select(e => e.Key.Display).ToHashSet();
         var findings = report.Findings;
         var coverage = new JsonObject();
         foreach (var (code, stat) in report.Coverage)
@@ -311,7 +309,7 @@ internal sealed partial class Tt05Bridge
                 ["sheet"] = f.Sheet,
                 ["period"] = f.Period,
                 ["unit"] = f.Unit,
-                ["facility"] = f.Unit is not null && facilities.Contains(f.Unit),
+                ["facility"] = f.IsFacility,
                 ["cells"] = Strings(f.Cells),
                 ["details"] = Strings(f.Details),
                 ["sources"] = Strings(f.Sources),

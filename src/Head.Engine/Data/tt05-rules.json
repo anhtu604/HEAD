@@ -277,7 +277,7 @@
       "sheet": "Bảng 4", "title": "(Bỏ trị + tử vong) / đầu kỳ trong quý vượt ngưỡng",
       "threshold": 0.03, "minDen": 20,
       "checks": [ { "op": "ratio", "cmp": "gt", "lhs": ["51", "58"], "rhs": ["9"] } ] },
-    { "code": "B4-10",
+    { "code": "B4-10", "sheet": "Bảng 4",
       "explain": {"group": "review", "name": "Chuyển đến và chuyển đi toàn quốc chênh nhau", "checks": "Tổng chuyển đến và tổng chuyển đi cả nước lệch trên {threshold}. Chỉ chạy ở tuyến Trung ương khi đủ tỉnh.", "example": "Chuyển đến 500, chuyển đi 430, lệch 14%.", "mayBeValid": "Người chuyển đi cuối quý này, đến nơi vào quý sau.", "action": "Xem tỉnh nào lệch nhiều nhất. Không kết luận cho một tỉnh từ con số này."},
       "level": "T", "kind": "builtin",
       "condition": "Chênh lệch tuyệt đối giữa tổng chuyển đến và tổng chuyển đi / số lớn hơn > {threshold}.",
