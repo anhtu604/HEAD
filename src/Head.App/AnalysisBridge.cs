@@ -437,11 +437,12 @@ internal sealed partial class AnalysisBridge
         if (ShowsHivCascade(tier))
         {
             var key = epi["populationInfo"]!["key"]!.GetValue<string>();
-            var estimate = PlhivFor(request.Estimates, key, (cutoff ?? today).Year);
-            var c = HivCascade(data, records, cutoff ?? today, estimate);
+            var (estimateKey, choice) = PlhivFor(request.Estimates, key, (cutoff ?? today).Year);
+            var c = HivCascade(data, records, cutoff ?? today, choice.Number);
             epi["cascade"] = new JsonObject
             {
-                ["key"] = estimate?.Key ?? key, ["estimate"] = c.Estimate, ["estimateYear"] = estimate?.Number.Year, ["estimateSource"] = estimate?.Number.Source, ["alive"] = c.AliveHivInfo,
+                ["key"] = estimateKey, ["estimate"] = c.Estimate, ["estimateYear"] = choice.Number?.Year, ["estimateSource"] = choice.Number?.Source,
+                ["estimateConflict"] = choice.Reason.Length > 0 ? choice.Reason : null, ["alive"] = c.AliveHivInfo,
                 ["treated"] = c.Treated, ["suppressed"] = c.Suppressed,
                 ["rates"] = new JsonArray(c.First95, c.Second95, c.Third95),
             };

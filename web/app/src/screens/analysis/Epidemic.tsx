@@ -829,7 +829,8 @@ function CascadeCard({ data, bridge, refresh, labels }: {
       <ScopeInput estimate bridge={bridge} refresh={refresh}
         meta={{ key: data.key, value: data.estimate ?? 0, overridden: data.estimate !== null }} />
       {data.estimateYear != null && <p className="text-footnote text-muted">Đang dùng số ước tính năm {data.estimateYear}{data.estimateSource ? `, nguồn: ${data.estimateSource}` : ""}. Sửa ở đây là sửa số của năm {data.estimateYear}.</p>}
-      {data.estimate === null && <p className="text-footnote text-muted">Chưa có số ước tính cho phạm vi này — nhập để tính</p>}
+      {data.estimateConflict && <p role="alert" className="text-footnote text-alarm">{data.estimateConflict} Nhập số cần giữ vào ô trên.</p>}
+      {data.estimate === null && !data.estimateConflict && <p className="text-footnote text-muted">Chưa có số ước tính cho phạm vi này — nhập để tính</p>}
       <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
         <div className="grid gap-3">
           {["Ước tính", "Biết tình trạng và còn sống", "Đang ARV", "Ức chế tải lượng virus"].map((name, i) => {
