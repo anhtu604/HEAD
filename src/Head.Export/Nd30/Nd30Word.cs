@@ -35,6 +35,8 @@ public sealed record ChartSpec(
     bool IsPercent = false,
     string? AxisFormatCode = null,
     string? LabelFormatCode = null,
+    // Số chuỗi cuối vẽ bằng đường tỷ lệ trên trục phải; chỉ dùng cho "column-line".
+    int RateLines = 1,
     int RowCount = 0);
 
 /// <summary>Vùng số liệu của biểu đồ trên trang Excel (<c>sheetRef</c>), dòng tính từ 1.</summary>
@@ -657,7 +659,7 @@ public static partial class Nd30Word
             {
                 if (IsReportChart(spec))
                 {
-                    var percent = spec.IsPercent || (spec.Kind == "column-line" && ReferenceEquals(s, spec.Series[^1]));
+                    var percent = spec.IsPercent || (spec.Kind == "column-line" && spec.Series.TakeLast(spec.RateLines).Contains(s, ReferenceEqualityComparer.Instance));
                     row.Add(r >= s.Data.Count || !double.IsFinite(s.Data[r]) ? (XlsxCell?)null : XlsxCell.Num(s.Data[r], percent ? "0.0%" : "#,##0"));
                     continue;
                 }

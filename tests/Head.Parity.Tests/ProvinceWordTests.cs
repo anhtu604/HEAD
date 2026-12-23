@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Text.Json;
 using System.Xml.Linq;
 using Head.Domain.Js;
 using Head.Engine.Columns;
@@ -36,11 +37,7 @@ public sealed partial class ProvinceWordTests
         Assert.Contains("V. Các tồn tại", text);
         Assert.DoesNotContain("N/A", text);
         Assert.Equal(full, text.Contains("Khảo sát giả", StringComparison.Ordinal));
-        var goals = doc.Descendants(w + "tbl").Single(t => t.Value.Contains("So với mục tiêu", StringComparison.Ordinal));
-        var results = goals.Elements(w + "tr").Skip(1).First().Elements(w + "tc").Select(cell => cell.Value).ToArray();
-        Assert.Equal(full ? "2.649 / 2.960" : "", results[1]);
-        Assert.Equal(full ? "2.281 / 2.649" : "", results[2]);
-        Assert.Equal("1.348 / 1.366", results[3]);
+        Matches(doc, text, full);
         var charts = zip.Entries.Where(e => e.FullName.StartsWith("word/charts/chart", StringComparison.Ordinal)).ToArray();
         Assert.Equal(doc.Descendants(c + "chart").Count(), charts.Length);
         Assert.Contains(charts, e => Read(e).Descendants(c + "valAx").Count() == 2);
@@ -51,15 +48,33 @@ public sealed partial class ProvinceWordTests
             XNamespace x = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
             var cells = Read(book.GetEntry("xl/worksheets/sheet1.xml")!).Descendants(x + "c")
                 .ToDictionary(cell => cell.Attribute("r")!.Value, cell => cell.Element(x + "v")?.Value);
-            var chart = Read(charts[i]);
+            var chart = Read(zip.GetEntry($"word/charts/chart{i + 1}.xml")!);
+            Matches(chart, Expected.GetProperty(full ? "full" : "tt05").GetProperty("charts")[i]);
             XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
-            var fills = chart.Descendants(c + "barChart").Elements(c + "ser")
-                .Concat(chart.Descendants(c + "dPt"))
-                .Select(el => el.Element(c + "spPr")!.Element(a + "pattFill")!.Attribute("prst")!.Value).ToArray();
-            Assert.Distinct(fills);
+            var series = chart.Descendants(c + "ser").ToArray();
+            var fills = chart.Descendants(c + "barChart").Elements(c + "ser").Concat(chart.Descendants(c + "dPt"))
+                .Select(el => el.Element(c + "spPr")!).ToArray();
+            // Biểu đồ một chuỗi cột tô một màu đặc. Nhiều chuỗi hoặc lát: khác màu nền và khác họa tiết để in đen trắng vẫn phân biệt.
+            if (series.Length == 1 && !chart.Descendants(c + "pieChart").Any()) Assert.All(fills, f => Assert.NotNull(f.Element(a + "solidFill")));
+            else
+            {
+                Assert.Distinct(fills.Select(f => f.Element(a + "pattFill")!.Attribute("prst")!.Value));
+                Assert.Distinct(fills.Select(f => f.Element(a + "pattFill")!.Element(a + "bgClr")!.Elements().Single().Attribute("val")!.Value));
+            }
+
             var lines = chart.Descendants(c + "lineChart").Elements(c + "ser").ToArray();
             Assert.Distinct(lines.Select(el => el.Descendants(a + "prstDash").Single().Attribute("val")!.Value));
             Assert.Distinct(lines.Select(el => el.Descendants(c + "symbol").Single().Attribute("val")!.Value));
+            // Đường nối thẳng: c:smooth nằm trong từng chuỗi, ngay sau c:val, và không ở chỗ khác.
+            Assert.All(lines, el => Assert.Equal("0", Assert.IsType<XElement>(el.Element(c + "val")!.NextNode).Attribute("val")!.Value));
+            Assert.All(lines, el => Assert.Equal(c + "smooth", ((XElement)el.Element(c + "val")!.NextNode!).Name));
+            Assert.Equal(lines.Length, chart.Descendants(c + "smooth").Count());
+            foreach (var axis in chart.Descendants(c + "valAx"))
+            {
+                var shown = axis.Element(c + "scaling")!.ElementsAfterSelf().First();
+                Assert.Equal((c + "delete", "0"), (shown.Name, shown.Attribute("val")!.Value));
+            }
+
             foreach (var val in chart.Descendants(c + "val"))
             {
                 var col = val.Descendants(c + "f").Single().Value.Split('$')[1];
@@ -96,6 +111,7 @@ public sealed partial class ProvinceWordTests
         private readonly Dictionary<int, int[]> targets = [];
         private readonly EpiAggregate? epi;
         private readonly int? plhiv;
+        private readonly double population;
         private readonly List<CaseRecord> people = [];
         private readonly EpiAggregator aggregator;
         private readonly QualityContext context = QualityContext.Create(Cut, new(Year - 4, Year, 1, Cut.Month), Cut);
@@ -106,35 +122,21 @@ public sealed partial class ProvinceWordTests
             var fixture = Tt05IndicatorTests.Load("tinh");
             annual = full ? fixture.Annual : new([]);
             var code = Tt05Units.CurrentProvince(Key)!.Code;
-            estimates = new(annual, full ? [
-                new(code, AnnualYear, "PNBD", 980, "2026-02-15", "Khảo sát giả"),
-                new(code, AnnualYear, "TG", 420, "2026-02-15", "Khảo sát giả"),
-                .. Tt05Estimates.Groups.Select((g,i) => new Tt05TypedEstimate(code, Year, g.Id,
-                    new[] { 1190, 1060, 730, 515 }[i], "2026-08-20", "Khảo sát giả"))
-            ] : []);
+            var input = Expected.GetProperty("inputs");
+            estimates = new(annual, full ? [.. input.GetProperty("typed").EnumerateArray().Select(t =>
+                new Tt05TypedEstimate(code, t[0].GetInt32(), t[1].GetString()!, t[2].GetInt32(), t[3].GetString()!, "Khảo sát giả"))] : []);
             data = new(fixture.Tt05.Series, (key, _, at) => estimates.Value(at.Year, Key, key));
-            string[] columns = ["Tỉnh HT", "Xã HT", "Ngày XNKĐ", "Giới", "Năm sinh", "Đối tượng", "Đường lây", "Ngày tử vong", "Trạng thái người nhiễm"];
+            string[] columns = [.. input.GetProperty("columns").EnumerateArray().Select(c => c.GetString()!)];
             var map = ColumnMap.Detect(columns);
             aggregator = new(columns, map, false);
             if (!full) return;
-            targets[Year] = [4250, 3100, 3650, 525, 1050, 205, 24500, 2400, 1860, 1750, 2300];
-            targets[Year - 1] = [0, 0, 0, 0, 950];
-            targets[Year - 2] = [0, 0, 0, 0, 800];
-            plhiv = 2960;
+            foreach (var t in input.GetProperty("targets").EnumerateObject())
+                targets[int.Parse(t.Name, Vi)] = [.. t.Value.EnumerateArray().Select(v => v.GetInt32())];
+            plhiv = input.GetProperty("plhiv").GetInt32();
+            population = input.GetProperty("population").GetDouble();
             var normalizer = new RecordNormalizer(columns, map, CommuneLookup.Default);
-            var rng = new Random(20261223);
-            string[] communes = ["An Bình", "Bình Minh", "Hoà Lạc", "Phú Lâm", "Tân Thành", "Minh Tâm", "Xuân An", "Hải Sơn", "Trung An", "Nam Hà", "Hòa Phú", "Đông Hải"];
-            for (int i = 0; i < 3150; i++)
-            {
-                var dx = new DateOnly(2010, 1, 1).AddDays(rng.Next(Cut.DayNumber - new DateOnly(2010, 1, 1).DayNumber));
-                var death = rng.Next(6) == 0 ? dx.AddDays(rng.Next(Cut.DayNumber - dx.DayNumber)) : (DateOnly?)null;
-                var route = rng.Next(10);
-                people.Add(normalizer.Normalize(new([Province, "Xã " + communes[rng.Next(communes.Length)], dx.ToString("dd/MM/yyyy", Vi),
-                    rng.Next(4) == 0 ? "Nữ" : "Nam", (dx.Year - rng.Next(17,61)).ToString(Vi),
-                    route < 2 ? "Nghiện chích ma túy" : route < 6 ? "Nam quan hệ tình dục đồng giới" : "Đối tượng khác",
-                    route < 2 ? "Lây qua đường máu" : route < 9 ? "Lây qua đường tình dục" : "Không rõ", death?.ToString("dd/MM/yyyy", Vi),
-                    death.HasValue ? "Tử vong" : "Còn sống"], null), i));
-            }
+            people.AddRange(input.GetProperty("people").EnumerateArray().Select((r, i) =>
+                normalizer.Normalize(new([.. r.EnumerateArray().Select(v => v.GetString())], null), i)));
             epi = aggregator.Compute(people, context);
             Assert.True(epi.NewCases.Get($"{Year - 1}") > 0);
             Assert.Equal(people.Count(New), epi.NewCases.Get($"{Year}"));
@@ -143,8 +145,8 @@ public sealed partial class ProvinceWordTests
 
         private int? NewCount => epi?.NewCases.Get($"{Year}");
         private static string N(double? n) => n?.ToString("N0", Vi) ?? "";
-        private static string Pct(double? ratio) => ratio.HasValue ? (100 * ratio.Value).ToString("N1", Vi) + "%" : "";
-        private static string Rate(Tt05Result r) => r.Den is > 0 and < 20 ? $"{N(r.Num)}/{N(r.Den)}" : Pct(r.Value);
+        private static string Pct(double? ratio) => ProvinceWord.Percent(ratio);
+        private static string Rate(Tt05Result r) => r.SmallDenominator && r.Den > 0 ? $"{N(r.Num)}/{N(r.Den)}" : Pct(r.Value);
         private static string Label(Tt05Span span) => span.Single ? $"Q{span.To}/{span.Year}" : span.IsYear ? $"{span.Year}" : $"{3 * span.To}T/{span.Year}";
         private static Tt05Span[] Last(int count) => [.. Enumerable.Range(0, count).Reverse().Select(i => Now.End.Back(i)).Select(p => Tt05Span.OfQuarter(p.Year, p.Quarter))];
         private double? M(string col, Tt05Span span) => data.Measure(col, span, [Unit]).Value;

@@ -22,7 +22,7 @@ public sealed partial class ProvinceWordTests
             d.H("I. Tình hình dịch HIV");
             d.H("1. Tình hình dịch chung");
             d.H("1.1. Tóm tắt tình hình dịch HIV trên địa bàn tỉnh");
-            var pop = Population.Estimate([Province], new Dictionary<string, double> { [Province] = 1218000 });
+            var pop = Population.Estimate([Province], new Dictionary<string, double> { [Province] = population });
             string[] Entry(string name, string value, string source) => [name, value, full ? Cut.ToString("dd/MM/yyyy", Vi) : "", full ? source : ""];
             d.Grid("Tổng quan tình hình dịch tại " + Province, full ? Hiv + $" Dân số nhập tay năm {Year} là {N(pop.Value)} người." :
                 Need("HIV INFO và số người nhiễm ước tính"), [37, 15, 21, 27], ["Chỉ số", "Kết quả", "Thời gian lấy số liệu", "Nguồn số liệu"], [
@@ -36,9 +36,10 @@ public sealed partial class ProvinceWordTests
             var same = $"Nguồn HIV INFO · từ 01/01 đến {Cut:dd/MM} từng năm, chốt {Cut:dd/MM/yyyy}.";
             var rows = Areas.Select(a => (a, Stats: full ? aggregator.Compute(people.Where(r => Area(r) == a), context) : null))
                 .Append(("Toàn tỉnh", epi)).Select(pair => (string[])[pair.Item1,
-                    ..years.Select(y => pair.Item2 == null ? "" : $"{N(pair.Item2.NewCases.Get($"{y}"))} / {N(pair.Item2.Deaths.Get($"{y}"))}")]);
-            d.Grid($"Phát hiện mới / tử vong theo khu vực, {Cut.Month} tháng đầu năm", full ? same : Need("HIV INFO"),
-                [21, 16, 16, 16, 16, 16], ["Khu vực", .. years.Select(y => $"{y}")], rows);
+                    ..years.SelectMany(y => new[] { N(pair.Item2?.NewCases.Get($"{y}")), N(pair.Item2?.Deaths.Get($"{y}")) })]);
+            d.Grid($"Phát hiện mới và tử vong theo khu vực, {Cut.Month} tháng đầu năm", full ? same : Need("HIV INFO"),
+                [17, .. years.SelectMany(_ => new[] { 9, 8 })], ["Khu vực", .. years.SelectMany(_ => new[] { "Phát hiện mới", "Tử vong" })], rows,
+                [.. years.Select(y => ($"{y}", 2))]);
             if (epi != null)
             {
                 d.Chart("Phát hiện mới và tử vong toàn tỉnh", same, "column", [.. years.Select(y => $"{Cut.Month}T/{y}")],
@@ -52,6 +53,9 @@ public sealed partial class ProvinceWordTests
 
         private string Trend() => $"Trong {Period}, {Province} ghi nhận {N(NewCount)} trường hợp phát hiện mới và {N(epi!.Deaths.Get($"{Year}"))} trường hợp tử vong. Cùng kỳ năm {Year - 1}, hai số này lần lượt là {N(epi!.NewCases.Get($"{Year - 1}"))} và {N(epi!.Deaths.Get($"{Year - 1}"))}.";
 
+        /// <summary>QĐ-T67: người còn sống tính tuổi theo ngày chốt, người mới phát hiện theo ngày phát hiện.</summary>
+        private static string ReportAge(CaseRecord r, bool living) => HivClassifier.ReportAgeGroup(r.BirthYear, living ? Cut : r.DxDate);
+
         private void Distribution(bool living)
         {
             string who = living ? "còn sống" : "mới phát hiện";
@@ -63,14 +67,13 @@ public sealed partial class ProvinceWordTests
                 1 => r.Sex,
                 2 => r.Route,
                 3 => r.Risk,
-                _ => living ? HivClassifier.AgeGroupAlive(r.BirthYear, Cut) : r.Age
+                _ => ReportAge(r, living)
             };
             int[] order = living ? [0, 1, 2, 3, 4] : [1, 0, 2, 3, 4];
             foreach (int i in order)
             {
                 string title = $"{(living ? "1" : "2")}.{Array.IndexOf(order, i) + 2}. Phân bố người nhiễm HIV {who} theo {by[i]}";
-                if (living ? i == 0 || (full && i is 1 or 3) : full && i is 1 or 0 or 2 or 4) d.Page(title);
-                else d.H(title);
+                d.H(title);
                 if (!full)
                 {
                     if (i == 0 && living)
@@ -79,11 +82,16 @@ public sealed partial class ProvinceWordTests
                     else d.Space();
                     continue;
                 }
-                var groups = set.GroupBy(r => Group(r, i)).OrderByDescending(g => g.Count()).ToList();
+                var groups = set.GroupBy(r => Group(r, i)).OrderByDescending(g => g.Count()).Select(g => (g.Key, Count: g.Count())).ToList();
+                // Nhóm tuổi xếp theo tuổi và đủ 5 nhóm của mẫu; "Không rõ" chỉ hiện khi có.
+                if (i == 4)
+                    groups = [.. HivClassifier.ReportAgeGroups.Append(HivClassifier.Unknown).Select(k => (k, groups.Find(g => g.Key == k).Count))
+                        .Where(g => g.k != HivClassifier.Unknown || g.Count > 0)];
+                var most = groups.MaxBy(g => g.Count);
                 string source = Hiv + (living ? "" : $" Phát hiện từ 01/01/{Year}.");
                 if (i != 0 || groups.Count > 1)
                     d.Chart($"Số người {who} theo " + (i == 0 ? "khu vực (tỉnh cũ)" : by[i]), source, i == 1 ? "pie" : "column",
-                        [.. groups.Select(g => g.Key)], [S("Người", groups.Select(g => (double?)g.Count()))], cm: !living && i is 1 or 4 ? 8.7 : 6.1);
+                        [.. groups.Select(g => g.Key)], [S("Người", groups.Select(g => (double?)g.Count))], cm: !living && i is 1 or 4 ? 8.7 : 6.1);
                 if (i == 0)
                 {
                     var top = set.GroupBy(r => r.Commune).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Take(10);
@@ -92,15 +100,15 @@ public sealed partial class ProvinceWordTests
                 }
                 if (!living && i is 1 or 4)
                     d.Grid($"Phát hiện mới theo {by[i]}", source, [44, 28, 28], ["Nhóm", "Số người", "Tỷ trọng"],
-                        groups.Select(g => new[] { g.Key, N(g.Count()), Pct((double)g.Count() / set.Length) }));
-                d.Comment($"Trong {N(set.Length)} người {who}, nhóm {groups[0].Key} có {N(groups[0].Count())} người, chiếm {Pct((double)groups[0].Count() / set.Length)}.");
+                        groups.Select(g => new[] { g.Key, N(g.Count), Pct((double)g.Count / set.Length) }));
+                d.Comment($"Trong {N(set.Length)} người {who}, {(i == 0 ? "khu vực" : "nhóm")} {most.Key} có {N(most.Count)} người, chiếm {Pct((double)most.Count / set.Length)}.");
             }
             if (!full) d.Note(Need("tệp HIV INFO toàn tỉnh để phân bố theo địa bàn, giới, đường lây, đối tượng và tuổi"));
         }
 
         private void Surveillance()
         {
-            d.Page("3. Giám sát trọng điểm (nếu tỉnh có triển khai)");
+            d.H("3. Giám sát trọng điểm (nếu tỉnh có triển khai)");
             var cols = years.Select(y => $"{y}").ToArray();
             string[] risk = ["NCMT", "MSM", "PNBD"];
             d.H("3.1. Báo cáo kết quả triển khai giám sát trọng điểm HIV");
@@ -111,7 +119,7 @@ public sealed partial class ProvinceWordTests
             Empty("Kết quả giám sát hành vi (%)", "kết quả điều tra hành vi",
                 ["Dùng bao cao su khi quan hệ lần gần nhất","Dùng bơm kim tiêm sạch lần gần nhất","Từng xét nghiệm HIV",
                  "Xét nghiệm và biết kết quả trong 12 tháng qua","Từng điều trị Methadone","Nhận bao cao su miễn phí trong 6 tháng qua","Nhận bơm kim tiêm miễn phí trong 6 tháng qua"], cols);
-            d.Page("4. Ước tính quần thể nguy cơ cao");
+            d.H("4. Ước tính quần thể nguy cơ cao");
             d.Grid("Số lượng đối tượng nhóm nguy cơ cao", full ? $"Nguồn số ước tính nhập tay · {Year}." : Need("số ước tính nhập tay hoặc báo cáo năm"),
                 [34, 14, 39, 13], ["Đối tượng", "Ước tính", "Phương pháp / nguồn", "Năm"],
                 Tt05Estimates.Groups.Select(g => new[] {g.Name,N(estimates.Value(Year,Key,"estimate."+g.Id).Value),
@@ -123,13 +131,13 @@ public sealed partial class ProvinceWordTests
             d.H("6. Đánh giá chung về tình hình dịch tại địa phương");
             if (epi != null)
             {
-                string Top(Func<CaseRecord, string> key, JsObject<JsObject<int>> history)
+                string Top(Func<CaseRecord, string> key)
                 {
                     var g = people.Where(New).GroupBy(key).MaxBy(g => g.Count())!;
-                    var before = history[$"{Year - 1}"].Get(g.Key);
+                    var before = people.Count(r => r.DxDate?.Year == Year - 1 && r.DxDate <= Cut.AddYears(-1) && key(r) == g.Key);
                     return $"{g.Key} ({N(g.Count())} so với {N(before)})";
                 }
-                d.Comment(Trend() + $" So với cùng kỳ {Year - 1}, các nhóm có nhiều ca phát hiện nhất kỳ này theo giới, tuổi và đường lây là {Top(r => r.Sex, epi.NewBySex)}, {Top(r => r.Age, epi.NewByAge)} và {Top(r => r.Route, epi.NewByRoute)}.");
+                d.Comment(Trend() + $" So với cùng kỳ {Year - 1}, các nhóm có nhiều ca phát hiện nhất kỳ này theo giới, tuổi và đường lây là {Top(r => r.Sex)}, {Top(r => ReportAge(r, false))} và {Top(r => r.Route)}.");
             }
             else d.Note(Need("HIV INFO để đánh giá xu hướng"));
             d.Text("Nguy cơ cảnh báo dịch");

@@ -153,6 +153,19 @@ public sealed class Tt05Analytics(Tt05Series series, Tt05External? external = nu
     public Tt05Result Indicator(string id, Tt05Span span, IReadOnlyList<Tt05UnitKey> units, string? variant = null) =>
         Remember(id, variant, span, units, () => Evaluate(id, span, units, variant));
 
+    /// <summary>
+    /// Chỉ số trên các quý liên tiếp gần nhất, kể cả qua năm: cộng tử số, cộng mẫu số của mọi quý rồi mới chia. Đơn vị phải có đủ các quý.
+    /// Chỉ dùng cho chỉ số cộng dồn theo quý.
+    /// </summary>
+    public Tt05Result LastQuarters(string id, Tt05Period end, int count, IReadOnlyList<Tt05UnitKey> units, string? variant = null)
+    {
+        var v = Tt05IndicatorSet.Default[id].Variant(variant);
+        List<TermInfo> num = [.. v.Num.Select(Term)], den = [.. v.Den.Select(Term)];
+        return num.Concat(den).Any(t => t.Outside || t.Kind != Tt05Accumulation.Sum)
+            ? throw new ArgumentException($"{id} không cộng được qua các quý.", nameof(id))
+            : Run(num, den, Tt05Span.OfQuarter(end.Year, end.Quarter), units, capped: false, count);
+    }
+
     private Tt05Result Evaluate(string id, Tt05Span span, IReadOnlyList<Tt05UnitKey> units, string? variant)
     {
         var indicator = Tt05IndicatorSet.Default[id];
@@ -239,8 +252,9 @@ public sealed class Tt05Analytics(Tt05Series series, Tt05External? external = nu
             table = table.Select(t => (t.Unit, t.Cells.Select((c, i) => (c.Num is null || c.Den is null ? c.Num : CappedCell(num[0], den[0], t.Unit, quarters[i]), c.Den)).ToArray())).ToList();
         }
 
-        // Cửa sổ 4 quý: mẫu số chỉ cần ở quý cuối.
-        bool Full((double? Num, double? Den)[] cells, int i) => cells[i].Num is not null && (cells[i].Den is not null || (window > 0 && i < quarters.Count - 1));
+        // Cửa sổ 4 quý: mẫu số lấy ở quý cuối thì các quý trước không cần có. Mẫu số cộng dồn thì cần đủ.
+        var denLast = window > 0 && ratio && den[0].Kind == Tt05Accumulation.Latest;
+        bool Full((double? Num, double? Den)[] cells, int i) => cells[i].Num is not null && (cells[i].Den is not null || (denLast && i < quarters.Count - 1));
         var any = Enumerable.Range(0, quarters.Count).Where(i => table.Any(t => Full(t.Cells, i))).ToList();
         var last = window > 0 || endOnly ? quarters.Count - 1 : any.Count > 0 ? any[^1] : -1;
         var first = any.Count > 0 ? any[0] : -1;
