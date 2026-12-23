@@ -21,7 +21,7 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T11 | Báo cáo TT05 là báo cáo riêng. Số TT05 được điền thêm vào các chỗ đang trống của báo cáo NĐ30 | Câu 17 |
 | QĐ-T12 | HEAD gợi ý ghép cơ sở tên cũ và tên mới theo số liệu trùng khớp. Người dùng tuyến Tỉnh xác nhận. Kết quả lưu trong CSDL của máy | Câu 18 |
 | QĐ-T13 | Bỏ qua hai tệp hỏng trong gói gửi ngày 21/12 | Câu 4 |
-| QĐ-T14 | NT-02. Không tuyến nào được sửa số liệu trong HEAD. Sửa Excel rồi nạp lại | HL-02 |
+| QĐ-T14 | NT-02. Không tuyến nào được sửa số liệu trong HEAD. Sửa ở hệ thống báo cáo, xuất lại tệp rồi nạp vào HEAD (cập nhật G12a) | HL-02 |
 | QĐ-T15 | NT-05. Khi thiếu nhãn kỳ, lấy kỳ từ tên tệp và báo S-09. Nếu không nhận ra kỳ, hỏi người nạp | HL-11 |
 | QĐ-T16 | NT-07. Khi thiếu kỳ trước, báo "Thiếu kỳ báo cáo Quý x năm yyyy". | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T17 | B1 đếm người duy nhất từ đầu năm (NV-01). Cả năm lấy quý IV. Giữ B1-03, số không giảm giữa các quý trong năm. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
@@ -183,7 +183,7 @@ Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhi�
 | G05 | Ghi loại chỉ tiêu Phần III vào `Tt05Catalog`. Tính 6/9/12 tháng theo bảng mục 1a (QĐ-T17–T23, QĐ-T58). Giữ B1-03. Xử lý thiếu kỳ theo NT-07 | Thử số lũy tích, số cuối kỳ, số cộng, kỳ thiếu và năm chưa đủ quý. Đối chiếu tệp 6 tháng khi nhận được |
 | G05a | Đọc riêng báo cáo năm Phụ lục 5 (6 biểu, nhãn "Năm - yyyy"). Ở biểu "Số lượng đối tượng nguy cơ cao", tách số quản lý và số ước tính | Lấy đúng số ước tính theo tỉnh, năm và nhóm cho B1 và CS-03. Không dùng số quản lý thay thế |
 | G05b | Nạp tệp đối chiếu tên đơn vị cũ và mới cho S-05. Xác định khu vực theo kỳ khi đối chiếu giữa các tuyến | Thử cả trước và sau sáp nhập, không cộng trùng đơn vị |
-| G06 | **Đã nghiệm thu, còn chờ Hỏi lại số 03** (`1c889c6`, `d9f2ad6`). [Tra cứu 62 quy tắc và hướng dẫn góp ý](QUY_TAC_TT05_02.md). Kiểm theo ô, giới, nhóm tuổi, biểu và quý. B4-10 chỉ chạy ở tuyến TW khi đủ 34 tỉnh mới hoặc 63 tỉnh cũ. | Đối chiếu mã, kỳ, đơn vị và ô với bộ kiểm tra JS. Thử đúng ngưỡng, vượt ngưỡng, mẫu số nhỏ và quý I qua năm. Xuất phiên bản và các ngưỡng thực dùng. |
+| G06 | **Đã nghiệm thu, còn chờ Hỏi lại số 03** (`1c889c6`, `d9f2ad6`). [Giải thích 62 quy tắc và 8 phép đối chiếu](QUY_TAC_TT05_02.md). Kiểm theo ô, giới, nhóm tuổi, biểu và quý. B4-10 chỉ chạy ở tuyến TW khi đủ 34 tỉnh mới hoặc 63 tỉnh cũ. | Đối chiếu mã, kỳ, đơn vị và ô với bộ kiểm tra JS. Thử đúng ngưỡng, vượt ngưỡng, mẫu số nhỏ và quý I qua năm. Xuất phiên bản và các ngưỡng thực dùng. |
 | G06c | **Đã nghiệm thu phần mã**. Rà lại kiểm tra TT05 trước G07b–G07d. Tra liên tệp, ghép theo tỉnh và tên, xử lý địa giới, phát hiện S-10, thống kê phép bỏ qua, hiển thị số và ngưỡng | [Báo cáo và bảng quyết định](G06C_BAO_CAO.md). Chờ [Hỏi lại số 03](HOI_LAI_CHUYEN_TRACH_03.md) |
 | B7-04 | G06c, QĐ-T40. Bảng 6, mức R. Chênh lệch tuyệt đối giữa cột 7 và tổng cột 4–6 chia tổng cột 4–6 | Tổng từ 20 mẹ và tỷ lệ trên 10%. Thử cả hai chiều và hai biên |
 | B7-05 | Sau G06c, QĐ-T41. Kiểm tỷ lệ lây truyền mẹ con theo PCR | Đối chiếu mục tiêu dưới 2% |
@@ -234,6 +234,7 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 |---|---|---|
 | G10 | Mockup màn TT05 theo tuyến, 4 tab: Tổng quan, Theo chủ đề, So sánh địa bàn (Tỉnh: theo cơ sở; Viện: theo tỉnh, mở chi tiết đến cơ sở; TW: 34 tỉnh, 4 Viện), Kiểm tra số liệu | Chủ dự án duyệt |
 | G11 | Dựng tab Tổng quan, Theo chủ đề, So sánh địa bàn | Kiểm thử giao diện. Đổi bộ lọc dưới 300 ms |
+| G12a | **Đã triển khai, chờ nghiệm thu**. [Giải thích quy tắc, nhóm hiển thị và Excel góp ý](G12a.md). Mặc định hiện đủ 70 mã. Tắt mã theo hồ sơ, vẫn tính đầy đủ. | Thử giao diện và đối chiếu góp ý. Chưa chỉnh ngưỡng. |
 | G12 | Dựng tab Kiểm tra: lọc theo mức, biểu, đơn vị, kỳ; xem ô gốc; xuất Excel tô màu; màn ghép cơ sở. Thêm Cài đặt ngưỡng theo QĐ-T55 | Kiểm thử giao diện |
 
 ### Đợt 4: báo cáo và phát hành

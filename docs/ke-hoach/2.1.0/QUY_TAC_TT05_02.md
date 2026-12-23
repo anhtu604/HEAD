@@ -2,7 +2,7 @@
 
 Tìm mã trên trang **Kết quả kiểm tra**. Đọc điều kiện báo, rồi đối chiếu với ô của tệp gốc. Một dòng phát hiện có thể gộp nhiều ô cùng mã, biểu, đơn vị và kỳ.
 
-- **L — Lỗi logic.** Kiểm lại phép cộng, dữ liệu nguồn hoặc mẫu biểu. Nếu cần sửa, sửa Excel rồi nạp lại.
+- **L — Lỗi logic.** Kiểm lại phép cộng, dữ liệu nguồn hoặc mẫu biểu. Sửa ở hệ thống báo cáo, xuất lại tệp rồi nạp vào HEAD.
 - **R — Cần rà soát.** Kiểm nguyên nhân trước khi kết luận. Ví dụ, số người bắt đầu điều trị lao có thể gồm người được chẩn đoán quý trước.
 - **T — Thông tin.** Dùng để đối chiếu. Một thông báo không đồng nghĩa với nhập sai.
 
@@ -87,7 +87,7 @@ Tìm tên quy tắc, đơn vị, quý và số lệch. Đọc hai cột cuối t
 
 1. Dùng tệp giả ở cột cuối. Tệp có mã quy tắc nằm trong thư mục `loi/`. Địa chỉ minh họa thuộc bộ giả mặc định, có thể khác tệp của bạn. Với B4-10 chọn tuyến TW. C-01 cần đối chiếu hai tệp.
 2. Xem có báo đúng ô và đúng mức không. Khi thử ngưỡng, kiểm cả hai phía của ngưỡng. Bằng đúng ngưỡng tỷ lệ hoặc biến động thì không báo. Ví dụ giả, 18/20 đạt 90% nên B4-08 không báo, 17/20 thì báo.
-3. Ghi góp ý theo mẫu dưới đây hoặc trong cột **Góp ý** ở cuối trang kết quả. Chỉ dùng ví dụ giả. Không gửi tên người, mã bệnh nhân, tên đơn vị hay tệp thật.
+3. Chọn **Kết luận** và điền **Giải thích của đơn vị** trên từng dòng. Có thể góp ý theo mã ở cuối trang hoặc theo mẫu dưới đây. Chỉ dùng ví dụ giả. Không gửi tên người, mã bệnh nhân, tên đơn vị hay tệp thật.
 
 | Mã | Biểu, kỳ, ô | Kết quả HEAD | Mong đợi và lý do | Đề xuất sửa |
 |---|---|---|---|---|
