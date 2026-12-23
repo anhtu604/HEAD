@@ -236,6 +236,53 @@ public sealed partial class Tt05BridgeTests
         Assert.Equal(90d, (double)Card("2026-09-30")["estimate"]!);
     }
 
+    /// <summary>Hai tỉnh cùng năm, cùng dòng, cùng nhóm. Mỗi kho dùng chung cho mọi tỉnh trên máy.</summary>
+    [Theory]
+    [InlineData("targets", "2026/1=111,2026/2=222", "2026/1=333,2026/2=444", "2026/1=555")]
+    [InlineData("groups", "2026/MSM=222,2026/TG=111", "2026/MSM=444,2026/TG=333", "2026/TG=555")]
+    [InlineData("plhiv", "2026/=111", "2026/=333", "")]
+    public void SavingOneProvinceKeepsTheNumbersOfOtherProvinces(string store, string mine, string theirs, string edited)
+    {
+        JsonObject All(string a, string b) => Items(Item("target", 2026, "1", a), Item("target", 2026, "2", b), Item("group", 2026, "TG", a, "Khảo sát giả"), Item("group", 2026, "MSM", b, "Khảo sát giả"), Item("plhiv", 2026, "", a, "Khảo sát giả"));
+        string Goals() => string.Join(",", Run("tt05.goals")[store]!.AsArray().Select(t => $"{t!["year"]}/{t["key"]}={t["value"]}").Order(StringComparer.Ordinal));
+        UseTier("TINH", "Hà Tĩnh");
+        Run("tt05.saveGoals", All("111", "222"));
+        Assert.Equal(mine, Goals());
+
+        UseTier("TINH", "Cần Thơ");
+        Run("tt05.saveGoals", All("333", "444"));
+        Assert.Equal(theirs, Goals());
+        UseTier("TINH", "Hà Tĩnh");
+        Assert.Equal(mine, Goals());
+
+        // Sửa và xóa số của tỉnh này cũng không động đến tỉnh kia.
+        Run("tt05.saveGoals", Items(Item("target", 2026, "1", "555"), Item("target", 2026, "2", ""), Item("group", 2026, "TG", "555", "Khảo sát giả"), Item("group", 2026, "MSM", ""), Item("plhiv", 2026, "", "")));
+        Assert.Equal(edited, Goals());
+        UseTier("TINH", "Cần Thơ");
+        Assert.Equal(theirs, Goals());
+
+        // Bảng nhập ở màn Thông tư 05 ghi vào cùng kho bốn nhóm.
+        Run("tt05.setEstimates", new JsonObject { ["province"] = "Cần Thơ", ["year"] = 2026, ["rows"] = new JsonArray(new JsonObject { ["group"] = "TG", ["value"] = "666", ["source"] = "" }) });
+        UseTier("TINH", "Hà Tĩnh");
+        Assert.Equal(edited, Goals());
+    }
+
+    [Fact]
+    public void EstimateTableNeverUsesAYearAfterTheReport()
+    {
+        UseTier("TINH", "Hà Tĩnh");
+        ImportHiv("2026-09-30", ("Hà Tĩnh", 60));
+        Run("tt05.saveGoals", Items(Item("group", 2024, "TG", "4024", "Nguồn 2024"), Item("group", 2025, "TG", "4025", "Nguồn 2025"), Item("group", 2027, "TG", "4027", "Nguồn 2027"),
+            Item("group", 2027, "MSM", "5027", "Nguồn 2027"), Item("plhiv", 2025, "", "6025", "Nguồn 2025"), Item("plhiv", 2027, "", "6027", "Nguồn 2027")));
+        string Text(int year) => Word(new JsonObject { ["year"] = year, ["months"] = 9 });
+        var text = Text(2026);
+        // Năm báo cáo chưa có số: lấy năm gần nhất trước đó. Nhóm chỉ có số của năm sau thì để trống.
+        Assert.Contains("Người chuyển đổi giới tính\n4.025\nNguồn 2025\n2025\n", text, StringComparison.Ordinal);
+        Assert.Contains("6.025", text, StringComparison.Ordinal);
+        foreach (var later in new[] { "4.027", "5.027", "6.027", "Nguồn 2027" }) Assert.DoesNotContain(later, text, StringComparison.Ordinal);
+        Assert.Contains("Người chuyển đổi giới tính\n4.024\nNguồn 2024\n2024\n", Text(2024), StringComparison.Ordinal);
+    }
+
     private string Template()
     {
         var file = tt05.BeginExportScoped("tt05.goalsTemplate", null, work.CurrentTier()).Build();

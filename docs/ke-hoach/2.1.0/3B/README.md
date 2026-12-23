@@ -65,7 +65,7 @@ Chưa thử bằng Microsoft Office.
 
 ## Các phép làm sai cố ý
 
-Sửa sai mã trên bản sao, chạy lại phép thử. Cả 11 phép đều bị bắt.
+Sửa sai mã trên bản sao, chạy lại phép thử. Cả 15 lỗi đều bị bắt.
 
 | Làm sai | Phép thử bắt được |
 |---|---|
@@ -80,6 +80,12 @@ Sửa sai mã trên bản sao, chạy lại phép thử. Cả 11 phép đều b�
 | NĐ30: TT05 thay kết quả ghép nối HMED | `Nd30_prefers_the_linked_result_over_tt05` |
 | NĐ30: điền TT05 khi đang lọc | `Nd30IsByteIdenticalUntilQuarterlyFilesAreLoaded` |
 | NĐ30: 95 thứ ba chia cho số đang điều trị | `Nd30ShowsTheSameGoalsAsTheScreenAndDividesByPeopleTested` |
+| Lưu chỉ tiêu tỉnh này làm mất chỉ tiêu tỉnh khác | `SavingOneProvinceKeepsTheNumbersOfOtherProvinces` (targets) |
+| Lưu số ước tính bốn nhóm của tỉnh này làm mất số của tỉnh khác | `SavingOneProvinceKeepsTheNumbersOfOtherProvinces` (groups) |
+| Bảng ước tính lấy số của năm sau năm báo cáo | `EstimateTableNeverUsesAYearAfterTheReport` |
+| NĐ30: vẫn tính 95 thứ nhất khi còn tỉnh thiếu số | `Nd30LeavesTheFirstGoalBlankWhenAProvinceIsMissing` |
+
+Bốn lỗi cuối do điều phối tìm ra khi nghiệm thu `ceab904`: mã đúng nhưng chưa có phép thử bắt được. Đã bổ sung phép thử, không đổi mã tính. Thử mỗi lỗi theo một đến ba cách sai khác nhau, tổng cộng 8 cách, cách nào cũng đỏ.
 
 Phép "mượn chỉ tiêu năm trước" lần đầu không bị bắt. Đã thêm phép thử `ProgressNeedsTheTargetOfTheSameYear` rồi chạy lại.
 

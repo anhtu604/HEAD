@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json.Nodes;
 using Head.App;
 using Head.Data;
+using Head.Engine.Tiers;
 
 namespace Head.App.Tests;
 
@@ -64,5 +65,37 @@ public sealed partial class Tt05BridgeTests
         Assert.Equal($"95 thứ ba · Ức chế TLVR &lt; 1.000 bản sao/ml|{N(goals[2]["num"])}|{P(goals[2])}|Mẫu số là {N(goals[2]["den"])} xét nghiệm tải lượng có kết quả, 9 tháng/2026", Row(text, "95 thứ ba · Ức chế"));
         Assert.Contains($"95 thứ nhất · Biết tình trạng nhiễm HIV\n{N(goals[1]["den"])}", text, StringComparison.Ordinal);
         Assert.Contains("Số người nhiễm ước tính: năm 2026, nguồn Khảo sát giả.", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>Số ước tính là của cả vùng, nên chỉ chia khi mọi tỉnh trong vùng đều có số.</summary>
+    [Fact]
+    public void Nd30LeavesTheFirstGoalBlankWhenAProvinceIsMissing()
+    {
+        UseTier("VIEN", "NIHE");
+        var provinces = TierScope.SelectedInstitute(work.CurrentTier()!)!.Provinces.Select(x => TierScope.ProvinceShortName(x.Name)).ToArray();
+        Import(true, Copy("indicators/toan-quoc-1.xlsx"));
+        void Estimate()
+        {
+            var analysis = new AnalysisBridge(session, new FixedClock(Now));
+            var card = analysis.Begin("analysis.run", new JsonObject { ["cutoff"] = "2026-09-30" }, work.CurrentTier())()!["epi"]!["cascade"]!;
+            analysis.Begin("analysis.estimateSet", new JsonObject { ["key"] = (string)card["key"]!, ["value"] = 5000 }, work.CurrentTier())();
+        }
+
+        ImportHiv("2026-09-30", [.. provinces.Select(n => (n, 20))]);
+        Estimate();
+        string Text(string cutoff) => WordText(Nd30(true, "docx", new JsonObject { ["cutoff"] = cutoff }));
+        static string Gap(string text) => text.Split('\n').Single(l => l.StartsWith("Số điều trị lấy từ TT05", StringComparison.Ordinal));
+
+        // Quý II/2026 đủ 18 tỉnh: 342/5.000.
+        var full = Text("2026-06-30");
+        Assert.Equal("95 thứ nhất · Biết tình trạng nhiễm HIV|342|6,8%|Mẫu số ước tính: 5.000 người", Row(full, "95 thứ nhất · Biết"));
+        Assert.Contains("95 thứ hai 18/18", Gap(full), StringComparison.Ordinal);
+
+        // Quý III/2026 một tỉnh không có số ở Bảng 4: bỏ hẳn dòng, vẫn giữ 95 thứ hai và nói rõ thiếu tỉnh.
+        var part = Text("2026-09-30");
+        Assert.Contains("95 thứ hai 17/18", Gap(part), StringComparison.Ordinal);
+        Assert.Contains("95 thứ hai · Đang điều trị ARV", part, StringComparison.Ordinal);
+        Assert.DoesNotContain("95 thứ nhất · Biết", part, StringComparison.Ordinal);
+        Assert.DoesNotContain("Mẫu số ước tính", part, StringComparison.Ordinal);
     }
 }
