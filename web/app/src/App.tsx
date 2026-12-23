@@ -1,3 +1,4 @@
+import type { ImportOutcome } from "./work/useWork";
 import { draftComplete, draftFrom } from "./work/work";
 // Gốc giao diện HEAD 2.0: nối với C#, rồi chọn màn theo trạng thái phiên (thiết kế mục 4.2, 11, 12).
 //   chưa có tài khoản → Khởi tạo; đã khóa → Mở khóa; mở bằng mã khôi phục → Đặt mật khẩu mới;
@@ -94,6 +95,7 @@ type WorkspaceProps = {
 export function Workspace(props: WorkspaceProps) {
   const { bridge, status } = props;
   const ws = useWorkspace(bridge);
+  const [initialReports, setInitialReports] = useState<ImportOutcome[]>([]);
   const [view, setView] = useState<"picker" | "shell" | null>(null);
   const ready = !!ws.tier && draftComplete(draftFrom(ws.tier));
   useEffect(() => {
@@ -124,7 +126,8 @@ export function Workspace(props: WorkspaceProps) {
         tier={ws.tier}
         data={ws.data}
         onDataChanged={ws.refreshData}
-        onEnter={(t) => {
+        onEnter={(t, reports) => {
+          setInitialReports(reports);
           ws.setTier(t);
           setView("shell");
         }}
@@ -140,7 +143,8 @@ export function Workspace(props: WorkspaceProps) {
       tier={ws.tier}
       data={ws.data}
       onDataChanged={() => void ws.refresh()}
-      onChangeTier={() => setView("picker")}
+      initialReports={initialReports}
+      onChangeTier={() => { setInitialReports([]); setView("picker"); }}
     />
   );
 }
