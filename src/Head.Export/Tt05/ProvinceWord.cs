@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml.Linq;
 using Head.Domain.Js;
+using Head.Engine.Tt05;
 using Head.Export.Nd30;
 using static Head.Export.Nd30.Nd30Word;
 
@@ -13,10 +14,11 @@ public sealed class ProvinceWord
     private readonly List<WordChart> charts = [];
     private int tables;
 
-    public void Header(string province, string period) =>
+    /// <param name="place">"tỉnh" hoặc "thành phố".</param>
+    public void Header(string place, string province, string period) =>
         parts.AddRange(HeaderParts(["SỞ Y TẾ " + province.ToUpperInvariant()], ["TRUNG TÂM KIỂM SOÁT", "BỆNH TẬT"],
             "Số:       /BC-KSBT", $"{province}, ngày     tháng     năm     ",
-            $"Công tác phòng, chống HIV/AIDS tỉnh {province} · {period}", 22, 22));
+            $"Công tác phòng, chống HIV/AIDS {place} {province} · {period}", 22, 22));
 
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
@@ -24,8 +26,8 @@ public sealed class ProvinceWord
     public static decimal Round(double x, int digits) =>
         Math.Round(decimal.Parse(JsNumber.ToString(x), NumberStyles.Float, CultureInfo.InvariantCulture), digits, MidpointRounding.AwayFromZero);
 
-    /// <summary>"6,3%" từ tỷ lệ 0,0625; trống khi chưa có số.</summary>
-    public static string Percent(double? ratio) => ratio is { } r && double.IsFinite(r) ? Round(100 * r, 1).ToString("N1", Vi) + "%" : "";
+    /// <summary>"28,8%" từ 23 và 80 (QĐ-T68); trống khi chưa có số hoặc mẫu số bằng 0.</summary>
+    public static string Percent(double? num, double? den) => Tt05Round.Percent(num, den)?.ToString("N1", Vi) is { } text ? text + "%" : "";
 
     /// <summary>Số tiền (đồng) theo triệu đồng, tối đa một chữ số thập phân. Số nhỏ hơn 0,1 triệu giữ nguyên đồng và ghi đơn vị.</summary>
     public static string Millions(double? dong) => dong switch
@@ -105,15 +107,16 @@ public sealed class ProvinceWord
         Note(source);
     }
 
-    public void Chart(string title, string source, string kind, string[] categories, ChartSeries[] series,
+    /// <summary>Không vẽ và trả về false khi không có số nào.</summary>
+    public bool Chart(string title, string source, string kind, string[] categories, ChartSeries[] series,
         bool percent = false, double cm = 6.4, int rates = 1)
     {
         if (series.Any(s => s.Data.Count != categories.Length))
             throw new ArgumentException("Số điểm không khớp số nhóm.", nameof(series));
         var available = series.Where(s => s.Data.Any(double.IsFinite)).ToArray();
-        if (available.Length == 0) return;
+        if (available.Length == 0) return false;
         var keep = Enumerable.Range(0, categories.Length).Where(i => available.Any(s => double.IsFinite(s.Data[i]))).ToArray();
-        if (keep.Length == 0) return;
+        if (keep.Length == 0) return false;
         if (kind == "column-line")
         {
             var bars = available.Count(s => Array.IndexOf(series, s) < series.Length - rates);
@@ -130,6 +133,7 @@ public sealed class ProvinceWord
         parts.Add(ChartParagraph(id, charts.Count, title, width, cm * 360000)
             .Replace("<w:pPr>", "<w:pPr><w:keepNext/>", StringComparison.Ordinal));
         Note(source);
+        return true;
     }
 
     public byte[] Build(string title, double utcMs)

@@ -7,69 +7,80 @@ public sealed partial class ProvinceReport
     private void Goals()
     {
         d.H("7. Mạng lưới cơ sở dịch vụ");
-        string Site(string name) => N(Annual("site." + name));
-        d.Grid("Cơ sở cung cấp dịch vụ phòng, chống HIV/AIDS", full ? AnnualSource + " Bảng 4. OPC là cột ARV. Cơ sở cấp phát thuốc Methadone được ghi riêng." : Need("báo cáo năm TT05, Bảng 4"),
+        double?[] sites = [.. new[] { "opc", "vct", "mmt", "dispense", "prep" }.Select(s => f.Annual("site." + s))];
+        d.Grid("Cơ sở cung cấp dịch vụ phòng, chống HIV/AIDS", Filed("Bảng 4", sites) + (sites.All(s => s is null) ? "" : " OPC là cột ARV. Cơ sở cấp phát thuốc Methadone được ghi riêng."),
             [25, 14, 13, 16, 18, 14], ["Địa bàn", "ARV (OPC)", "VCT", "Điều trị MMT", "Cấp phát MMT", "PrEP"],
-            [.. Areas.Select(a => new[] { a, "", "", "", "", "" }), ["Tổng cộng", Site("opc"), Site("vct"), Site("mmt"), Site("dispense"), Site("prep")]]);
+            [.. input.Regions.Select(a => new[] { a, "", "", "", "", "" }), ["Tổng cộng", .. sites.Select(N)]]);
         d.Note(Need("thống kê mạng lưới theo từng địa bàn"));
-        d.H("8. Kết quả thực hiện chỉ tiêu được giao trong năm");
-        var last = Last(1)[0];
-        double? insurance = Annual("bhyt100.all") + Annual("bhyt95.all") + Annual("bhyt80.all");
-        (string Name, double? Number)[] results = [
-            ("NCMT nhận bơm kim tiêm",M("1.3",last)),("PNBD nhận bao cao su",M("1.7",last)),
-            ("MSM nhận bao cao su",M("1.10",last)),("Đang điều trị Methadone",M("3.3",last)),
-            ("Dùng PrEP ít nhất một lần",M("8.9",Now)),("Phát hiện mới HIV",NewCount),
-            ("Lượt xét nghiệm HIV",M("2.171",Now)),("Đang điều trị ARV",M("4.65",last)),
-            ("Có kết quả tải lượng định kỳ",M("4.86",Now)),("Tải lượng dưới ngưỡng",M("4.93",Now)),
-            ("Người điều trị ARV có thẻ BHYT",insurance)];
-        string[] Row((string Name, double? Number) r, int i)
-        {
-            var target = targets.GetValueOrDefault(Year)?[i];
-            var year = i == 10 ? AnnualYear : Year;
-            var progress = year == Year && target > 0 ? r.Number / target : null;
-            return [N(i + 1), r.Name, N(target), N(r.Number) + (year != Year && r.Number.HasValue ? $" ({year})" : ""), Pct(progress)];
-        }
-        d.Grid($"Chỉ tiêu năm {Year} và kết quả {Period}", full ? Both + $" {input.TargetSource} BHYT theo Bảng 6 năm {AnnualYear}, khác năm nên để trống tiến độ." :
-            Tt + " " + Need("chỉ tiêu năm, HIV INFO cho dòng 6 và báo cáo năm cho dòng 11"),
-            [8, 40, 15, 21, 16], ["STT", "Nội dung", "Chỉ tiêu", "Kết quả", "Tiến độ"], results.Select(Row));
-        d.Note("Dòng 9 và 10 chỉ tính xét nghiệm hằng năm. Mục tiêu 95 thứ ba tính cả xét nghiệm sau 6 tháng và hằng năm.");
-        if (insurance > M("4.65", new(AnnualYear, 4, 4)))
-            d.Note($"Cần xem lại số có thẻ BHYT năm {AnnualYear} vì cao hơn số đang điều trị ARV cuối năm đó.");
-        d.Page("III. Mục tiêu 95 – 95 – 95");
-        var suppression = I("CS-06", Now);
-        var tested = I("CS-07", Now);
-        double?[] num = [epi?.Alive, full ? M("4.65", Now) : null, suppression.Num];
-        double?[] den = [plhiv, epi?.Alive, suppression.Den];
-        string[] Values(string title, Func<double, double, string> format) =>
-            [title, .. Enumerable.Range(0, 3).Select(i => num[i] is double a && den[i] is > 0 ? format(a, den[i]!.Value) : "")];
-        static double Goal(double n) => (double)Math.Ceiling(0.95m * (decimal)n);
-        d.Grid("Kết quả thực hiện mục tiêu 95–95–95", full ? Both + " " + input.PlhivNote :
-            Tt + " " + Need("HIV INFO cho hai cột đầu và số người nhiễm ước tính cho cột đầu"),
-            [34, 22, 22, 22], ["Chỉ số", "Biết tình trạng HIV", "Điều trị ARV", "Tải lượng dưới 1.000 bản sao/ml"],
-            [Values("Tử số / mẫu số",(a,b)=>N(a)+" / "+N(b)),Values("Kết quả",(a,b)=>Pct(a/b)),
-            Values("So với mục tiêu (điểm %)",(a,b)=>ProvinceWord.Round(100*a/b-95,1).ToString("+0.0;-0.0;0.0",Vi)),
-            Values("Số tuyệt đối cần đạt",(_,b)=>N(Goal(b)))]);
-        d.Note("Mẫu số lần lượt là số người nhiễm ước tính, số còn sống và số có kết quả xét nghiệm tải lượng. Số cần đạt bằng 95% mẫu số, làm tròn lên.");
-        var gaps = Values("", (a, b) => N(Math.Max(0, Goal(b) - a)));
-        d.Comment((full ? $"Số người còn thiếu ở ba mục tiêu lần lượt là {gaps[1]}, {gaps[2]} và {gaps[3]}." :
-            $"Mục tiêu thứ ba còn thiếu {gaps[3]} người.") +
-            $" Độ phủ xét nghiệm tải lượng trong 4 quý gần nhất là {Rate(tested)} ({N(tested.Num)}/{N(tested.Den)})." + (tested.Num > tested.Den ? " Hai số này cần xem lại." : ""));
-        d.H("IV. Ngân sách, kinh phí hoạt động chương trình PC HIV/AIDS tại tỉnh");
-        string Fund(string source)
-        {
-            var amount = new[] { "prevent", "treat", "test", "me", "train" }.Aggregate((double?)0, (total, item) => total + Annual($"fund.{source}.{item}"));
-            return ProvinceWord.Millions(amount);
-        }
-        d.Grid("Kinh phí hoạt động (triệu đồng)", full ? AnnualSource + " Bảng 5, quy đổi từ đồng sang triệu đồng." : Need("báo cáo năm TT05, Bảng 5"),
-            [42, 30, 28], ["Nguồn kinh phí", $"Số tiền {AnnualYear}", "Tỷ lệ so với đề án"],
-            [["Ngân sách địa phương", Fund("local"), ""], ["Viện trợ", Fund("aid"), ""], ["Dự án …", "", ""], ["Dự án …", "", ""]]);
-        d.Note(Need("dự toán đề án, tên và kinh phí từng dự án"));
-        static string Amount(string value) => value.EndsWith("đồng", StringComparison.Ordinal) ? value : value + " triệu đồng";
-        if (full) d.Comment($"Năm {AnnualYear}, ngân sách địa phương là {Amount(Fund("local"))} và viện trợ là {Amount(Fund("aid"))}.");
-        d.Page("V. Các tồn tại hiện nay của tỉnh và kiến nghị");
+        Targets();
+        Cascade();
+        Funds();
+        d.Page($"V. Các tồn tại hiện nay của {Place} và kiến nghị");
         d.H("1. Khó khăn tồn tại");
         d.Space(10);
         d.H("2. Kiến nghị của địa phương");
         d.Space(10);
+    }
+
+    private void Targets()
+    {
+        d.H("8. Kết quả thực hiện chỉ tiêu được giao trong năm");
+        var goals = f.Goals();
+        string[] Row(Tt05GoalRow g) => [N(g.Number), g.Name, N(g.Target),
+            N(g.Value) + (g.Value is null ? "" : g.ValueYear != Year ? $" ({g.ValueYear})" : g.Missing.Count > 0 ? "*" : ""),
+            g.HasProgress ? ProvinceWord.Percent(g.Value, g.Target) : ""];
+        var (cases, insured) = (goals[Tt05Goals.NewCases], goals[Tt05Goals.Insurance]);
+        List<string> source = [];
+        if (quarterly) source.Add(Tt);
+        if (hiv) source.Add($"HIV INFO chốt {Cut:dd/MM/yyyy}.");
+        if (f.HasTargets) source.Add($"Chỉ tiêu năm {Year} do đơn vị nhập.");
+        if (insured.Value is not null) source.Add($"BHYT theo Bảng 6 báo cáo năm {f.AnnualYear}{(f.AnnualYear == Year ? "" : ", khác năm nên để trống tiến độ")}.");
+        string?[] need = [quarterly ? null : NeedQuarterly, f.HasTargets ? null : $"chỉ tiêu năm {Year}", cases.Value is null ? "HIV INFO cho dòng 6" : null, insured.Value is null ? "báo cáo năm cho dòng 11" : null];
+        if (need.Any(n => n is not null)) source.Add(Need(need));
+        d.Grid($"Chỉ tiêu năm {Year} và kết quả {Period}", string.Join(" ", source), [8, 40, 15, 21, 16], ["STT", "Nội dung", "Chỉ tiêu", "Kết quả", "Tiến độ"], goals.Select(Row));
+        if (goals.Where(g => g.Missing.Count > 0).ToList() is { Count: > 0 } partial)
+            d.Note($"* Dòng {string.Join(", ", partial.Select(g => g.Number))} thiếu {Names(partial.SelectMany(g => g.Missing))}, số chỉ gồm các quý đã có nên để trống tiến độ.");
+        d.Note("Dòng 9 và 10 chỉ tính xét nghiệm hằng năm. Mục tiêu 95 thứ ba tính cả xét nghiệm sau 6 tháng và hằng năm.");
+        if (f.InsuredTooHigh) d.Note($"Cần xem lại số có thẻ BHYT năm {f.AnnualYear} vì cao hơn số đang điều trị ARV cuối năm đó.");
+    }
+
+    private void Cascade()
+    {
+        d.Page("III. Mục tiêu 95 – 95 – 95");
+        var three = f.Cascade();
+        string[] Values(string title, Func<Tt05Goal95, string> format) => [title, .. three.Select(g => g.Has ? format(g) : "")];
+        List<string> source = [];
+        if (three[1].Num is not null || three[2].Has) source.Add(Tt);
+        if (hiv) source.Add($"HIV INFO chốt {Cut:dd/MM/yyyy}.");
+        if (f.Plhiv is { } p) source.Add($"Số người nhiễm ước tính {(p.Year is null ? "chưa ghi năm" : "năm " + p.YearText)}: {p.SourceText.TrimEnd('.')}.");
+        string?[] need = [hiv ? null : "HIV INFO cho hai cột đầu", f.Plhiv is null ? NeedPlhiv + " cho cột đầu" : null, three[1].Num is null || !three[2].Has ? NeedQuarterly + " cho hai cột sau" : null];
+        if (need.Any(n => n is not null)) source.Add(Need(need));
+        d.Grid("Kết quả thực hiện mục tiêu 95–95–95", string.Join(" ", source), [34, 22, 22, 22], ["Chỉ số", "Biết tình trạng HIV", "Điều trị ARV", "Tải lượng dưới 1.000 bản sao/ml"],
+            [Values("Tử số / mẫu số", g => N(g.Num) + " / " + N(g.Den)), Values("Kết quả", g => ProvinceWord.Percent(g.Num, g.Den)),
+            Values("So với mục tiêu (điểm %)", g => g.Points!.Value.ToString("+0.0;-0.0;0.0", Vi)), Values("Số tuyệt đối cần đạt", g => N(g.Need))]);
+        if (f.Plhiv is { Year: { } y } && y < Year) d.Note($"Chưa có số người nhiễm ước tính năm {Year}, cột đầu dùng số năm {y}.");
+        d.Note("Mẫu số lần lượt là số người nhiễm ước tính, số còn sống và số có kết quả xét nghiệm tải lượng. Số cần đạt bằng 95% mẫu số, làm tròn lên.");
+
+        string[] names = ["thứ nhất", "thứ hai", "thứ ba"];
+        var tested = I("CS-07", Quarter);
+        List<string> say = [];
+        if (three.All(g => g.Has)) say.Add($"Số người còn thiếu ở ba mục tiêu lần lượt là {N(three[0].Lacking)}, {N(three[1].Lacking)} và {N(three[2].Lacking)}.");
+        else say.AddRange(three.Zip(names).Where(g => g.First.Has).Select(g => $"Mục tiêu {g.Second} còn thiếu {N(g.First.Lacking)} người."));
+        if (tested.Value is not null) say.Add($"Độ phủ xét nghiệm tải lượng trong 4 quý gần nhất là {Rate(tested)} ({N(tested.Num)}/{N(tested.Den)})." + (tested.Num > tested.Den ? " Hai số này cần xem lại." : ""));
+        else if (quarterly) d.Note($"Chưa tính được độ phủ xét nghiệm tải lượng vì cần đủ 4 quý liên tiếp{(Names(tested.MissingQuarters) is { Length: > 0 } m ? ", đang thiếu " + m : "")}.");
+        if (say.Count > 0) d.Comment(string.Join(" ", say));
+        else d.Space();
+    }
+
+    private void Funds()
+    {
+        d.H($"IV. Ngân sách, kinh phí hoạt động chương trình PC HIV/AIDS tại {Place}");
+        var (local, aid) = (f.Fund("local"), f.Fund("aid"));
+        d.Grid("Kinh phí hoạt động (triệu đồng)", Filed("Bảng 5", local, aid) + (local is null && aid is null ? "" : " Quy đổi từ đồng sang triệu đồng."),
+            [42, 30, 28], ["Nguồn kinh phí", $"Số tiền {f.AnnualYear}", "Tỷ lệ so với đề án"],
+            [["Ngân sách địa phương", ProvinceWord.Millions(local), ""], ["Viện trợ", ProvinceWord.Millions(aid), ""], ["Dự án …", "", ""], ["Dự án …", "", ""]]);
+        d.Note(Need("dự toán đề án, tên và kinh phí từng dự án"));
+        static string Amount(double? dong) => ProvinceWord.Millions(dong) is var v && v.EndsWith("đồng", StringComparison.Ordinal) ? v : v + " triệu đồng";
+        Say($"Năm {f.AnnualYear}, ngân sách địa phương là {Amount(local)} và viện trợ là {Amount(aid)}.", local, aid);
     }
 }

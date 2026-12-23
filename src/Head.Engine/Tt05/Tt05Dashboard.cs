@@ -52,7 +52,12 @@ public sealed record Tt05Figures
 }
 
 /// <summary>Chênh lệch đã viết thành chữ; không so được thì kèm lý do.</summary>
-public sealed record Tt05Delta(double? Change, string Text, string? Reason);
+public sealed record Tt05Delta(double? Change, string Text, string? Reason)
+{
+    /// <summary>Chênh lệch đã làm tròn như chữ đang hiện, để ghi vào tệp Excel.</summary>
+    [JsonIgnore]
+    public decimal? Shown { get; init; }
+}
 
 public sealed record Tt05Card(string Id, string Label, Tt05Unit Unit, string Basis, Tt05Figures Figure, Tt05Delta? Previous, Tt05Delta LastYear, Tt05Flag? Flag);
 
@@ -151,7 +156,8 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
     private static Tt05Delta Delta(Tt05Metric metric, Tt05Result now, Tt05Result before)
     {
         var change = Tt05Analytics.Compare(now, before);
-        return change.Change is { } c ? new(c, Tt05Text.Change(c, metric.Unit), null) : new(null, "Chưa so được", change.Reason);
+        return change.Change is { } c && Tt05Round.Change(now, before, metric.Unit) is { } shown
+            ? new(c, Tt05Text.Change(shown, metric.Unit), null) { Shown = shown } : new(null, "Chưa so được", change.Reason);
     }
 
     /// <summary>Tìm phát hiện ở các quý đã dùng; chưa có số thì ở mọi quý của kỳ.</summary>
@@ -185,7 +191,7 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
         private Tt05Flag? Flag(string id, Tt05Span? at = null) => board.Flag(Tt05Metric.Get(id), area.Units, Of(id, at), at ?? span);
 
         /// <summary>Số viết trong câu nhận xét; thiếu thì "chưa có số".</summary>
-        private string Say(string id, string unit = "") => Of(id).Value is { } v ? Tt05Text.Of(v, Tt05Metric.Get(id).Unit) + (unit.Length > 0 ? " " + unit : "") : "chưa có số";
+        private string Say(string id, string unit = "") => Of(id) is { Value: not null } r ? Tt05Text.Of(r, Tt05Metric.Get(id).Unit) + (unit.Length > 0 ? " " + unit : "") : "chưa có số";
 
         public Tt05View Build()
         {
@@ -397,7 +403,7 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
             [Quarters("mmt.table", "3.3", "3.9", "CS-11a", "3.12", "CS-11b", "3.24", "CS-11c")], [],
             $"Cuối {Tt05Text.Period(span.End)} có {Say("3.3", "bệnh nhân đang điều trị Methadone")}; {Say("3.9", "người điều trị trên 12 tháng")}{Rate("CS-11a")}. Trong kỳ có {Say("3.24", "người bỏ điều trị")}.");
 
-        private string Rate(string id) => Of(id).Value is { } v ? $" ({Tt05Text.Of(v, Tt05Metric.Get(id).Unit)})" : "";
+        private string Rate(string id) => Of(id) is { Value: not null } r ? $" ({Tt05Text.Of(r, Tt05Metric.Get(id).Unit)})" : "";
 
         private Tt05Line Sides(string id, bool den, string label, string color) => new(label, color, quarters.Select(q => Figure(id, q)).Select(f => new Tt05Figures
         {

@@ -48,6 +48,9 @@ public sealed partial class Tt05Estimates
         this.typed = typed.ToDictionary(t => (t.Province, t.Year, t.Group));
     }
 
+    /// <summary>Các năm có báo cáo năm hoặc có số nhập tay.</summary>
+    public IReadOnlyList<int> Years => [.. annual.Years.Concat(typed.Keys.Select(k => k.Year)).Distinct().Order()];
+
     public Tt05TypedEstimate? Typed(int year, string province, string group) =>
         Tt05Units.CurrentProvince(province) is { } p ? typed.GetValueOrDefault((p.Code, year, group)) : null;
 

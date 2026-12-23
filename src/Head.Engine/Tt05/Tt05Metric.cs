@@ -103,10 +103,11 @@ public static class Tt05Text
     public static string Number(double value, int digits = 0) =>
         value.ToString("N" + digits, CultureInfo.InvariantCulture).Replace(',', '_').Replace('.', ',').Replace('_', '.');
 
-    public static string Of(double? value, Tt05Unit unit) => value is not { } v ? Tt05Analytics.NoValue : unit switch
+    /// <summary>Số đã tính viết như màn hình: tỷ lệ làm tròn từ tử số và mẫu số (QĐ-T68).</summary>
+    public static string Of(Tt05Result r, Tt05Unit unit) => r.Value is not { } v ? Tt05Analytics.NoValue : unit switch
     {
-        Tt05Unit.Percent => Number(100 * v, 1) + "%",
-        Tt05Unit.Ratio => Number(v, 1),
+        Tt05Unit.Percent => Number((double)Tt05Round.Percent(r.Num, r.Den)!.Value, 1) + "%",
+        Tt05Unit.Ratio => Number((double)Tt05Round.Ratio(r.Num, r.Den)!.Value, 1),
         _ => Number(v),
     };
 
@@ -117,15 +118,11 @@ public static class Tt05Text
     /// <summary>"Quý 3/2026", "9 tháng năm 2026", "Cả năm 2026".</summary>
     public static string Period(Tt05Span span) => span.Single ? Period(span.End) : span.Label;
 
-    public static string Change(double change, Tt05Unit unit)
+    /// <param name="change">Chênh lệch đã làm tròn (<see cref="Tt05Round.Change"/>).</param>
+    public static string Change(decimal change, Tt05Unit unit)
     {
-        var size = Math.Abs(change);
-        var text = unit switch
-        {
-            Tt05Unit.Percent => Number(100 * size, 1) + " điểm %",
-            Tt05Unit.Ratio => Number(size, 1),
-            _ => Number(size),
-        };
-        return size < (unit switch { Tt05Unit.Percent => 0.0005, Tt05Unit.Ratio => 0.05, _ => 0.5 }) ? "Không đổi" : (change > 0 ? "Tăng " : "Giảm ") + text;
+        var size = (double)Math.Abs(change);
+        if (size < (unit == Tt05Unit.Count ? 0.5 : 0.05)) return "Không đổi";
+        return (change > 0 ? "Tăng " : "Giảm ") + (unit switch { Tt05Unit.Percent => Number(size, 1) + " điểm %", Tt05Unit.Ratio => Number(size, 1), _ => Number(size) });
     }
 }

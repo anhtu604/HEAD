@@ -7,7 +7,7 @@ import { NavIcon } from "../../ui/icons";
 import { ImportFeedback } from "../../work/ImportFeedback";
 import { savedMessage, type ExportResult } from "../../work/reports";
 import {
-  chartPicture, LEVELS, NO_VALUE, parts, PERIODS, show,
+  chartPicture, LEVELS, NO_VALUE, parts, PERIODS, show, shown,
   type CardData, type Chart, type Delta, type Explain, type Figure, type Flag, type Goal, type Level, type PictureText,
   type Query, type Ranking, type Table, type Topic, type View,
 } from "../../work/tt05View";
@@ -223,7 +223,7 @@ function ChartView({ chart, tools, className = "" }: { chart: Chart; tools: Tool
 function Cell({ figure: f, flag, tools }: { figure: Figure; flag?: Flag | null | undefined; tools: Tools }) {
   if (f.value === undefined) return <span className="text-muted" title={f.reason}>{NO_VALUE}{flag && <> <FlagButton flag={flag} tools={tools} /></>}</span>;
   return <span className={`inline-flex flex-col items-end ${f.small ? "text-muted" : f.wrong ? "text-alarm" : ""}`} title={f.over ?? f.typed ?? f.period}>
-    <span>{show(f.value, f.unit)}</span>
+    <span>{shown(f)}</span>
     {parts(f) && <small className="text-muted">{parts(f)}</small>}
     {f.small && <small>mẫu số nhỏ</small>}
     {f.over && <small>trên 100%</small>}
@@ -266,7 +266,7 @@ function Kpi({ card, tools }: { card: CardData; tools: Tools }) {
   const line = (label: string, d: Delta) => <div className="flex flex-wrap justify-between gap-x-2" title={d.reason}><dt className="whitespace-nowrap text-muted">{label}</dt><dd className={`text-right ${d.change === undefined ? "text-muted" : "font-semibold"}`}>{d.text}</dd></div>;
   return <section aria-label={card.label} className="flex min-w-0 flex-col gap-1.5 rounded-card bg-surface px-3 py-4 xl:px-4 shadow-[inset_0_0_0_1px_var(--color-divider)]">
     <h3 className="font-semibold text-muted">{card.label}</h3>
-    <p className={`text-[28px] leading-9 font-bold tabular-nums ${f.value === undefined ? "text-title2 text-muted" : f.wrong ? "text-alarm" : ""}`}>{show(f.value, card.unit)}</p>
+    <p className={`text-[28px] leading-9 font-bold tabular-nums ${f.value === undefined ? "text-title2 text-muted" : f.wrong ? "text-alarm" : ""}`}>{shown(f)}</p>
     <div className="flex flex-wrap items-center justify-between gap-1 text-footnote text-muted">
       <span>{f.value === undefined ? f.reason !== NO_VALUE && f.reason : [parts(f), card.basis || f.period].filter(Boolean).join(" · ")}{f.small && " · mẫu số nhỏ"}</span>
       {card.flag && <FlagButton flag={card.flag} tools={tools} />}
