@@ -16,7 +16,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string] $BanSaoLuu = $PSScriptRoot,
+    [string] $BanSaoLuu = "",
     [long] $ChoTrongThu = -1
 )
 
@@ -127,6 +127,8 @@ $tam = $null
 $tepTam = @()
 try {
     # 1. Bản sao lưu đúng do cai-dat-thu.ps1 tạo và còn nguyên.
+    # Không đặt mặc định ở param: PowerShell 5.1 chạy bằng -File thì $PSScriptRoot ở đó còn trống.
+    if (-not $BanSaoLuu) { $BanSaoLuu = $PSScriptRoot }
     $BanSaoLuu = Get-DuongDanDu $BanSaoLuu
     $tepMoTaDu = Join-Path $BanSaoLuu $TepMoTa
     if (-not (Test-Path -LiteralPath $tepMoTaDu -PathType Leaf)) { Dung "$BanSaoLuu không phải bản sao lưu do cai-dat-thu.ps1 tạo." }

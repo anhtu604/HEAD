@@ -127,7 +127,7 @@ function Open-Giu([string] $Tep, [IO.FileShare] $Chung) { return [IO.File]::Open
 [IO.Directory]::CreateDirectory($tamGoc) | Out-Null
 $dia = ""
 try {
-    $phienBan = (& $Shell -NoProfile -Command '"$($PSVersionTable.PSVersion) $($PSVersionTable.PSEdition)"')
+    $phienBan = (& $Shell -NoProfile -Command '$PSVersionTable.PSVersion.ToString() + [char]32 + $PSVersionTable.PSEdition')
     Write-NhatKy "Chạy bằng $Shell $phienBan, $([Environment]::OSVersion.VersionString)"
 
     # Hai tập lệnh chạy độc lập nên cùng chép một phần chung; phần này phải giống nhau.
@@ -147,9 +147,9 @@ try {
     if (-not $DiaNho -and $onWindows) {
         $tepDia = Join-Path ([IO.Path]::GetTempPath()) "head-thu-$PID.vhd"
         $chu = [string]@("T", "U", "V", "W" | Where-Object { -not (Test-Path "${_}:\") })[0]
-        $lenh = Join-Path ([IO.Path]::GetTempPath()) "head-thu-$PID.txt"
-        Set-Content -LiteralPath $lenh -Encoding Ascii -Value "create vdisk file=`"$tepDia`" maximum=16 type=fixed", "select vdisk file=`"$tepDia`"", "attach vdisk", "create partition primary", "format fs=ntfs quick label=HEADTHU", "assign letter=$chu"
-        $dp = (diskpart /s $lenh) -join "`n"
+        $tepLenhDia = Join-Path ([IO.Path]::GetTempPath()) "head-thu-$PID.txt"
+        Set-Content -LiteralPath $tepLenhDia -Encoding Ascii -Value "create vdisk file=`"$tepDia`" maximum=16 type=fixed", "select vdisk file=`"$tepDia`"", "attach vdisk", "create partition primary", "format fs=ntfs quick label=HEADTHU", "assign letter=$chu"
+        $dp = (diskpart /s $tepLenhDia) -join "`n"
         $dia = $tepDia
         if (Test-Path "${chu}:\") { $DiaNho = "${chu}:\Sao lưu" } else { Write-NhatKy "Không tạo được ổ ảo: $dp" }
     }
@@ -236,8 +236,10 @@ try {
             $loi = @()
             if ($lenh.Count -ne 1) { $loi += "không có đúng một câu lệnh quay về" }
             $duoi = $lenh[0].Trim().Substring("powershell ".Length)
-            $p = Start-Process -FilePath $Shell -ArgumentList $duoi -PassThru -Wait -WindowStyle Hidden
-            $k = [pscustomobject]@{ ma = $p.ExitCode; chu = "powershell $duoi" }
+            $tepRa = Join-Path ([IO.Path]::GetTempPath()) "head-thu-ra-$PID.txt"
+            $p = Start-Process -FilePath $Shell -ArgumentList $duoi -PassThru -Wait -WindowStyle Hidden -RedirectStandardOutput $tepRa
+            $k = [pscustomobject]@{ ma = $p.ExitCode; chu = "powershell $duoi`n" + [IO.File]::ReadAllText($tepRa, [Console]::OutputEncoding) }
+            [IO.File]::Delete($tepRa)
             $loi += @(Test-Ma $k 0 "")
             $giuLai = @(Get-ChildItem -LiteralPath (Split-Path -Parent $c.duLieu) -Directory | Where-Object { $_.Name -like "HEAD.truoc-quay-ve-*" })
             if ($giuLai.Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $giuLai[0].FullName "tệp của bản mới.txt"))) { $loi += "không giữ lại dữ liệu của bản mới" }
@@ -270,9 +272,9 @@ try {
 }
 finally {
     if ($dia -and (Test-Path -LiteralPath $dia)) {
-        Set-Content -LiteralPath $lenh -Encoding Ascii -Value "select vdisk file=`"$dia`"", "detach vdisk"
-        diskpart /s $lenh | Out-Null
-        Remove-Item -LiteralPath $dia, $lenh
+        Set-Content -LiteralPath $tepLenhDia -Encoding Ascii -Value "select vdisk file=`"$dia`"", "detach vdisk"
+        diskpart /s $tepLenhDia | Out-Null
+        Remove-Item -LiteralPath $dia, $tepLenhDia
     }
     Write-NhatKy "Số ca hỏng: $hong"
     [IO.File]::WriteAllLines((Join-Path $KetQua "cai-dat-$([IO.Path]::GetFileNameWithoutExtension($Shell)).log"), [string[]]$nhatKy.ToArray())
