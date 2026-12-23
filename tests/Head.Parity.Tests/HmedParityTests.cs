@@ -54,11 +54,12 @@ public sealed class HmedParityTests
 
     internal static JsonNode? Node<T>(T value) => Canon(JsonSerializer.SerializeToNode(value, typeof(T), HmedJson.Default));
 
-    /// <summary>Bệnh nhân C# bỏ đúng một trường mà HEAD 1.0 không có (<c>tbStarts</c>, G07e, kiểm ở <see cref="HmedTbStartTests"/>).</summary>
+    /// <summary>Bệnh nhân C# bỏ đúng hai trường mà HEAD 1.0 không có (<c>tbStarts</c>, <c>tbStartsPartial</c>, G07e, kiểm ở <see cref="HmedTbStartTests"/>).</summary>
     private static JsonNode? Head10(HmedPatient patient)
     {
         var node = Node(patient)!.AsObject();
         Assert.True(node.Remove("tbStarts"));
+        node.Remove("tbStartsPartial");
         return node;
     }
 

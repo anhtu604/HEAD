@@ -202,7 +202,7 @@ Bộ kiểm tra C# soát cả cột con Nam/Nữ và nhóm tuổi nên báo nhi�
 | G07b | **Đã nghiệm thu phần mã, chờ thử đối chiếu trên dữ liệu thật**. Đối chiếu nguồn ([DOI_CHIEU_NGUON.md](DOI_CHIEU_NGUON.md)): sinh dữ liệu giả TT05 khớp với HMED và HIV INFO, và bộ đếm JS tham chiếu cho các mục đợt đầu | Script tự kiểm và cho cùng byte khi cùng seed |
 | G07c | **Đã nghiệm thu phần mã, chờ thử đối chiếu trên dữ liệu thật**. `Tt05Sources` và `tt05-sources.json`: số TT05 cạnh số đếm từ HMED và HIV INFO, cùng kỳ, cùng đơn vị, có ngưỡng | Thử ranh giới ngày 14, 15; nguồn chưa phủ kỳ; cơ sở chưa ghép; ô trống; đúng bằng ngưỡng |
 | G07d | **Đã nghiệm thu phần mã, chờ thử đối chiếu trên dữ liệu thật**. Bridge `tt05.sources`, trang Excel "Đối chiếu nguồn", tệp riêng "Ca đã đếm", mục đối chiếu trong tab Kiểm tra (cùng G12) | Kiểm thử bridge và giao diện |
-| G07e | Bộ đọc HMED giữ ngày điều trị lao và lao tiềm ẩn, rồi đối chiếu B5 (X-08). **Đã có phần nền, chờ nghiệm thu:** giữ ngày bắt đầu điều trị lao kèm cột đã lấy; tệp HMED nạp từ bản trước phải nạp lại mới có ngày. Chưa làm: ngày lao tiềm ẩn (chờ tệp mẫu), X-08 (chờ cách khớp chuyên môn) | Kết quả HMED hiện có không đổi |
+| G07e | Bộ đọc HMED giữ ngày điều trị lao và lao tiềm ẩn, rồi đối chiếu B5 (X-08). **Đã có phần nền, chờ nghiệm thu:** giữ ngày bắt đầu điều trị lao kèm cột đã lấy; tệp HMED nạp từ bản trước phải nạp lại mới có ngày, bệnh nhân gộp từ tệp đó có dấu còn thiếu ngày. Nhiều người chung UUID thì không gán ngày ở `DIEU_TRI_LAO_` cho ai, cũng có dấu này. Chưa làm: ngày lao tiềm ẩn (chờ tệp mẫu), X-08 (chờ cách khớp chuyên môn) | Kết quả HMED hiện có không đổi |
 
 #### G07b–G07d · Thử đối chiếu nguồn
 

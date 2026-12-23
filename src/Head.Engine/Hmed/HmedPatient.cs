@@ -130,6 +130,18 @@ public sealed class HmedPatient
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<HmedTbStart>? TbStarts { get; set; }
 
+    /// <summary>
+    /// <see cref="TbStarts"/> có thể thiếu ngày, vì một trong hai lý do: bệnh nhân gộp từ nhiều tệp mà có tệp nạp trước khi HEAD
+    /// giữ ngày, hoặc sheet DIEU_TRI_LAO_ có ngày nhưng nhiều người chung UUID nên không biết ngày đó của ai.
+    /// Dấu này được lưu và giữ qua các lần gộp. Nơi dùng ngày nên hỏi <see cref="TbStartsComplete"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TbStartsPartial { get; set; }
+
+    /// <summary>Không còn ngày nào bị bỏ sót. Chỉ khi đúng thì danh sách rỗng mới có nghĩa là nguồn không ghi ngày.</summary>
+    [JsonIgnore]
+    public bool TbStartsComplete => TbStarts is not null && !TbStartsPartial;
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? LtbiTreated { get; set; }
 

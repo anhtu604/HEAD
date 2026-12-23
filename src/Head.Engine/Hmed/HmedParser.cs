@@ -630,6 +630,10 @@ public static partial class HmedParser
 
                 var lastVL = Latest(viralLoads, lab => lab.Date);
                 var tbHistory = sharedHistory ? [] : byTb.GetValueOrDefault(uuid) ?? [];
+
+                // Ngày lao ở sheet DIEU_TRI_LAO_ chỉ gán khi UUID thuộc đúng một dòng bệnh nhân. Chặt hơn sharedHistory: HEAD 1.0
+                // vẫn gán lịch sử (và cờ có điều trị) cho mọi người chung UUID khi không ai, hoặc ai cũng có cột đợt điều trị.
+                var tbSheetStarts = (byTb.GetValueOrDefault(uuid) ?? []).Where(t => t.StartDate.Length > 0).ToList();
                 var firstTbStart = Date(Get("Ngày bắt đầu ĐT lao lần đầu"));
                 var current = lastEpisode ?? b;
                 var lastVisitDate = IsoMax([current.LastVisitDate, b.LastVisitDate, lastVisit?.Date]);
@@ -727,7 +731,8 @@ public static partial class HmedParser
                     ViralLoads = viralLoads,
                     TbScreened = tbHistory.Any(t => t.Screened) || visitHistory.Any(v => v.Screened),
                     TbTreated = Yes(Get("Đang điều trị lao")) || firstTbStart.Length > 0 || tbHistory.Any(t => t.Treated),
-                    TbStarts = HmedTbStart.Sorted([new(firstTbStart, true), .. tbHistory.Select(t => new HmedTbStart(t.StartDate, false))]),
+                    TbStarts = HmedTbStart.Sorted([new(firstTbStart, true), .. duplicateUuid ? [] : tbSheetStarts.Select(t => new HmedTbStart(t.StartDate, false))]),
+                    TbStartsPartial = duplicateUuid && tbSheetStarts.Count > 0,
                     LtbiTreated = ltbi?.Treated,
                     LtbiCompleted = ltbi?.Completed,
                     EpisodeHistory = history.Count > 0 ? history : hasEpisode ? [b] : [],

@@ -19,7 +19,7 @@ public sealed class HmedTbStartTests
     {
         var sheets = new Dictionary<string, RawSheet>
         {
-            ["THONG_TIN_BENH_NHAN_"] = Sheet([["Mã UUID", "Họ và tên", "Mã bệnh án", "Đang điều trị lao", FirstColumn], .. people]),
+            ["THONG_TIN_BENH_NHAN_"] = Sheet([["Mã UUID", "Họ và tên", "Mã bệnh án", "Đang điều trị lao", FirstColumn, "Loại bệnh nhân"], .. people]),
         };
         if (tb is not null)
         {
@@ -55,27 +55,79 @@ public sealed class HmedTbStartTests
         Assert.Equal("2026-03-05/sheet", Show(Parse([["u1", "Người Thử A", "A1", "", ""]], [["u1", "", "", "", serial]], date1904: true).Patients[0]));
     }
 
-    [Fact]
-    public void Merge_joins_dates_and_only_stays_unknown_when_no_file_kept_them()
+    /// <summary>
+    /// Hai người chung một UUID: không biết ngày ở sheet DIEU_TRI_LAO_ là của ai nên không gán cho người nào, chỉ đánh dấu còn thiếu.
+    /// Đúng cả khi không ai, một người hoặc cả hai có cột đợt điều trị (HEAD 1.0 chỉ bỏ lịch sử ở trường hợp một người).
+    /// </summary>
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("Bệnh nhân mới", "")]
+    [InlineData("", "Bệnh nhân mới")]
+    [InlineData("Bệnh nhân mới", "Bệnh nhân mới")]
+    public void Shared_uuid_never_receives_dates_from_the_tb_sheet(string typeA, string typeB)
     {
-        HmedParsedFile File(string date) => Parse([["u1", "Người Thử A", "A1", "Có", ""]], [["u1", "", "", "Có", date]]);
-        string Merged(params HmedParsedFile[] files) =>
-            Show(Assert.Single(HmedMerge.Merge([.. files.Select((f, i) => new HmedSource(f, $"tep{i}.xlsx"))], 2026).Patients));
+        var parsed = Parse(
+            [
+                ["u1", "Người Thử A", "A1", "", "05/03/2026", typeA], ["u1", "Người Thử B", "A2", "", "10/04/2026", typeB],
+                ["u2", "Người Thử C", "A3", "", "", ""], ["u3", "Người Thử D", "A4", "", "", ""], ["u3", "Người Thử E", "A5", "", "", ""],
+            ],
+            [["u1", "", "", "Có", "20/07/2026"], ["u2", "", "", "Có", "21/07/2026"], ["u3", "01/02/2026", "Âm tính", "Không", ""]]);
+        Assert.Equal(["2026-03-05/đầu", "2026-04-10/đầu", "2026-07-21/sheet", "", ""], parsed.Patients.Select(Show));
+        Assert.Equal([false, false, true, true, true], parsed.Patients.Select(p => p.TbStartsComplete));
+    }
 
-        // Tệp đã lưu từ bản trước không có trường này.
-        HmedParsedFile Old()
+    private static HmedParsedFile New(string date) => Parse([["u1", "Người Thử A", "A1", "Có", ""]], [["u1", "", "", "Có", date]]);
+
+    private static HmedParsedFile Stored(HmedParsedFile file) =>
+        JsonSerializer.Deserialize(JsonSerializer.Serialize(file, HmedJson.Default.HmedParsedFile), HmedJson.Default.HmedParsedFile)!;
+
+    /// <summary>Tệp đã lưu từ bản trước: JSON không có trường ngày lao nào.</summary>
+    private static HmedParsedFile Old()
+    {
+        var old = New("01/01/2026");
+        old.Patients[0].TbStarts = null;
+        Assert.DoesNotContain("tbStarts", JsonSerializer.Serialize(old, HmedJson.Default.HmedParsedFile), StringComparison.Ordinal);
+        return Stored(old);
+    }
+
+    private static HmedPatient Merged(params HmedParsedFile[] files) =>
+        Assert.Single(HmedMerge.Merge([.. files.Select((f, i) => new HmedSource(f, $"tep{i}.xlsx"))], 2026).Patients);
+
+    private static string State(HmedPatient p)
+    {
+        Assert.Equal(p.TbStarts is not null && !p.TbStartsPartial, p.TbStartsComplete);
+        return Show(p) + (p.TbStartsComplete ? " | đủ" : " | còn tệp chưa giữ ngày");
+    }
+
+    [Fact]
+    public void Merge_joins_dates_and_marks_files_that_never_kept_them()
+    {
+        Assert.Equal("2026-02-10/sheet 2026-08-01/sheet | đủ", State(Merged(New("01/08/2026"), New("10/02/2026"), New("01/08/2026"))));
+        Assert.Equal(" | đủ", State(Merged(New(""), New(""))));
+        Assert.Equal("null | còn tệp chưa giữ ngày", State(Merged(Old(), Old())));
+        Assert.Equal("null | còn tệp chưa giữ ngày", State(Old().Patients[0]));
+
+        // Thứ tự nạp tệp cũ và tệp mới không làm đổi kết quả.
+        foreach (var (date, expected) in new[] { ("01/08/2026", "2026-08-01/sheet | còn tệp chưa giữ ngày"), ("", " | còn tệp chưa giữ ngày") })
         {
-            var old = File("01/01/2026");
-            old.Patients[0].TbStarts = null;
-            var json = JsonSerializer.Serialize(old, HmedJson.Default.HmedParsedFile);
-            Assert.DoesNotContain("tbStarts", json, StringComparison.Ordinal);
-            return JsonSerializer.Deserialize(json, HmedJson.Default.HmedParsedFile)!;
+            Assert.Equal(expected, State(Merged(Old(), New(date))));
+            Assert.Equal(expected, State(Merged(New(date), Old())));
+        }
+    }
+
+    [Fact]
+    public void Missing_file_mark_survives_storage_and_repeated_merges()
+    {
+        var file = new HmedParsedFile { Patients = [Merged(Old(), New("01/08/2026"))], Meta = New("").Meta };
+        for (var round = 0; round < 3; round++)
+        {
+            file = Stored(file);
+            Assert.Equal("2026-08-01/sheet | còn tệp chưa giữ ngày", State(file.Patients[0]));
+            file = new HmedParsedFile { Patients = [round == 1 ? Merged(New(""), file) : Merged(file, New("01/08/2026"))], Meta = file.Meta };
         }
 
-        Assert.Equal("2026-02-10/sheet 2026-08-01/sheet", Merged(File("01/08/2026"), File("10/02/2026"), File("01/08/2026")));
-        Assert.Equal("2026-08-01/sheet", Merged(Old(), File("01/08/2026")));
-        Assert.Equal("null", Merged(Old(), Old()));
-        Assert.Equal("", Merged(File("")));
+        Assert.Equal("2026-08-01/sheet | còn tệp chưa giữ ngày", State(file.Patients[0]));
+        Assert.Equal("2026-08-01/sheet | còn tệp chưa giữ ngày", State(Merged(file)));
     }
 
     /// <summary>Trên các tệp HMED giả: có ngày thì phải là có điều trị, và ngày còn nguyên sau khi lưu rồi đọc lại.</summary>

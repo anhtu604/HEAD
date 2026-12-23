@@ -1078,6 +1078,7 @@ public static partial class HmedMerge
             row.TbStarts = group.All(g => g.Row.TbStarts is null)
                 ? null
                 : HmedTbStart.Sorted(group.SelectMany(g => g.Row.TbStarts ?? []));
+            row.TbStartsPartial = row.TbStarts is not null && group.Any(g => !g.Row.TbStartsComplete);
             if (group.Any(g => g.Row.LtbiTreated == true))
             {
                 row.LtbiTreated = true;
