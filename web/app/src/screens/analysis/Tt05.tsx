@@ -7,7 +7,7 @@ import { NavIcon } from "../../ui/icons";
 import { ImportFeedback } from "../../work/ImportFeedback";
 import { savedMessage, type ExportResult } from "../../work/reports";
 import {
-  chartPicture, LEVELS, NO_VALUE, parts, PERIODS, show,
+  chartPicture, LEVELS, NO_VALUE, parts, PERIODS, show, shown,
   type CardData, type Chart, type Delta, type Explain, type Figure, type Flag, type Goal, type Level, type PictureText,
   type Query, type Ranking, type Table, type Topic, type View,
 } from "../../work/tt05View";
@@ -19,7 +19,7 @@ import { PlotBars, PlotXY, useWidth, type Bar } from "./Tt05Charts";
 import { Tt05Check } from "./Tt05Check";
 import { EstimateButton, Tt05Estimates } from "./Tt05Estimates";
 
-type Props = { tier?: TierId; bridge: Bridge; data: DataList; canCopyImage?: boolean; onDataChanged: () => void; onSources: () => void };
+type Props = { /** Mở thẳng Kiểm tra số liệu ở một tệp, từ hộp thoại Xuất Word. */ check?: { file: number | undefined } | undefined; tier?: TierId; bridge: Bridge; data: DataList; canCopyImage?: boolean; onDataChanged: () => void; onSources: () => void };
 const TABS = [["overview", "Tổng quan"], ["topics", "Theo chủ đề"], ["compare", "So sánh địa bàn"], ["check", "Kiểm tra số liệu"]] as const;
 type Tab = (typeof TABS)[number][0];
 const field = "min-h-10 min-w-0 rounded-ctl border border-edge bg-surface px-3 text-body text-ink";
@@ -32,9 +32,9 @@ type Tools = {
   estimate: () => void;
 };
 
-export function Tt05({ tier = "TINH", bridge, data, canCopyImage = false, onDataChanged, onSources }: Props) {
+export function Tt05({ check, tier = "TINH", bridge, data, canCopyImage = false, onDataChanged, onSources }: Props) {
   const files = data.datasets.filter(d => d.active && d.kind === "tt05");
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>(check ? "check" : "overview");
   const [query, setQuery] = useState<Query>({});
   const [topic, setTopic] = useState("harm");
   const [metric, setMetric] = useState("CS-06");
@@ -70,7 +70,7 @@ export function Tt05({ tier = "TINH", bridge, data, canCopyImage = false, onData
     <div className="flex flex-wrap gap-2" role="tablist" aria-label="Thông tư 05">
       {TABS.map(([id, name]) => <Button key={id} role="tab" aria-selected={tab === id} kind={tab === id ? "compact" : "secondary"} onClick={() => go(id)}>{name}</Button>)}
     </div>
-    {tab === "check" ? <Tt05Check key={focus?.key ?? 0} focus={focus?.flag} tier={tier} bridge={bridge} data={data} onDataChanged={onDataChanged} onSources={onSources} />
+    {tab === "check" ? <Tt05Check key={focus?.key ?? 0} focus={focus?.flag} file={check?.file} tier={tier} bridge={bridge} data={data} onDataChanged={onDataChanged} onSources={onSources} />
       : !files.length ? <NoFile bridge={bridge} onDataChanged={onDataChanged} />
       : <>
         {view && <Filters view={view} onChange={setQuery} />}
@@ -223,7 +223,7 @@ function ChartView({ chart, tools, className = "" }: { chart: Chart; tools: Tool
 function Cell({ figure: f, flag, tools }: { figure: Figure; flag?: Flag | null | undefined; tools: Tools }) {
   if (f.value === undefined) return <span className="text-muted" title={f.reason}>{NO_VALUE}{flag && <> <FlagButton flag={flag} tools={tools} /></>}</span>;
   return <span className={`inline-flex flex-col items-end ${f.small ? "text-muted" : f.wrong ? "text-alarm" : ""}`} title={f.over ?? f.typed ?? f.period}>
-    <span>{show(f.value, f.unit)}</span>
+    <span>{shown(f)}</span>
     {parts(f) && <small className="text-muted">{parts(f)}</small>}
     {f.small && <small>mẫu số nhỏ</small>}
     {f.over && <small>trên 100%</small>}
@@ -266,7 +266,7 @@ function Kpi({ card, tools }: { card: CardData; tools: Tools }) {
   const line = (label: string, d: Delta) => <div className="flex flex-wrap justify-between gap-x-2" title={d.reason}><dt className="whitespace-nowrap text-muted">{label}</dt><dd className={`text-right ${d.change === undefined ? "text-muted" : "font-semibold"}`}>{d.text}</dd></div>;
   return <section aria-label={card.label} className="flex min-w-0 flex-col gap-1.5 rounded-card bg-surface px-3 py-4 xl:px-4 shadow-[inset_0_0_0_1px_var(--color-divider)]">
     <h3 className="font-semibold text-muted">{card.label}</h3>
-    <p className={`text-[28px] leading-9 font-bold tabular-nums ${f.value === undefined ? "text-title2 text-muted" : f.wrong ? "text-alarm" : ""}`}>{show(f.value, card.unit)}</p>
+    <p className={`text-[28px] leading-9 font-bold tabular-nums ${f.value === undefined ? "text-title2 text-muted" : f.wrong ? "text-alarm" : ""}`}>{shown(f)}</p>
     <div className="flex flex-wrap items-center justify-between gap-1 text-footnote text-muted">
       <span>{f.value === undefined ? f.reason !== NO_VALUE && f.reason : [parts(f), card.basis || f.period].filter(Boolean).join(" · ")}{f.small && " · mẫu số nhỏ"}</span>
       {card.flag && <FlagButton flag={card.flag} tools={tools} />}

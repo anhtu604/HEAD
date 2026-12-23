@@ -34,7 +34,7 @@ internal sealed partial class Tt05Bridge
     public static bool Handles(string method) => method.StartsWith("tt05.", StringComparison.Ordinal);
 
     /// <summary>Lệnh xuất tệp: lưu qua hộp thoại chọn thư mục như các tệp xuất khác.</summary>
-    internal static readonly IReadOnlySet<string> ExportMethods = new HashSet<string>(StringComparer.Ordinal) { "tt05.exportCheck", "tt05.exportSourceCases", "tt05.exportChart" };
+    internal static readonly IReadOnlySet<string> ExportMethods = new HashSet<string>(StringComparer.Ordinal) { "tt05.exportCheck", "tt05.exportSourceCases", "tt05.exportChart", "tt05.exportProvince", "tt05.goalsTemplate" };
 
     /// <summary>Bước 1, trên luồng giao diện: kiểm tra tuyến, tham số, chụp danh sách tệp đang dùng. Trả phần tính ở luồng nền.</summary>
     internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p, Tier? tier)
@@ -61,6 +61,20 @@ internal sealed partial class Tt05Bridge
             case "tt05.setEstimates":
                 SaveEstimates(db, p, tier!);
                 return Guard(() => new JsonObject { ["saved"] = true });
+
+            case "tt05.provinceCheck":
+                return Guard(PrepareProvinceCheck(token, db, p, tier));
+
+            case "tt05.goals":
+            case "tt05.saveGoals":
+            {
+                if (method == "tt05.saveGoals") SaveGoals(db, p, tier);
+                var goals = GoalsJson(db, tier);
+                return Guard(() => goals);
+            }
+
+            case "tt05.goalsImport":
+                return Guard(PrepareGoalsImport(db, tier));
 
             case "tt05.annual":
             {
@@ -147,6 +161,8 @@ internal sealed partial class Tt05Bridge
         var db = scope.Database(token);
         var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
         if (method == "tt05.exportChart") return (token, PrepareChartExport(token, db, p, tier!, folder));
+        if (method == "tt05.exportProvince") return (token, PrepareProvinceExport(token, db, p, tier, folder));
+        if (method == "tt05.goalsTemplate") return (token, PrepareGoalsTemplate(db, tier, folder));
         var check = PrepareCheck(token, db, p, tier?.Id == "TW");
         var hidden = Hidden(db);
         var load = PrepareSources(token, db, p, tier!, false);

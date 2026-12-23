@@ -1,4 +1,5 @@
 import tt05Captured from "./mockTt05View.json";
+import provinceCaptured from "./mockTt05Province.json";
 import { mockRules, mockSourceReport } from "./mockTt05";
 import { mockReview } from "./mockReview";
 // Máy chủ giả cho `npm run dev`: mô phỏng các phương thức host.*, session.*, prefs.* của C# trong bộ nhớ, đủ để xem và thử
@@ -690,6 +691,13 @@ export function mockTransport(): Transport {
     "tt05.compare": () => tt05Captured.compare,
     "tt05.estimates": p => ({ province: "Hà Tĩnh", provinces: ["Hà Tĩnh"], year: Number(p?.year ?? 2025), years: [2026, 2025, 2024], scope: null, note: null, rows: [["NCMT", "Nghiện chích ma túy"], ["PNBD", "Phụ nữ bán dâm"], ["MSM", "Nam quan hệ tình dục đồng giới"], ["TG", "Người chuyển đổi giới tính"]].map(([group, name]) => ({ group, name, file: "Chưa có số", hasFile: false, value: "", source: "", status: "" })) }),
     "tt05.setEstimates": () => ({ saved: true }),
+    // Kết quả thật của C# trên bộ tệp giả; lưu ở đây chỉ trả lại số mẫu.
+    "tt05.provinceCheck": () => provinceCaptured.check,
+    "tt05.exportProvince": () => ({ saved: true, fileName: provinceCaptured.check.fileName, folder: "Thư mục giả lập" }),
+    "tt05.goals": () => provinceCaptured.goals,
+    "tt05.saveGoals": () => provinceCaptured.goals,
+    "tt05.goalsImport": () => provinceCaptured.import,
+    "tt05.goalsTemplate": () => ({ saved: true, fileName: "Chi_tieu_uoc_tinh_Ha_Tinh.xlsx", folder: "Thư mục giả lập" }),
     "tt05.annual": () => tt05Captured.annual,
     "tt05.exportChart": () => ({ saved: true, fileName: "TT05_Bieu_do.xlsx", folder: "Thư mục giả lập" }),
     "tt05.sources": () => mockSourceReport(),

@@ -25,7 +25,7 @@ public static class Tt05ChartSheets
             series.Add(new JsonObject
             {
                 ["name"] = line.Label, ["color"] = Colors[line.Color], ["y2"] = line.Rate, ["line"] = line.Rate,
-                ["data"] = new JsonArray(line.Points.Select(p => (JsonNode?)(line.Rate ? p.Value * 100 : p.Value)).ToArray()),
+                ["data"] = new JsonArray(line.Points.Select(p => (JsonNode?)(line.Rate ? Percent(p) : p.Value)).ToArray()),
             });
         }
 
@@ -67,7 +67,7 @@ public static class Tt05ChartSheets
                 cells.Add(x.Figure.Den);
             }
 
-            cells.Add(x.Delta.Change is not { } c ? x.Delta.Text : r.Unit == Tt05Unit.Percent ? Math.Round(100 * c, 1) : Math.Round(c, 1));
+            cells.Add(x.Delta.Shown is { } c ? (double)c : x.Delta.Text);
             cells.Add(string.Join(". ", new[] { x.Figure.Reason, x.Figure.Small ? "Mẫu số nhỏ" : null, x.Figure.Over, x.Figure.Typed }.OfType<string>()));
             return cells;
         }
@@ -81,6 +81,9 @@ public static class Tt05ChartSheets
         sheet.Spec["plotRows"] = r.Rows.Count;
         return sheet;
     }
+
+    /// <summary>Tỷ lệ phần trăm chưa làm tròn, chia bằng số thập phân để 23/80 là 28,75 và Excel hiện 28,8.</summary>
+    private static double? Percent(Tt05Figures p) => p is { Value: not null, Num: { } a, Den: > 0 and var b } ? (double)(100m * (decimal)a / (decimal)b) : p.Value * 100;
 
     private static string Note(string sub, string? note, string source) => string.Join(". ", new[] { sub, note?.TrimEnd('.'), source }.OfType<string>().Where(x => x.Length > 0));
 

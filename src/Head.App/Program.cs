@@ -135,9 +135,15 @@ public static class Program
         var analysisBridge = new AnalysisBridge(session);
         var hmedBridge = new HmedBridge(session);
         var linkBridge = new LinkBridge(session, analysisBridge, hmedBridge);
+        var tt05Bridge = new Tt05Bridge(session, analysis: analysisBridge, hmed: hmedBridge)
+        {
+            PickGoalsFile = () => window.ShowOpenFile("Chọn tệp chỉ tiêu và số ước tính", null, false, [("Tệp mẫu của HEAD (.xlsx)", ["*.xlsx"])]),
+            Linked = linkBridge.Linked,
+        };
+        analysisBridge.Cascade95 = tt05Bridge.PrepareNd30;
         var host = new BridgeHost(
             window, options, webviewTemp, sessionBridge, new WorkBridge(session, dataDirectory), analysisBridge, hmedBridge,
-            linkBridge, frame, updateBridge, new Tt05Bridge(session, analysis: analysisBridge, hmed: hmedBridge));
+            linkBridge, frame, updateBridge, tt05Bridge);
         analysisBridge.Progress = hmedBridge.Progress = linkBridge.Progress = host.NotifyProgress;
         host.BeforeRestart = instance.Release;
         session.Locked += host.NotifyLocked;

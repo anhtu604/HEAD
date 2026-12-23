@@ -86,12 +86,12 @@ internal sealed partial class Tt05Bridge
 
     /// <summary>
     /// Trên luồng giao diện: chụp danh sách tệp, cài đặt và tuyến. Hàm trả về chạy ở luồng nền: dùng lại số liệu đã đọc hoặc đọc mới,
-    /// kiểm phiên còn mở trước khi lưu vào bộ nhớ đệm.
+    /// kiểm phiên còn mở trước khi lưu vào bộ nhớ đệm. <paramref name="allowEmpty"/>: báo cáo Word và bảng số ước tính dùng được khi chưa có tệp quý.
     /// </summary>
-    private Func<Model> PrepareModel(SessionToken token, HeadDatabase db, bool national)
+    private Func<Model> PrepareModel(SessionToken token, HeadDatabase db, bool national, bool allowEmpty = false)
     {
         var infos = Active(db);
-        if (infos.Count == 0) throw new BridgeException("data.missing", "Chưa có tệp Thông tư 05.");
+        if (infos.Count == 0 && !allowEmpty) throw new BridgeException("data.missing", "Chưa có tệp Thông tư 05.");
         var annual = ActiveAnnual(db);
         var merges = ReadMerges(db);
         var populations = AnalysisBridge.ReadPopulationOverrides(db);

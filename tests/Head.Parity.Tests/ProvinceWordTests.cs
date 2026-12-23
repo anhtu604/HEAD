@@ -2,12 +2,8 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Xml.Linq;
-using Head.Domain.Js;
 using Head.Engine.Columns;
-using Head.Engine.Epi;
-using Head.Engine.Filters;
 using Head.Engine.Geo;
-using Head.Engine.Quality;
 using Head.Engine.Records;
 using Head.Engine.Tt05;
 using Head.Export.Nd30;
@@ -15,15 +11,18 @@ using Head.Export.Tt05;
 
 namespace Head.Parity.Tests;
 
-// Bản duyệt 3A, chỉ dùng dữ liệu giả. Chưa nối lệnh xuất hoặc kho chỉ tiêu.
+// Báo cáo Word tuyến Tỉnh trên dữ liệu giả: mỗi trường hợp thiếu nguồn, thiếu quý, sáp nhập hay không đều so với bộ tính JS.
 public sealed partial class ProvinceWordTests
 {
+    public static TheoryData<string> Cases => new(Expected.GetProperty("cases").EnumerateObject().Select(c => c.Name));
+
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void Preview(bool full)
+    [MemberData(nameof(Cases))]
+    public void ReportMatchesTheIndependentCalculation(string id)
     {
-        var bytes = new Sample(full).Render();
+        var want = Expected.GetProperty("cases").GetProperty(id);
+        var (hiv, quarterly) = (want.GetProperty("sources").GetProperty("hiv").GetBoolean(), want.GetProperty("sources").GetProperty("tt05").GetBoolean());
+        var bytes = new Sample(want.GetProperty("sources")).Render();
         using var zip = new ZipArchive(new MemoryStream(bytes));
         XDocument Read(ZipArchiveEntry e)
         {
@@ -36,12 +35,13 @@ public sealed partial class ProvinceWordTests
         Assert.Contains("3.3. Báo cáo", text);
         Assert.Contains("V. Các tồn tại", text);
         Assert.DoesNotContain("N/A", text);
-        Assert.Equal(full, text.Contains("Khảo sát giả", StringComparison.Ordinal));
-        Matches(doc, text, full);
+        // Câu thiếu số để lại hai dấu cách liền nhau hoặc dấu cách trước dấu câu.
+        Assert.DoesNotMatch(@"\p{L}  \p{L}| [,.;](?!\.)|\(\)|\( |//", string.Join("\n", doc.Descendants(w + "p").Select(p => p.Value)));
+        Matches(doc, text, want);
         var charts = zip.Entries.Where(e => e.FullName.StartsWith("word/charts/chart", StringComparison.Ordinal)).ToArray();
         Assert.Equal(doc.Descendants(c + "chart").Count(), charts.Length);
-        Assert.Contains(charts, e => Read(e).Descendants(c + "valAx").Count() == 2);
-        Assert.Contains(charts, e => Read(e).Descendants(c + "pieChart").Any());
+        Assert.Equal(quarterly, charts.Any(e => Read(e).Descendants(c + "valAx").Count() == 2));
+        Assert.Equal(quarterly || hiv, charts.Any(e => Read(e).Descendants(c + "pieChart").Any()));
         for (var i = 0; i < charts.Length; i++)
         {
             using var book = new ZipArchive(zip.GetEntry($"word/embeddings/Microsoft_Excel_Worksheet{i + 1}.xlsx")!.Open());
@@ -49,7 +49,7 @@ public sealed partial class ProvinceWordTests
             var cells = Read(book.GetEntry("xl/worksheets/sheet1.xml")!).Descendants(x + "c")
                 .ToDictionary(cell => cell.Attribute("r")!.Value, cell => cell.Element(x + "v")?.Value);
             var chart = Read(zip.GetEntry($"word/charts/chart{i + 1}.xml")!);
-            Matches(chart, Expected.GetProperty(full ? "full" : "tt05").GetProperty("charts")[i]);
+            Matches(chart, want.GetProperty("charts")[i]);
             XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
             var series = chart.Descendants(c + "ser").ToArray();
             var fills = chart.Descendants(c + "barChart").Elements(c + "ser").Concat(chart.Descendants(c + "dPt"))
@@ -85,89 +85,59 @@ public sealed partial class ProvinceWordTests
             }
         }
         if (Environment.GetEnvironmentVariable("HEAD_PREVIEW_DIR") is { } dir)
-            File.WriteAllBytes(Path.Combine(dir, full ? "Tinh-du-nguon.docx" : "Tinh-chi-TT05-quy.docx"), bytes);
+            File.WriteAllBytes(Path.Combine(dir, FileNames[id]), bytes);
     }
 
-    private sealed partial class Sample
+    private static readonly Dictionary<string, string> FileNames = new()
+    {
+        ["full"] = "Tinh-du-nguon.docx", ["tt05"] = "Tinh-chi-TT05-quy.docx", ["hiv"] = "Tinh-chi-HIV-INFO.docx", ["noAnnual"] = "Tinh-thieu-bao-cao-nam.docx",
+        ["noTargets"] = "Tinh-thieu-chi-tieu.docx", ["noEstimates"] = "Tinh-thieu-so-uoc-tinh.docx", ["gap"] = "Tinh-thieu-quy-II.docx", ["unmerged"] = "Tinh-khong-sap-nhap.docx",
+    };
+
+    /// <summary>Dữ liệu giả của bộ tính JS, đưa vào đúng mã dựng báo cáo của ứng dụng.</summary>
+    private sealed class Sample(JsonElement sources)
     {
         private const string Province = "An Hòa";
         private const string Key = "Hà Tĩnh"; // Khóa trong bộ tệp giả "tinh" do JS sinh.
-        private const int Year = 2026, Quarter = 3;
-        private const int AnnualYear = Year - 1;
-        private static readonly DateOnly Cut = new(Year, Quarter * 3, 30);
-        private static readonly string Period = $"{Quarter * 3} tháng/{Year}";
-        private static readonly string Hiv = $"Nguồn HIV INFO · chốt {Cut:dd/MM/yyyy}.";
-        private static readonly string Tt = $"Nguồn TT05 quý · {Period}, đến 14/{Quarter * 3:00}/{Year}.";
-        private static readonly string Both = $"{Tt} HIV INFO chốt {Cut:dd/MM/yyyy}.";
-        private static readonly Tt05Span Now = new(Year, 1, Quarter);
-        private static readonly Tt05Span[] Years = [new(Year - 2, 1, 4), new(Year - 1, 1, 4), Now];
-        private static readonly Tt05UnitKey Unit = new(Key, null);
-        private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
-        private readonly ProvinceWord d = new();
-        private readonly bool full;
-        private readonly Tt05Analytics data;
-        private readonly Tt05AnnualSeries annual;
-        private readonly Tt05Estimates estimates;
-        private readonly Dictionary<int, int[]> targets = [];
-        private readonly EpiAggregate? epi;
-        private readonly int? plhiv;
-        private readonly double population;
-        private readonly List<CaseRecord> people = [];
-        private readonly EpiAggregator aggregator;
-        private readonly QualityContext context = QualityContext.Create(Cut, new(Year - 4, Year, 1, Cut.Month), Cut);
+        private const int Year = 2026;
+        private static readonly string[] North = ["Xã An Bình", "Xã Bình Minh", "Xã Hoà Lạc", "Xã Phú Lâm", "Xã Tân Thành", "Xã Minh Tâm"];
 
-        public Sample(bool full)
+        private bool On(string name) => sources.GetProperty(name).GetBoolean();
+
+        private Tt05Series Series()
         {
-            this.full = full;
-            var fixture = Tt05IndicatorTests.Load("tinh");
-            annual = full ? fixture.Annual : new([]);
+            if (!On("tt05")) return new([]);
+            if (!sources.TryGetProperty("drop", out var drop)) return Tt05IndicatorTests.Load("tinh").Tt05.Series;
+            var at = drop.GetString()!.Split('|').Select(int.Parse).ToArray();
+            return new([.. Tt05IndicatorTests.Sources("tinh").Select(s => s with { Workbook = s.Workbook with { Sheets =
+                [.. s.Workbook.Sheets.Select(x => x with { Blocks = [.. x.Blocks.Where(b => b.Period != new Tt05Period(at[0], at[1]))] })] } })]);
+        }
+
+        public Tt05ProvinceInput Input()
+        {
+            var annual = On("annual") ? Tt05IndicatorTests.Load("tinh").Annual : new([]);
             var code = Tt05Units.CurrentProvince(Key)!.Code;
             var input = Expected.GetProperty("inputs");
-            estimates = new(annual, full ? [.. input.GetProperty("typed").EnumerateArray().Select(t =>
+            var estimates = new Tt05Estimates(annual, On("estimates") ? [.. input.GetProperty("typed").EnumerateArray().Select(t =>
                 new Tt05TypedEstimate(code, t[0].GetInt32(), t[1].GetString()!, t[2].GetInt32(), t[3].GetString()!, "Khảo sát giả"))] : []);
-            data = new(fixture.Tt05.Series, (key, _, at) => estimates.Value(at.Year, Key, key));
             string[] columns = [.. input.GetProperty("columns").EnumerateArray().Select(c => c.GetString()!)];
             var map = ColumnMap.Detect(columns);
-            aggregator = new(columns, map, false);
-            if (!full) return;
-            foreach (var t in input.GetProperty("targets").EnumerateObject())
-                targets[int.Parse(t.Name, Vi)] = [.. t.Value.EnumerateArray().Select(v => v.GetInt32())];
-            plhiv = input.GetProperty("plhiv").GetInt32();
-            population = input.GetProperty("population").GetDouble();
             var normalizer = new RecordNormalizer(columns, map, CommuneLookup.Default);
-            people.AddRange(input.GetProperty("people").EnumerateArray().Select((r, i) =>
-                normalizer.Normalize(new([.. r.EnumerateArray().Select(v => v.GetString())], null), i)));
-            epi = aggregator.Compute(people, context);
-            Assert.True(epi.NewCases.Get($"{Year - 1}") > 0);
-            Assert.Equal(people.Count(New), epi.NewCases.Get($"{Year}"));
-            Assert.True(people.Select(r => r.Route).Distinct().Count() > 1);
+            return new()
+            {
+                Province = Province, Key = Key, Now = new(Year, 1, 3), Cut = new(Year, 9, 30),
+                Quarterly = new(Series(), Tt05Outside.Of(estimates, null, new Dictionary<string, double>())), Annual = annual, Estimates = estimates,
+                Targets = On("targets") ? input.GetProperty("targets").EnumerateObject().ToDictionary(t => int.Parse(t.Name, CultureInfo.InvariantCulture),
+                    t => Enumerable.Range(0, 11).Select(i => i < t.Value.GetArrayLength() && t.Value[i].GetDouble() is > 0 and var v ? (double?)v : null).ToArray()) : [],
+                Hiv = !On("hiv") ? null : new(new(columns, map, false), [.. input.GetProperty("people").EnumerateArray().Select((r, i) =>
+                    normalizer.Normalize(new([.. r.EnumerateArray().Select(v => v.GetString())], null), i))], input.GetProperty("population").GetDouble(), "Dân số do đơn vị nhập"),
+                Plhiv = On("estimates") ? [new(Year, input.GetProperty("plhiv").GetDouble(), "Khảo sát giả toàn tỉnh", "2026-08-20")] : [],
+                Regions = sources.TryGetProperty("merged", out var merged) && !merged.GetBoolean() ? [] : ["Bắc An", "Nam Hòa"],
+                Region = r => North.Contains(r.Commune) ? "Bắc An" : "Nam Hòa",
+                Banner = "BẢN THỬ · DỮ LIỆU GIẢ · Toàn tỉnh " + Province,
+            };
         }
 
-        private int? NewCount => epi?.NewCases.Get($"{Year}");
-        private static string N(double? n) => n?.ToString("N0", Vi) ?? "";
-        private static string Pct(double? ratio) => ProvinceWord.Percent(ratio);
-        private static string Rate(Tt05Result r) => r.SmallDenominator && r.Den > 0 ? $"{N(r.Num)}/{N(r.Den)}" : Pct(r.Value);
-        private static string Label(Tt05Span span) => span.Single ? $"Q{span.To}/{span.Year}" : span.IsYear ? $"{span.Year}" : $"{3 * span.To}T/{span.Year}";
-        private static Tt05Span[] Last(int count) => [.. Enumerable.Range(0, count).Reverse().Select(i => Now.End.Back(i)).Select(p => Tt05Span.OfQuarter(p.Year, p.Quarter))];
-        private double? M(string col, Tt05Span span) => data.Measure(col, span, [Unit]).Value;
-        private Tt05Result I(string id, Tt05Span span, string? variant = null) => data.Indicator(id, span, [Unit], variant);
-        private double? Annual(string key) => annual.Value(AnnualYear, Key, key).Value;
-        private static ChartSeries S(string name, IEnumerable<double?> values, string? color = null) =>
-            new(name, color, [.. values.Select(v => v ?? double.NaN)]);
-        private static string Need(string what) => "Chưa có số liệu: cần " + what + ".";
-        private static readonly string AnnualSource = $"Nguồn báo cáo năm TT05 · {AnnualYear}.";
-        private void Empty(string title, string reason, string[] names, params string[] columns) =>
-            d.Grid(title, Need(reason) + " Kỳ báo cáo " + Period + ".", [48, .. columns.Select(_ => 18)], ["Nội dung", .. columns],
-                names.Select(n => columns.Select(_ => "").Prepend(n).ToArray()));
-
-        public byte[] Render()
-        {
-            d.Header(Province, Period);
-            d.Note("BẢN THỬ · DỮ LIỆU GIẢ · Toàn tỉnh " + Province);
-            Epidemic();
-            Activities();
-            Goals();
-            return d.Build($"Báo cáo {Province} · {Period}", new DateTimeOffset(Year, 10, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds());
-        }
+        public byte[] Render() => new ProvinceReport(Input()).Render(new DateTimeOffset(Year, 10, 1, 0, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds());
     }
 }

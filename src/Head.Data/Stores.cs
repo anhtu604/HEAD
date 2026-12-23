@@ -36,6 +36,14 @@ public sealed class SettingsStore(SqliteConnection connection)
         command.ExecuteNonQuery();
     }
 
+    /// <summary>Nhiều lần ghi cùng thành công hoặc cùng bỏ.</summary>
+    public void InTransaction(Action write)
+    {
+        using var transaction = connection.BeginTransaction();
+        write();
+        transaction.Commit();
+    }
+
     public IReadOnlyList<(string Key, string Value)> ListPrefix(string prefix)
     {
         using var command = connection.CreateCommand();

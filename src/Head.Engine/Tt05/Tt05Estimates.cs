@@ -48,6 +48,9 @@ public sealed partial class Tt05Estimates
         this.typed = typed.ToDictionary(t => (t.Province, t.Year, t.Group));
     }
 
+    /// <summary>Các năm có báo cáo năm hoặc có số nhập tay.</summary>
+    public IReadOnlyList<int> Years => [.. annual.Years.Concat(typed.Keys.Select(k => k.Year)).Distinct().Order()];
+
     public Tt05TypedEstimate? Typed(int year, string province, string group) =>
         Tt05Units.CurrentProvince(province) is { } p ? typed.GetValueOrDefault((p.Code, year, group)) : null;
 
@@ -76,14 +79,21 @@ public sealed partial class Tt05Estimates
         return columns.Of(year) == Tt05EstimateReading.Swapped && new[] { "PNBD", "MSM" }.Any(g => annual.Estimate(year, province, g).Value is not null) ? columns.SwappedNote(year) + "." : null;
     }
 
-    /// <summary>"Nhập số của toàn tỉnh hiện nay, gồm … trước sáp nhập"; tỉnh không sáp nhập thì null.</summary>
-    public static string? Scope(string province)
+    /// <summary>Các tỉnh trước sáp nhập, tỉnh cùng tên đứng đầu; tỉnh không sáp nhập thì rỗng.</summary>
+    public static IReadOnlyList<string> Former(string province)
     {
-        if (Tt05Units.CurrentProvince(province) is not { } p) return null;
+        if (Tt05Units.CurrentProvince(province) is not { } p) return [];
         var own = Tt05Index.Province(p.Name);
         var names = AreaCatalog.Default.FormerProvinces.Where(f => f.Value == p.Code).Select(f => f.Key)
             .OrderBy(n => Tt05Index.Province(n) != own).ThenBy(n => n, ViCollation.Instance).ToList();
-        return names.Count < 2 ? null : $"Nhập số của toàn tỉnh hiện nay, gồm {string.Join(", ", names[..^1])} và {names[^1]} trước sáp nhập";
+        return names.Count < 2 ? [] : names;
+    }
+
+    /// <summary>"Nhập số của toàn tỉnh hiện nay, gồm … trước sáp nhập"; tỉnh không sáp nhập thì null.</summary>
+    public static string? Scope(string province)
+    {
+        var names = Former(province);
+        return names.Count == 0 ? null : $"Nhập số của toàn tỉnh hiện nay, gồm {string.Join(", ", names.SkipLast(1))} và {names[^1]} trước sáp nhập";
     }
 
     /// <summary>

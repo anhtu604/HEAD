@@ -55,6 +55,23 @@ export const NO_VALUE = "Chưa có số";
 const digits = (v: number, n: number) => v.toLocaleString("vi-VN", { minimumFractionDigits: n, maximumFractionDigits: n });
 export const show = (v: number | undefined, unit: Unit) =>
   v === undefined ? NO_VALUE : unit === "Percent" ? digits(100 * v, 1) + "%" : digits(v, unit === "Ratio" ? 1 : 0);
+
+/**
+ * Tỷ lệ một chữ số thập phân, đúng nửa thì ra xa số 0, tính bằng số nguyên từ tử số và mẫu số (QĐ-T68, cùng quy tắc với Tt05Round ở C#).
+ * Nhân 100 sau khi chia làm 23/80 thành 28,7%.
+ */
+export function share(num: number, den: number, scale: number): string {
+  const top = BigInt(num) * BigInt(scale) * 20n, down = BigInt(den);
+  const tenths = ((top < 0n ? -top : top) + down) / (down * 2n);
+  return `${top < 0n && tenths > 0n ? "-" : ""}${(tenths / 10n).toLocaleString("vi-VN")},${tenths % 10n}`;
+}
+
+/** Số của một ô hay một điểm trên biểu đồ. */
+export function shown(f: Figure): string {
+  if (f.value === undefined || f.unit === "Count" || !Number.isSafeInteger(f.num) || !Number.isSafeInteger(f.den) || f.den! <= 0) return show(f.value, f.unit);
+  return f.unit === "Percent" ? share(f.num!, f.den!, 100) + "%" : share(f.num!, f.den!, 1);
+}
+
 /** "36 / 40"; rỗng khi số không phải tỷ lệ. */
 export const parts = (f: Figure) => (f.unit !== "Count" && f.num !== undefined && f.den !== undefined ? `${show(f.num, "Count")} / ${show(f.den, "Count")}` : "");
 

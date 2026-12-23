@@ -49,4 +49,4 @@ HEAD_PREVIEW_DIR=/tmp/word-3a dotnet test --project tests/Head.Parity.Tests -c R
 - Biểu đồ chỉ có một điểm tỷ lệ thì bỏ đường, ghi tỷ lệ đó ở chú thích.
 - Bảng 12 nhóm bị trống thì ghi rõ thiếu quý nào.
 
-Chưa thực hiện 3B. Chưa làm giao diện, nạp hay lưu tệp chỉ tiêu, nối NĐ30 hoặc cung cấp lệnh xuất trong ứng dụng.
+Các việc trên đã làm ở [3B](../3B/README.md).

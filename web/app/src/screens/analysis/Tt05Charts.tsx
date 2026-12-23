@@ -1,6 +1,6 @@
 // Biểu đồ của màn Thông tư 05. Màu đặt bằng style var(--color-*) để ảnh chép ra đổi được sang màu sáng (work/tt05View.ts).
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { NO_VALUE, parts, show, ticks, wrap, type Chart, type Figure, type Line } from "../../work/tt05View";
+import { NO_VALUE, parts, show, shown, ticks, wrap, type Chart, type Figure, type Line } from "../../work/tt05View";
 
 const fill = (c: string) => ({ fill: `var(--color-${c})` });
 const stroke = (c: string) => ({ stroke: `var(--color-${c})` });
@@ -26,7 +26,7 @@ export function useWidth(initial = 520) {
   return [ref, width] as const;
 }
 
-const tip = (x: string, label: string, f: Figure) => [x, `${label}: ${show(f.value, f.unit)}`, parts(f), f.reason, f.over, f.typed].filter(Boolean).join(" · ");
+const tip = (x: string, label: string, f: Figure) => [x, `${label}: ${shown(f)}`, parts(f), f.reason, f.over, f.typed].filter(Boolean).join(" · ");
 
 /** Cột theo nhóm, đường tỷ lệ ở trục phải, hoặc một đường số lượng. Ô thiếu số ghi "Chưa có số", không vẽ thành 0. */
 export function PlotXY({ chart, width: w, svgRef, height: h = 236 }: { chart: Chart; width: number; svgRef: Ref<SVGSVGElement>; height?: number }) {
@@ -56,7 +56,7 @@ export function PlotXY({ chart, width: w, svgRef, height: h = 236 }: { chart: Ch
   };
   const dots = (l: Line, py: (v: number) => number) => l.points.map((p, i) => p.value === undefined ? null : <g key={i}>
     <circle cx={at(i)} cy={py(p.value)} r={4.5} strokeWidth={2} style={{ ...fill("s-" + l.color), ...stroke("surface") }}><title>{tip(chart.x[i]!, l.label, p)}</title></circle>
-    <T x={at(i)} y={py(p.value) - 10} size={slot < 60 ? 10.5 : 12} bold>{show(p.value, p.unit)}</T>
+    <T x={at(i)} y={py(p.value) - 10} size={slot < 60 ? 10.5 : 12} bold>{shown(p)}</T>
   </g>);
   return <svg ref={svgRef} viewBox={`0 0 ${w} ${h}`} width="100%" role="img" aria-label={`${chart.title}. ${chart.sub}`}>
     {marks.map(t => <g key={t}>
@@ -122,7 +122,7 @@ export function PlotBars({ bars, width: w, svgRef, target, label, headings = {} 
 }) {
   const longest = Math.max(...bars.map(b => Math.max(b.name.length * 7, (b.sub?.length ?? 0) * 6)), 60);
   const left = Math.min(230, Math.round(w * 0.36), longest);
-  const right = 16 + Math.max(...bars.map(b => Math.max(show(b.figure.value, b.figure.unit).length * 8, parts(b.figure).length * 6.2, b.dim ? 62 : 0)), 30);
+  const right = 16 + Math.max(...bars.map(b => Math.max(shown(b.figure).length * 8, parts(b.figure).length * 6.2, b.dim ? 62 : 0)), 30);
   const X = left + 12, track = Math.max(40, w - X - right);
   const percent = bars.some(b => b.figure.unit === "Percent");
   const max = percent ? 1 : Math.max(1, ...bars.map(b => b.figure.value ?? 0));
@@ -149,7 +149,7 @@ export function PlotBars({ bars, width: w, svgRef, target, label, headings = {} 
       <rect x={X} y={top + 2} width={track} height={14} rx={4} style={fill("surface-2")} />
       {v !== undefined && v > 0 && <rect x={X} y={top + 2} width={Math.max(2, track * Math.min(1, v / max))} height={14} rx={4} opacity={b.dim ? 0.45 : 1} style={fill("s-a")}><title>{tip(b.name, label, f)}</title></rect>}
       {target !== undefined && <line x1={X + track * target} x2={X + track * target} y1={top - 2} y2={top + 20} strokeWidth={2} strokeDasharray="4 3" style={stroke("s-b")} />}
-      <T x={w} y={top + 14} anchor="end" bold={v !== undefined} color={v === undefined ? "muted" : f.wrong ? "alarm" : "ink"} size={13}>{show(v, f.unit)}</T>
+      <T x={w} y={top + 14} anchor="end" bold={v !== undefined} color={v === undefined ? "muted" : f.wrong ? "alarm" : "ink"} size={13}>{shown(f)}</T>
       {parts(f) && <T x={w} y={top + 29} anchor="end" color="muted" size={11}>{parts(f)}</T>}
       {b.dim && <T x={w} y={top + (parts(f) ? 43 : 29)} anchor="end" color="muted" size={11}>mẫu số nhỏ</T>}
       {why.map((s, k) => <T key={k} x={X} y={top + block + 11 + 14 * k} anchor="start" color={s.color} size={11}>{s.text}</T>)}

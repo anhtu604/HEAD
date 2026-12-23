@@ -250,10 +250,10 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 
 | Commit | Việc | Điều kiện hoàn thành |
 |---|---|---|
-| G13 | Tệp Excel mẫu nhập chỉ tiêu năm còn thiếu. Nạp, lưu theo năm và tỉnh, giữ nguồn ước tính từ G05a | Kiểm thử nạp tệp đúng, tệp sai mẫu |
+| G13 | **Đã làm trong [3B](3B/README.md), chờ nghiệm thu.** Tệp Excel mẫu nhập chỉ tiêu năm còn thiếu. Nạp, lưu theo năm và tỉnh, giữ nguồn ước tính từ G05a | Kiểm thử nạp tệp đúng, tệp sai mẫu |
 | G14 | **3A đã nghiệm thu** tại `1fffb75`. Đã thêm đường, cột kết hợp đường (trục phụ cho tỷ lệ) và tròn vào `Nd30Word` | Mở được trong Word, sửa được số trong biểu đồ |
 | G14a | **3A đã nghiệm thu** tại `1fffb75`. Biểu đồ LTA (CS-08) có đường mục tiêu 90% và nhãn "BN mới bắt đầu ARV được điều trị LTA". Số LTA cả năm là tổng 4 quý (QĐ-T58). Biểu đồ lao ở BN ARV theo QĐ-T57 | Trục tỷ lệ từ 0%. Dùng số kiểu Việt (ví dụ 12.131 và 88,8%). Ghi rõ thời gian khi năm chưa đủ 12 tháng (ví dụ "9 tháng/2026"). Ghi rõ tên tỷ lệ và cách tính dưới biểu đồ |
-| G15 | **[Bản Word 3A](3A/README.md) đã nghiệm thu tại `1fffb75`, kèm tài liệu `e508849`; hai mockup đã duyệt. Đang làm 3B ([danh sách việc](3A/README.md#để-lại-cho-3b)).** Nút “Xuất Word”. Khi thiếu HIV INFO, chỉ liệt kê phần thật sự để trống, gồm Phần I. 95 thứ nhất cần HIV INFO và số người nhiễm ước tính. 95 thứ hai cần HIV INFO. 95 thứ ba dùng TT05 và thuộc nhóm có số khi đủ dữ liệu. Không thay số biết tình trạng bằng HMED hay TT05. Báo cáo Word tuyến Tỉnh theo mẫu, Phần II (mục 3–8) và Phần III, có câu nhận xét tự động (QĐ-T09) | Chủ dự án duyệt bản xuất trên dữ liệu giả |
+| G15 | **[Bản Word 3A](3A/README.md) đã nghiệm thu tại `1fffb75`, kèm tài liệu `e508849`; hai mockup đã duyệt. [3B](3B/README.md) đã làm xong, chờ nghiệm thu, chưa gộp vào dev.** Nút “Xuất Word”. Khi thiếu HIV INFO, chỉ liệt kê phần thật sự để trống, gồm Phần I. 95 thứ nhất cần HIV INFO và số người nhiễm ước tính. 95 thứ hai cần HIV INFO. 95 thứ ba dùng TT05 và thuộc nhóm có số khi đủ dữ liệu. Không thay số biết tình trạng bằng HMED hay TT05. Báo cáo Word tuyến Tỉnh theo mẫu, Phần II (mục 3–8) và Phần III, có câu nhận xét tự động (QĐ-T09) | Chủ dự án duyệt bản xuất trên dữ liệu giả |
 | G16 | Mockup rồi dựng báo cáo Word tuyến Viện và TW: bảng tỉnh × chỉ số, xếp hạng, danh sách cần rà soát theo quyền đã xác nhận ở HL-01 | Chủ dự án duyệt mockup trước khi dựng |
 | G17 | Excel số liệu và PowerPoint cho cả 3 tuyến | Mở được trong Office |
 | G18 | Hướng dẫn sử dụng, README, phiên bản 2.1.0, ghi chú phát hành | CI xanh trên Windows, macOS, Ubuntu. Làm xong [danh sách trước phát hành](#4a-trước-phát-hành) |
@@ -268,6 +268,8 @@ Thử tay trên bản HEAD cài ở Windows. Dùng dữ liệu giả cho mọi v
 | Đóng rồi mở lại HEAD | Số nhập tay, ngày nhập và nguồn còn nguyên | Chưa thử |
 | Mở cả hai báo cáo tỉnh trong Microsoft Word trên Windows | Bố cục đúng, bấm “Sửa dữ liệu” và đổi được số trong sổ Excel nhúng của từng loại biểu đồ cột, đường, cột kết hợp đường với trục phụ và tròn. Số trên biểu đồ cập nhật sau khi sửa | Đã thử một phần tại `1fffb75`: trục hiện đủ, số kiểu Việt, "Sửa dữ liệu" mở được ở biểu đồ cột, tròn và kết hợp |
 | **Bắt buộc:** trong Microsoft Word, mở "Sửa dữ liệu" ở biểu đồ đường, rồi đổi một số ở biểu đồ đường và một số ở biểu đồ kết hợp | Sổ Excel nhúng của biểu đồ đường mở được. Hình của cả hai biểu đồ đổi theo số mới | Chưa thử |
+| Xuất Word từ HEAD trên Windows, rồi mở tám tệp mẫu 3B bằng Microsoft Word | Tệp mở được, không báo sửa lỗi. Nhãn tỷ lệ trên biểu đồ khớp bảng (23/80 là 28,8%) | Chưa thử |
+| Tải tệp Excel chỉ tiêu và số ước tính, điền bằng Microsoft Excel, nạp lại | HEAD đọc đúng số, báo đúng ô sai, hỏi khi trùng số đã lưu | Chưa thử |
 | "Chép ảnh" biểu đồ rồi dán vào Word | Ảnh rõ, đủ tiêu đề, chú giải và ghi chú nhập tay | Chưa thử |
 | Máy chỉ có tệp TT05, không có HIV INFO | Vào được HEAD, nạp được tệp quý và báo cáo năm, mở được đủ 4 tab. Các mục cần HIV INFO ghi rõ lý do chưa có số | Chưa thử |
 | Cài 2.1.0 đè lên bản 2.0.3 đang có dữ liệu | Mở được HEAD 2.1.0, dữ liệu và cài đặt cũ còn nguyên | Chưa thử |

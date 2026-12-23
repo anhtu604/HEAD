@@ -50,7 +50,7 @@ internal sealed partial class Tt05Bridge
         var reach = ReachOf(tier);
         var province = EstimateProvince(p, reach);
         var year = EstimateYear(p);
-        var load = PrepareModel(token, db, tier.Id == "TW");
+        var load = PrepareModel(token, db, tier.Id == "TW", allowEmpty: true);
         return () =>
         {
             var model = load();
@@ -111,6 +111,11 @@ internal sealed partial class Tt05Bridge
             if (value is { } n) saved.Add(new(code, year, group.Id, n, today, source));
         }
 
+        WriteEstimates(db, saved);
+    }
+
+    private void WriteEstimates(HeadDatabase db, List<Tt05TypedEstimate> saved)
+    {
         if (saved.Count == 0) db.Settings.Remove(EstimatesKey);
         else db.Settings.Set(EstimatesKey, JsonSerializer.Serialize(saved.OrderBy(e => e.Province, StringComparer.Ordinal).ThenBy(e => e.Year).ThenBy(e => e.Group, StringComparer.Ordinal).ToList(),
             Tt05Json.Default.ListTt05TypedEstimate), time.GetUtcNow());

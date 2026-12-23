@@ -14,10 +14,9 @@ public sealed partial class ProvinceWordTests
 {
     private static readonly JsonElement Expected = JsonDocument.Parse(Tt05Fixture.Bytes("indicators/word.json")).RootElement;
 
-    private static void Matches(XDocument doc, string text, bool full)
+    private static void Matches(XDocument doc, string text, JsonElement want)
     {
         XNamespace w = Nd30Word.NsW, c = Nd30Word.NsC;
-        var want = Expected.GetProperty(full ? "full" : "tt05");
         static string Join(IEnumerable<string> cells) => string.Join(" | ", cells);
 
         // Mọi bảng có số đều phải có trong bộ tính JS; bảng còn lại không được chứa số nào ngoài cột đầu.
@@ -43,6 +42,13 @@ public sealed partial class ProvinceWordTests
         var titles = doc.Descendants(w + "p").Select(p => Regex.Match(p.Value, @"^Biểu đồ \d+\. (.+)$")).Where(m => m.Success).Select(m => m.Groups[1].Value).ToArray();
         Assert.Equal(want.GetProperty("charts").EnumerateArray().Select(x => x.GetProperty("title").GetString()), titles);
         Assert.All(want.GetProperty("texts").EnumerateArray(), t => Assert.Contains(t.GetString()!, text));
+
+        // "!" là câu không được viết vì thiếu số; còn lại là dòng phải ghi cần tệp nào.
+        Assert.All(want.GetProperty("absent").EnumerateArray().Select(t => t.GetString()!), t =>
+        {
+            if (t[0] == '!') Assert.DoesNotContain(t[1..], text);
+            else Assert.Contains(t, text);
+        });
     }
 
     private static void Matches(XDocument chart, JsonElement want)
@@ -69,16 +75,20 @@ public sealed partial class ProvinceWordTests
         }
     }
 
-    /// <summary>Tỷ lệ trong Word làm tròn như màn hình (JS toLocaleString): 5/80 là 6,3%, không phải 6,2%.</summary>
+    /// <summary>QĐ-T68: một chữ số thập phân, đúng nửa thì ra xa số 0, làm tròn một lần từ tử số và mẫu số.</summary>
     [Fact]
-    public void PercentagesRoundLikeTheScreen()
+    public void PercentagesRoundOnceFromTheTwoIntegers()
     {
         var pairs = Expected.GetProperty("rounding").EnumerateArray().ToList();
         Assert.True(pairs.Count > 10_000);
-        foreach (var p in pairs) Assert.Equal($"{p[0]}/{p[1]} = {p[2]}", $"{p[0]}/{p[1]} = {ProvinceWord.Percent(p[0].GetDouble() / p[1].GetDouble())}");
-        Assert.Equal("6,3%", ProvinceWord.Percent(5d / 80));
-        Assert.Equal("", ProvinceWord.Percent(null));
-        Assert.Equal("", ProvinceWord.Percent(double.NaN));
+        foreach (var p in pairs) Assert.Equal($"{p[0]}/{p[1]} = {p[2]}", $"{p[0]}/{p[1]} = {ProvinceWord.Percent(p[0].GetDouble(), p[1].GetDouble())}");
+        Assert.Equal(["28,8%", "28,7%", "6,3%"], [ProvinceWord.Percent(23, 80), ProvinceWord.Percent(28_749, 100_000), ProvinceWord.Percent(5, 80)]);
+        Assert.Equal(["", "", ""], [ProvinceWord.Percent(null, 80), ProvinceWord.Percent(5, null), ProvinceWord.Percent(5, 0)]);
+
+        var vi = CultureInfo.GetCultureInfo("vi-VN");
+        foreach (var c in Expected.GetProperty("changes").EnumerateArray())
+            Assert.Equal($"{c}", $"{c}".Replace(c[4].GetString()!, Tt05Round.Points(c[0].GetDouble(), c[1].GetDouble(), c[2].GetDouble(), c[3].GetDouble())!.Value.ToString("0.0", vi), StringComparison.Ordinal));
+        Assert.Equal((-6.3m, 6.3m, -6.3m), (Tt05Round.Points(0, 16, 1, 16), Tt05Round.Points(1, 16, 0, 16), Tt05Round.Percent(-1, 16)));
     }
 
     [Theory]
@@ -132,6 +142,29 @@ public sealed partial class ProvinceWordTests
         Assert.Equal((each.Sum(r => r.Num), each.Sum(r => r.Den)), (four.Num, four.Den));
         Assert.Equal(each.Sum(r => r.Num) / each.Sum(r => r.Den), four.Value);
         Assert.Null(data.LastQuarters("CS-01", new(2024, 2), 4, unit).Value);
+
+        // Một quý có tử số nhưng thiếu mẫu số: để trống, không chia ba quý còn lại.
+        var half = Tt05IndicatorTests.Sources("tinh").Select(s => s with { Workbook = s.Workbook with { Sheets = [.. s.Workbook.Sheets.Select(x => x.Name != "Bảng 2" ? x : x with { Blocks =
+            [.. x.Blocks.Select(b => b.Period != new Tt05Period(2026, 1) ? b : b with { Rows = [.. b.Rows.Select(r => r with { Numbers = [.. r.Numbers.Select((n, i) => i == 171 ? null : n)] })] })] })] } }).ToList();
+        var blank = new Tt05Analytics(new(half)).LastQuarters("CS-01", new(2026, 3), 4, unit);
+        Assert.Equal((null, null, null), (blank.Value, blank.Num, blank.Den));
+        Assert.Equal([new Tt05Period(2026, 1)], blank.MissingQuarters);
+        Assert.NotNull(new Tt05Analytics(new(half)).Measure("2.174", new(2026, 1, 1), unit).Value);
         Assert.Throws<ArgumentException>(() => data.LastQuarters("CS-07", new(2026, 3), 4, unit));
+    }
+
+    /// <summary>Chỉ có chỉ tiêu năm trước thì không mượn cho năm báo cáo. Kết quả khác năm chỉ tiêu cũng không có tiến độ.</summary>
+    [Fact]
+    public void ProgressNeedsTheTargetOfTheSameYear()
+    {
+        var all = JsonDocument.Parse("""{"hiv":true,"tt05":true,"annual":true,"targets":true,"estimates":true}""").RootElement;
+        var input = new Sample(all).Input();
+        double?[] every = [.. Enumerable.Repeat((double?)1000, Tt05Goals.Names.Count)];
+        var old = new Tt05ProvinceFigures(input with { Targets = new Dictionary<int, double?[]> { [2025] = every } }).Goals();
+        Assert.All(old, g => Assert.Equal((null, false), (g.Target, g.HasProgress)));
+        Assert.All(old, g => Assert.NotNull(g.Value));
+        var now = new Tt05ProvinceFigures(input with { Targets = new Dictionary<int, double?[]> { [2026] = every } }).Goals();
+        Assert.Equal([Tt05Goals.Insurance], Enumerable.Range(0, now.Count).Where(i => !now[i].HasProgress));
+        Assert.Equal(2025, now[Tt05Goals.Insurance].ValueYear);
     }
 }

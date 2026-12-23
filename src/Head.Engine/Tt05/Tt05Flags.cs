@@ -47,7 +47,7 @@ public sealed class Tt05Flags
         foreach (var period in periods)
         {
             if (!map.TryGetValue((period, new(key, unit.Facility)), out var list)) continue;
-            foreach (var e in list.Where(e => !hidden.Contains(e.Code) && wanted.Any(c => e.Columns is null ? e.Sheet == "*" || e.Sheet == c.Sheet : e.Sheet == c.Sheet && e.Columns.Contains(c.Col))))
+            foreach (var e in list.Where(e => !hidden.Contains(e.Code) && wanted.Any(c => Touches(e, c.Sheet, c.Col))))
             {
                 count++;
                 first ??= new(e.File, e.Code, e.Sheet, period.Label, e.Unit, 0);
@@ -56,6 +56,27 @@ public sealed class Tt05Flags
 
         return first is null ? null : first with { Count = count };
     }
+
+    /// <summary>Đếm phát hiện ở các ô đã dùng, mỗi phát hiện một lần dù nhiều số cùng dùng ô đó.</summary>
+    public Tt05Flag? Count(IEnumerable<(string Column, Tt05Period Period, Tt05UnitKey Unit)> cells, IReadOnlySet<string> hidden)
+    {
+        var seen = new HashSet<Entry>(ReferenceEqualityComparer.Instance);
+        Tt05Flag? first = null;
+        foreach (var group in cells.Distinct().GroupBy(c => (c.Period, c.Unit)))
+        {
+            var wanted = group.Select(c => Tt05Catalog.Default.Column(c.Column)).ToList();
+            foreach (var key in Tt05Index.Components(group.Key.Unit.Province).Prepend(Tt05Index.Province(group.Key.Unit.Province)).Distinct(StringComparer.Ordinal))
+            foreach (var e in map.GetValueOrDefault((group.Key.Period, new(key, group.Key.Unit.Facility))) ?? [])
+            {
+                if (hidden.Contains(e.Code) || !wanted.Any(c => Touches(e, c.Sheet, c.Col)) || !seen.Add(e)) continue;
+                first ??= new(e.File, e.Code, e.Sheet, group.Key.Period.Label, e.Unit, 0);
+            }
+        }
+
+        return first is null ? null : first with { Count = seen.Count };
+    }
+
+    private static bool Touches(Entry e, string sheet, int col) => e.Columns is null ? e.Sheet == "*" || e.Sheet == sheet : e.Sheet == sheet && e.Columns.Contains(col);
 
     private static int Column(Tt05Sheet sheet, string cell)
     {
