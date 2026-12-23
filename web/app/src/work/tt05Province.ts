@@ -9,9 +9,11 @@ export const REPORT_PERIODS = [[3, "Quý I"], [6, "6 tháng đầu năm"], [9, "
 
 export type GoalKind = "target" | "plhiv" | "group";
 export type StoredGoal = { year: number | null; key?: string; value: string; source?: string; date?: string };
+/** Số người nhiễm của một năm. Cùng năm có các số khác nhau thì `value` trống, `conflict` liệt kê từng số kèm tên đã lưu. */
+export type StoredPlhiv = StoredGoal & { conflict?: { text: string; numbers: (StoredGoal & { area: string })[] } };
 export type Goals = {
   province: string; scope?: string | null; years: number[]; year: number; names: string[];
-  targets: StoredGoal[]; plhiv: StoredGoal[]; groups: StoredGoal[]; groupNames: { id: string; name: string }[];
+  targets: StoredGoal[]; plhiv: StoredPlhiv[]; plhivParts: string[]; groups: StoredGoal[]; groupNames: { id: string; name: string }[];
 };
 export type GoalChange = { kind: GoalKind; year: number | null; key: string; value: string; source: string };
 export type ImportItem = GoalChange & { sheet: string; cell: string; name: string; old?: string | null; oldSource: string; conflict: boolean };

@@ -16,7 +16,7 @@ namespace Head.App;
 /// Màn Chỉ tiêu và số ước tính của tuyến Tỉnh (G13). <c>tt05.goals</c>: mọi số đã lưu. <c>tt05.goalsImport</c>: đọc tệp Excel ba trang,
 /// trả danh sách số để người dùng xem lại, chưa ghi gì. <c>tt05.saveGoals</c>: một lệnh lưu cho cả sửa tay lẫn tệp Excel; kiểm hết rồi
 /// mới ghi một lần. <c>tt05.goalsTemplate</c>: tệp mẫu.
-/// Chỉ tiêu ở kho mới <c>tt05.targets</c>; số người nhiễm vẫn ở <c>plhiv.estimates</c>, bốn nhóm vẫn ở <c>tt05.estimates</c>.
+/// Chỉ tiêu ở kho mới <c>tt05.targets</c>; số người nhiễm ở kho chung của <see cref="AnalysisBridge.ReadPlhiv"/>, bốn nhóm vẫn ở <c>tt05.estimates</c>.
 /// </summary>
 internal sealed partial class Tt05Bridge
 {
@@ -42,13 +42,21 @@ internal sealed partial class Tt05Bridge
     }
 
     /// <summary>Các số đang lưu của một tỉnh, ở cả ba kho.</summary>
-    private sealed record Saved(string Name, string Code, List<Tt05Target> Targets, List<AnalysisBridge.StoredPlhiv> Plhiv, List<Tt05TypedEstimate> Groups)
+    private sealed record Saved(string Name, string Code, List<Tt05Target> Targets, List<AnalysisBridge.StoredPlhiv> Plhiv, List<AnalysisBridge.StoredPlhiv> Parts, List<Tt05TypedEstimate> Groups)
     {
+        /// <summary>Số người nhiễm đã lưu, mỗi năm một mục: số được dùng, hoặc các số khác nhau chờ người dùng giữ lại một.</summary>
+        public List<(int? Year, PlhivChoice Choice)> PlhivYears { get; } =
+            [.. Plhiv.GroupBy(e => e.Number.Year).OrderByDescending(g => g.Key ?? 0).Select(g => (g.Key, PlhivEstimate.Pick(g.Select(e => e.Number))))];
+
+        /// <summary>Các số khác nhau của một năm; không vướng thì null.</summary>
+        public PlhivChoice? Conflict(Tt05GoalKind kind, int? year) =>
+            kind == Tt05GoalKind.Plhiv && PlhivYears.Find(p => p.Year == year).Choice is { Conflict.Count: > 0 } c ? c : null;
+
         /// <summary>Số đã lưu của một mục và nguồn của nó.</summary>
         public (double? Value, string Source) At(Tt05GoalKind kind, int? year, string key) => kind switch
         {
             Tt05GoalKind.Target => (Targets.Find(t => t.Year == year && t.Row.ToString(CultureInfo.InvariantCulture) == key)?.Value, ""),
-            Tt05GoalKind.Plhiv => Plhiv.Find(e => e.Number.Year == year) is { } p ? (p.Number.Value, p.Number.Source) : (null, ""),
+            Tt05GoalKind.Plhiv => PlhivYears.Find(p => p.Year == year).Choice?.Number is { } n ? (n.Value, n.Source) : (null, ""),
             _ => Groups.Find(g => g.Year == year && g.Group == key) is { } g ? (g.Value, g.Source) : (null, ""),
         };
     }
@@ -57,7 +65,8 @@ internal sealed partial class Tt05Bridge
     {
         var own = ReportProvince(tier);
         var name = TierScope.ProvinceShortName(own.Name);
-        return new(name, own.Code, [.. ReadTargets(db).Where(t => t.Province == own.Code)], AnalysisBridge.PlhivOf(AnalysisBridge.ReadPlhiv(db), name),
+        var plhiv = AnalysisBridge.ReadPlhiv(db);
+        return new(name, own.Code, [.. ReadTargets(db).Where(t => t.Province == own.Code)], AnalysisBridge.PlhivOf(plhiv, name), [.. plhiv.Where(e => PlhivArea.IsPartOf(e.Area, own.Code))],
             [.. ReadEstimates(db).Where(e => e.Province == own.Code)]);
     }
 
@@ -74,16 +83,30 @@ internal sealed partial class Tt05Bridge
             ["year"] = s.Targets.Count > 0 ? s.Targets.Max(t => t.Year) : year,
             ["names"] = Strings(Tt05Goals.Names),
             ["targets"] = new JsonArray(s.Targets.Select(t => (JsonNode?)new JsonObject { ["year"] = t.Year, ["key"] = $"{t.Row}", ["value"] = Tt05Text.Number(t.Value) }).ToArray()),
-            ["plhiv"] = new JsonArray(s.Plhiv.OrderByDescending(e => e.Number.Year ?? 0).Select(e => (JsonNode?)new JsonObject
+            ["plhiv"] = new JsonArray(s.PlhivYears.Select(y => (JsonNode?)(y.Choice.Number is { } n ? Plhiv(n) : new JsonObject
             {
-                ["year"] = e.Number.Year, ["value"] = Tt05Text.Number(e.Number.Value), ["source"] = e.Number.Source, ["date"] = Day(e.Number.Date),
-            }).ToArray()),
+                ["year"] = y.Year, ["value"] = "", ["source"] = "", ["date"] = "",
+                ["conflict"] = new JsonObject
+                {
+                    ["text"] = $"Có {y.Choice.CountText} số khác nhau, giữ lại một số.",
+                    ["numbers"] = new JsonArray(s.Plhiv.Where(e => e.Number.Year == y.Year).OrderBy(e => e.Key, StringComparer.Ordinal).Select(e =>
+                    {
+                        var number = Plhiv(e.Number);
+                        number["area"] = string.Join(", ", PlhivArea.Names(e.Area));
+                        return (JsonNode?)number;
+                    }).ToArray()),
+                },
+            })).ToArray()),
+            ["plhivParts"] = Strings(s.Parts.OrderBy(e => e.Key, StringComparer.Ordinal).Select(e =>
+                $"Đã có số nhập cho {string.Join(", ", PlhivArea.Names(e.Area))}{(e.Number.Year is { } y ? $", năm {y}" : "")}: {Tt05Text.Number(e.Number.Value)}. Chưa dùng vì chưa gồm cả tỉnh hiện nay.")),
             ["groups"] = new JsonArray(s.Groups.OrderByDescending(g => g.Year).Select(g => (JsonNode?)new JsonObject
             {
                 ["year"] = g.Year, ["key"] = g.Group, ["value"] = Tt05Text.Number(g.Value), ["source"] = g.Source, ["date"] = g.Day,
             }).ToArray()),
             ["groupNames"] = new JsonArray(Tt05Estimates.Groups.Select(g => (JsonNode?)new JsonObject { ["id"] = g.Id, ["name"] = g.Name }).ToArray()),
         };
+
+        static JsonObject Plhiv(PlhivEstimate e) => new() { ["year"] = e.Year, ["value"] = Tt05Text.Number(e.Value), ["source"] = e.Source, ["date"] = Day(e.Date) };
     }
 
     private static string Day(string iso) => DateOnly.TryParseExact(iso, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : "";
@@ -100,7 +123,7 @@ internal sealed partial class Tt05Bridge
         var s = SavedOf(db, tier);
         var year = time.GetUtcNow().AddHours(7).Year;
         return () => new ExportFile("tt05Goals", $"Chi_tieu_uoc_tinh_{Nd30Tier.FileSlug(s.Name)}.xlsx",
-            Tt05GoalWorkbook.Build(s.Name, [year - 1, year], s.Targets, [.. s.Plhiv.Select(e => e.Number)], s.Groups), 3, 0, folder);
+            Tt05GoalWorkbook.Build(s.Name, [year - 1, year], s.Targets, [.. s.PlhivYears.Select(y => y.Choice.Number).OfType<PlhivEstimate>()], s.Groups), 3, 0, folder);
     }
 
     private Func<JsonNode?> PrepareGoalsImport(HeadDatabase db, Tier? tier)
@@ -129,12 +152,13 @@ internal sealed partial class Tt05Bridge
             {
                 var (old, source) = s.At(i.Kind, i.Year, i.Key);
                 // Ô nguồn trống không xóa nguồn đã lưu khi số không đổi.
+                var clash = s.Conflict(i.Kind, i.Year);
                 if (old == i.Value && (i.Source.Length == 0 || i.Source == source)) { same++; continue; }
                 rows.Add(new JsonObject
                 {
                     ["kind"] = Kinds[(int)i.Kind], ["sheet"] = Tt05GoalFile.Sheets[(int)i.Kind], ["cell"] = i.Cell, ["year"] = i.Year, ["key"] = i.Key, ["name"] = GoalName(i.Kind, i.Key),
-                    ["old"] = old is { } o ? Tt05Text.Number(o) : null, ["value"] = Tt05Text.Number(i.Value), ["source"] = i.Source, ["oldSource"] = source,
-                    ["conflict"] = old is { } before && before != i.Value,
+                    ["old"] = clash?.Values ?? (old is { } o ? Tt05Text.Number(o) : null), ["value"] = Tt05Text.Number(i.Value), ["source"] = i.Source, ["oldSource"] = source,
+                    ["conflict"] = clash is not null || old is { } before && before != i.Value,
                 });
             }
 
@@ -168,13 +192,14 @@ internal sealed partial class Tt05Bridge
                 throw new BridgeException("invalid_params", "Dòng chỉ tiêu hoặc nhóm không hợp lệ.");
             int? year = kind == Tt05GoalKind.Plhiv && item?["year"] is null ? null : EstimateYear(item);
             var name = GoalName(kind, key) + (year is null ? "" : $" năm {year}");
-            if (year is null && s.At(kind, null, "").Value is null) throw new BridgeException("invalid_params", $"{name}: cần ghi năm.");
+            var clash = s.Conflict(kind, year) is not null;
+            if (year is null && !clash && s.At(kind, null, "").Value is null) throw new BridgeException("invalid_params", $"{name}: cần ghi năm.");
             var source = string.Join(' ', Field(item, "source").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
             if (item?["value"] is not JsonValue cell || !cell.TryGetValue<string>(out var text) || !Tt05Estimates.TryRead(text, out var value)) throw new BridgeException("invalid_params", $"{name}: {Tt05Estimates.NotANumber}");
             if (value is null && source.Length > 0) throw new BridgeException("invalid_params", $"{name}: {Tt05Estimates.SourceOnly}.");
             if (source.Length > Tt05Estimates.MaxSource) throw new BridgeException("invalid_params", $"{name}: nguồn dài quá {Tt05Estimates.MaxSource} ký tự.");
             if (changes.Any(c => c.Kind == kind && c.Year == year && c.Key == key)) throw new BridgeException("invalid_params", $"{name} gửi hai lần.");
-            if (s.At(kind, year, key) is var old && old.Value == value && (kind == Tt05GoalKind.Target || old.Source == source)) continue;
+            if (!clash && s.At(kind, year, key) is var old && old.Value == value && (kind == Tt05GoalKind.Target || old.Source == source)) continue;
             changes.Add((kind, year, key, value, source));
         }
 
@@ -197,7 +222,7 @@ internal sealed partial class Tt05Bridge
             }
 
             if (Of(Tt05GoalKind.Plhiv).Any())
-                AnalysisBridge.WritePlhiv(db, Of(Tt05GoalKind.Plhiv).Select(c => (s.Plhiv.Find(e => e.Number.Year == c.Year)?.Key ?? $"{s.Name}|{c.Year}",
+                AnalysisBridge.WritePlhiv(db, Of(Tt05GoalKind.Plhiv).Select(c => (s.Name, c.Year,
                     c.Value is { } n ? new PlhivEstimate(c.Year, n, c.Source, today) : null)), now);
 
             if (Of(Tt05GoalKind.Group).Any())

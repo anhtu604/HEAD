@@ -5,7 +5,7 @@ import type { Bridge } from "../../bridge";
 import { Button, Card, Dialog } from "../../ui/controls";
 import { NavIcon } from "../../ui/icons";
 import { savedMessage, type ExportResult } from "../../work/reports";
-import { chosenItems, itemId, joined, type GoalChange, type GoalKind, type Goals, type GoalsImport, type StoredGoal } from "../../work/tt05Province";
+import { chosenItems, itemId, joined, type GoalChange, type GoalKind, type Goals, type GoalsImport, type StoredGoal, type StoredPlhiv } from "../../work/tt05Province";
 import { entryError, SOURCE_ONLY } from "./Tt05Estimates";
 
 const TABS = [["target", "Chỉ tiêu năm"], ["plhiv", "Số người nhiễm ước tính"], ["group", "Ước tính 4 nhóm nguy cơ"]] as const;
@@ -70,6 +70,7 @@ export function ProvinceGoals({ bridge, onBack, onSaved }: { bridge: Bridge; onB
       : [...goals.years.map(y => y as number | null), ...(at(goals.plhiv, null) ? [null] : [])]
         .map(y => { const s = at(goals.plhiv, y); return { key: "", year: y, label: y === null ? "Chưa ghi năm" : `Năm ${y}`, value: s?.value ?? "", source: s?.source ?? "" }; });
   const date = (l: Line) => (tab === "group" ? at(goals.groups, l.year, l.key) : at(goals.plhiv, l.year))?.date ?? "";
+  const clash = (l: Line) => (tab === "plhiv" ? goals.plhiv.find(g => g.year === l.year)?.conflict : undefined);
   const title = tab === "target" ? "11 chỉ tiêu được giao" : tab === "group" ? "Số người ước tính của 4 nhóm nguy cơ" : "Số người nhiễm HIV ước tính của tỉnh";
 
   return <div className="flex flex-col gap-4 text-body">
@@ -108,10 +109,12 @@ export function ProvinceGoals({ bridge, onBack, onSaved }: { bridge: Bridge; onB
         </tr>)}</tbody>
       </table> : <table className="w-full border-collapse text-left">
         <thead className={head}><tr><th>{tab === "group" ? "Nhóm" : "Năm"}</th><th className="w-36 !text-right">Số ước tính</th><th className="w-[38%]">Nguồn</th><th className="w-32">Ngày nhập</th></tr></thead>
-        <tbody>{lines.map(l => <tr key={l.key + l.year} className={cell}>
+        <tbody>{lines.map(l => clash(l) ? <Conflict key={l.key + l.year} label={l.label} conflict={clash(l)!} disabled={!!review}
+          onKeep={async n => { await store([{ kind: "plhiv", year: n.year, key: "", value: n.value, source: n.source ?? "" }]); setNote({ text: `Đã giữ số ${n.value}.` }); }} /> : <tr key={l.key + l.year} className={cell}>
           <td>{l.label}</td><td className="text-right font-semibold tabular-nums">{l.value || "—"}</td><td className="[overflow-wrap:anywhere]">{l.source || (l.value ? "Chưa ghi" : "")}</td><td className="text-muted">{date(l)}</td>
         </tr>)}</tbody>
       </table>}
+      {tab === "plhiv" && goals.plhivParts.map(text => <p key={text} className="text-footnote">{text}</p>)}
       <p className="text-footnote text-muted">{tab === "target" ? "Tiến độ trong báo cáo chỉ tính khi chỉ tiêu cùng năm với số thực hiện."
         : tab === "group" ? "Dùng chung với bảng nhập ở màn Thông tư 05. Độ bao phủ giảm hại chỉ tính khi số ước tính cùng năm."
           : "Dùng chung với chuỗi 95-95-95 ở màn Tình hình dịch. Báo cáo lấy số của năm báo cáo, chưa có thì lấy năm gần nhất trước đó và ghi rõ năm."}</p>
@@ -119,6 +122,21 @@ export function ProvinceGoals({ bridge, onBack, onSaved }: { bridge: Bridge; onB
     {editing && <EditDialog title={tab === "target" ? `Chỉ tiêu năm ${shownYear}` : tab === "group" ? `Ước tính 4 nhóm nguy cơ, năm ${shownYear}` : "Số người nhiễm ước tính"}
       kind={tab} lines={lines} onClose={() => setEditing(false)} onSave={async items => { await store(items); setEditing(false); setNote({ text: "Đã lưu." }); }} />}
   </div>;
+}
+
+/** Cùng một năm có các số khác nhau: hiện từng số kèm tên đã lưu, người dùng giữ lại một số. */
+function Conflict({ label, conflict, disabled, onKeep }: { label: string; conflict: NonNullable<StoredPlhiv["conflict"]>; disabled: boolean; onKeep: (n: StoredGoal) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  const keep = (n: StoredGoal) => { setBusy(true); setFailure(undefined); onKeep(n).catch((e: unknown) => { setFailure(fail(e)); setBusy(false); }); };
+  return <>
+    <tr className={cell}><td>{label}</td><td colSpan={3} className="text-alarm"><span role="alert">{conflict.text} Báo cáo để trống 95 thứ nhất đến khi chọn.</span>{failure && <span role="alert" className="block">{failure}</span>}</td></tr>
+    {conflict.numbers.map(n => <tr key={n.area} className="[&_td]:px-3 [&_td]:pb-2.5">
+      <td className="!pl-6 text-footnote text-muted">{n.area}</td><td className="text-right font-semibold tabular-nums">{n.value}</td>
+      <td className="[overflow-wrap:anywhere]">{n.source || "Chưa ghi"}</td>
+      <td><Button aria-label={`Giữ số ${n.value}, ${n.area}`} disabled={disabled || busy} onClick={() => keep(n)}>Giữ số này</Button></td>
+    </tr>)}
+  </>;
 }
 
 function EditDialog({ title, kind, lines, onClose, onSave }: { title: string; kind: GoalKind; lines: Line[]; onClose: () => void; onSave: (items: GoalChange[]) => Promise<void> }) {

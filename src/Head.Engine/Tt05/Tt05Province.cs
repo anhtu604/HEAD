@@ -115,7 +115,8 @@ public sealed class Tt05ProvinceFigures
             ByRegion = [.. regions.Select(name => (name, hiv.Aggregator.Compute(hiv.People.Where(r => input.Region(r) == name), context, exportSameDay: true)))];
         }
 
-        Plhiv = PlhivEstimate.For(input.Plhiv, input.Now.Year);
+        var choice = PlhivEstimate.For(input.Plhiv, input.Now.Year);
+        (Plhiv, PlhivConflict) = (choice.Number, choice.Reason);
         AnnualYear = input.Annual.Years.Where(y => y <= input.Now.Year && AnnualKeys.Any(k => input.Annual.Value(y, input.Key, k).Value is not null)).DefaultIfEmpty(0).Max();
         HasAnnual = AnnualYear > 0;
         if (!HasAnnual) AnnualYear = input.Now.IsYear ? input.Now.Year : input.Now.Year - 1;
@@ -130,6 +131,9 @@ public sealed class Tt05ProvinceFigures
     public EpiAggregate? Epi { get; }
     public IReadOnlyList<(string Name, EpiAggregate Stats)> ByRegion { get; } = [];
     public PlhivEstimate? Plhiv { get; }
+
+    /// <summary>Lý do để trống số ước tính khi cùng năm có các số khác nhau; không vướng thì rỗng.</summary>
+    public string PlhivConflict { get; }
 
     /// <summary>Báo cáo năm mới nhất có số của tỉnh; chưa có thì là năm cần nạp.</summary>
     public int AnnualYear { get; }

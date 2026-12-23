@@ -21,7 +21,7 @@ internal sealed partial class Tt05Bridge
     internal Func<SessionToken, HeadDatabase, Tier?, Func<double?, CascadeResult?>?>? Linked { get; set; }
 
     /// <summary>Trên luồng giao diện; hàm trả về chạy ở luồng nền.</summary>
-    internal Func<LoadedAnalysis, DateOnly, Func<int, PlhivEstimate?>, Nd30Cascade?>? PrepareNd30(SessionToken token, HeadDatabase db, Tier? tier)
+    internal Func<LoadedAnalysis, DateOnly, Func<int, PlhivChoice>, Nd30Cascade?>? PrepareNd30(SessionToken token, HeadDatabase db, Tier? tier)
     {
         if (tier?.Id is not (TierIds.Province or TierIds.Institute or TierIds.Central) || Active(db).Count == 0) return null;
         Reach reach;
@@ -39,7 +39,7 @@ internal sealed partial class Tt05Bridge
         return (data, cutoff, estimateOf) =>
         {
             var own = estimateOf(cutoff.Year);
-            if (link?.Invoke(own?.Value) is { } linked) return new(FromLink(linked, own), true);
+            if (link?.Invoke(own.Number?.Value) is { } linked) return new(FromLink(linked, own), true);
             var model = load();
             var units = reach.Provinces.Select(p => new Tt05UnitKey(p, null)).ToList();
             var periods = model.Periods.Where(q => new DateOnly(q.Year, 3 * q.Quarter, 14) <= cutoff && units.Any(u => model.Analytics.Series.Has(u, q, "Bảng 4"))).ToList();
@@ -49,9 +49,9 @@ internal sealed partial class Tt05Bridge
 
     private static string Percent(double? num, double? den) => Tt05Round.Percent(num, den) is { } v ? v.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',') + "%" : "—";
 
-    private static string EstimateNote(PlhivEstimate? e) => e is null ? "" : $"Số người nhiễm ước tính: {(e.Year is { } y ? $"năm {y}" : "chưa ghi năm")}{(e.Source.Length > 0 ? $", nguồn {e.Source.TrimEnd('.')}" : "")}.";
+    private static string EstimateNote(PlhivChoice choice) => choice.Number is not { } e ? choice.Reason : $"Số người nhiễm ước tính: {(e.Year is { } y ? $"năm {y}" : "chưa ghi năm")}{(e.Source.Length > 0 ? $", nguồn {e.Source.TrimEnd('.')}" : "")}.";
 
-    private static JsonObject FromTt05(Tt05Analytics tt, Tt05Period q, List<Tt05UnitKey> units, LoadedAnalysis data, PlhivEstimate? estimate)
+    private static JsonObject FromTt05(Tt05Analytics tt, Tt05Period q, List<Tt05UnitKey> units, LoadedAnalysis data, PlhivChoice estimate)
     {
         var at = Tt05Span.OfQuarter(q.Year, q.Quarter);
         var treated = tt.Measure("4.65", at, units);
@@ -76,7 +76,7 @@ internal sealed partial class Tt05Bridge
         if (coverage.Value is null) notes.Add("Độ phủ xét nghiệm tải lượng cần đủ 4 quý liên tiếp.");
 
         // Thiếu tỉnh thì ước tính của cả địa bàn không chia cho số còn sống của một phần địa bàn.
-        var first = second.UnitsUsed == units.Count ? estimate?.Value : null;
+        var first = second.UnitsUsed == units.Count ? estimate.Number?.Value : null;
         return new JsonObject
         {
             ["available"] = true, ["sourceKind"] = "tt05", ["sourceLabel"] = "Số báo cáo TT05 (Bảng 4)",
@@ -89,7 +89,7 @@ internal sealed partial class Tt05Bridge
         };
     }
 
-    private static JsonObject FromLink(CascadeResult c, PlhivEstimate? estimate)
+    private static JsonObject FromLink(CascadeResult c, PlhivChoice estimate)
     {
         static string Rate(double? v) => v is { } n ? ((decimal)Math.Round(n * 100, 6)).ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',') + "%" : "—";
         return new JsonObject

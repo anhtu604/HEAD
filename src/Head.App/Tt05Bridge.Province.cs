@@ -175,12 +175,14 @@ internal sealed partial class Tt05Bridge
         var covered = Tt05Estimates.Groups.Count(g => f.Estimate(f.CoverageYear.Year, g.Id) is not null);
         var lacking = new List<string>();
         if (set < Tt05Goals.Names.Count) lacking.Add(set == 0 ? $"Chỉ tiêu năm {now.Year} và cột tiến độ." : $"{Tt05Goals.Names.Count - set} dòng chưa có chỉ tiêu năm {now.Year}.");
-        if (f.Plhiv is null) lacking.Add("Số người nhiễm ước tính và 95 thứ nhất.");
+        if (f.PlhivConflict.Length > 0) lacking.Add(f.PlhivConflict + " 95 thứ nhất để trống.");
+        else if (f.Plhiv is null) lacking.Add("Số người nhiễm ước tính và 95 thứ nhất.");
         else if (f.Plhiv.Year != now.Year) lacking.Add($"Số người nhiễm ước tính dùng số {(f.Plhiv.Year is { } py ? $"năm {py}" : "chưa ghi năm")}.");
         if (groups < 4) lacking.Add(groups == 0 ? "Ước tính 4 nhóm nguy cơ." : $"Ước tính của {4 - groups} nhóm nguy cơ.");
         if (covered < 4) lacking.Add($"Độ bao phủ giảm hại {f.CoverageYear.Year} của {4 - covered} nhóm.");
-        yield return ("goals", "Chỉ tiêu, ước tính", lacking.Count == 0 ? "ok" : set == 0 && f.Plhiv is null && groups == 0 ? "none" : "part",
-            lacking.Count == 0 ? "Đã nhập đủ" : set == 0 && f.Plhiv is null && groups == 0 ? "Chưa có" : "Còn thiếu",
+        var nothing = set == 0 && f.Plhiv is null && f.PlhivConflict.Length == 0 && groups == 0;
+        yield return ("goals", "Chỉ tiêu, ước tính", lacking.Count == 0 ? "ok" : nothing ? "none" : "part",
+            lacking.Count == 0 ? "Đã nhập đủ" : nothing ? "Chưa có" : "Còn thiếu",
             lacking.Count == 0 ? "Đủ chỉ tiêu và số ước tính." : string.Join(" ", lacking), "Nhập tay hoặc nạp Excel");
     }
 

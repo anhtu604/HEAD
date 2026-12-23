@@ -30,6 +30,7 @@ Giao diện thật nối với phần C# thật, chạy trên dữ liệu giả.
 | [05](anh/05-chi-tieu-nam.png), [06](anh/06-so-nguoi-nhiem.png), [07](anh/07-bon-nhom.png), [10](anh/10-sua-tay.png) | Chỉ tiêu năm, số người nhiễm ước tính, bốn nhóm nguy cơ, sửa tay |
 | [08](anh/08-excel-sai-o.png), [09](anh/09-excel-trung-so.png) | Tệp Excel sai ô, hỏi khi trùng số đã lưu |
 | [12](anh/12-tinh-hinh-dich.png) | Màn Tình hình dịch ghi rõ năm và nguồn của số ước tính |
+| [13](anh/13-hai-so-khac-nhau.png), [14](anh/14-so-mot-phan-tinh.png) | Hai số khác nhau cho cùng một năm, số chỉ của một phần tỉnh ([quy tắc](SO_UOC_TINH.md)) |
 
 ## Khác hai thiết kế đã duyệt
 

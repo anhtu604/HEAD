@@ -24,6 +24,9 @@ public sealed partial class ProvinceReport
     private readonly Tt05Span[] Years;
     private readonly bool hiv, quarterly;
 
+    /// <summary>Chưa nhập số người nhiễm ước tính. Có các số khác nhau thì không phải thiếu, ghi lý do riêng.</summary>
+    private readonly bool lacksPlhiv;
+
     public ProvinceReport(Tt05ProvinceInput input) : this(input, new(input)) { }
 
     public ProvinceReport(Tt05ProvinceInput input, Tt05ProvinceFigures figures)
@@ -31,6 +34,7 @@ public sealed partial class ProvinceReport
         (this.input, f) = (input, figures);
         (Province, Place, Now, Cut, Year) = (input.Province, input.City ? "thành phố" : "tỉnh", input.Now, input.Cut, input.Now.Year);
         (hiv, quarterly) = (f.Epi is not null, f.HasQuarterly);
+        lacksPlhiv = f.Plhiv is null && f.PlhivConflict.Length == 0;
         Period = PeriodName(Now);
         Hiv = $"Nguồn HIV INFO · chốt {Cut:dd/MM/yyyy}.";
         Tt = $"Nguồn TT05 quý · {Period}, đến {QuarterEnd(Now)}.{Lack(f.MissingQuarters)}";

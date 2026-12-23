@@ -53,8 +53,9 @@ public sealed partial class ProvinceReport
         if (three[1].Num is not null || three[2].Has) source.Add(Tt);
         if (hiv) source.Add($"HIV INFO chốt {Cut:dd/MM/yyyy}.");
         if (f.Plhiv is { } p) source.Add($"Số người nhiễm ước tính {(p.Year is null ? "chưa ghi năm" : "năm " + p.YearText)}: {p.SourceText.TrimEnd('.')}.");
-        string?[] need = [hiv ? null : "HIV INFO cho hai cột đầu", f.Plhiv is null ? NeedPlhiv + " cho cột đầu" : null, three[1].Num is null || !three[2].Has ? NeedQuarterly + " cho hai cột sau" : null];
+        string?[] need = [hiv ? null : "HIV INFO cho hai cột đầu", lacksPlhiv ? NeedPlhiv + " cho cột đầu" : null, three[1].Num is null || !three[2].Has ? NeedQuarterly + " cho hai cột sau" : null];
         if (need.Any(n => n is not null)) source.Add(Need(need));
+        if (f.PlhivConflict.Length > 0) source.Add(f.PlhivConflict);
         d.Grid("Kết quả thực hiện mục tiêu 95–95–95", string.Join(" ", source), [34, 22, 22, 22], ["Chỉ số", "Biết tình trạng HIV", "Điều trị ARV", "Tải lượng dưới 1.000 bản sao/ml"],
             [Values("Tử số / mẫu số", g => N(g.Num) + " / " + N(g.Den)), Values("Kết quả", g => ProvinceWord.Percent(g.Num, g.Den)),
             Values("So với mục tiêu (điểm %)", g => g.Points!.Value.ToString("+0.0;-0.0;0.0", Vi)), Values("Số tuyệt đối cần đạt", g => N(g.Need))]);
