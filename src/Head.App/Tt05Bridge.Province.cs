@@ -132,7 +132,7 @@ internal sealed partial class Tt05Bridge
                     ["id"] = r.Id, ["name"] = r.Name, ["level"] = r.Level, ["state"] = r.State, ["note"] = r.Note, ["action"] = r.Action,
                 }).ToArray()),
                 ["flags"] = flag?.Count ?? 0, ["flagFile"] = flag?.File,
-                ["manual"] = (done.Figures.Cascade()[2].Has ? "Mục tiêu 95 thứ ba vẫn tính được từ TT05. " : "") + "Giám sát trọng điểm, nhiễm mới, dự án và kiến nghị do đơn vị bổ sung trong Word.",
+                ["manual"] = (done.HivReason is not null && done.Figures.Cascade()[2].Has ? "Mục tiêu 95 thứ ba vẫn tính được từ TT05. " : "") + "Giám sát trọng điểm, nhiễm mới, dự án và kiến nghị do đơn vị bổ sung trong Word.",
             };
         };
     }

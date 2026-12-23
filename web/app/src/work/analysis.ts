@@ -120,7 +120,7 @@ export type EpiResult = {
   notes: string;
   firstYear: number | null;
   population: { value: number; perHundredK: number; key?: string; default?: number; overridden?: boolean; missing?: string[] } | null;
-  cascade?: { key: string; estimate: number | null; alive: number; treated: number; suppressed: number; rates: (number | null)[] };
+  cascade?: { key: string; estimate: number | null; estimateYear?: number | null; estimateSource?: string; alive: number; treated: number; suppressed: number; rates: (number | null)[] };
   populationInfo?: PopulationInfo;
   periodNew: number;
   periodDeaths: number;

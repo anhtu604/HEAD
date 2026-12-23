@@ -1,0 +1,121 @@
+// @vitest-environment jsdom
+import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
+import type { Bridge } from "../../bridge";
+import captured from "../../dev/mockTt05Province.json";
+import { chosenItems, joined, type ImportItem } from "../../work/tt05Province";
+import { share, shown, type Figure } from "../../work/tt05View";
+import type { Dataset } from "../../work/work";
+import { ProvinceGoals } from "./ProvinceGoals";
+import { ProvinceWordDialog } from "./ProvinceReport";
+
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+afterEach(() => { document.body.innerHTML = ""; });
+
+async function mount(node: (bridge: Bridge) => ReactNode, reply: (method: string, p: Record<string, unknown>) => unknown) {
+  const call = vi.fn(async (method: string, p?: unknown) => reply(method, (p ?? {}) as Record<string, unknown>));
+  const el = document.createElement("div");
+  document.body.append(el);
+  await act(async () => createRoot(el).render(node({ call } as unknown as Bridge)));
+  const button = (text: string) => [...el.querySelectorAll("button")].filter(b => b.textContent === text).at(-1)!;
+  const set = (input: Element, value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  });
+  return { el, button, set, click: (b: Element) => act(async () => (b as HTMLElement).click()), sent: (m: string) => call.mock.calls.filter(c => c[0] === m).map(c => c[1]) };
+}
+
+const dataset = (id: number, kind: Dataset["kind"]): Dataset => ({ id, kind, active: true, fileName: "gia.xlsx", fingerprint: "", rowCount: 1, importedAt: "", exportDate: null });
+const word = (check: object, extra: { datasets?: Dataset[]; go?: (to: string) => void } = {}) => mount(bridge =>
+  <ProvinceWordDialog bridge={bridge} data={{ datasets: extra.datasets ?? [dataset(1, "tt05")], storageBytes: 0 }} onDataChanged={vi.fn()} onClose={vi.fn()}
+    onSources={() => extra.go?.("sources")} onGoals={() => extra.go?.("goals")} onFlags={file => extra.go?.(`flags ${file}`)} />,
+method => method === "tt05.provinceCheck" ? { ...captured.check, ...check } : { saved: true, fileName: "Ha_Tinh_9_thang_2026.docx", folder: "Tệp giả" });
+
+it("hộp thoại liệt kê nguồn thiếu, vẫn cho xuất và gửi đúng kỳ đang hiện", async () => {
+  const d = await word({});
+  expect(d.el.querySelectorAll("tbody tr")).toHaveLength(4);
+  expect(d.el.textContent).toContain("bỏ qua bộ lọc trên màn hình");
+  expect(d.el.textContent).toContain("Vẫn có thể xuất Word");
+  await d.click(d.button("Xuất Word"));
+  expect(d.sent("tt05.exportProvince")).toEqual([{ year: 2026, months: 9, cut: "2026-09-30" }]);
+  expect(d.el.textContent).toContain("Đã lưu Ha_Tinh_9_thang_2026.docx");
+});
+
+it("đổi kỳ thì bỏ ngày chốt cũ; ngày ngoài khoảng thì không xuất được", async () => {
+  const d = await word({ hasHiv: true });
+  await d.set(d.el.querySelector("input[type=date]")!, "2026-08-31");
+  await d.set(d.el.querySelectorAll("select")[1]!, "6");
+  expect(d.sent("tt05.provinceCheck")).toEqual([{}, { year: 2026, months: 9, cut: "2026-08-31" }, { year: 2026, months: 6 }]);
+  await d.set(d.el.querySelector("input[type=date]")!, "2027-01-01");
+  expect(d.button("Xuất Word").disabled).toBe(true);
+  expect(d.el.textContent).toContain("Chọn ngày từ 01/01/2026 đến 30/09/2026.");
+});
+
+it("chưa có nguồn nào thì khóa nút xuất; đã có HIV INFO thì không thay tệp ngay tại đây", async () => {
+  const none = await word({ ready: false });
+  expect(none.button("Xuất Word").disabled).toBe(true);
+  const go = vi.fn();
+  const old = await word({ flags: 2, flagFile: 7 }, { datasets: [dataset(1, "tt05"), dataset(2, "hivinfo")], go });
+  await old.click(old.button("Nạp danh sách ca"));
+  await old.click(old.button("Xem chi tiết →"));
+  await old.click(old.button("Nhập tay hoặc nạp Excel"));
+  expect(go.mock.calls).toEqual([["sources"], ["flags 7"], ["goals"]]);
+  expect(old.sent("data.import")).toEqual([]);
+});
+
+const goals = (file: object, saved = vi.fn()) => mount(bridge => <ProvinceGoals bridge={bridge} onBack={vi.fn()} onSaved={saved} />, (method, p) => {
+  if (method === "tt05.goalsImport") return file;
+  if (method === "tt05.saveGoals" && JSON.stringify(p).includes("777")) throw new Error("C# từ chối");
+  return captured.goals;
+});
+
+it("số trùng phải chọn từng dòng, chỉ gửi dòng chọn theo tệp", async () => {
+  const g = await goals(captured.import);
+  await g.click(g.button("Nạp Excel"));
+  expect(g.button("Xác nhận và lưu").disabled).toBe(true);
+  const rows = [...g.el.querySelectorAll("[role=radiogroup]")];
+  expect(rows).toHaveLength(3);
+  for (const [i, row] of rows.entries()) await g.click(row.querySelectorAll("input")[i === 0 ? 1 : 0]!);
+  await g.click(g.button("Xác nhận và lưu"));
+  const { items } = g.sent("tt05.saveGoals")[0] as { items: { value: string }[] };
+  expect(items.map(i => i.value).sort()).toEqual(["1.050", "2.900", "4.000"]);
+  expect(g.el.textContent).toContain("Đã lưu 3 số");
+});
+
+it("tệp có ô sai: hiện địa chỉ ô, không có nút lưu", async () => {
+  const g = await goals(captured.wrong);
+  await g.click(g.button("Nạp Excel"));
+  for (const e of captured.wrong.errors) expect(g.el.textContent).toContain(e.cell + e.message);
+  expect(g.button("Xác nhận và lưu")).toBeUndefined();
+  expect(g.sent("tt05.saveGoals")).toEqual([]);
+});
+
+it("sửa tay chỉ gửi ô đã đổi, ô sai thì không lưu, C# từ chối thì giữ số vừa gõ", async () => {
+  const g = await goals({});
+  await g.click(g.button("Sửa tay"));
+  const input = () => g.el.querySelector<HTMLInputElement>("[role=dialog] input")!;
+  await g.set(input(), "12,5");
+  expect(g.button("Lưu").disabled).toBe(true);
+  await g.set(input(), "777");
+  await g.click(g.button("Lưu"));
+  expect(g.el.textContent).toContain("C# từ chối");
+  expect(input().value).toBe("777");
+  await g.set(input(), "");
+  await g.click(g.button("Lưu"));
+  expect(g.sent("tt05.saveGoals").at(-1)).toEqual({ items: [{ kind: "target", year: 2026, key: "1", value: "", source: "" }] });
+  expect(g.el.querySelector("[role=dialog]")).toBeNull();
+});
+
+it("chọn số để lưu và ghép tên năm", () => {
+  const items = captured.import.items as ImportItem[];
+  expect(chosenItems(items, {}).every((c, i) => c.value === items.filter(x => !x.conflict)[i]!.value)).toBe(true);
+  expect([joined([2026]), joined([2025, 2026]), joined([2024, 2025, 2026])]).toEqual(["2026", "2025 và 2026", "2024, 2025 và 2026"]);
+});
+
+it("làm tròn một lần từ tử số và mẫu số (QĐ-T68)", () => {
+  const f = (num: number, den: number): Figure => ({ unit: "Percent", small: false, wrong: false, used: 1, total: 1, notes: [], num, den, value: num / den });
+  expect([shown(f(23, 80)), shown(f(28749, 100000)), shown(f(1, 2000)), shown(f(0, 5))]).toEqual(["28,8%", "28,7%", "0,1%", "0,0%"]);
+  expect([share(-23, 80, 100), share(-1, 100000, 100), share(1234, 1, 100)]).toEqual(["-28,8", "0,0", "123.400,0"]);
+});

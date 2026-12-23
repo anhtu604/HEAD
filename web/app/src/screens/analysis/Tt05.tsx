@@ -19,7 +19,7 @@ import { PlotBars, PlotXY, useWidth, type Bar } from "./Tt05Charts";
 import { Tt05Check } from "./Tt05Check";
 import { EstimateButton, Tt05Estimates } from "./Tt05Estimates";
 
-type Props = { tier?: TierId; bridge: Bridge; data: DataList; canCopyImage?: boolean; onDataChanged: () => void; onSources: () => void };
+type Props = { /** Mở thẳng Kiểm tra số liệu ở một tệp, từ hộp thoại Xuất Word. */ check?: { file: number | undefined } | undefined; tier?: TierId; bridge: Bridge; data: DataList; canCopyImage?: boolean; onDataChanged: () => void; onSources: () => void };
 const TABS = [["overview", "Tổng quan"], ["topics", "Theo chủ đề"], ["compare", "So sánh địa bàn"], ["check", "Kiểm tra số liệu"]] as const;
 type Tab = (typeof TABS)[number][0];
 const field = "min-h-10 min-w-0 rounded-ctl border border-edge bg-surface px-3 text-body text-ink";
@@ -32,9 +32,9 @@ type Tools = {
   estimate: () => void;
 };
 
-export function Tt05({ tier = "TINH", bridge, data, canCopyImage = false, onDataChanged, onSources }: Props) {
+export function Tt05({ check, tier = "TINH", bridge, data, canCopyImage = false, onDataChanged, onSources }: Props) {
   const files = data.datasets.filter(d => d.active && d.kind === "tt05");
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>(check ? "check" : "overview");
   const [query, setQuery] = useState<Query>({});
   const [topic, setTopic] = useState("harm");
   const [metric, setMetric] = useState("CS-06");
@@ -70,7 +70,7 @@ export function Tt05({ tier = "TINH", bridge, data, canCopyImage = false, onData
     <div className="flex flex-wrap gap-2" role="tablist" aria-label="Thông tư 05">
       {TABS.map(([id, name]) => <Button key={id} role="tab" aria-selected={tab === id} kind={tab === id ? "compact" : "secondary"} onClick={() => go(id)}>{name}</Button>)}
     </div>
-    {tab === "check" ? <Tt05Check key={focus?.key ?? 0} focus={focus?.flag} tier={tier} bridge={bridge} data={data} onDataChanged={onDataChanged} onSources={onSources} />
+    {tab === "check" ? <Tt05Check key={focus?.key ?? 0} focus={focus?.flag} file={check?.file} tier={tier} bridge={bridge} data={data} onDataChanged={onDataChanged} onSources={onSources} />
       : !files.length ? <NoFile bridge={bridge} onDataChanged={onDataChanged} />
       : <>
         {view && <Filters view={view} onChange={setQuery} />}

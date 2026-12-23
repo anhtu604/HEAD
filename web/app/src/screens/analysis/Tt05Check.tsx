@@ -17,10 +17,10 @@ const field = "min-w-0 rounded-ctl border border-edge bg-surface px-3 py-2 text-
 const tone = { fix: "bg-alarm-wash text-alarm", review: "bg-warn-wash text-warn", info: "bg-surface-2 text-brand" };
 const pageSize = 100;
 /** <c>focus</c>: mở từ dấu "Cần sửa" cạnh một số. */
-type Props = { tier: TierId; bridge: Bridge; data: DataList; onDataChanged: () => void; onSources: () => void; focus?: Flag | undefined };
+type Props = { tier: TierId; bridge: Bridge; data: DataList; onDataChanged: () => void; onSources: () => void; focus?: Flag | undefined; file?: number | undefined };
 
 /** Tab Kiểm tra số liệu: kết quả kiểm tra, đối chiếu nguồn, giải thích quy tắc. */
-export function Tt05Check({ tier, bridge, data, onDataChanged, onSources, focus }: Props) {
+export function Tt05Check({ tier, bridge, data, onDataChanged, onSources, focus, file }: Props) {
   const [rules, setRules] = useState<Guide>(new Map());
   const [ruleError, setRuleError] = useState("");
   useEffect(() => {
@@ -47,7 +47,7 @@ export function Tt05Check({ tier, bridge, data, onDataChanged, onSources, focus 
   };
   const open = (code: string) => { setTarget(code); setTab("guide"); };
   const actions = { rules, open, update, saving };
-  const [selected, setSelected] = useState<number | undefined>(focus?.file);
+  const [selected, setSelected] = useState<number | undefined>(focus?.file ?? file);
   const [other, setOther] = useState<number>();
   const files = data.datasets.filter(d => d.active && d.kind === "tt05").sort((a, b) => b.id - a.id);
   const id = files.find(f => f.id === selected)?.id ?? files[0]?.id;

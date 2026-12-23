@@ -48,6 +48,8 @@ import { UpdateNotices } from "./UpdateCard";
 import { BarButton, BarChip, TitleBar, type WindowFrame } from "./TitleBar";
 import { Sources } from "./Sources";
 import { Tt05 } from "../screens/analysis/Tt05";
+import { ProvinceReportCard, ProvinceWordDialog } from "../screens/analysis/ProvinceReport";
+import { ProvinceGoals } from "../screens/analysis/ProvinceGoals";
 
 export type ScreenId = "epi" | "quality" | "issues" | "reports" | "tt05" | "link" | "hmed" | "a6" | "sources" | "settings";
 type NavItem = { id: ScreenId; name: string; icon: IconName; tiers?: TierId[] };
@@ -153,6 +155,11 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleRail, lock]);
 
+  // Báo cáo Word tuyến Tỉnh: hộp thoại đặt ngoài vùng nội dung để không mất khi nạp tệp làm đổi màn. "goals" là màn con của Báo cáo.
+  const [wordOpen, setWordOpen] = useState(false);
+  const [goalsOpen, setGoalsOpen] = useState(false);
+  const [checkFile, setCheckFile] = useState<{ file: number | undefined }>();
+
   const nav = navFor(tier.id);
   const items = nav.flatMap((g) => g.items);
   // Chỉ đổi màn tự động lúc gỡ HIV INFO. Giữ thông báo nhập nếu vừa thêm tệp.
@@ -200,7 +207,8 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
     }
     jumpTo(t.section);
   };
-  const analytic = screen === "epi" || screen === "quality" || screen === "issues" || screen === "reports";
+  const goals = screen === "reports" && tier.id === "TINH" && goalsOpen;
+  const analytic = !goals && (screen === "epi" || screen === "quality" || screen === "issues" || screen === "reports");
   const result = activeHiv ? analysis.result : null;
   const [dedupSaving, setDedupSaving] = useState(false);
   const [dedupError, setDedupError] = useState(false);
@@ -260,6 +268,8 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
   useEffect(() => {
     if (screen !== "settings") setSettingsRequest(null);
     if (screen !== "epi") setFunnelItem(null);
+    if (screen !== "reports") setGoalsOpen(false);
+    if (screen !== "tt05") setCheckFile(undefined);
   }, [screen]);
   // Chỉ số đang chọn của hai bản đồ: giữ khi chuyển màn để ảnh bản đồ của tệp xuất (màn Báo cáo) vẽ đúng chỉ số đang xem.
   // Lớp của bản đồ nhiều tỉnh nhớ trên máy (prefs ui.mapLayer), lần đầu là lớp tỉnh.
@@ -436,7 +446,7 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
                 {headerLine(result)}
               </span>
             ) : null}
-            {(screen === "quality" || screen === "issues" || screen === "reports") && result ? <CutoffPill result={result} query={analysis.query} update={analysis.update} /> : null}
+            {analytic && screen !== "epi" && result ? <CutoffPill result={result} query={analysis.query} update={analysis.update} /> : null}
             {screen === "hmed" && hmed.result ? (
               <>
                 <span className="flex items-center gap-2 text-footnote text-muted">
@@ -477,7 +487,10 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
         ) : null}
         {notices}
         <SourceReport value={report}>
-        {screen === "settings" ? (
+        {screen === "reports" && tier.id === "TINH" && !goals ? <ProvinceReportCard onWord={() => setWordOpen(true)} onGoals={() => setGoalsOpen(true)} /> : null}
+        {goals ? (
+          <ProvinceGoals bridge={bridge} onBack={() => setGoalsOpen(false)} onSaved={analysis.refresh} />
+        ) : screen === "settings" ? (
           <Settings
             bridge={bridge}
             status={status}
@@ -495,7 +508,7 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
         ) : missing && screen !== "reports" && screen !== "sources" ? (
           <SourceGate bridge={bridge} tier={tier.id} have={have} screen={screen} onDataChanged={onDataChanged} />
         ) : screen === "tt05" ? (
-          <Tt05 tier={tier.id} key={tier.id} bridge={bridge} data={data} canCopyImage={host?.clipboardImage === true} onDataChanged={onDataChanged} onSources={() => setChosen("sources")} />
+          <Tt05 tier={tier.id} key={`${tier.id}:${checkFile ? "check" : ""}`} check={checkFile} bridge={bridge} data={data} canCopyImage={host?.clipboardImage === true} onDataChanged={onDataChanged} onSources={() => setChosen("sources")} />
         ) : screen === "sources" ? (
           <Sources bridge={bridge} tier={tier.id} data={data} onDataChanged={onDataChanged} />
         ) : screen === "hmed" ? (
@@ -622,6 +635,17 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
           item={funnelItem}
           onItem={setFunnelItem}
           onClose={() => setFunnelItem(null)}
+        />
+      ) : null}
+      {wordOpen && tier.id === "TINH" ? (
+        <ProvinceWordDialog
+          bridge={bridge}
+          data={data}
+          onDataChanged={onDataChanged}
+          onClose={() => setWordOpen(false)}
+          onSources={() => { setWordOpen(false); setChosen("sources"); }}
+          onGoals={() => { setWordOpen(false); setChosen("reports"); setGoalsOpen(true); }}
+          onFlags={(file) => { setWordOpen(false); setCheckFile({ file }); setChosen("tt05"); }}
         />
       ) : null}
       <UpdateNotices bridge={bridge} />
