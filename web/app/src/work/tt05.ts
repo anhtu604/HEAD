@@ -1,4 +1,4 @@
-export const levels = { L: "Lỗi logic", R: "Cần rà soát", T: "Thông tin" };
+export const levels = { L: "Lỗi logic", R: "Nên xem lại", T: "Thông tin" };
 export type Level = keyof typeof levels;
 export type Finding = {
   facility?: boolean; code: string; level: Level; title: string; sheet: string;

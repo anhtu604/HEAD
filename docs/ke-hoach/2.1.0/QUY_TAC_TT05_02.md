@@ -3,7 +3,7 @@
 Tìm mã trên trang **Kết quả kiểm tra**. Đọc điều kiện báo, rồi đối chiếu với ô của tệp gốc. Một dòng phát hiện có thể gộp nhiều ô cùng mã, biểu, đơn vị và kỳ.
 
 - **L — Lỗi logic.** Kiểm lại phép cộng, dữ liệu nguồn hoặc mẫu biểu. Sửa ở hệ thống báo cáo, xuất lại tệp rồi nạp vào HEAD.
-- **R — Cần rà soát.** Kiểm nguyên nhân trước khi kết luận. Ví dụ, số người bắt đầu điều trị lao có thể gồm người được chẩn đoán quý trước.
+- **R — Nên xem lại.** Kiểm nguyên nhân trước khi kết luận. Ví dụ, số người bắt đầu điều trị lao có thể gồm người được chẩn đoán quý trước.
 - **T — Thông tin.** Dùng để đối chiếu. Một thông báo không đồng nghĩa với nhập sai.
 
 ## Đọc một cảnh báo
@@ -74,12 +74,12 @@ Tìm tên quy tắc, đơn vị, quý và số lệch. Đọc hai cột cuối t
 | K-01 | Nên xem lại | Số tăng hoặc giảm mạnh so với quý trước | Lượt xét nghiệm, đang Methadone, mới ARV hoặc đang PrEP thay đổi trên 50%. Chỉ xét khi quý trước có từ 30. | Quý trước 40 người mới ARV, quý này 70, tăng 75%. | Có chiến dịch, dự án mới hoặc dự án kết thúc. | Hỏi lý do, ghi lại lời giải thích. |
 | K-02 | Chỉ để biết | Số thay đổi mạnh so với cùng quý năm trước | Giống K-01 nhưng so với cùng quý năm trước. | Năm trước 100, năm nay 45, giảm 55%. | Thay đổi trong một năm thường có lý do. | Dùng khi viết nhận xét xu hướng, không dùng để tìm lỗi. |
 | K-03 | Nên xem lại | Số đang điều trị giảm nhanh | Số đang ARV, Methadone hoặc PrEP giảm trên 10% so với quý trước. Chỉ xét khi quý trước có từ 30. | Quý trước 400 người, quý này 340, giảm 15%. | Cơ sở chuyển người bệnh đi nơi khác. | Kiểm tra có cơ sở nào chưa gửi báo cáo không. |
-| X-01 | Nên xem lại | Đang điều trị: TT05 so với HMED | Số đang ARV cuối kỳ (Bảng 4) lệch trên 5% so với số đếm lại từ HMED vào ngày 14 tháng cuối quý. Tỷ lệ lệch tính trên số lớn hơn trong hai số. Số lớn hơn dưới 20 thì không xếp vào Cần rà soát. | TT05 200, HMED 180, lệch 10%. | Tệp HMED xuất muộn có thể thiếu người đã rời cơ sở. | Kiểm tra cơ sở đã ghép đúng chưa, rồi mở danh sách mã để tìm người thiếu. |
-| X-02 | Nên xem lại | Mới điều trị: TT05 so với HMED | Số bắt đầu ARV lần đầu lệch trên 10% so với HMED. Tỷ lệ lệch tính trên số lớn hơn trong hai số. Số lớn hơn dưới 20 thì không xếp vào Cần rà soát. | TT05 30, HMED 25, lệch 16,7%. | TT05 tính cả người chuyển đến không có hồ sơ là "lần đầu". HMED nhập muộn cũng gây lệch. | Xem các người bệnh gần ngày 14 và 15. |
+| X-01 | Nên xem lại | Đang điều trị: TT05 so với HMED | Số đang ARV cuối kỳ (Bảng 4) lệch trên 5% so với số đếm lại từ HMED vào ngày 14 tháng cuối quý. Tỷ lệ lệch tính trên số lớn hơn trong hai số. Số lớn hơn dưới 20 thì không xếp vào Nên xem lại. | TT05 200, HMED 180, lệch 10%. | Tệp HMED xuất muộn có thể thiếu người đã rời cơ sở. | Kiểm tra cơ sở đã ghép đúng chưa, rồi mở danh sách mã để tìm người thiếu. |
+| X-02 | Nên xem lại | Mới điều trị: TT05 so với HMED | Số bắt đầu ARV lần đầu lệch trên 10% so với HMED. Tỷ lệ lệch tính trên số lớn hơn trong hai số. Số lớn hơn dưới 20 thì không xếp vào Nên xem lại. | TT05 30, HMED 25, lệch 16,7%. | TT05 tính cả người chuyển đến không có hồ sơ là "lần đầu". HMED nhập muộn cũng gây lệch. | Xem các người bệnh gần ngày 14 và 15. |
 | X-03a | Chỉ để biết | Tử vong: TT05 so với HMED | Đặt hai số cạnh nhau, không báo lỗi. | TT05 2, HMED 1. | Tử vong thường được cập nhật muộn. | Chỉ tham khảo. |
 | X-03b | Chỉ để biết | Tử vong: TT05 so với HIV INFO | Đặt hai số cạnh nhau, theo cơ sở điều trị. | TT05 2, HIV INFO 3. | HIV INFO cập nhật tử vong muộn hơn báo cáo quý. | Chỉ tham khảo. |
-| X-04a | Nên xem lại | Xét nghiệm tải lượng: TT05 so với HMED | Số có kết quả tải lượng lệch trên 10% so với HMED. Tỷ lệ lệch tính trên số lớn hơn trong hai số. Số lớn hơn dưới 20 thì không xếp vào Cần rà soát. | TT05 150, HMED 120, lệch 20%. | TT05 cộng hai mốc nên một người có thể tính hai lần, HMED chỉ tính một lần. | Kiểm tra kết quả đã được nhập đủ vào HMED chưa. |
-| X-04b | Nên xem lại | Tải lượng dưới 1.000: TT05 so với HMED | Số có tải lượng dưới 1.000 lệch trên 10% so với HMED. Tỷ lệ lệch tính trên số lớn hơn trong hai số. Số lớn hơn dưới 20 thì không xếp vào Cần rà soát. | TT05 140, HMED 115, lệch 17,9%. | Như X-04a. HMED chỉ lấy kết quả mới nhất trong quý. | Xem cùng X-04a. Hai số có thể lệch độc lập với nhau. |
+| X-04a | Nên xem lại | Xét nghiệm tải lượng: TT05 so với HMED | Số có kết quả tải lượng lệch trên 10% so với HMED. Tỷ lệ lệch tính trên số lớn hơn trong hai số. Số lớn hơn dưới 20 thì không xếp vào Nên xem lại. | TT05 150, HMED 120, lệch 20%. | TT05 cộng hai mốc nên một người có thể tính hai lần, HMED chỉ tính một lần. | Kiểm tra kết quả đã được nhập đủ vào HMED chưa. |
+| X-04b | Nên xem lại | Tải lượng dưới 1.000: TT05 so với HMED | Số có tải lượng dưới 1.000 lệch trên 10% so với HMED. Tỷ lệ lệch tính trên số lớn hơn trong hai số. Số lớn hơn dưới 20 thì không xếp vào Nên xem lại. | TT05 140, HMED 115, lệch 17,9%. | Như X-04a. HMED chỉ lấy kết quả mới nhất trong quý. | Xem cùng X-04a. Hai số có thể lệch độc lập với nhau. |
 | C-03 | Chỉ để biết | Mới ARV (TT05) so với mới phát hiện (HIV INFO) | Đặt hai số cạnh nhau, theo tỉnh chẩn đoán. | Mới phát hiện 40, bắt đầu ARV 32. | Hai số đếm hai việc khác nhau nên không cần bằng nhau. | Chênh nhiều thì xem có người mới phát hiện chưa được điều trị không. |
 | X-05 | Chỉ để biết | Dương tính (TT05) so với mới phát hiện (HIV INFO) | Đặt hai số cạnh nhau, theo tỉnh chẩn đoán. | Bảng 2 có 60 người dương tính, HIV INFO có 40 ca mới. | Bảng 2 có thể gồm người đã biết nhiễm từ trước. | Chỉ tham khảo. |
 
@@ -193,7 +193,7 @@ Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ư
 
 | Mã | Mức | Khi nào HEAD báo? | Cần đối chiếu gì? | Tệp giả và ô minh họa |
 |---|---|---|---|---|
-| B7-01 | R | Tổng khác âm tính + dương tính + không xác định trong từng khối PCR. | Ví dụ giả, tổng 10 nhưng 7 âm, 1 dương, 1 chưa xác định chỉ cộng được 9. Cần rà soát. | `B7-01.xlsx` · C10, K10 |
+| B7-01 | R | Tổng khác âm tính + dương tính + không xác định trong từng khối PCR. | Ví dụ giả, tổng 10 nhưng 7 âm, 1 dương, 1 chưa xác định chỉ cộng được 9. Nên xem lại. | `B7-01.xlsx` · C10, K10 |
 | B7-02 | L | PCR lần 1 khác tổng nhóm dưới 2 tháng và nhóm từ 2 đến 18 tháng. | So riêng tổng và từng loại kết quả. | `B7-02.xlsx` · C10, D10 |
 | B7-03 | R | PCR lần 1 vượt tổng trẻ đẻ sống của quý này và quý liền trước ở Bảng 6. | Kiểm đủ hai quý và nguồn chuyển đến. | `B7-03.xlsx` · C10 |
 | B7-04 | R | Bảng 6, chênh lệch tuyệt đối giữa số trẻ đẻ sống và tổng số mẹ chia tổng số mẹ vượt 10%. | Kiểm khi có ít nhất 20 mẹ. Đối chiếu cột 7 với tổng cột 4, 5 và 6. | `B7-04.xlsx` · G10 |

@@ -114,8 +114,11 @@ it("Đối chiếu nguồn báo thiếu tệp và chỉ lấy mã khi mở ô, x
     expect(el.textContent).toContain("liệt kê");
     await click("Đóng");
     const filter = el.querySelector("select")!;
+    expect(filter.textContent).toContain("Nên xem lại");
+    expect(el.textContent).not.toContain("Cần rà soát");
     await act(async()=>{filter.value="Cần rà soát";filter.dispatchEvent(new Event("change",{bubbles:true}));});
     expect(el.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(el.querySelector("tbody")?.textContent).toContain("Nên xem lại");
     expect(call.mock.calls.some(c=>c[0]==="tt05.sourceCases")).toBe(false);
     await click("18");
     expect(el.textContent).toContain("TEST-1");

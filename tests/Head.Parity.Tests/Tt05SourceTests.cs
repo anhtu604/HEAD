@@ -3,6 +3,7 @@ using Head.Engine.Hmed;
 using Head.Engine.Intake;
 using Head.Engine.Linkage;
 using Head.Engine.Tt05;
+using Head.Export.Tt05;
 using Head.Import;
 
 namespace Head.Parity.Tests;
@@ -19,6 +20,16 @@ public sealed class Tt05SourceTests
         var parsed = HmedParser.Parse(SpreadsheetImport.ReadWorkbook(FileBytes("hmed.xlsx")), "hmed.xlsx", 2026);
         return new(HmedMerge.Merge([new(parsed, "hmed.xlsx")], 2026).Patients, hiv, "2026-04-01");
     });
+
+    [Fact]
+    public void ExcelUsesReviewLabelWithoutChangingSourceStatus()
+    {
+        var report = new Tt05Sources(Data.Value).Compare(Read("X-01"), []);
+        var sheet = Tt05SourceWorkbook.Summary(report, new HashSet<string>());
+        Assert.Contains(report.Rows, r => r.Rule.Code == "X-01" && r.Status == "Cần rà soát");
+        Assert.Contains(sheet.Rows, row => row.Count > 9 && row[0]?.Text == "X-01" && row[9]?.Text == "Nên xem lại");
+        Assert.DoesNotContain(sheet.Rows, row => row.Any(cell => cell?.Text == "Cần rà soát"));
+    }
 
     [Fact]
     public void MatchesIndependentCountsAndCases()
