@@ -198,6 +198,45 @@ public sealed class Tt05IndicatorTests(ITestOutputHelper output)
         Assert.StartsWith(message, Assert.Throws<Tt05ParseException>(() => Tt05Parser.Parse(changed, "quy-4-2024.xlsx")).Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Tiêu đề và ô gộp chép từ tệp hệ thống xuất, đã bỏ hết số và tên tỉnh. Mỗi ô số ghi 100 cộng số thứ tự cột của nó, nên giá trị đọc
+    /// được chính là cột mà bộ đọc đã chọn. Vị trí mong đợi viết tay.
+    /// </summary>
+    [Fact]
+    public void AnnualReportFindsEveryColumnUnderTheExportedHeaders()
+    {
+        using var stream = typeof(Tt05IndicatorTests).Assembly.GetManifestResourceStream("tt05-annual-headers.json")!;
+        using var doc = JsonDocument.Parse(stream);
+        var sheets = new Dictionary<string, RawSheet>();
+        foreach (var sheet in doc.RootElement.EnumerateObject())
+        {
+            const int Width = 32;
+            var first = sheet.Value.GetProperty("firstRow").GetInt32();
+            var rows = Enumerable.Range(0, first + 2).ToDictionary(r => r, _ => new object?[Width]);
+            foreach (var c in sheet.Value.GetProperty("cells").EnumerateArray()) rows[c[0].GetInt32()][c[1].GetInt32()] = c[2].GetString();
+            rows[first][1] = "Năm - 2025";
+            rows[first + 1] = Enumerable.Range(1, Width).Select(c => c == 2 ? "Hà Tĩnh" : (object)(100d + c)).ToArray();
+            var merges = sheet.Value.GetProperty("merges").EnumerateArray().Select(m => new SheetRange(m[0].GetInt32(), m[1].GetInt32(), m[2].GetInt32(), m[3].GetInt32())).ToList();
+            sheets[sheet.Name] = new(new SheetRange(0, 0, first + 1, Width - 1), merges, rows);
+        }
+
+        var report = Tt05AnnualParser.Parse(new RawWorkbook(sheets.Keys.ToList(), sheets, false));
+        Assert.All(report.Sheets, s => Assert.Equal((Tt05SheetStatus.Ok, 1), (s.Status, s.Blocks.Single().Rows.Count)));
+        IEnumerable<int> Read(int table) => Tt05AnnualParser.Tables.Single(t => t.Number == table).Columns
+            .Select(c => (int)report.Sheets.Single(s => s.Number == table).Blocks.Single().Rows.Single().Values[c.Key] - 100);
+        Assert.Equal([4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 16, 17, 18, 19, 20], Read(1));
+        Assert.Equal(Enumerable.Range(3, 12), Read(2));
+        var risk = report.Sheets.Single(s => s.Number == 3).Blocks.Single().Rows.Single().Values;
+        Assert.Equal((104, 107, 110, 113), (risk["estimate.NCMT"], risk["estimate.PNBD"], risk["estimate.MSM"], risk["estimate.TG"]));
+        Assert.Equal((103, 106, 109, 112), (risk["managed.NCMT"], risk["managed.PNBD"], risk["managed.MSM"], risk["managed.TG"]));
+        Assert.Equal(Enumerable.Range(3, 5), Read(4));
+        Assert.Equal(Enumerable.Range(3, 30), Read(5));
+        Assert.Equal([3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 22], Read(6));
+
+        // Cột Tổng ghi sẵn được tìm thấy ở cả sáu chỗ: số giả (thứ tự cột) khác tổng tự cộng.
+        Assert.Equal(["C8", "I8", "O8", "I8", "P8", "W8"], report.Sheets.SelectMany(s => s.Differences).Select(d => d.Cell));
+    }
+
     [Fact]
     public void AnnualReportRefusesAColumnItCannotIdentify()
     {

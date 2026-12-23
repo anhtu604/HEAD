@@ -4,7 +4,9 @@ Mọi số và ảnh dưới đây lấy từ dữ liệu giả có hạt giốn
 
 ## Chưa đạt, chưa thử được
 
-- **Chưa thử bộ đọc báo cáo năm với tệp tiêu đề thật.** Tệp `mau-bao-cao-nam-chi-co-tieu-de.xlsx` không tới được máy làm việc. Bộ đọc và bộ sinh tệp giả dựng theo vị trí cột chủ dự án mô tả. Câu chữ tiêu đề thật có thể còn khác.
+- **Bản gộp và biểu từng tỉnh của HIV INFO ghi ngược nhau số ước tính PNBD và MSM.** Chủ dự án gửi tệp thật ngày 23/12/2026; tệp chỉ đọc ngoài repo. HEAD đang lấy theo tiêu đề của bản gộp. Chờ quyết định (câu hỏi 3) trước khi dùng CS-03 của hai nhóm này.
+- Đã thử bộ đọc với tiêu đề thật: đủ 6 biểu, đúng cột. Kiểm thử `AnnualReportFindsEveryColumnUnderTheExportedHeaders` giữ tiêu đề và ô gộp, không có số và tên tỉnh.
+- Chưa đọc tệp biểu mẫu mỗi tỉnh một sheet. Tệp này để trống năm báo cáo.
 - Chưa thử trên Windows và macOS bằng tay. CI chỉ dựng và chạy kiểm thử tự động ở hai hệ này. Đã mở ứng dụng thật trên Linux.
 - Chưa thử "Chép ảnh" vào Word: đã kiểm tệp PNG do giao diện gửi sang cầu nối, chưa dán.
 - 95 thứ nhất ghi "Chưa có số", chờ số ước tính ở Bước 3.
@@ -115,3 +117,6 @@ Thêm: [So sánh 34 tỉnh](anh/G11_so_sanh_34_tinh.png) · [Bấm "Cần sửa"
 
 1. Báo cáo năm trước 2025 chỉ có một dòng trùng tên cũ và mới (ví dụ tệp chỉ có Phú Thọ) thì không biết số thuộc địa giới nào. Đang không tính và ghi rõ lý do. Đề xuất giữ.
 2. Mốc 95 thứ hai là ngày 14 tháng cuối quý. Đề xuất giữ, để cùng mốc với Đối chiếu nguồn.
+3. Số ước tính PNBD và MSM: bản gộp và biểu từng tỉnh đổi chỗ cho nhau ở cả 34 tỉnh. Đề xuất chủ dự án đối chiếu một tỉnh với số tỉnh đã nhập. Nếu biểu từng tỉnh đúng thì HEAD đổi lại hai cột ước tính khi đọc bản gộp và ghi chú trên màn hình.
+4. Bảng 6 của bản gộp: cột Nam dưới 15 tuổi chép lại cột Tổng ở cả ba mức hưởng. Không ảnh hưởng số HEAD đang dùng, vì tổng lấy từ cột Tổng của hai nhóm tuổi. Đề xuất không hiển thị cột Nam này.
+5. Có đọc tệp biểu mẫu mỗi tỉnh một sheet không? Đề xuất chưa làm, vì cùng số với bản gộp và tệp không ghi năm.
