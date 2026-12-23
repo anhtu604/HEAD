@@ -332,6 +332,7 @@ public static partial class Nd30Word
     /// <summary><c>buildChartXml</c>: biểu đồ cột DrawingML (không có đường lưới), dùng chung cho Word và Excel.</summary>
     public static string ChartXml(ChartSpec spec, bool forWord, ChartSheetRef? sheetRef = null)
     {
+        if (forWord && IsReportChart(spec)) return ReportChart(spec);
         var kind = spec.Kind.Length > 0 ? spec.Kind : "col-clustered";
         var horizontal = kind is "bar-clustered" or "bar-stacked";
         var stacked = kind is "col-stacked" or "bar-stacked";
@@ -654,6 +655,12 @@ public static partial class Nd30Word
             var row = new List<XlsxCell?> { XlsxCell.Str(spec.Categories[r]) };
             foreach (var s in spec.Series)
             {
+                if (IsReportChart(spec))
+                {
+                    var percent = spec.IsPercent || (spec.Kind == "column-line" && ReferenceEquals(s, spec.Series[^1]));
+                    row.Add(r >= s.Data.Count || !double.IsFinite(s.Data[r]) ? (XlsxCell?)null : XlsxCell.Num(s.Data[r], percent ? "0.0%" : "#,##0"));
+                    continue;
+                }
                 var v = DataAt(s, r);
                 row.Add(pct is null ? XlsxCell.Num(v) : XlsxCell.Num(v, pct));
             }
