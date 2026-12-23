@@ -42,5 +42,6 @@ HEAD_PREVIEW_DIR=/tmp/word-3a dotnet test --project tests/Head.Parity.Tests -c R
 - Biến `full` đang gộp mọi nguồn thành một. Tách riêng HIV INFO, TT05 quý, báo cáo năm, chỉ tiêu và số ước tính. Thử từng tổ hợp thiếu một nguồn, gồm chỉ có HIV INFO.
 - Bảng ước tính quần thể: năm báo cáo chưa có số thì lấy năm gần nhất có số, ghi đúng năm và nguồn của từng dòng.
 - Tỉnh giả, tên khu vực và ngày đang gõ cứng.
+- Làm tròn tỷ lệ theo QĐ-T68. Phép nhân với 100 đang làm 23/80 thành 28,7%. Sửa cùng lúc `web/app/src/work/tt05View.ts`, `ProvinceWord.Percent`, `src/Head.Export/Tt05/Tt05ChartSheets.cs` và `oracle/tt05-word.cjs`. Cột chênh lệch của `Tt05ChartSheets` đang dùng `Math.Round` mặc định (nửa về số chẵn), sửa cùng quy tắc. Kiểm thử mọi trường hợp đúng nửa, so ba nơi với phép chia số nguyên.
 
 Chưa thực hiện 3B. Chưa làm giao diện, nạp hay lưu tệp chỉ tiêu, nối NĐ30 hoặc cung cấp lệnh xuất trong ứng dụng.
