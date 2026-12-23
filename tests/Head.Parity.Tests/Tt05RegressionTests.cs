@@ -99,10 +99,10 @@ public sealed class Tt05RegressionTests
     }
 
     [Fact]
-    public void WorkbookAppliesHighestLevelEvenOnBlankCells()
+    public void WorkbookAppliesHighestDisplayGroupEvenOnBlankCells()
     {
         var wb = Tt05Fixture.Read("g06c/empty.xlsx");
-        Tt05Finding Mark(Tt05Level level, params string[] cells) => new("S-06", level, "Bảng 1", "", "", cells);
+        Tt05Finding Mark(Tt05Level level, params string[] cells) => new(level switch { Tt05Level.L => "S-06", Tt05Level.R => "B5-02", _ => "S-04" }, level, "Bảng 1", "", "", cells);
         var bytes = Tt05CheckWorkbook.Build(wb, [Mark(Tt05Level.T, "C10", "D10", "E10"), Mark(Tt05Level.L, "C10"), Mark(Tt05Level.R, "C10", "D10")], "test.xlsx");
         using var zip = new ZipArchive(new MemoryStream(bytes));
         XElement[] Read(string name, string tag)

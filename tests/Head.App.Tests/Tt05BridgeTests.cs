@@ -93,6 +93,47 @@ public sealed class Tt05BridgeTests : IDisposable
     }
 
     [Fact]
+    public void VisibilityPersistsWithoutChangingFindingsOrSourceCounts()
+    {
+        Import(true, Copy(ListingFile));
+        var req = new JsonObject { ["id"] = session.Database.Datasets.List(DatasetKinds.Tt05).Single(d => d.Active).Id };
+        var initial = Run("tt05.rules").AsArray();
+        Assert.Equal(70, initial.Count);
+        Assert.All(initial, r => Assert.True(r!["visible"]!.GetValue<bool>()));
+        var before = Run("tt05.findings", req);
+        var sources = Run("tt05.sources", req);
+        var codes = Names(before["findings"], "code");
+        var off = codes.Count(c => c == "S-08");
+        Assert.InRange(off, 1, codes.Length - 1);
+        var unknown = Names(sources["rows"], "code").Count(c => c == "X-05");
+        Assert.True(unknown > 0);
+        foreach (var code in new[] { "S-08", "X-05" })
+            Run("tt05.setVisibility", new JsonObject { ["code"] = code, ["visible"] = false });
+        var reopened = new Tt05Bridge(session).BeginScoped("tt05.rules", null, work.CurrentTier()).Compute()!.AsArray();
+        Assert.Equal(68, reopened.Count(r => r!["visible"]!.GetValue<bool>()));
+        Assert.True(JsonNode.DeepEquals(before, Run("tt05.findings", req)));
+        Assert.True(JsonNode.DeepEquals(sources, Run("tt05.sources", req)));
+        var file = tt05.BeginExportScoped("tt05.exportCheck", req, work.CurrentTier()).Build();
+        Assert.Equal(codes.Length - off, file.Rows);
+        var wb = SpreadsheetImport.ReadWorkbook(file.Bytes);
+        var summary = wb.Sheet("Kết quả kiểm tra")!;
+        Assert.Contains($"S-08 ({off} dòng)", Assert.IsType<string>(summary.Cell(1, 0)), StringComparison.Ordinal);
+        Assert.Contains($"X-05 ({unknown} dòng)", Assert.IsType<string>(wb.Sheet("Đối chiếu nguồn")!.Cell(0, 5)), StringComparison.Ordinal);
+        var visible = Enumerable.Range(3, file.Rows).Select(i => Assert.IsType<string>(summary.Cell(i, 0))).ToArray();
+        Assert.Equal(codes.Where(c => c != "S-08").Order(), visible.Order());
+        foreach (var g in visible.GroupBy(c => Tt05RuleSet.Default.Rule(c)!.Explanation.Label))
+            Assert.Contains($"{g.Key} {g.Count()}", Assert.IsType<string>(summary.Cell(1, 0)), StringComparison.Ordinal);
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(file.Bytes));
+        using var stream = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var validation = System.Xml.Linq.XDocument.Load(stream).Descendants().Single(x => x.Name.LocalName == "dataValidation");
+        Assert.Equal($"N4:N{file.Rows + 3}", validation.Attribute("sqref")!.Value);
+        Assert.Equal("\"Đúng là lỗi,Không phải lỗi,Chưa rõ\"", validation.Value);
+        Assert.True(JsonNode.DeepEquals(initial, Run("tt05.setVisibility", new JsonObject { ["reset"] = true })));
+        Assert.True(JsonNode.DeepEquals(before, Run("tt05.findings", req)));
+        Assert.Equal(codes.Length, tt05.BeginExportScoped("tt05.exportCheck", req, work.CurrentTier()).Build().Rows);
+    }
+
+    [Fact]
     public async Task NationalEightQuarters()
     {
         var req = Request("twPast", "q1", "q2", "q3", "q4", "tw8");

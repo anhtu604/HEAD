@@ -5,48 +5,65 @@ namespace Head.Export.Tt05;
 
 /// <summary>
 /// Tệp Excel kết quả kiểm tra một tệp TT05: trang "Kết quả kiểm tra" liệt kê các phát hiện, rồi 9 biểu dựng lại theo mẫu với
-/// số liệu của tệp, các ô có phát hiện tô theo mức. Mỗi dòng giữ đúng số dòng của tệp gốc, nên địa chỉ ô trong danh sách trỏ đúng
+/// số liệu của tệp, các ô có phát hiện tô theo nhóm hiển thị. Mỗi dòng giữ đúng số dòng của tệp gốc, nên địa chỉ ô trong danh sách trỏ đúng
 /// ô trong biểu (tệp gốc đổi chỗ cột thì biểu dựng lại theo thứ tự cột của mẫu, danh sách vẫn ghi địa chỉ của tệp gốc).
 /// </summary>
 public static class Tt05CheckWorkbook
 {
+    internal const string Conclusions = "Đúng là lỗi,Không phải lỗi,Chưa rõ";
+
+    internal static string Visibility(IEnumerable<string> codes, IReadOnlySet<string> hidden, IEnumerable<string> rows)
+    {
+        var counts = rows.CountBy(c => c).ToDictionary();
+        var off = codes.Where(hidden.Contains).ToList();
+        return off.Count == 0 ? "" : $"Đang tắt {off.Count} quy tắc, {off.Sum(c => counts.GetValueOrDefault(c))} dòng. " +
+            string.Join(", ", off.Select(c => $"{c} ({counts.GetValueOrDefault(c)} dòng)"));
+    }
+
     public const string SummarySheet = "Kết quả kiểm tra";
 
     public static byte[] Build(Tt05Workbook workbook, IReadOnlyList<Tt05Finding> findings, string fileName) =>
         Build(workbook, findings, fileName, Tt05Catalog.Default, Tt05RuleSet.Default);
 
     public static byte[] Build(
-        Tt05Workbook workbook, IReadOnlyList<Tt05Finding> findings, string fileName, Tt05Catalog catalog, Tt05RuleSet rules, Tt05Report? report = null, Tt05SourceReport? sources = null)
+        Tt05Workbook workbook, IReadOnlyList<Tt05Finding> findings, string fileName, Tt05Catalog catalog, Tt05RuleSet rules, Tt05Report? report = null, Tt05SourceReport? sources = null,
+        IReadOnlySet<string>? hidden = null)
     {
-        var sheets = new List<XlsxSheet> { Summary(findings, fileName, rules, report) };
+        hidden ??= new HashSet<string>();
+        var note = Visibility(rules.Rules.Select(r => r.Code), hidden, findings.Select(f => f.Code));
+        findings = findings.Where(f => !hidden.Contains(f.Code)).OrderBy(f => rules.Rule(f.Code)?.Explanation.Order).ToArray();
+        var sheets = new List<XlsxSheet> { Summary(findings, fileName, rules, report, note) };
         foreach (var spec in catalog.Sheets)
         {
             var sheet = workbook.Sheet(spec.Name);
             sheets.Add(sheet is { Status: Tt05SheetStatus.Ok }
-                ? Form(spec, sheet, findings.Where(f => f.Sheet == spec.Name).ToList())
+                ? Form(spec, sheet, rules, findings.Where(f => f.Sheet == spec.Name).ToList())
                 : Unreadable(spec, sheet));
         }
 
-        if (sources is not null) sheets.Add(Tt05SourceWorkbook.Summary(sources));
+        if (sources is not null) sheets.Add(Tt05SourceWorkbook.Summary(sources, hidden));
         return XlsxWriter.Write(sheets);
     }
 
-    private static XlsxSheet Summary(IReadOnlyList<Tt05Finding> findings, string fileName, Tt05RuleSet rules, Tt05Report? report)
+    private static XlsxSheet Summary(IReadOnlyList<Tt05Finding> findings, string fileName, Tt05RuleSet rules, Tt05Report? report, string note)
     {
         var rows = new List<IReadOnlyList<XlsxCell?>>
         {
             new XlsxCell?[] { "Kết quả kiểm tra số liệu TT05: " + fileName },
             new XlsxCell?[] { $"Bộ quy tắc {rules.Version}. L = lỗi logic, R = cần rà soát, T = thông tin. Ô theo tệp gốc. Bảng quy tắc ở dưới danh sách." },
-            new XlsxCell?[] { "Mã", "Mức", "Biểu", "Kỳ", "Đơn vị", "Ô", "Quy tắc", "Giá trị và chênh lệch", "Tệp đối chiếu", "Điều kiện" },
+            new XlsxCell?[] { "Mã", "Mức", "Biểu", "Kỳ", "Đơn vị", "Ô", "Tên quy tắc", "Giá trị và chênh lệch", "Tệp đối chiếu", "HEAD kiểm gì", "Nhóm", "Trường hợp vẫn đúng", "Cần làm", "Kết luận", "Giải thích của đơn vị" },
         };
         var order = findings
-            .OrderBy(f => f.Level)
+            .OrderBy(f => rules.Rule(f.Code)?.Explanation.Order)
             .ThenBy(f => f.Code, StringComparer.Ordinal)
             .ThenBy(f => f.Sheet, StringComparer.Ordinal)
             .ThenBy(f => Tt05Period.Parse(f.Period) is { } p ? (p.Year * 10) + p.Quarter : 0)
             .ThenBy(f => f.Unit ?? "", StringComparer.Ordinal);
+        var colors = new Dictionary<(int, int), int>();
         foreach (var f in order)
         {
+            var e = rules.Rule(f.Code)!.Explanation;
+            colors[(rows.Count, 10)] = e.Order;
             rows.Add(new XlsxCell?[]
             {
                 f.Code,
@@ -55,16 +72,14 @@ public static class Tt05CheckWorkbook
                 f.Period ?? "",
                 f.Unit ?? "",
                 string.Join(", ", f.Cells.Take(20)) + (f.Cells.Count > 20 ? $" (và {f.Cells.Count - 20} ô khác)" : ""),
-                rules.Rule(f.Code)?.Title ?? "",
-                string.Join(" | ", f.Details.Take(20)), string.Join(", ", f.Sources), rules.Rule(f.Code)?.Condition ?? "",
+                e.Name, string.Join(" | ", f.Details), string.Join(", ", f.Sources), e.Checks,
+                e.Label, e.MayBeValid == "Không có." ? "" : e.MayBeValid, e.Action, null, null,
             });
-            foreach (var part in f.Details.Skip(20).Chunk(20))
-                rows.Add([f.Code, f.Level.ToString(), f.Sheet, f.Period ?? "", f.Unit ?? "", "Tiếp", "", string.Join(" | ", part)]);
         }
 
         if (findings.Count == 0)
         {
-            rows.Add(new XlsxCell?[] { report?.Notices.FirstOrDefault() ?? "Không có phát hiện nào." });
+            rows.Add(new XlsxCell?[] { note.Length > 0 ? "Không có phát hiện đang hiển thị." : report?.Notices.FirstOrDefault() ?? "Không có phát hiện nào." });
         }
 
         // Giới hạn vùng lọc để khi lọc phát hiện vẫn xem được ngưỡng và ghi góp ý.
@@ -87,19 +102,20 @@ public static class Tt05CheckWorkbook
             ]);
         }
 
-        if (report is not null)
+        var cross = report?.ComparedRows is int count ? $"C-01 đã so {count} dòng. " : "";
+        var counts = findings.CountBy(f => rules.Rule(f.Code)!.Explanation.Label).ToDictionary();
+        var summary = $"Cần sửa {counts.GetValueOrDefault("Cần sửa")} · Nên xem lại {counts.GetValueOrDefault("Nên xem lại")} · Chỉ để biết {counts.GetValueOrDefault("Chỉ để biết")}";
+        var notes = report is null ? "" : string.Join(" · ", report.Notices);
+        rows[1] = [$"Bộ quy tắc {rules.Version}. {summary}. {note} {cross}{notes}".Trim()];
+        return new XlsxSheet(SummarySheet, rows, [16, 9, 16, 22, 32, 30, 72, 85, 38, 65, 24, 75, 72, 24, 54])
         {
-            var notes = string.Join(" · ", report.Notices);
-            var cross = report.ComparedRows is int count ? $"C-01 đã so {count} dòng. " : "";
-            rows[1] = [ $"Bộ quy tắc {rules.Version}. L đỏ, R vàng, T xanh. {cross}Đã chạy {report.Coverage.Values.Sum(c => c.Ran)}, bỏ qua {report.Coverage.Values.Sum(c => c.Skipped)}. Xem lý do và góp ý dưới danh sách. {notes}" ];
-        }
-        return new XlsxSheet(SummarySheet, rows, [12, 8, 14, 22, 32, 30, 90, 85, 38, 65, 95, 85])
-        {
-            AutoFilter = $"A3:J{lastFinding}", Freeze = (0, 3),
+            Highlights = colors.Keys.ToHashSet(), HighlightLevels = colors,
+            ListValidation = findings.Count == 0 ? null : ($"N4:N{lastFinding}", Conclusions),
+            AutoFilter = $"A3:O{lastFinding}", Freeze = (0, 3),
         };
     }
 
-    private static XlsxSheet Form(Tt05SheetSpec spec, Tt05Sheet sheet, IReadOnlyList<Tt05Finding> findings)
+    private static XlsxSheet Form(Tt05SheetSpec spec, Tt05Sheet sheet, Tt05RuleSet rules, IReadOnlyList<Tt05Finding> findings)
     {
         var grid = new Dictionary<int, XlsxCell?[]>();
         XlsxCell?[] Line(int row) => grid.TryGetValue(row, out var line) ? line : grid[row] = new XlsxCell?[spec.Cols];
@@ -138,11 +154,11 @@ public static class Tt05CheckWorkbook
         }
 
         var highlights = new Dictionary<(int, int), int>();
-        foreach (var f in findings.OrderBy(x => x.Level))
+        foreach (var f in findings)
         foreach (var cell in f.Cells)
         {
             var (r, fc, _, _) = Tt05Catalog.DecodeRange(cell);
-            highlights.TryAdd((r - 1, toLayout.GetValueOrDefault(fc, fc) - 1), (int)f.Level);
+            highlights.TryAdd((r - 1, toLayout.GetValueOrDefault(fc, fc) - 1), rules.Rule(f.Code)!.Explanation.Order);
         }
 
         var last = grid.Count == 0 ? 0 : grid.Keys.Max();

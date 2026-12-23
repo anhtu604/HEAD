@@ -13,6 +13,7 @@ public sealed class Tt05Coverage
 {
     public int Ran { get; internal set; }
     public Dictionary<string, int> Reasons { get; } = [];
+    public HashSet<string> MissingComparisons { get; } = [];
     public int Skipped => Reasons.Values.Sum();
     internal void Skip(string reason) => Reasons[reason] = Reasons.GetValueOrDefault(reason) + 1;
 }
@@ -146,7 +147,7 @@ public static class Tt05Checker
                 if (skip is not null) { reason = skip; continue; }
                 if (previous.Any(r => !r.AllBlank)) { filled = true; break; }
             }
-            if (!filled && reason is not null) output.Skip("S-07", reason);
+            if (!filled && reason is not null) output.Skip("S-07", reason, period);
             else output.Ran("S-07");
             if (filled) output.Add("S-07", "*", period.Label, key, null, "Quý trước có số, quý này trống", files);
         }
@@ -234,7 +235,7 @@ public static class Tt05Checker
                 {
                     reason = null;
                     var n = Value(t);
-                    if (reason is not null) { output.Skip(code, reason); continue; }
+                    if (reason is not null) { output.Skip(code, reason, period); continue; }
                     output.Ran(code);
                     if (Math.Abs(n) > Epsilon) Report(t.Col, Diff(n, 0));
                 }
@@ -242,7 +243,7 @@ public static class Tt05Checker
             }
             var a = Sum(cmp.Lhs);
             var b = cmp.Op == Tt05Op.Change ? Value(cmp.Lhs[0] with { Lag = cmp.Lag }) : Sum(cmp.Rhs);
-            if (reason is not null) { output.Skip(code, reason); return; }
+            if (reason is not null) { output.Skip(code, reason, period); return; }
             if (cmp.Op is Tt05Op.Ratio or Tt05Op.Change or Tt05Op.Relative)
             {
                 if (b <= 0 || b < rule.MinDenominator) { output.Skip(code, Small); return; }
@@ -375,9 +376,18 @@ public static class Tt05Checker
         {
             if (Coverage.TryGetValue(code, out var stat)) stat.Ran++;
         }
-        public void Skip(string code, string reason)
+        public void Skip(string code, string reason, Tt05Period? period = null)
         {
-            if (Coverage.TryGetValue(code, out var stat)) stat.Skip(reason);
+            if (!Coverage.TryGetValue(code, out var stat)) return;
+            stat.Skip(reason);
+            if (period is not { } current || !reason.StartsWith("Thiếu kỳ báo cáo", StringComparison.Ordinal)) return;
+            foreach (var lag in new[] { 1, 2, 4 })
+            {
+                var when = current.Back(lag);
+                if (reason != $"Thiếu kỳ báo cáo Quý {when.Quarter} năm {when.Year}") continue;
+                var compare = lag switch { 1 => "quý trước", 2 => "hai quý trước", _ => "cùng quý năm trước" };
+                stat.MissingComparisons.Add($"Chưa so được với {compare} vì chưa nạp Quý {when.Quarter}/{when.Year}");
+            }
         }
         public void Add(string code, string sheet, string? period, Tt05UnitKey? unit, string? cell,
             string detail, IEnumerable<string>? files = null)

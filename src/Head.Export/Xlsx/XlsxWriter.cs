@@ -44,6 +44,8 @@ public sealed record XlsxSheet(string Name, IReadOnlyList<IReadOnlyList<XlsxCell
     /// <summary>Vùng bộ lọc tự động (<c>!autofilter</c>), ví dụ "A3:AF8"; kèm tên định nghĩa <c>_xlnm._FilterDatabase</c>.</summary>
     public string? AutoFilter { get; init; }
 
+    public (string Range, string Options)? ListValidation { get; init; }
+
     /// <summary>
     /// Ô tô đỏ (dòng, cột tính từ 0), như bước chỉnh tệp <c>patchQualityXlsxBytes</c> của HEAD 1.0: chữ đậm đỏ trên nền hồng.
     /// </summary>
@@ -307,6 +309,13 @@ public static partial class XlsxWriter
             }
 
             sb.Append("</mergeCells>");
+        }
+
+        if (sheet.ListValidation is { } list)
+        {
+            sb.Append("<dataValidations count=\"1\"><dataValidation type=\"list\" allowBlank=\"1\" showErrorMessage=\"1\" sqref=\"")
+                .Append(Escape(list.Range)).Append("\"><formula1>&quot;").Append(Escape(list.Options))
+                .Append("&quot;</formula1></dataValidation></dataValidations>");
         }
 
         if (sheet.Links is { Count: > 0 } links)

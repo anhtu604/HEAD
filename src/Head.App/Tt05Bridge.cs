@@ -66,10 +66,12 @@ internal sealed partial class Tt05Bridge
                 });
             }
             case "tt05.rules":
-                return Guard(() => new JsonArray(Tt05RuleSet.Default.Rules.Select(r => (JsonNode?)new JsonObject
-                {
-                    ["code"] = r.Code, ["level"] = r.Level.ToString(), ["condition"] = r.Condition, ["advice"] = r.Advice,
-                }).ToArray()));
+            case "tt05.setVisibility":
+            {
+                var hidden = Hidden(db);
+                if (method == "tt05.setVisibility") SetVisibility(db, p, hidden);
+                return Guard(() => Guide(hidden));
+            }
 
             case "tt05.overview":
             {
@@ -125,6 +127,7 @@ internal sealed partial class Tt05Bridge
         var token = scope.Capture();
         var db = scope.Database(token);
         var check = PrepareCheck(token, db, p, tier?.Id == "TW");
+        var hidden = Hidden(db);
         var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
         var load = PrepareSources(token, db, p, tier!, false);
         if (method == "tt05.exportSourceCases")
@@ -147,9 +150,9 @@ internal sealed partial class Tt05Bridge
         {
             var (source, other, report) = check();
             var label = other is null ? source.FileName : $"{source.FileName} · Đối chiếu C-01 với {other}";
-            var bytes = Tt05CheckWorkbook.Build(source.Workbook, report.Findings, label, Tt05Catalog.Default, Tt05RuleSet.Default, report, load());
+            var bytes = Tt05CheckWorkbook.Build(source.Workbook, report.Findings, label, Tt05Catalog.Default, Tt05RuleSet.Default, report, load(), hidden);
             scope.EnsureValid(token);
-            return new ExportFile("tt05Check", Tt05CheckWorkbook.SuggestedName(source.FileName), bytes, 11, report.Findings.Count, folder);
+            return new ExportFile("tt05Check", Tt05CheckWorkbook.SuggestedName(source.FileName), bytes, 11, report.Findings.Count(f => !hidden.Contains(f.Code)), folder);
         });
     }
 
@@ -269,6 +272,8 @@ internal sealed partial class Tt05Bridge
 
     private static JsonObject Findings(Tt05Source source, Tt05Report report)
     {
+        var facilities = source.Workbook.Sheets.SelectMany(s => s.Blocks).SelectMany(Tt05Units.Entries)
+            .Where(e => e.Key.Facility is not null).Select(e => e.Key.Display).ToHashSet();
         var findings = report.Findings;
         var coverage = new JsonObject();
         foreach (var (code, stat) in report.Coverage)
@@ -284,6 +289,7 @@ internal sealed partial class Tt05Bridge
             ["fileName"] = source.FileName,
             ["counts"] = Counts(findings),
             ["coverage"] = coverage,
+            ["missing"] = Strings(report.Coverage.Values.SelectMany(c => c.MissingComparisons).Distinct()),
             ["notices"] = Strings(report.Notices),
             ["comparedRows"] = report.ComparedRows,
             ["sheets"] = new JsonArray(source.Workbook.Sheets.Select(s => (JsonNode?)new JsonObject
@@ -305,6 +311,7 @@ internal sealed partial class Tt05Bridge
                 ["sheet"] = f.Sheet,
                 ["period"] = f.Period,
                 ["unit"] = f.Unit,
+                ["facility"] = f.Unit is not null && facilities.Contains(f.Unit),
                 ["cells"] = Strings(f.Cells),
                 ["details"] = Strings(f.Details),
                 ["sources"] = Strings(f.Sources),
