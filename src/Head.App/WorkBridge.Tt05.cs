@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Head.Data;
@@ -72,6 +73,44 @@ internal sealed partial class WorkBridge
         var rows = parsed.Sheets.Sum(s => s.Blocks.Sum(b => b.Rows.Count));
         return new DocumentSet(name, sha256, exportDate, rows, summary.ToJsonString(), docs);
     }
+
+    /// <summary>Đọc các tệp báo cáo năm Thông tư 05 đã chọn (G05a); không ghi gì.</summary>
+    public HmedImportPlan PrepareTt05AnnualImport(IReadOnlyList<string> paths, bool replace, IReadOnlyList<HmedKnownFile> known) =>
+        PrepareFiles(
+            paths,
+            replace,
+            known,
+            "Tệp lớn hơn 300 MB, không phải báo cáo năm Thông tư 05.",
+            "Không đọc được tệp. Cần tệp .xlsx báo cáo năm Thông tư 05.",
+            (workbook, name, _) =>
+            {
+                try
+                {
+                    var report = Tt05AnnualParser.Parse(workbook);
+                    return (size, hash, exportDate) => Tt05AnnualDocuments(report, name, size, hash, exportDate);
+                }
+                catch (Tt05ParseException ex)
+                {
+                    throw new FileRejectedException(ex.Message);
+                }
+            }) with { Kind = DatasetKinds.Tt05Annual };
+
+    /// <summary>Mỗi biểu của báo cáo năm một tài liệu JSON, như tệp quý.</summary>
+    internal static DocumentSet Tt05AnnualDocuments(Tt05AnnualReport report, string name, long size, string sha256, string? exportDate)
+    {
+        var docs = report.Sheets.Select(s => new StoredDocument(
+            s.Number.ToString(CultureInfo.InvariantCulture), JsonSerializer.Serialize(s, Tt05Json.Default.Tt05AnnualSheet))).ToList();
+        var summary = new JsonObject
+        {
+            ["size"] = size,
+            ["years"] = new JsonArray(report.Years().Select(y => (JsonNode?)y).ToArray()),
+            ["readableSheets"] = report.Sheets.Count(s => s.Status == Tt05SheetStatus.Ok),
+        };
+        return new DocumentSet(name, sha256, exportDate, report.Sheets.Sum(s => s.Blocks.Sum(b => b.Rows.Count)), summary.ToJsonString(), docs);
+    }
+
+    internal static Tt05AnnualReport Tt05AnnualOf(IReadOnlyList<StoredDocument> docs) =>
+        new([.. docs.Select(d => JsonSerializer.Deserialize(d.Json, Tt05Json.Default.Tt05AnnualSheet)!).OrderBy(s => s.Number)]);
 
     /// <summary>Tệp TT05 đã lưu (mỗi biểu một tài liệu), dựng lại theo thứ tự biểu của mẫu.</summary>
     internal static Tt05Workbook Tt05WorkbookOf(IReadOnlyList<StoredDocument> docs)

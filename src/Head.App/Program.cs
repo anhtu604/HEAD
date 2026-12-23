@@ -544,7 +544,7 @@ internal sealed class BridgeHost(
         }
 
         if (method is "data.remove" && (p?["id"]?.GetValue<long>() is not { } removing
-            || work.KindOf(removing) is not (Head.Data.DatasetKinds.Hmed or Head.Data.DatasetKinds.A6 or Head.Data.DatasetKinds.Tt05)))
+            || work.KindOf(removing) is not (Head.Data.DatasetKinds.Hmed or Head.Data.DatasetKinds.A6 or Head.Data.DatasetKinds.Tt05 or Head.Data.DatasetKinds.Tt05Annual)))
         {
             // Bộ HIV INFO đổi: bỏ dữ liệu phân tích đang giữ trong bộ nhớ. Đổi tuyến thì không cần: analysis.run so tuyến
             // và chỉ tính lại phần theo tuyến. Gỡ tệp HMED không đổi phân tích HIV INFO.
@@ -1016,7 +1016,8 @@ internal sealed class BridgeHost(
 
         var hmed = kind == Head.Data.DatasetKinds.Hmed;
         var a6 = kind == Head.Data.DatasetKinds.A6;
-        var tt05 = kind == Head.Data.DatasetKinds.Tt05;
+        var annual = kind == Head.Data.DatasetKinds.Tt05Annual;
+        var tt05 = annual || kind == Head.Data.DatasetKinds.Tt05;
         var national = false;
         var replace = p?["mode"]?.GetValue<string>() != "append";
         IReadOnlyList<HmedKnownFile> known = [];
@@ -1060,6 +1061,8 @@ internal sealed class BridgeHost(
                         ? window.ShowOpenFile("Chọn tệp HMED", null, true, [("Bảng tính HMED (.xlsx)", ["*.xlsx"])])
                         : a6
                         ? window.ShowOpenFile("Chọn tệp Sổ A6", null, true, [("Sổ A6 (.xlsx)", ["*.xlsx"])])
+                        : annual
+                        ? window.ShowOpenFile("Chọn tệp báo cáo năm Thông tư 05", null, true, [("Báo cáo năm TT05 (.xlsx)", ["*.xlsx"])])
                         : tt05
                         ? window.ShowOpenFile("Chọn tệp TT05 \"Xuất theo biểu\"", null, true, [("Báo cáo TT05 (.xlsx)", ["*.xlsx"])])
                         : window.ShowOpenFile("Chọn tệp HIV INFO", null, false, [("Bảng tính HIV INFO (.xlsx, .csv)", ["*.xlsx", "*.csv"])]),

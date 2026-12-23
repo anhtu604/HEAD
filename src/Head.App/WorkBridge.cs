@@ -76,7 +76,7 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
             throw new BridgeException(ex.Code, ex.Message);
         }
 
-        if (kind is not (DatasetKinds.HivInfo or DatasetKinds.Hmed or DatasetKinds.A6 or DatasetKinds.Tt05))
+        if (kind is not (DatasetKinds.HivInfo or DatasetKinds.Hmed or DatasetKinds.A6 or DatasetKinds.Tt05 or DatasetKinds.Tt05Annual))
         {
             throw new BridgeException("data.unsupported", "Bản này chưa nạp được nguồn dữ liệu này.");
         }
@@ -393,6 +393,13 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
         {
             var latest = periods.Select(n => Head.Engine.Tt05.Tt05Period.Parse(n?.GetValue<string>())).Max();
             if (latest is { } q) json["tt05Period"] = $"Quý {q.Quarter}/{q.Year}";
+        }
+
+        // Báo cáo năm TT05: các năm có trong tệp, biểu không đọc được.
+        if (d.Kind == DatasetKinds.Tt05Annual)
+        {
+            json["tt05Years"] = SummaryOf(d)?["years"]?.DeepClone() ?? new JsonArray();
+            return json;
         }
 
         // Tệp Sổ A6: khoảng ngày tử vong, xã/phường nơi cư trú.

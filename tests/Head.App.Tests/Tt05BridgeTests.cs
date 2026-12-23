@@ -16,7 +16,7 @@ namespace Head.App.Tests;
 /// gộp nhiều tệp (tệp nạp sau thắng), kết quả kiểm tra, ghép cơ sở, xuất tệp kết quả kiểm tra, chặn tuyến không dùng TT05, và
 /// dừng khi phiên khóa giữa lúc nạp. Dùng các tệp giả của <c>oracle/make-synth-tt05.cjs</c>.
 /// </summary>
-public sealed class Tt05BridgeTests : IDisposable
+public sealed partial class Tt05BridgeTests : IDisposable
 {
     private static readonly KdfParameters Fast = new(8 * 1024, 1);
     private static readonly DateTimeOffset Now = new(2026, 12, 21, 2, 0, 0, TimeSpan.Zero);
@@ -187,6 +187,16 @@ public sealed class Tt05BridgeTests : IDisposable
         Assert.Throws<BridgeException>(() => export());
     }
 
+    /// <summary>Ca A7: tệp nhãn "12 tháng năm 2024" là số cộng dồn, không được nạp như một quý.</summary>
+    [Fact]
+    public void CumulativeFileIsRefusedWithAClearReason()
+    {
+        work.EnsureTt05Tier();
+        var plan = work.PrepareTt05Import([Copy("g06c/annual.xlsx")], false, [], false);
+        Assert.Empty(plan.Accepted);
+        Assert.StartsWith("Tệp số liệu cả năm, HEAD tự cộng từ 4 quý", plan.Rejected.Single().Reason, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("A1")]
     [InlineData("A2")]
@@ -194,7 +204,6 @@ public sealed class Tt05BridgeTests : IDisposable
     [InlineData("A4")]
     [InlineData("A5")]
     [InlineData("A6")]
-    [InlineData("A7")]
     [InlineData("A8")]
     [InlineData("A9")]
     [InlineData("A10")]
@@ -213,7 +222,6 @@ public sealed class Tt05BridgeTests : IDisposable
             "A2" => Request("empty"),
             "A4" or "A5" => Request("mixed"),
             "A6" => Request("partial", "new"),
-            "A7" => Request("annual"),
             "A8" => Request("invalid"),
             "A10" => Request("other", "q2"),
             _ => Request("multi"),
@@ -248,12 +256,6 @@ public sealed class Tt05BridgeTests : IDisposable
                 var complete = Run("tt05.findings", Request("old", "new"));
                 Assert.DoesNotContain("B4-03", Codes(complete));
                 Assert.Equal(1, complete["coverage"]!["B4-03"]!["ran"]!.GetValue<int>());
-                break;
-            case "A7":
-                Assert.Contains("S-02", Codes(r));
-                Assert.Contains("B5-02", Codes(r));
-                Assert.Contains("B2-07", Codes(r));
-                Assert.DoesNotContain("B1-02", Codes(r));
                 break;
             case "A8": Assert.Contains("S-10", Codes(r)); Assert.DoesNotContain("S-08", Codes(r)); break;
             case "A9": Assert.DoesNotContain("B4-10", Codes(r)); break;

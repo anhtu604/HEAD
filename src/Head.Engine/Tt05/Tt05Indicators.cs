@@ -16,6 +16,9 @@ public sealed record Tt05Indicator(
     string Id, string Code, string Topic, bool Percent, double? Target, bool YearOnly, bool ProvinceOnly, bool WordOnly, bool Capped, int Window,
     Tt05IndicatorExplanation Explanation, double ExampleNum, double ExampleDen, string Over100, IReadOnlyList<Tt05Variant> Variants)
 {
+    /// <summary>Trên 100% là số sai, không phải tình huống có thể xảy ra (tử số là một phần của mẫu số).</summary>
+    public bool Over100Error { get; init; }
+
     public Tt05Variant Variant(string? id) => Variants.First(v => v.Id == (id ?? "all"));
 }
 
@@ -51,7 +54,8 @@ public sealed class Tt05IndicatorSet
                 new(Explain("name"), Explain("about"), Explain("formula"), Explain("source"), Explain("example"), Explain("note")),
                 i.GetProperty("exampleNumbers")[0].GetDouble(), i.GetProperty("exampleNumbers")[1].GetDouble(), Get("over100"),
                 i.GetProperty("variants").EnumerateArray().Select(v => new Tt05Variant(
-                    v.GetProperty("id").GetString()!, v.GetProperty("label").GetString()!, Strings(v.GetProperty("num")), Strings(v.GetProperty("den")))).ToList());
+                    v.GetProperty("id").GetString()!, v.GetProperty("label").GetString()!, Strings(v.GetProperty("num")), Strings(v.GetProperty("den")))).ToList())
+            { Over100Error = Flag(i, "over100Error") };
         }).ToList());
     }
 }

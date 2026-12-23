@@ -49,6 +49,7 @@
       },
       "exampleNumbers": [190, 200],
       "over100": "Số dưới 1.000 bản sao/ml không thể nhiều hơn số được xét nghiệm. Cần xem lại Bảng 4.",
+      "over100Error": true,
       "variants": [
         {"id": "all", "label": "Chung", "num": ["4.79", "4.93"], "den": ["4.72", "4.86"]}
       ]
@@ -127,6 +128,7 @@
       },
       "exampleNumbers": [1, 50],
       "over100": "Số dương tính không thể nhiều hơn số được xét nghiệm. Cần xem lại Bảng 7.",
+      "over100Error": true,
       "variants": [
         {"id": "all", "label": "Chung", "num": ["7.5"], "den": ["7.3"]}
       ]
@@ -146,6 +148,7 @@
       },
       "exampleNumbers": [170, 200],
       "over100": "Số đang dùng cuối kỳ không thể nhiều hơn số đã dùng ít nhất 1 lần. Cần xem lại Bảng 8.",
+      "over100Error": true,
       "variants": [
         {"id": "all", "label": "Chung", "num": ["8.15"], "den": ["8.9"]},
         {"id": "NCMT", "label": "Nghiện chích ma túy", "num": ["8.16"], "den": ["8.10"]},
@@ -170,6 +173,7 @@
       },
       "exampleNumbers": [160, 200],
       "over100": "Tử số không thể lớn hơn số đang điều trị. Cần xem lại Bảng 3.",
+      "over100Error": true,
       "variants": [
         {"id": "all", "label": "Chung", "num": ["3.9"], "den": ["3.3"]}
       ]
@@ -189,6 +193,7 @@
       },
       "exampleNumbers": [30, 200],
       "over100": "Tử số không thể lớn hơn số đang điều trị. Cần xem lại Bảng 3.",
+      "over100Error": true,
       "variants": [
         {"id": "all", "label": "Chung", "num": ["3.12"], "den": ["3.3"]}
       ]
@@ -309,6 +314,7 @@
       },
       "exampleNumbers": [8, 400],
       "over100": "Số dương tính không thể nhiều hơn số xét nghiệm. Cần xem lại Bảng 2.",
+      "over100Error": true,
       "variants": [
         {"id": "NSDMT", "label": "Người sử dụng ma túy", "num": ["2.6"], "den": ["2.3"]},
         {"id": "NBD", "label": "Người bán dâm", "num": ["2.18"], "den": ["2.15"]},
@@ -343,6 +349,7 @@
       },
       "exampleNumbers": [400, 2000],
       "over100": "Số lượt của một nhóm không thể nhiều hơn tổng. Cần xem lại Bảng 2.",
+      "over100Error": true,
       "variants": [
         {"id": "NSDMT", "label": "Người sử dụng ma túy", "num": ["2.3"], "den": ["2.171"]},
         {"id": "NBD", "label": "Người bán dâm", "num": ["2.15"], "den": ["2.171"]},
@@ -377,6 +384,7 @@
       },
       "exampleNumbers": [20, 1000],
       "over100": "Cần xem lại số đầu kỳ ở Bảng 4.",
+      "over100Error": true,
       "variants": [
         {"id": "all", "label": "Chung", "num": ["4.51", "4.58"], "den": ["4.9"]}
       ]

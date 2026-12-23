@@ -159,6 +159,9 @@ public static class DatasetKinds
     public const string Hmed = "hmed";
     public const string A6 = "a6";
     public const string Tt05 = "tt05";
+
+    /// <summary>Báo cáo năm Thông tư 05 (Phụ lục 5), từ 2.1.0.</summary>
+    public const string Tt05Annual = "tt05year";
 }
 
 /// <summary>

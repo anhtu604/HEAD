@@ -20,19 +20,21 @@ internal sealed partial class Tt05Bridge
 
     private readonly SessionScope scope;
     private readonly TimeProvider time;
+    private readonly SessionCache<Model> models;
 
     public Tt05Bridge(SessionManager session, TimeProvider? clock = null, AnalysisBridge? analysis = null, HmedBridge? hmed = null)
     {
         this.analysis = analysis ?? new AnalysisBridge(session, clock);
         this.hmed = hmed ?? new HmedBridge(session, clock);
         scope = SessionScope.For(session);
+        models = new SessionCache<Model>(scope);
         time = clock ?? TimeProvider.System;
     }
 
     public static bool Handles(string method) => method.StartsWith("tt05.", StringComparison.Ordinal);
 
     /// <summary>Lệnh xuất tệp: lưu qua hộp thoại chọn thư mục như các tệp xuất khác.</summary>
-    internal static readonly IReadOnlySet<string> ExportMethods = new HashSet<string>(StringComparer.Ordinal) { "tt05.exportCheck", "tt05.exportSourceCases" };
+    internal static readonly IReadOnlySet<string> ExportMethods = new HashSet<string>(StringComparer.Ordinal) { "tt05.exportCheck", "tt05.exportSourceCases", "tt05.exportChart" };
 
     /// <summary>Bước 1, trên luồng giao diện: kiểm tra tuyến, tham số, chụp danh sách tệp đang dùng. Trả phần tính ở luồng nền.</summary>
     internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p, Tier? tier)
@@ -49,6 +51,16 @@ internal sealed partial class Tt05Bridge
         });
         switch (method)
         {
+            case "tt05.view":
+            case "tt05.compare":
+                return Guard(PrepareView(method, token, db, p, tier!));
+
+            case "tt05.annual":
+            {
+                var infos = ActiveAnnual(db);
+                return Guard(() => AnnualFiles(token, infos));
+            }
+
             case "tt05.sources":
             case "tt05.sourceCases":
             case "tt05.sourceFacilities":
@@ -126,9 +138,10 @@ internal sealed partial class Tt05Bridge
         EnsureTier(tier);
         var token = scope.Capture();
         var db = scope.Database(token);
+        var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
+        if (method == "tt05.exportChart") return (token, PrepareChartExport(token, db, p, tier!, folder));
         var check = PrepareCheck(token, db, p, tier?.Id == "TW");
         var hidden = Hidden(db);
-        var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
         var load = PrepareSources(token, db, p, tier!, false);
         if (method == "tt05.exportSourceCases")
         {

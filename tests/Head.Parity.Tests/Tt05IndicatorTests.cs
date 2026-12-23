@@ -9,22 +9,21 @@ namespace Head.Parity.Tests;
 /// <summary>Cộng dồn kỳ, báo cáo năm và chỉ số TT05 so với bộ tính JS độc lập <c>oracle/tt05-indicators.cjs</c>.</summary>
 public sealed class Tt05IndicatorTests(ITestOutputHelper output)
 {
-    private static readonly Lazy<JsonElement> Expected = new(() =>
+    internal static readonly Lazy<JsonElement> Expected = new(() =>
         JsonDocument.Parse(Tt05Fixture.Bytes("indicators/expected.json")).RootElement);
 
     private static readonly Dictionary<string, (Tt05Analytics Tt05, Tt05AnnualSeries Annual)> Loaded = [];
 
-    private static JsonElement Scenario(string id) =>
+    internal static JsonElement Scenario(string id) =>
         Expected.Value.GetProperty("scenarios").EnumerateArray().Single(s => s.GetProperty("id").GetString() == id);
 
-    private static (Tt05Analytics Tt05, Tt05AnnualSeries Annual) Load(string id)
+    internal static (Tt05Analytics Tt05, Tt05AnnualSeries Annual) Load(string id)
     {
         lock (Loaded)
         {
             if (Loaded.TryGetValue(id, out var done)) return done;
             var s = Scenario(id);
-            var sources = s.GetProperty("files").EnumerateArray()
-                .Select((f, i) => new Tt05Source(i + 1, f.GetString()!, Tt05Fixture.Read("indicators/" + f.GetString()))).ToList();
+            var sources = Sources(id);
             var annual = new Tt05AnnualSeries(s.GetProperty("annual").EnumerateArray().Select((f, i) => ((long)i + 1, Annual("indicators/" + f.GetString()))).ToList());
             var external = s.GetProperty("external");
             Tt05Figure Outside(string key, Tt05UnitKey unit, Tt05Period at) => unit.Facility is not null ? default
@@ -34,9 +33,12 @@ public sealed class Tt05IndicatorTests(ITestOutputHelper output)
         }
     }
 
+    internal static List<Tt05Source> Sources(string id) => Scenario(id).GetProperty("files").EnumerateArray()
+        .Select((f, i) => new Tt05Source(i + 1, f.GetString()!, Tt05Fixture.Read("indicators/" + f.GetString()))).ToList();
+
     private static Tt05AnnualReport Annual(string file) => Tt05AnnualParser.Parse(SpreadsheetImport.ReadWorkbook(Tt05Fixture.Bytes(file)));
 
-    private static List<Tt05UnitKey> Units(JsonElement scenario, string unit)
+    internal static List<Tt05UnitKey> Units(JsonElement scenario, string unit)
     {
         var units = scenario.GetProperty("units");
         IEnumerable<Tt05UnitKey> Facilities() => units.GetProperty("facilities").EnumerateArray().Select(f => new Tt05UnitKey(f[0].GetString()!, f[1].GetString()));

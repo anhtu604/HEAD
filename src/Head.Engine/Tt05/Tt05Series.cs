@@ -10,6 +10,20 @@ public readonly record struct Tt05Span(int Year, int From, int To)
     /// <summary>Kỳ cộng dồn từ đầu năm: 2 (6 tháng), 3 (9 tháng) hoặc 4 quý (cả năm).</summary>
     public static Tt05Span FromStart(int year, int quarters) => new(year, 1, quarters);
 
+    /// <summary>Kỳ theo mã của bộ chọn: "1"–"4" là quý; "6", "9", "12" là số tháng từ đầu năm.</summary>
+    public static Tt05Span? Parse(int year, string? code) => code switch
+    {
+        "1" or "2" or "3" or "4" => OfQuarter(year, code[0] - '0'),
+        "6" => FromStart(year, 2),
+        "9" => FromStart(year, 3),
+        "12" => FromStart(year, 4),
+        _ => null,
+    };
+
+    public bool Single => From == To;
+
+    public Tt05Span LastYear => this with { Year = Year - 1 };
+
     public bool IsYear => From == 1 && To == 4;
 
     public Tt05Period End => new(Year, To);
@@ -61,6 +75,17 @@ public sealed class Tt05Series
             .Select(u => u.Facility!).Distinct(StringComparer.Ordinal).Select(f => new Tt05UnitKey(province, f)).ToList();
     }
 
+    /// <summary>Đơn vị có dòng số liệu của một biểu ở một quý.</summary>
+    public bool Has(Tt05UnitKey unit, Tt05Period period, string sheet) => Lines(unit, period, sheet).Rows is not null;
+
+    /// <summary>Tên các tệp có số của những quý này, theo thứ tự nạp.</summary>
+    public IReadOnlyList<string> Files(IEnumerable<Tt05Period> periods) => newest.AsEnumerable().Reverse()
+        .Where(i => periods.Any(i.Has)).Select(i => i.Source.FileName).Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>Tệp nạp sau cùng có dòng này, tức tệp đang được dùng số.</summary>
+    internal long? Holder(string sheet, Tt05Period period, Tt05UnitKey unit) =>
+        newest.FirstOrDefault(i => i.Get(sheet, period)?.Rows.ContainsKey(unit) == true)?.Source.Id;
+
     /// <summary>Giá trị một cột ở một quý; ô trống, thiếu dòng hoặc ô không phải số thì null.</summary>
     public double? Value(Tt05UnitKey unit, Tt05Period period, string column) => Sum(Rows(unit, period, column).Rows, Col(column));
 
@@ -79,12 +104,14 @@ public sealed class Tt05Series
         return sum;
     }
 
-    internal Lookup Rows(Tt05UnitKey unit, Tt05Period period, string column)
+    internal Lookup Rows(Tt05UnitKey unit, Tt05Period period, string column) => Lines(unit, period, Tt05Catalog.Default.Column(column).Sheet);
+
+    private Lookup Lines(Tt05UnitKey unit, Tt05Period period, string sheet)
     {
-        var key = (Tt05Catalog.Default.Column(column).Sheet, period, unit);
+        var key = (sheet, period, unit);
         lock (gate)
         {
-            return cache.TryGetValue(key, out var found) ? found : cache[key] = Find(key.Sheet, period, unit);
+            return cache.TryGetValue(key, out var found) ? found : cache[key] = Find(sheet, period, unit);
         }
     }
 

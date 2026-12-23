@@ -531,9 +531,12 @@ internal static class SessionCoordinator
             };
         }
 
-        if (kind == DatasetKinds.Tt05)
+        if (kind is DatasetKinds.Tt05 or DatasetKinds.Tt05Annual)
         {
-            var plan = work.PrepareTt05Import(paths.Where(x => !string.IsNullOrEmpty(x)).ToList(), replace, known, national);
+            var files = paths.Where(x => !string.IsNullOrEmpty(x)).ToList();
+            var plan = kind == DatasetKinds.Tt05
+                ? work.PrepareTt05Import(files, replace, known, national)
+                : work.PrepareTt05AnnualImport(files, replace, known);
             scope.EnsureValid(token);
             return () =>
             {
