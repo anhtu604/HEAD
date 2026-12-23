@@ -28,7 +28,10 @@ public sealed partial class Tt05BridgeTests
     }
 
     /// <summary>Danh sách ca bịa: mỗi tỉnh n ca, chẩn đoán rải từ 2022 đến ngày cho trước, cứ 5 ca có 1 ca tử vong năm 2026.</summary>
-    private void ImportHiv(string exportDate, params (string Province, int Count)[] sets)
+    private void ImportHiv(string exportDate, params (string Province, int Count)[] sets) => ImportHiv(false, exportDate, sets);
+
+    /// <param name="asWritten">Ghi đúng tên tỉnh đưa vào, kể cả tên cũ; không thì ghi tên tỉnh hiện nay.</param>
+    private void ImportHiv(bool asWritten, string exportDate, params (string Province, int Count)[] sets)
     {
         var lines = new List<string> { "Mã bệnh nhân,Họ và tên,Năm sinh,Giới tính,Tỉnh/TP hiện tại,Xã/Phường hiện tại,Ngày XNKĐ,Ngày tử vong,Đối tượng,Đường lây,Dân tộc,Số CCCD" };
         var id = 0;
@@ -39,7 +42,7 @@ public sealed partial class Tt05BridgeTests
             {
                 var found = new DateOnly(2022 + i % 5, 1 + i % 9, 1 + i % 27);
                 var dead = i % 5 == 4 ? "29/09/2026" : ""; // ca phát hiện năm 2026
-                lines.Add($"T{id:0000},Người Thử {name} {id},{1950 + i % 50},{(i % 4 == 0 ? "Nữ" : "Nam")},{p.Name},{p.Communes[i % p.Communes.Count].Name},{found:dd/MM/yyyy},{dead},MSM,Tình dục đồng giới nam,Kinh,");
+                lines.Add($"T{id:0000},Người Thử {name} {id},{1950 + i % 50},{(i % 4 == 0 ? "Nữ" : "Nam")},{(asWritten ? name : p.Name)},{p.Communes[i % p.Communes.Count].Name},{found:dd/MM/yyyy},{dead},MSM,Tình dục đồng giới nam,Kinh,");
             }
         }
 

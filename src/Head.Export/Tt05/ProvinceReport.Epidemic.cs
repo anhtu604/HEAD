@@ -18,7 +18,8 @@ public sealed partial class ProvinceReport
         string[] Entry(string name, string value, string source) => [name, value, value.Length > 0 ? Cut.ToString("dd/MM/yyyy", Vi) : "", value.Length > 0 ? source : ""];
         string note = hiv ? Hiv + (input.Hiv!.Population > 0 ? $" {input.Hiv.PopulationNote}: {N(input.Hiv.Population)} người." : " " + Need("dân số")) : "";
         if (f.Epi is { UnknownDeath: > 0 } unclear) note += $" {N(unclear.UnknownDeath)} người tử vong không rõ ngày được tính trong số lũy tích.";
-        if (!hiv || f.Plhiv is null) note += (note.Length > 0 ? " " : "") + Need(hiv ? null : NeedHiv, f.Plhiv is null ? NeedPlhiv : null);
+        if (!hiv || lacksPlhiv) note += (note.Length > 0 ? " " : "") + Need(hiv ? null : NeedHiv, lacksPlhiv ? NeedPlhiv : null);
+        if (f.PlhivConflict.Length > 0) note += (note.Length > 0 ? " " : "") + f.PlhivConflict;
         d.Grid("Tổng quan tình hình dịch tại " + Province, note, [37, 15, 21, 27], ["Chỉ số", "Kết quả", "Thời gian lấy số liệu", "Nguồn số liệu"], [
             Entry("Lũy tích nhiễm HIV", N(f.Epi?.Total), "HIV INFO"), Entry("Còn sống", N(f.Epi?.Alive), "HIV INFO"),
             Entry("Tử vong", N(f.Epi?.Dead), "HIV INFO"), Entry("Còn sống/100.000 dân", f.AlivePer100k, "HIV INFO, dân số"),

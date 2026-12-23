@@ -62,7 +62,7 @@ internal sealed partial class AnalysisBridge
     private readonly SessionCache<IReadOnlyDictionary<string, Nd30Header>> nd30Headers;
 
     /// <summary>Chuỗi 95-95-95 của báo cáo NĐ30, do <see cref="Tt05Bridge.PrepareNd30"/> nối vào.</summary>
-    internal Func<SessionToken, Head.Data.HeadDatabase, Tier?, Func<LoadedAnalysis, DateOnly, Func<int, PlhivEstimate?>, Nd30Cascade?>?>? Cascade95 { get; set; }
+    internal Func<SessionToken, Head.Data.HeadDatabase, Tier?, Func<LoadedAnalysis, DateOnly, Func<int, PlhivChoice>, Nd30Cascade?>?>? Cascade95 { get; set; }
 
     private static bool IsCommune(Tier? tier) => tier?.Id == TierIds.Commune;
 
@@ -165,7 +165,7 @@ internal sealed partial class AnalysisBridge
     /// <summary>Tệp báo cáo NĐ30 (Word hoặc Excel) của tuyến hiện tại.</summary>
     private static ExportFile Nd30Export(
         LoadedAnalysis data, AnalysisRequest request, PhcrSettings phcr, bool word, Nd30Header? header, DateOnly today, double createdUtcMs,
-        string? folder, Func<LoadedAnalysis, DateOnly, Func<int, PlhivEstimate?>, Nd30Cascade?>? cascade)
+        string? folder, Func<LoadedAnalysis, DateOnly, Func<int, PlhivChoice>, Nd30Cascade?>? cascade)
     {
         var input = Nd30Data(data, request, phcr, today);
         var ext = word ? "docx" : "xlsx";
@@ -180,7 +180,7 @@ internal sealed partial class AnalysisBridge
         // TT05 không lọc được theo giới, tuổi, xã...: đang bật bộ lọc thì để như chưa có số, không ghép số toàn địa bàn vào báo cáo đã lọc.
         var (_, cutoff, _, selection, _) = Filter(data, request, today);
         if (cascade is not null && selection.Count == 0 && cutoff is { } at
-            && cascade(data, at, year => PlhivFor(request.Estimates, input.Population.Key, year)?.Number) is { } found)
+            && cascade(data, at, year => PlhivFor(request.Estimates, input.Population.Key, year).Choice) is { } found)
         {
             payload["cascade959595"] = found.Values;
             var info = payload["info"]!;
