@@ -74,6 +74,7 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T64 | Báo cáo Word tuyến Tỉnh trình bày riêng bơm kim tiêm, bao cao su và chất bôi trơn, không cộng ba dịch vụ. Khi chưa hết năm chỉ nêu số người, không tính độ bao phủ (QĐ-T34) | Chủ dự án, 23/12/2026 |
 | QĐ-T65 | Thay mục theo quận/huyện bằng khu vực (tỉnh cũ) và 10 xã/phường cao nhất | Chủ dự án, 23/12/2026 |
 | QĐ-T66 | Tệp Excel nhập tay chỉ gồm chỉ tiêu năm, số người nhiễm ước tính và số ước tính 4 nhóm nguy cơ. Mục khác thiếu nguồn để trống cho người dùng gõ trong Word | Chủ dự án, 23/12/2026 |
+| QĐ-T67 | Báo cáo Word tuyến Tỉnh dùng 5 nhóm tuổi của mẫu (0–14, 15–29, 30–39, 40–49, 50+) cho cả người còn sống và người mới phát hiện, thêm "Không rõ" nếu có. Người còn sống tính tuổi theo ngày chốt, người mới phát hiện theo ngày phát hiện. Màn hình và báo cáo NĐ30 giữ nhóm tuổi hiện có | Chủ dự án, 23/12/2026 |
 
 Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
 
