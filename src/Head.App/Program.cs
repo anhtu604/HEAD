@@ -137,7 +137,10 @@ public static class Program
         var linkBridge = new LinkBridge(session, analysisBridge, hmedBridge);
         var host = new BridgeHost(
             window, options, webviewTemp, sessionBridge, new WorkBridge(session, dataDirectory), analysisBridge, hmedBridge,
-            linkBridge, frame, updateBridge, new Tt05Bridge(session, analysis: analysisBridge, hmed: hmedBridge));
+            linkBridge, frame, updateBridge, new Tt05Bridge(session, analysis: analysisBridge, hmed: hmedBridge)
+            {
+                PickGoalsFile = () => window.ShowOpenFile("Chọn tệp chỉ tiêu và số ước tính", null, false, [("Tệp mẫu của HEAD (.xlsx)", ["*.xlsx"])]),
+            });
         analysisBridge.Progress = hmedBridge.Progress = linkBridge.Progress = host.NotifyProgress;
         host.BeforeRestart = instance.Release;
         session.Locked += host.NotifyLocked;

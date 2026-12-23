@@ -171,6 +171,9 @@ public static class Nd30Tier
         return clean.Length > 0 ? clean : fallback;
     }
 
+    /// <summary>Tên không dấu cho tên tệp: "Hà Tĩnh" thành "Ha_Tinh".</summary>
+    public static string FileSlug(string name) => Slug(name, "Tinh");
+
     /// <summary><c>formatProvinceSubject</c>: "tỉnh X" hoặc "thành phố X" (thành phố trực thuộc trung ương).</summary>
     public static string ProvinceSubject(string? provinceName)
     {

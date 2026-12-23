@@ -268,7 +268,7 @@ internal sealed partial class AnalysisBridge
         {
             Kvpn = ReadKvpn(db, tier),
             PopulationOverrides = ReadPopulationOverrides(db),
-            Estimates = ReadPopulationOverrides(db, EstimateSetting),
+            Estimates = ReadPlhiv(db),
         };
         var today = Today();
         var folder = ReadFolder(db.Settings.Get(ExportFolderKey));
