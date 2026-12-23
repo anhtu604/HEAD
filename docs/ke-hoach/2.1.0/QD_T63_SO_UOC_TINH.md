@@ -1,6 +1,6 @@
 # QĐ-T63 · Nhập tay số ước tính quần thể
 
-Chủ dự án duyệt mockup ngày 23/12/2026, kèm 5 bổ sung ở cuối. Ảnh màn hình thật ở mục Ảnh. Khung màn chụp từ HEAD chạy dữ liệu giả, phần mới chèn thêm. Kích thước 1100×700.
+**Đã nghiệm thu** tại `fb9f531`. Chủ dự án duyệt mockup ngày 23/12/2026, kèm 5 bổ sung ở cuối. Ảnh màn hình thật ở mục Ảnh. Khung màn chụp từ HEAD chạy dữ liệu giả, phần mới chèn thêm. Kích thước 1100×700.
 
 ## Mockup
 

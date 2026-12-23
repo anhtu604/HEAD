@@ -70,7 +70,7 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T60 | Bảng 4 "trong đó dưới 1000 cp/ml": cả năm là tổng 4 quý như chỉ số mẹ | HL2-02, chủ dự án tạm chốt theo phương án đề xuất |
 | QĐ-T61 | Tính lại ba tỷ lệ, **chỉ dùng trong báo cáo Word tuyến Tỉnh**. (1) CS-02, tỷ trọng xét nghiệm: lượt xét nghiệm của nhóm / tổng lượt xét nghiệm của Bảng 2. (2) CS-01, tỷ lệ HIV (+): lượt dương tính của nhóm / lượt xét nghiệm của nhóm. (3) CS-05, tỷ lệ bỏ trị/tử vong: (bỏ trị + tử vong) / số đang điều trị đầu kỳ, cùng công thức với B4-09. Khi cộng nhiều quý, tử số cộng các quý, mẫu số lấy quý đầu tiên trong kỳ (QĐ-T59), và không so với ngưỡng 3% vì ngưỡng này đặt cho một quý. **Phần được thay:** toàn bộ QĐ-T36 (CS-01, CS-02) và phần CS-05 của QĐ-T37, trong phạm vi báo cáo Word tuyến Tỉnh. **Phần giữ nguyên:** CS-04 vẫn tạm bỏ. Ba tỷ lệ này không lên màn hình và không thêm quy tắc kiểm tra | Chủ dự án, 23/12/2026 |
 | QĐ-T62 | Số ước tính của phụ nữ bán dâm và nam quan hệ tình dục đồng giới trong bản gộp HIV INFO đọc theo từng năm. Năm 2025: hai cột bị ghi ngược, HEAD đổi lại và ghi chú. Năm 2023, 2024 và năm khác: chưa xác nhận đúng cột nên không lấy số, CS-03 của hai nhóm để trống kèm lý do. Nghiện chích ma túy, người chuyển đổi giới tính và mọi số quản lý giữ theo tiêu đề. Danh sách năm để trong `tt05-annual.json` | Chủ dự án đối chiếu tệp thật, 23/12/2026 |
-| QĐ-T63 | Cho nhập tay số ước tính của 4 nhóm (nghiện chích ma túy, phụ nữ bán dâm, nam quan hệ tình dục đồng giới, người chuyển đổi giới tính) theo tỉnh hiện nay, năm và nhóm, làm mẫu số của CS-03. Số nhập tay được ưu tiên hơn số trong tệp và luôn được ghi rõ là nhập tay. **Đã làm, chờ nghiệm thu** ([cách làm và mockup](QD_T63_SO_UOC_TINH.md)) | Chủ dự án, 23/12/2026 |
+| QĐ-T63 | Cho nhập tay số ước tính của 4 nhóm (nghiện chích ma túy, phụ nữ bán dâm, nam quan hệ tình dục đồng giới, người chuyển đổi giới tính) theo tỉnh hiện nay, năm và nhóm, làm mẫu số của CS-03. Số nhập tay được ưu tiên hơn số trong tệp và luôn được ghi rõ là nhập tay. **Đã nghiệm thu** tại `fb9f531` ([cách làm và ảnh](QD_T63_SO_UOC_TINH.md)) | Chủ dự án, 23/12/2026 |
 
 Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
 
@@ -251,7 +251,17 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 | G15 | Nút “Xuất Word”. Khi thiếu HIV INFO, chỉ liệt kê phần thật sự để trống, gồm Phần I. 95 thứ nhất cần HIV INFO và số người nhiễm ước tính. 95 thứ hai cần HIV INFO. 95 thứ ba dùng TT05 và thuộc nhóm có số khi đủ dữ liệu. Không thay số biết tình trạng bằng HMED hay TT05. Báo cáo Word tuyến Tỉnh theo mẫu, Phần II (mục 3–8) và Phần III, có câu nhận xét tự động (QĐ-T09) | Chủ dự án duyệt bản xuất trên dữ liệu giả |
 | G16 | Mockup rồi dựng báo cáo Word tuyến Viện và TW: bảng tỉnh × chỉ số, xếp hạng, danh sách cần rà soát theo quyền đã xác nhận ở HL-01 | Chủ dự án duyệt mockup trước khi dựng |
 | G17 | Excel số liệu và PowerPoint cho cả 3 tuyến | Mở được trong Office |
-| G18 | Hướng dẫn sử dụng, README, phiên bản 2.1.0, ghi chú phát hành | CI xanh trên Windows, macOS, Ubuntu |
+| G18 | Hướng dẫn sử dụng, README, phiên bản 2.1.0, ghi chú phát hành | CI xanh trên Windows, macOS, Ubuntu. Làm xong [danh sách trước phát hành](#4a-trước-phát-hành) |
+
+### 4a. Trước phát hành
+
+Thử tay trên bản HEAD cài ở Windows, dùng dữ liệu giả. CI không thay được các bước này.
+
+| Việc | Đạt khi | Trạng thái |
+|---|---|---|
+| Nhập tay số ước tính (QĐ-T63) | Lưu xong, độ bao phủ đổi ngay và ghi "Số ước tính nhập tay", ngày nhập, nguồn. Xóa xong, HEAD dùng lại số trong tệp hoặc để trống | Chưa thử |
+| Đóng rồi mở lại HEAD | Số nhập tay, ngày nhập và nguồn còn nguyên | Chưa thử |
+| "Chép ảnh" biểu đồ rồi dán vào Word | Ảnh rõ, đủ tiêu đề, chú giải và ghi chú nhập tay | Chưa thử |
 
 ## 5. Rủi ro
 
