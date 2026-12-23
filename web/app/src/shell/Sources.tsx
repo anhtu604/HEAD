@@ -37,7 +37,7 @@ export function Sources({ bridge, tier, data, onDataChanged }: Props) {
       {tier === "XA" && data.datasets.some(d => d.active && d.kind === "a6") && !data.datasets.some(d => d.active && d.kind === "hivinfo") &&
         <p role="status" className="rounded-ctl bg-warn-wash p-4 font-semibold text-warn">Đã có Sổ A6. Nạp thêm HIV INFO để đối chiếu tử vong.</p>}
       {sourcesFor(tier).map((s) =>
-        s.kind === "hmed" || s.kind === "a6" || s.kind === "tt05" ? (
+        s.kind === "hmed" || s.kind === "a6" || s.kind === "tt05" || s.kind === "tt05year" ? (
           <FilesCard
             key={s.kind}
             bridge={bridge}
@@ -172,6 +172,13 @@ const FILES_TEXT = {
     latest: (files: Dataset[]) => files.map(f => f.exportDate ?? "").sort().at(-1) || null,
     line: (f: Dataset) => `${formatNumber(f.rowCount)} dòng · Nạp ${formatStamp(f.importedAt)}`,
     empty: "Chọn một hoặc nhiều tệp TT05 dạng Xuất theo biểu (.xlsx).",
+  },
+  tt05year: {
+    totalLabel: "Dòng trong các biểu",
+    latestLabel: "Ngày xuất mới nhất",
+    latest: (files: Dataset[]) => files.map(f => f.exportDate ?? "").sort().at(-1) || null,
+    line: (f: Dataset) => `Năm ${f.tt05Years?.join(", ") || "chưa rõ"} · ${formatNumber(f.rowCount)} dòng · Nạp ${formatStamp(f.importedAt)}`,
+    empty: "Chọn một hoặc nhiều tệp báo cáo năm Thông tư 05, 6 biểu (.xlsx). Cần có tệp báo cáo quý trước.",
   },
   hmed: {
     unit: "bệnh nhân",

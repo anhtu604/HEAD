@@ -221,7 +221,7 @@ internal sealed partial class Tt05Bridge
             else
             {
                 var view = board.View(span, area);
-                var chart = view.Trends.Concat(view.Topics.SelectMany(t => t.Charts)).FirstOrDefault(c => c.Id == filter.Chart)
+                var chart = view.Trends.Concat(view.Topics.SelectMany(t => t.Charts)).Append(Tt05Dashboard.Cascade(view)).FirstOrDefault(c => c.Id == filter.Chart)
                     ?? throw new BridgeException("invalid_params", "Không có biểu đồ để xuất.");
                 (sheet, source) = (Tt05ChartSheets.Chart(chart, view.Source), view.Source);
             }

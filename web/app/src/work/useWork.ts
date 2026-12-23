@@ -70,7 +70,7 @@ export function useImport(bridge: Bridge, kind: DatasetKind, onImported: () => v
     setError(null);
     setOutcome(null);
     try {
-      if (kind === "hmed" || kind === "a6" || kind === "tt05") {
+      if (kind === "hmed" || kind === "a6" || kind === "tt05" || kind === "tt05year") {
         const reply = await bridge.call<HmedImportReply>("data.import", { kind, mode }, { wait: "unbounded" });
         if (!reply.cancelled) {
           setOutcome({ kind: "files", accepted: reply.accepted.length, skipped: reply.skipped, rejected: reply.rejected });

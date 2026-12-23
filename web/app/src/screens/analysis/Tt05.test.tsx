@@ -45,9 +45,10 @@ it("Nạp TT05 không cần HIV INFO, lọc, đối chiếu và xuất đúng c�
   const click = (label: string) => act(async () => [...el.querySelectorAll("button")].find(b => b.textContent?.includes(label))!.click());
   try {
     await render([]);
+    await click("Kiểm tra số liệu");
     await click("Giải thích quy tắc");
     expect(el.querySelectorAll("article")).toHaveLength(70);
-    await click("Kiểm tra số liệu");
+    await click("Kết quả kiểm tra");
     await click("Chọn tệp Excel");
     expect(call).toHaveBeenCalledWith("data.import", { kind: "tt05", mode: "append" }, { wait: "unbounded" });
     expect(changed).toHaveBeenCalledOnce();
@@ -86,6 +87,7 @@ it("B6 giữ thông báo lỗi nghiệp vụ từ bridge", async () => {
   try {
     await act(async () => root.render(<Tt05 bridge={bridge} data={{ datasets: [{ id: 1, kind: "tt05", fileName: "gia.xlsx",
       active: true, fingerprint: "", exportDate: null, importedAt: "", rowCount: 1 }], storageBytes: 0 }} onDataChanged={vi.fn()} onSources={vi.fn()} />));
+    await act(async () => [...el.querySelectorAll("button")].find(b => b.textContent === "Kiểm tra số liệu")!.click());
     expect(el.textContent).toContain("Không có tệp TT05 này.");
   } finally { await act(async () => root.unmount()); }
 });
@@ -137,6 +139,7 @@ it("Tắt từng mã, mở trực tiếp từ cảnh báo và khôi phục cả 
       current = p.reset ? mockRules : current.map(r => r.code === p.code ? {...r,visible:p.visible} : r);
       return current;
     }
+    if (method === "tt05.view") return new Promise(() => {});
     if (method === "tt05.sources") return mockSourceReport();
     return { coverage:{}, notices:[], comparedRows:null, sheets:[], findings:["B2-01","B2-01","B8-03"].map((code,i) => ({
       code, unit:"Điểm thử " + i, facility:true, sheet:"Bảng 2", cells:["C10"], details:["2"], sources:[],
@@ -147,6 +150,7 @@ it("Tắt từng mã, mở trực tiếp từ cảnh báo và khôi phục cả 
   try {
     await act(async () => root.render(<Tt05 bridge={{call} as unknown as Bridge} data={{datasets:[{ id:1, active:true, kind:"tt05", fileName:"gia.xlsx",
       fingerprint:"",rowCount:3,importedAt:"",exportDate:null }, {id:2,active:true,kind:"hmed",fileName:"hmed.xlsx",fingerprint:"",rowCount:1,importedAt:"",exportDate:null }],storageBytes:0}} onDataChanged={vi.fn()} onSources={vi.fn()} />));
+    await click("Kiểm tra số liệu");
     const first = el.querySelector("details.finding")!;
     expect(first.textContent).toContain("2 dòng · 2 cơ sở");
     await act(async () => { first.setAttribute("open",""); first.dispatchEvent(new Event("toggle")); });
@@ -157,7 +161,7 @@ it("Tắt từng mã, mở trực tiếp từ cảnh báo và khôi phục cả 
     await check('[aria-label="Hiện X-01"]');
     await check('input[type="checkbox"]');
     expect(el.querySelectorAll("article")).toHaveLength(2);
-    await click("Kiểm tra số liệu");
+    await click("Kết quả kiểm tra");
     expect(el.textContent).toContain("Đang tắt 1 quy tắc, 2 dòng");
     expect(el.querySelectorAll(".finding")).toHaveLength(1);
     await click("Đối chiếu nguồn");
@@ -165,7 +169,7 @@ it("Tắt từng mã, mở trực tiếp từ cảnh báo và khôi phục cả 
     expect(el.querySelectorAll("tbody tr")).toHaveLength(7);
     await click("Hiện lại");
     expect(el.querySelectorAll("tbody tr")).toHaveLength(8);
-    await click("Kiểm tra số liệu");
+    await click("Kết quả kiểm tra");
     expect(el.textContent).toContain("Đang hiện 3 / 3 dòng");
   } finally { await act(async () => root.unmount()); el.remove(); }
 });

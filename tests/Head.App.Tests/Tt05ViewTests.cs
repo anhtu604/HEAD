@@ -183,6 +183,10 @@ public sealed partial class Tt05BridgeTests
         for (var q = 0; q < 5; q++)
             Assert.Equal(lines[i]!["points"]![q]!["value"]?.GetValue<double>(), (double?)book.Sheets[book.SheetNames[1]].Cell(3 + q, i + 1));
 
+        var goals = SpreadsheetImport.ReadWorkbook(tt05.BeginExportScoped("tt05.exportChart", new JsonObject { ["chart"] = "cascade" }, work.CurrentTier()).Build().Bytes);
+        for (var i = 0; i < 3; i++)
+            Assert.Equal(view["cascade"]![i]!["figure"]!["value"]?.GetValue<double>(), (double?)goals.Sheets[goals.SheetNames[1]].Cell(3 + i, 1));
+
         var request = new JsonObject { ["chart"] = "compare", ["metric"] = "CS-06", ["level"] = "facility" };
         var ranking = Run("tt05.compare", request);
         var made = SpreadsheetImport.ReadWorkbook(tt05.BeginExportScoped("tt05.exportChart", request, work.CurrentTier()).Build().Bytes);

@@ -185,10 +185,16 @@ public sealed class Tt05DashboardTests(ITestOutputHelper output)
         var june = known.Alive("Phú Thọ", new(2026, 2)); // cuối quý sau ngày dữ liệu: dùng số tại ngày dữ liệu
         Assert.Equal(2, june.Value);
         Assert.Contains("15/05/2026", june.Note);
-        var late = known.Alive("Phú Thọ", new(2026, 3)); // 15/5 đến 30/9: trên 3 tháng
+        var late = known.Alive("Phú Thọ", new(2026, 3)); // 15/5 đến 14/9: trên 3 tháng
         Assert.Null(late.Value);
         Assert.Contains("trên 3 tháng", late.Reason);
-        Assert.Equal(1, new Tt05HivKnown(records, "2026-03-31").Alive("Phú Thọ", new(2026, 2)).Value); // đúng một quý
+        Assert.Equal(1, new Tt05HivKnown(records, "2026-03-14").Alive("Phú Thọ", new(2026, 2)).Value); // cách đúng 3 tháng
+        Assert.Null(new Tt05HivKnown(records, "2026-03-13").Alive("Phú Thọ", new(2026, 2)).Value);
+
+        // Quý báo cáo kết thúc ngày 14 tháng cuối quý: chẩn đoán ngày 14/3 tính vào Quý 1, ngày 15/3 thì không.
+        var edge = new Tt05HivKnown([Case("Tỉnh Phú Thọ", "2026-03-14"), Case("Tỉnh Phú Thọ", "2026-03-15")], "2026-12-01").Alive("Phú Thọ", new(2026, 1));
+        Assert.Equal(1, edge.Value);
+        Assert.Contains("14/03/2026", edge.Note);
         Assert.Null(known.Alive("Hà Nội", new(2026, 1)).Value); // tệp không có tỉnh này, không phải 0 người
 
         var none = new Tt05Dashboard(new(Tt05IndicatorTests.Load("tinh").Tt05.Series, Tt05Outside.Of(new([]), null, new Dictionary<string, double>())));

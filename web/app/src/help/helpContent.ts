@@ -275,7 +275,10 @@ export const HELP_SECTIONS: HelpSection[] = [
     screens: ["tt05"],
     blocks: [
       { p: "Nạp tệp Thông tư 05 ngay khi chọn tuyến hoặc vào Báo cáo › Thông tư 05. Không cần nạp danh sách ca HIV INFO." },
-      { p: "Chọn một hoặc nhiều tệp .xlsx loại Xuất theo biểu. Mỗi lần xem kết quả của một tệp. Để so hai tệp, chọn thêm tệp Đối chiếu C-01. Chỉ các dòng cùng đơn vị, biểu và kỳ mới được so." },
+      { p: "Tổng quan có 8 số chính, xu hướng và khối 95-95-95. Theo chủ đề có biểu đồ, bảng số và nhận xét. So sánh địa bàn xếp cơ sở, tỉnh hoặc Viện theo từng chỉ số. Chọn năm, kỳ và địa bàn ở đầu màn. 6 tháng, 9 tháng và Cả năm do HEAD cộng từ các quý." },
+      { p: "Ô nào thiếu số thì ghi Chưa có số. Tỷ lệ luôn kèm tử số và mẫu số. Mẫu số dưới 20 không xếp hạng. Tỷ lệ trên 100% vẫn hiện đúng số và kèm lý do thường gặp. Bấm Cần sửa cạnh một số để mở đúng dòng trong Kiểm tra số liệu." },
+      { p: "Độ bao phủ giảm hại cần tệp báo cáo năm: nạp ở Nguồn dữ liệu › Báo cáo năm Thông tư 05. 95 thứ hai cần HIV INFO." },
+      { p: "Chọn một hoặc nhiều tệp .xlsx loại Xuất theo biểu. Tab Kiểm tra số liệu mỗi lần xem kết quả của một tệp. Để so hai tệp, chọn thêm tệp Đối chiếu C-01. Chỉ các dòng cùng đơn vị, biểu và kỳ mới được so." },
       { p: "Bấm Cần sửa, Nên xem lại hoặc Chỉ để biết để lọc. Mở một quy tắc để xem số lệch, đơn vị, quý và ô gốc. Chọn Giải thích quy tắc để xem ví dụ hoặc tắt từng mã. Về mặc định bật lại tất cả. HEAD vẫn kiểm cả những mã đã tắt." },
       { p: "Xuất Excel góp ý ghi mọi dòng của các quy tắc đang bật, kể cả dòng ngoài bộ lọc. Điền Kết luận và Giải thích của đơn vị. Nếu có lỗi, sửa ở hệ thống báo cáo, xuất lại tệp rồi nạp vào HEAD. Khi thử, chỉ gửi lại nhận xét hoặc tệp dùng số liệu giả." },
     ],

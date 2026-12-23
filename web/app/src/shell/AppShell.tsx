@@ -489,7 +489,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
         ) : missing && screen !== "reports" && screen !== "sources" ? (
           <SourceGate bridge={bridge} tier={tier.id} have={have} screen={screen} onDataChanged={onDataChanged} />
         ) : screen === "tt05" ? (
-          <Tt05 tier={tier.id} key={tier.id} bridge={bridge} data={data} onDataChanged={onDataChanged} onSources={() => setChosen("sources")} />
+          <Tt05 tier={tier.id} key={tier.id} bridge={bridge} data={data} canCopyImage={host?.clipboardImage === true} onDataChanged={onDataChanged} onSources={() => setChosen("sources")} />
         ) : screen === "sources" ? (
           <Sources bridge={bridge} tier={tier.id} data={data} onDataChanged={onDataChanged} />
         ) : screen === "hmed" ? (

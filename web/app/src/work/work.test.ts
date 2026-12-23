@@ -65,8 +65,8 @@ describe("địa bàn", () => {
 describe("nguồn dữ liệu", () => {
   it("nguồn theo tuyến", () => {
     expect(sourcesFor("XA").map((s) => s.kind)).toEqual(["hivinfo", "hmed", "a6"]);
-    expect(sourcesFor("TINH").map((s) => s.kind)).toEqual(["hivinfo", "hmed", "tt05"]);
-    expect(sourcesFor("TW").map((s) => s.kind)).toEqual(["hivinfo", "hmed", "tt05"]);
+    expect(sourcesFor("TINH").map((s) => s.kind)).toEqual(["hivinfo", "hmed", "tt05", "tt05year"]);
+    expect(sourcesFor("TW").map((s) => s.kind)).toEqual(["hivinfo", "hmed", "tt05", "tt05year"]);
   });
 
   it("định dạng ngày, giờ, dung lượng", () => {

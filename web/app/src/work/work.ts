@@ -19,7 +19,7 @@ export type CatalogInstitute = { id: string; name: string; shortName: string; re
 export type Catalog = { provinces: CatalogProvince[]; institutes: CatalogInstitute[] };
 export type Commune = { code: string; name: string };
 
-export type DatasetKind = "hivinfo" | "hmed" | "a6" | "tt05";
+export type DatasetKind = "hivinfo" | "hmed" | "a6" | "tt05" | "tt05year";
 
 /** Thông tin tệp HMED (tệp đang dùng hay đã gỡ): cơ sở, tỉnh cũ, ngày khám mới nhất ("yyyy-mm-dd" hoặc rỗng). */
 export type HmedFileInfo = { facilities: string[]; provinces: string[]; maxVisitDate: string };
@@ -38,6 +38,8 @@ export type Dataset = {
   rowCount: number;
   active: boolean;
   tt05Period?: string;
+  /** Các năm trong tệp báo cáo năm Thông tư 05. */
+  tt05Years?: number[];
   hmed?: HmedFileInfo;
   a6?: A6FileInfo;
 };
@@ -113,10 +115,11 @@ export const SOURCES: { kind: DatasetKind; name: string; use: string; tiers: Tie
   { kind: "hmed", name: "HMED", use: "Điều trị ARV · dùng cho Ghép nối và Phân tích HMED", tiers: ["XA", "TINH", "VIEN", "TW"] },
   { kind: "a6", name: "Sổ tử vong A6", use: "Tử vong tại trạm y tế · chỉ tuyến xã", tiers: ["XA"] },
   { kind: "tt05", name: "Thông tư 05", use: "Số liệu báo cáo theo Thông tư 05", tiers: ["TINH", "VIEN", "TW"] },
+  { kind: "tt05year", name: "Báo cáo năm Thông tư 05", use: "Số ước tính để tính độ bao phủ giảm hại", tiers: ["TINH", "VIEN", "TW"] },
 ];
 
 /** Nguồn bản này đã nạp được; các nguồn khác hiện thẻ chỉ đọc. */
-export const IMPORTABLE: DatasetKind[] = ["hivinfo", "hmed", "a6", "tt05"];
+export const IMPORTABLE: DatasetKind[] = ["hivinfo", "hmed", "a6", "tt05", "tt05year"];
 
 export function sourcesFor(tier: TierId | null) {
   return SOURCES.filter((s) => tier === null || s.tiers.includes(tier));

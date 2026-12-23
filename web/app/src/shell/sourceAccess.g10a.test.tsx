@@ -85,6 +85,7 @@ for (const tier of routes) {
     }
     if (tt && !hiv && (!hmed || tier === "TW")) {
       await click(find("Thông tư 05"));
+      await click([...el.querySelectorAll("main button")].find(b => b.textContent === "Kiểm tra số liệu"));
       await click([...el.querySelectorAll("main button")].find(b => b.textContent?.startsWith("Đối chiếu nguồn")));
       expect(el.textContent).toContain(tier === "TW" ? "Cần HIV INFO" : "Cần HMED hoặc HIV INFO");
     }

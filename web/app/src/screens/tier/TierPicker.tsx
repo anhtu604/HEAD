@@ -236,7 +236,7 @@ export function TierPicker({ bridge, status, host, tier, data, onDataChanged, on
           <h2 className="text-title2 font-semibold">Bạn đang có dữ liệu nào?</h2>
           <p className="text-footnote text-muted">Có thể nạp nhiều nguồn hoặc vào HEAD trước. Nạp {draft.id === "XA" ? "Sổ A6" : "Thông tư 05"} sẽ lưu tuyến đang chọn.</p>
           <div className="grid grid-cols-3 gap-3">
-            {sourcesFor(draft.id).map(({ kind, name }) => {
+            {sourcesFor(draft.id).filter(s => s.kind !== "tt05year").map(({ kind, name }) => {
               const files = data.datasets.filter(d => d.active && d.kind === kind);
               const restricted = kind === "tt05" || kind === "a6";
               return <div key={kind} className="flex min-w-0 flex-col gap-2 rounded-[16px] border border-edge bg-surface p-4">

@@ -131,6 +131,11 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
             total, total.Figure.Notes, metric.Explanation, SourceLine(span));
     }
 
+    /// <summary>Khối 95-95-95 dưới dạng biểu đồ thanh, để xuất Excel.</summary>
+    public static Tt05Chart Cascade(Tt05View view) => new("cascade", "Khối 95-95-95", view.PeriodLabel, "bars", Tt05Unit.Percent,
+        view.Cascade.Select(g => $"{g.Name}: {g.Label}").ToList(), [new("Tỷ lệ", "a", view.Cascade.Select(g => g.Figure).ToList())], 0.95, ["CS-12b", "CS-06"],
+        string.Join(". ", view.Cascade.SelectMany(g => g.Notes).Append(Tt05Metric.Get("CS-12b").Explanation.Note.TrimEnd('.'))) + ".");
+
     private static Tt05Span Quarter(Tt05Period p) => Tt05Span.OfQuarter(p.Year, p.Quarter);
 
     private static Tt05Delta Delta(Tt05Metric metric, Tt05Result now, Tt05Result before)
@@ -289,7 +294,7 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
 
         private static readonly (string Name, string Short, int Col)[] HarmGroups =
         [
-            ("Người sử dụng ma tuý", "Ma tuý", 3), ("Người bán dâm", "Bán dâm", 6), ("Quan hệ tình dục đồng giới", "MSM", 9),
+            ("Người sử dụng ma túy", "Ma túy", 3), ("Người bán dâm", "Bán dâm", 6), ("Quan hệ tình dục đồng giới", "MSM", 9),
             ("Chuyển đổi giới tính", "TG", 12), ("Vợ, chồng, bạn tình, bạn chích", "Vợ, chồng, bạn", 15), ("Đối tượng khác", "Khác", 18),
         ];
 
@@ -362,7 +367,7 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
                 Columns("arv.moves", "Mới điều trị, bỏ trị, tử vong", "Số người trong quý", [Line("4.23", "a", "Mới điều trị"), Line("4.51", "b"), Line("4.58", "d")], metrics: ["4.23", "4.51", "4.58"]),
                 Columns("arv.load", "Tỷ lệ ức chế vi rút", "Người có kết quả tải lượng trong quý", [Sides("CS-06", true, "Có kết quả tải lượng", "c"), Sides("CS-06", false, "Dưới 1.000 bản sao/ml", "a")], "CS-06", ["CS-06", "CS-07"]),
             ],
-            [Quarters("arv.table", "4.65", "4.23", "4.51", "4.30", "QD-T43", "4.58", "CS-06", "CS-07", "CS-12b")], [],
+            [Quarters("arv.table", "4.65", "4.23", "4.51", "4.30", "QD-T43", "4.58", "CS-06", "CS-07", "CS-12b") with { Note = "95 thứ hai: " + Tt05Metric.Get("CS-12b").Explanation.Note }], [],
             $"Cuối {Tt05Text.Period(span.End)} có {Say("4.65", "người đang điều trị ARV")}; trong kỳ có {Say("4.23", "người mới điều trị")}, {Say("4.51", "người bỏ trị")}, {Say("4.58", "người tử vong")}. Tỷ lệ ức chế vi rút: {Say("CS-06")}.");
 
         private Tt05Topic Tuberculosis() => new("tb", "Lao/HIV",

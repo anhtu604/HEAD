@@ -8,6 +8,7 @@ namespace Head.Engine.Tt05;
 /// <summary>
 /// Số người nhiễm HIV còn sống theo HIV INFO, mẫu số của 95 thứ hai, theo tỉnh cư trú. Cuối quý không sau ngày dữ liệu thì đếm đến cuối
 /// quý. Cuối quý sau ngày dữ liệu không quá 3 tháng thì đếm đến ngày dữ liệu và ghi rõ ngày. Cách xa hơn thì chưa có số.
+/// Quý báo cáo kết thúc ngày 14 tháng cuối quý (Thông tư 05, Điều 3), cùng mốc với phần đối chiếu nguồn.
 /// </summary>
 public sealed class Tt05HivKnown
 {
@@ -29,7 +30,7 @@ public sealed class Tt05HivKnown
     public Tt05Figure Alive(string province, Tt05Period period)
     {
         if (asOf is not { } data) return new(null, "Chưa rõ ngày dữ liệu của HIV INFO");
-        var end = new DateOnly(period.Year, period.Quarter * 3, 1).AddMonths(1).AddDays(-1);
+        var end = new DateOnly(period.Year, period.Quarter * 3, 14);
         if (end.AddMonths(-3) > data) return new(null, $"HIV INFO có số đến {Day(data)}, cách cuối quý trên 3 tháng");
         var at = end <= data ? end : data;
         var key = Tt05Index.Province(province);

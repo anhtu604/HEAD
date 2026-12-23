@@ -1,329 +1,367 @@
-import { SourceGate } from "../../shell/SourceGate";
-import { available, missingLabel } from "../../work/sourceAccess";
-import type { TierId } from "../../work/work";
-import { useEffect, useState } from "react";
+// Màn Thông tư 05 (G11): Tổng quan, Theo chủ đề, So sánh địa bàn, Kiểm tra số liệu. Mọi số lấy từ tt05.view, tt05.compare;
+// ở đây chỉ trình bày.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
-import { Button, Card } from "../../ui/controls";
+import { Button, Card, Segmented } from "../../ui/controls";
 import { NavIcon } from "../../ui/icons";
 import { ImportFeedback } from "../../work/ImportFeedback";
+import { savedMessage, type ExportResult } from "../../work/reports";
+import {
+  chartPicture, LEVELS, NO_VALUE, parts, PERIODS, show,
+  type CardData, type Chart, type Delta, type Explain, type Figure, type Flag, type Goal, type Level, type PictureText,
+  type Query, type Ranking, type Table, type Topic, type View,
+} from "../../work/tt05View";
 import { useImport } from "../../work/useWork";
-import { fold, formatNumber, type DataList } from "../../work/work";
-import { groups, ordered, type Actions, type Guide, type Rule, type Check, type Group, type Finding, type Change } from "../../work/tt05";
-import { SourcePanel } from "./Tt05Sources";
-import { ExportStatus, useExport } from "./ExportCard";
+import type { DataList, TierId } from "../../work/work";
+import { ChartExportToast } from "./ChartExcelButton";
+import { DownloadIcon } from "./ExportCard";
+import { PlotBars, PlotXY, useWidth, type Bar } from "./Tt05Charts";
+import { Tt05Check } from "./Tt05Check";
 
-const field = "min-w-0 rounded-ctl border border-edge bg-surface px-3 py-2 text-body text-ink";
-const tone = { fix: "bg-alarm-wash text-alarm", review: "bg-warn-wash text-warn", info: "bg-surface-2 text-brand" };
-const pageSize = 100;
-type Props = { tier?: TierId; bridge: Bridge; data: DataList; onDataChanged: () => void; onSources: () => void };
+type Props = { tier?: TierId; bridge: Bridge; data: DataList; canCopyImage?: boolean; onDataChanged: () => void; onSources: () => void };
+const TABS = [["overview", "Tổng quan"], ["topics", "Theo chủ đề"], ["compare", "So sánh địa bàn"], ["check", "Kiểm tra số liệu"]] as const;
+type Tab = (typeof TABS)[number][0];
+const field = "min-h-10 min-w-0 rounded-ctl border border-edge bg-surface px-3 text-body text-ink";
+const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Không đọc được số liệu.");
 
-export function Tt05({ tier = "TINH", bridge, data, onDataChanged, onSources }: Props) {
-  const [rules, setRules] = useState<Guide>(new Map());
-  const [ruleError, setRuleError] = useState("");
-  useEffect(() => {
-    let live = true;
-    bridge.call<Rule[]>("tt05.rules").then(items => {
-      if (live) setRules(new Map(items.map(item => [item.code, item])));
-    }).catch(() => { if (live) setRuleError("Không tải được hướng dẫn quy tắc."); });
-    return () => { live = false; };
-  }, [bridge]);
-  const [tab, setTab] = useState("check");
-  const guide = tab === "guide";
-  const have = available(data, tier);
-  const needCompare = missingLabel("compare", tier, have);
-  const [target, setTarget] = useState("");
-  const [saving, setSaving] = useState(false);
-  const update = async (change: Change) => {
-    setSaving(true);
-    setRuleError("");
-    try {
-      const items = await bridge.call<Rule[]>("tt05.setVisibility", change);
-      setRules(new Map(items.map(item => [item.code, item])));
-    } catch { setRuleError("Chưa lưu được lựa chọn. Vui lòng thử lại."); }
-    finally { setSaving(false); }
+/** Việc dùng chung của mọi biểu đồ: mở phát hiện, chép ảnh, xuất Excel. */
+type Tools = {
+  busy: string | null; canCopy: boolean; explain: Record<string, Explain>; source: string;
+  excel: (chart: string, extra?: object) => void; copy: (id: string, svg: SVGSVGElement, text: PictureText) => void; openFlag: (f: Flag) => void;
+};
+
+export function Tt05({ tier = "TINH", bridge, data, canCopyImage = false, onDataChanged, onSources }: Props) {
+  const files = data.datasets.filter(d => d.active && d.kind === "tt05");
+  const [tab, setTab] = useState<Tab>("overview");
+  const [query, setQuery] = useState<Query>({});
+  const [topic, setTopic] = useState("harm");
+  const [metric, setMetric] = useState("CS-06");
+  const [level, setLevel] = useState<Level>();
+  const [focus, setFocus] = useState<{ flag: Flag; key: number }>();
+  const [toast, setToast] = useState<{ message: string | null; error: string | null; action: "excel" | "copy" }>();
+  const [busy, setBusy] = useState<string | null>(null);
+  // Nạp, gỡ bất kỳ nguồn nào cũng có thể đổi số (HIV INFO cho 95 thứ hai, báo cáo năm cho độ bao phủ).
+  const stamp = data.datasets.filter(d => d.active).map(d => `${d.id}:${d.columnRevision ?? ""}`).sort().join();
+  const { view, error, loading, retry } = useView(bridge, query, stamp, files.length > 0 && tab !== "check");
+
+  const act = (id: string, action: "excel" | "copy", work: () => Promise<string>) => {
+    setBusy(id);
+    setToast(undefined);
+    work().then(text => setToast({ message: text, error: null, action }), e => setToast({ message: null, error: message(e), action })).finally(() => setBusy(null));
   };
-  const open = (code: string) => { setTarget(code); setTab("guide"); };
-  const actions = { rules, open, update, saving };
-  const [selected, setSelected] = useState<number>();
-  const [other, setOther] = useState<number>();
-  const files = data.datasets.filter(d => d.active && d.kind === "tt05").sort((a, b) => b.id - a.id);
-  const id = files.find(f => f.id === selected)?.id ?? files[0]?.id;
-  const compareId = files.find(f => f.id === other && f.id !== id)?.id;
-  const imp = useImport(bridge, "tt05", () => {
-    setSelected(undefined);
-    setOther(undefined);
-    onDataChanged();
-  });
+  const tools: Tools = {
+    busy, canCopy: canCopyImage, explain: view?.explain ?? {}, source: view?.source ?? "",
+    excel: (chart, extra) => act(chart, "excel", async () =>
+      savedMessage(await bridge.call<ExportResult>("tt05.exportChart", { ...view?.query, ...extra, chart }, { wait: "unbounded" })) ?? ""),
+    copy: (id, svg, text) => act(id, "copy", async () => {
+      await bridge.call("app.copyImage", { png: await chartPicture(svg, text) });
+      return "Đã chép ảnh biểu đồ. Dán (Ctrl+V) vào Word, PowerPoint hay tin nhắn.";
+    }),
+    openFlag: flag => { setFocus({ flag, key: (focus?.key ?? 0) + 1 }); setTab("check"); },
+  };
+  const go = (next: Tab) => { setFocus(undefined); setTab(next); };
 
   return <div className="flex flex-col gap-4 text-body">
-    <div className="flex flex-wrap items-center gap-2">
-      <Button kind={tab === "check" ? "compact" : "secondary"} aria-pressed={tab === "check"} onClick={() => setTab("check")}>Kiểm tra số liệu</Button>
-      <Button kind={tab === "sources" ? "compact" : "secondary"} aria-pressed={tab === "sources"} onClick={() => setTab("sources")}>Đối chiếu nguồn{needCompare && " · " + needCompare}</Button>
-      <Button kind={guide ? "compact" : "secondary"} aria-pressed={guide} onClick={() => open("")}><NavIcon name="book" size={16} />Giải thích quy tắc</Button>
-      <span className="ml-auto text-footnote text-muted">Bộ quy tắc 0.2 · Bản thử</span>
+    <div className="flex flex-wrap gap-2" role="tablist" aria-label="Thông tư 05">
+      {TABS.map(([id, name]) => <Button key={id} role="tab" aria-selected={tab === id} kind={tab === id ? "compact" : "secondary"} onClick={() => go(id)}>{name}</Button>)}
     </div>
-    {ruleError && <p className="text-alarm">{ruleError}</p>}
-    {guide && <RuleGuide {...actions} target={target} />}
-    <div hidden={guide}>
-      <div className="flex flex-col gap-4">
-        <Card title={id ? "Tệp báo cáo" : "Nạp báo cáo Thông tư 05"} aside={<>
-          {id && <Button kind="link" disabled={imp.busy} onClick={onSources}>Quản lý tệp</Button>}
-          <Button kind="compact" busy={imp.busy} onClick={() => void imp.run("append")}>
-            <NavIcon name="file" size={16} />{imp.busy ? "Đang nạp…" : id ? "Thêm tệp" : "Chọn tệp Excel"}
-          </Button>
-        </>}>
-          {id ? <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3">
-            <label className="flex flex-col gap-1 text-footnote text-muted">Tệp kiểm tra ({files.length})
-              <select className={field} value={id} disabled={imp.busy} onChange={e => { setSelected(Number(e.target.value)); setOther(undefined); }}>
-                {files.map(f => <option key={f.id} value={f.id}>{f.fileName} · #{f.id}</option>)}
-              </select>
-            </label>
-            <label className="flex flex-col gap-1 text-footnote text-muted">Đối chiếu C-01
-              <select className={field} disabled={files.length < 2 || imp.busy} value={compareId ?? ""} onChange={e => setOther(Number(e.target.value) || undefined)}>
-                <option value="">{files.length < 2 ? "Thêm tệp để đối chiếu" : "Chỉ kiểm tra tệp đã chọn"}</option>
-                {files.filter(f => f.id !== id).map(f => <option key={f.id} value={f.id}>{f.fileName} · #{f.id}</option>)}
-              </select>
-            </label>
-          </div> : <div className="flex flex-col gap-2">
-            <p>Trên HIV INFO, chọn <b>Xuất theo biểu</b> rồi mở một hoặc nhiều tệp <b>.xlsx</b> tại đây.</p>
-            <p className="text-muted">HEAD tự kiểm tra 9 biểu sau khi nạp. Khi thử, dùng tệp giả và ghi góp ý trong Excel. Tệp “Xuất tổng hợp” chưa được hỗ trợ.</p>
-          </div>}
-          <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
-        </Card>
-        {id && tab === "sources" && needCompare && <SourceGate bridge={bridge} have={have} screen="compare" tier={tier} onDataChanged={onDataChanged} />}
-        {id && tab === "sources" && !needCompare && <SourcePanel actions={actions} key={JSON.stringify([id,data.datasets.filter(d => d.active).map(d => d.id)])} id={id} bridge={bridge} onSources={onSources} />}
-        {id && tab === "check" && <Results actions={actions} key={JSON.stringify([id, compareId, files.map(f => f.id)])} bridge={bridge} request={{ id, compareId }} importing={imp.busy} />}
-      </div>
-    </div>
+    {tab === "check" ? <Tt05Check key={focus?.key ?? 0} focus={focus?.flag} tier={tier} bridge={bridge} data={data} onDataChanged={onDataChanged} onSources={onSources} />
+      : !files.length ? <NoFile bridge={bridge} onDataChanged={onDataChanged} />
+      : <>
+        {view && <Filters view={view} onChange={setQuery} />}
+        {error && <Card><p role="alert" className="text-alarm">{error}</p><div><Button onClick={retry}>Thử lại</Button></div></Card>}
+        {!view && !error && <p role="status">Đang tính số liệu…</p>}
+        {view && !error && <div aria-busy={loading} className={`flex flex-col gap-4 transition-opacity ${loading ? "opacity-60" : ""}`}>
+          {view.warnings.map(w => <div key={w.title} role="status" className="flex flex-col gap-0.5 rounded-ctl bg-warn-wash px-4 py-3 text-warn">
+            <b>{w.title}</b><span>{w.detail}</span>
+          </div>)}
+          {view.notes.map(n => <p key={n} className="rounded-ctl bg-surface-2 px-4 py-3">{n}</p>)}
+          {tab === "compare" ? <Compare bridge={bridge} view={view} stamp={stamp} metric={metric} level={level} onMetric={setMetric} onLevel={setLevel} tools={tools} />
+            : view.empty ? null
+            : tab === "topics" ? <Topics view={view} selected={topic} onSelect={setTopic} tools={tools} />
+            : <Overview view={view} tools={tools} />}
+          <p className="text-footnote text-muted">{view.source}</p>
+        </div>}
+      </>}
+    {toast && <ChartExportToast state={{ busy: null, ...toast }} onDismiss={() => setToast(undefined)} />}
   </div>;
 }
 
-function Results({ bridge, request, importing, actions }: { actions: Actions; bridge: Bridge; request: { id: number; compareId: number | undefined }; importing: boolean }) {
-  const { id, compareId } = request;
-  const [result, setResult] = useState<Check>();
-  const [failed, setFailed] = useState("");
+function useView(bridge: Bridge, query: Query, stamp: string, enabled: boolean) {
+  const [state, setState] = useState<{ view?: View; error?: string; key?: string }>({});
   const [attempt, setAttempt] = useState(0);
-  const excel = useExport(bridge);
+  const key = JSON.stringify([query, stamp, attempt]);
   useEffect(() => {
-    let current = true;
-    bridge.call<Check>("tt05.findings", { id, compareId }, { wait: "unbounded" })
-      .then(r => { if (current) setResult(r); })
-      .catch(e => { if (current) setFailed(e instanceof Error && e.message ? e.message : "Không đọc được kết quả kiểm tra."); });
-    return () => { current = false; };
-  }, [bridge, id, compareId, attempt]);
+    if (!enabled) return;
+    let live = true;
+    bridge.call<View>("tt05.view", query, { wait: "unbounded" })
+      .then(view => { if (live) setState({ view, key }); })
+      .catch(e => { if (live) setState(old => ({ ...old, error: message(e), key })); });
+    return () => { live = false; };
+  }, [bridge, key, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { view: state.view, error: state.key === key ? state.error : undefined, loading: state.key !== key, retry: () => setAttempt(a => a + 1) };
+}
 
-  if (failed) return <div role="alert">{failed} <Button onClick={() => { setFailed(""); setAttempt(attempt + 1); }}>Thử lại</Button></div>;
-  if (!result) return <p role="status">Đang kiểm tra số liệu…</p>;
-  const unread = result.sheets.filter(s => s.status !== "ok");
-  return <Card title="Kết quả kiểm tra" aside={<>
-    <span className="text-footnote text-muted">Đã đọc {result.sheets.length - unread.length}/{result.sheets.length} biểu</span>
-    <Button disabled={importing} busy={!!excel.state.busy} onClick={() => excel.run("tt05.exportCheck", request)}>Xuất Excel góp ý</Button>
-  </>}>
-    <ExportStatus id="tt05-export" state={excel.state} idle="Excel gồm mọi dòng của quy tắc đang bật, kể cả khi lọc trên màn hình. Ghi góp ý ở cột Kết luận và Giải thích của đơn vị." />
-    {unread.map(s => <p key={s.name} className="text-alarm">{s.name} chưa được kiểm tra · {s.status === "missing" ? "Thiếu biểu" : "Sai tiêu đề " + s.missingColumns.join(", ")}</p>)}
-    {compareId && <p className="text-footnote text-muted">C-01 chỉ so các dòng cùng biểu, kỳ và tên đơn vị giữa hai tệp. Địa chỉ ô thuộc tệp kiểm tra.</p>}
-    {result.notices.length > 0 && <p className="text-footnote text-warn">{result.notices.join(" · ")}</p>}
-    {result.comparedRows !== null && <p>C-01 đã so {formatNumber(result.comparedRows)} dòng.</p>}
-    {actions.rules.size > 0 && <Findings result={result} {...actions} />}
+function NoFile({ bridge, onDataChanged }: { bridge: Bridge; onDataChanged: () => void }) {
+  const imp = useImport(bridge, "tt05", onDataChanged);
+  return <Card>
+    <div className="flex flex-col items-center gap-3 py-8 text-center">
+      <span className="text-muted"><NavIcon name="doc" size={34} /></span>
+      <h2 className="text-title2 font-semibold">Chưa có tệp Thông tư 05</h2>
+      <p>Nạp tệp Excel Thông tư 05 để xem số liệu, biểu đồ và so sánh địa bàn.</p>
+      <Button kind="compact" busy={imp.busy} onClick={() => void imp.run("append")}>Chọn tệp Excel</Button>
+      <p className="text-footnote text-muted">Báo cáo từ HIV INFO và HMED vẫn dùng bình thường.</p>
+      <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
+    </div>
   </Card>;
 }
 
-function Badge({ group }: { group: Group }) {
-  return <span className={`mr-2 inline-block rounded-pill px-2.5 py-1 text-footnote font-semibold ${tone[group]}`}>{groups[group]}</span>;
-}
-
-function Advice({ rule }: { rule: Rule }) {
-  return <>
-    {rule.mayBeValid !== "Không có." && <p><b>Trường hợp vẫn đúng</b>　{rule.mayBeValid}</p>}
-    <p><b>Cần làm</b>　{rule.action}</p>
-  </>;
-}
-
-function Coverage({ result }: { result: Check }) {
-  const stats = Object.entries(result.coverage);
-  const missing = result.missing ?? [];
-  return <div className="rounded-ctl bg-surface-2 px-4 py-3">
-    {missing.map(m => <p className="text-warn" key={m}>{m}</p>)}
-    <details>
-      <summary className="cursor-pointer font-semibold text-brand">
-        Đã chạy {formatNumber(stats.reduce((n,[,s]) => n+s.ran, 0))} phép kiểm · Bỏ qua {formatNumber(stats.reduce((n,[,s]) => n+s.skipped, 0))} · Xem lý do theo mã
-      </summary>
-      <div className="mt-2 max-h-72 overflow-auto"><table className="w-full text-left text-footnote">
-        <thead className="sticky top-0 bg-surface"><tr>{["Mã", "Đã chạy", "Bỏ qua", "Lý do và số lần"].map(h => <th className="p-2" key={h}>{h}</th>)}</tr></thead>
-        <tbody>{stats.map(([code,s]) => <tr key={code} className="border-t border-divider">
-          <td className="p-2 font-semibold">{code}</td><td className="p-2">{s.ran}</td><td className="p-2">{s.skipped}</td>
-          <td className="p-2">{Object.entries(s.reasons).map(([r,n]) => r + " (" + n + ")").join(" · ") || "—"}</td>
-        </tr>)}</tbody>
-      </table></div>
-    </details>
+function Filters({ view, onChange }: { view: View; onChange: (q: Query) => void }) {
+  // Giữ lựa chọn vừa bấm để điều khiển phản hồi ngay, không chờ kết quả.
+  const [picked, setPicked] = useState(view.query);
+  const seen = useRef(view.query);
+  useEffect(() => { if (seen.current !== view.query) { seen.current = view.query; setPicked(view.query); } }, [view.query]);
+  const { options } = view;
+  const set = (change: Query) => { const next = { ...picked, ...change }; setPicked(next); onChange(next); };
+  const area = picked.institute ? "i:" + picked.institute : picked.province ? "p:" + picked.province : "";
+  return <div className="flex flex-wrap items-end gap-3">
+    <Labelled text="Năm"><select className={field + " w-28"} value={picked.year} onChange={e => set({ year: Number(e.target.value) })}>
+      {options.years.map(y => <option key={y}>{y}</option>)}
+    </select></Labelled>
+    <div className="flex flex-col gap-1 text-footnote text-muted">Kỳ
+      <Segmented label="Kỳ" value={picked.period} options={PERIODS.map(([value, label]) => ({ value: value as string, label }))} onChange={period => set({ period })} />
+    </div>
+    {options.provinces.length > 1 && <Labelled text="Địa bàn" grow><select className={field} value={area}
+      onChange={e => { const [kind, name = ""] = [e.target.value.slice(0, 1), e.target.value.slice(2)]; set({ province: kind === "p" ? name : "", institute: kind === "i" ? name : "", facility: "" }); }}>
+      <option value="">{options.whole}</option>
+      {options.institutes.length > 0 && <optgroup label="Viện">{options.institutes.map(i => <option key={i.id} value={"i:" + i.id}>{i.name}</option>)}</optgroup>}
+      <optgroup label="Tỉnh, thành phố">{options.provinces.map(p => <option key={p} value={"p:" + p}>{p}</option>)}</optgroup>
+    </select></Labelled>}
+    {options.facilities.length > 0 && <Labelled text={options.provinces.length > 1 ? "Cơ sở" : "Địa bàn"} grow><select className={field} value={picked.facility} onChange={e => set({ facility: e.target.value })}>
+      <option value="">{options.provinces.length > 1 ? "Toàn tỉnh" : options.provinces[0] + ", toàn tỉnh"}</option>
+      {options.facilities.map(f => <option key={f}>{f}</option>)}
+    </select></Labelled>}
   </div>;
 }
 
-function unitCount(rows: Finding[]) {
-  const counts = [false, true].map(facility =>
-    new Set(rows.filter(f => !!f.facility === facility && f.unit).map(f => f.unit)).size);
-  return [rows.length + " dòng", counts[0] && counts[0] + " tỉnh", counts[1] && counts[1] + (rows[0]?.code === "S-05" ? " cặp cơ sở" : " cơ sở")].filter(Boolean).join(" · ");
+const Labelled = ({ text, grow, children }: { text: string; grow?: boolean; children: ReactNode }) =>
+  <label className={`flex min-w-0 flex-col gap-1 text-footnote text-muted ${grow ? "flex-1 basis-52" : ""}`}>{text}{children}</label>;
+
+// ---- Khối dùng chung ------------------------------------------------------------------------------------------------
+
+function FlagButton({ flag, tools }: { flag: Flag; tools: Tools }) {
+  return <button type="button" onClick={() => tools.openFlag(flag)} title={`${flag.sheet === "*" ? "Liên biểu" : flag.sheet} · ${flag.period} · ${flag.unit}${flag.count > 1 ? ` và ${flag.count - 1} phát hiện khác` : ""}`}
+    className="press inline-flex cursor-pointer items-center gap-1 rounded-pill bg-alarm-wash px-2 py-0.5 text-footnote font-semibold whitespace-nowrap text-alarm">
+    <NavIcon name="flag" size={12} />Cần sửa
+  </button>;
 }
 
-function Findings({ result, rules, update, open, saving }: Actions & { result: Check }) {
-  const [byUnit, setByUnit] = useState(false);
-  const [limit, setLimit] = useState(pageSize);
-  const [group, setGroup] = useState<Group | "">("");
-  const empty = { sheet: "", period: "", unit: "" };
-  const [filters, setFilters] = useState(empty);
-  const labels = { sheet: "Mọi biểu", period: "Mọi quý", unit: "Mọi đơn vị" };
-  const keys = Object.keys(labels) as (keyof typeof labels)[];
-  const off = [...rules.values()].filter(r => !r.visible && r.section !== "Đối chiếu nguồn");
-  const visible = result.findings.filter(f => rules.get(f.code)?.visible);
-  const category = (f: Finding) => rules.get(f.code)!.group;
-  const filtered = visible.filter(f => (!group || category(f) === group) && keys.every(k => !filters[k] || f[k] === filters[k]));
-  const buckets = new Map<string, Finding[]>();
-  for (const g of ordered) for (const f of filtered) {
-    if (category(f) !== g) continue;
-    const key = byUnit ? f.unit || "Toàn biểu" : f.code;
-    if (!buckets.has(key)) buckets.set(key, []);
-    buckets.get(key)!.push(f);
-  }
-  return <>
-    <div className="grid grid-cols-3 gap-2">
-      {ordered.map(g => <button key={g} aria-pressed={group === g} onClick={() => setGroup(group === g ? "" : g)}
-        className={`flex cursor-pointer flex-wrap items-center justify-between gap-1 rounded-ctl px-3 py-2 font-semibold ${tone[g]} ${group === g ? "ring-2 ring-current" : ""}`}>
-        {groups[g]} <span className="text-title2 tabular-nums">{formatNumber(visible.filter(f => category(f) === g).length)}</span>
-      </button>)}
-    </div>
-    <Coverage result={result} />
-    {off.length > 0 && <p>Đang tắt {off.length} quy tắc, {result.findings.length - visible.length} dòng. <Button kind="link" disabled={saving} onClick={() => update({ reset: true })}>Hiện lại</Button></p>}
-    <div className="@container">
-      <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4">
-        <select className={field} aria-label="Gom theo" value={byUnit ? "unit" : "code"} onChange={e => setByUnit(e.target.value === "unit")}>
-          <option value="code">Gom theo quy tắc</option><option value="unit">Gom theo đơn vị</option>
-        </select>
-        {keys.map(k => <select key={k} aria-label={labels[k]} className={field} value={filters[k]}
-          onChange={e => setFilters({ ...filters, [k]: e.target.value })}>
-          <option value="">{labels[k]}</option>
-          {[...new Set(visible.map(f => f[k]))].sort().map(v => v && <option key={v} value={v}>{v === "*" ? "Liên biểu" : v}</option>)}
-        </select>)}
+const linkButton = "press inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-ctl px-1 text-footnote font-semibold whitespace-nowrap text-brand hover:text-accent disabled:cursor-default disabled:opacity-45";
+
+/** Khung của một biểu đồ: tên, Cách tính, Chép ảnh, Excel, chú giải, hình, ghi chú. */
+function ChartCard({ id, title, sub, legend = [], explain, notes = [], tools, excel, className = "", children }: {
+  id: string; title: string; sub: string; legend?: { label: string; color: string; line?: boolean }[]; explain: Explain[]; notes?: (string | undefined)[];
+  tools: Tools; excel?: object; className?: string; children: (width: number, svg: React.RefObject<SVGSVGElement | null>) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const [box, width] = useWidth();
+  const svg = useRef<SVGSVGElement>(null);
+  const foot = [...new Set(notes.filter((n): n is string => !!n))];
+  return <Card className={className}>
+    <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+      <div className="min-w-0"><h2 className="text-headline font-semibold">{title}</h2>{sub && <p className="text-footnote text-muted">{sub}</p>}</div>
+      <div className="flex flex-wrap gap-x-2">
+        <button type="button" className={linkButton} aria-expanded={open} onClick={() => setOpen(!open)}><NavIcon name="book" size={15} />Cách tính</button>
+        {tools.canCopy && <button type="button" className={linkButton} disabled={!!tools.busy} onClick={() => svg.current && tools.copy(id, svg.current, { title, sub, legend, foot: [...foot, tools.source] })}><NavIcon name="doc" size={15} />Chép ảnh</button>}
+        <button type="button" className={linkButton} disabled={!!tools.busy} aria-busy={tools.busy === id || undefined} onClick={() => tools.excel(id, excel)}><DownloadIcon />Excel</button>
       </div>
     </div>
-    <div role="status" className="flex items-center justify-between text-footnote text-muted">
-      Đang hiện {filtered.length} / {visible.length} dòng
-      <Button kind="link" onClick={() => { setGroup(""); setFilters(empty); }}>Bỏ lọc</Button>
+    {open && <HowTo items={explain} />}
+    {legend.length > 1 && <div className="flex flex-wrap gap-x-4 gap-y-1 text-footnote">
+      {legend.map(l => <span key={l.label} className="inline-flex items-center gap-1.5"><i className={`inline-block w-3.5 rounded-[3px] ${l.line ? "h-[3px]" : "h-3"}`} style={{ background: `var(--color-s-${l.color})` }} />{l.label}{l.line && " (trục phải)"}</span>)}
+    </div>}
+    <div ref={box} className="min-w-0">{children(width, svg)}</div>
+    {foot.map(n => <p key={n} className="text-footnote text-muted">{n}</p>)}
+  </Card>;
+}
+
+function HowTo({ items }: { items: Explain[] }) {
+  return <div className="flex flex-col gap-4 rounded-ctl bg-surface-2 p-4">
+    {items.map(e => <dl key={e.name} className="grid grid-cols-[90px_1fr] gap-x-3 gap-y-1 text-footnote">
+      <dt className="col-span-2 text-body font-semibold">{e.name}</dt>
+      {([["Cho biết", e.about], ["Cách tính", e.formula], ["Lấy từ", e.source], ["Ví dụ", e.example], ["Lưu ý", e.note]] as const).map(([k, v]) => v && <div key={k} className="contents">
+        <dt className="font-semibold text-muted">{k}</dt><dd>{v}</dd>
+      </div>)}
+    </dl>)}
+  </div>;
+}
+
+/** Quý có loại này mà thiếu loại kia: hình ghi dấu "–", nói rõ bên dưới. */
+const partly = (c: Chart) => c.x.some((_, i) => c.lines.some(l => l.points[i]?.value === undefined) && c.lines.some(l => l.points[i]?.value !== undefined));
+const chartNotes = (c: Chart) => [c.note, partly(c) ? "Dấu – là chưa có số." : undefined, ...c.lines.flatMap(l => l.points).map(p => p.over && "Trên 100%: " + p.over)];
+
+function ChartView({ chart, tools, className = "" }: { chart: Chart; tools: Tools; className?: string }) {
+  const explain = chart.metrics.map(m => tools.explain[m]).filter((e): e is Explain => !!e);
+  const legend = chart.kind === "bars" ? [] : chart.lines.map(l => ({ label: l.label, color: l.color, line: l.rate }));
+  return <ChartCard id={chart.id} title={chart.title} sub={chart.target !== undefined ? `${chart.sub}. Vạch đứt: mục tiêu ${show(chart.target, "Percent").replace(",0", "")}` : chart.sub}
+    legend={legend} explain={explain} notes={chart.kind === "bars" ? [chart.note] : chartNotes(chart)} tools={tools} className={className}>
+    {(width, svg) => chart.kind === "bars"
+      ? <PlotBars svgRef={svg} width={width} label={chart.title} target={chart.target} bars={chart.x.map((name, i) => { const figure = chart.lines[0]!.points[i]!; return { name, figure, dim: figure.small }; })} />
+      : <PlotXY svgRef={svg} width={width} chart={chart} />}
+  </ChartCard>;
+}
+
+/** Giá trị trong bảng: số, tử/mẫu, và chữ nhỏ khi mẫu số nhỏ, trên 100% hoặc thiếu số. */
+function Cell({ figure: f, flag, tools }: { figure: Figure; flag?: Flag | null | undefined; tools: Tools }) {
+  if (f.value === undefined) return <span className="text-muted" title={f.reason}>{NO_VALUE}{flag && <> <FlagButton flag={flag} tools={tools} /></>}</span>;
+  return <span className={`inline-flex flex-col items-end ${f.small ? "text-muted" : f.wrong ? "text-alarm" : ""}`} title={f.over ?? f.period}>
+    <span>{show(f.value, f.unit)}</span>
+    {parts(f) && <small className="text-muted">{parts(f)}</small>}
+    {f.small && <small>mẫu số nhỏ</small>}
+    {f.over && <small>trên 100%</small>}
+    {flag && <FlagButton flag={flag} tools={tools} />}
+  </span>;
+}
+
+function DataTable({ table, tools }: { table: Table; tools: Tools }) {
+  const over = [...new Set(table.rows.flatMap(r => r.cells).flatMap(c => c.over ? ["Trên 100%: " + c.over] : []))];
+  const lack = [...new Set(table.rows.flatMap(r => r.cells.at(-1)?.value === undefined && r.cells.at(-1)?.reason ? [`${r.label}: ${r.cells.at(-1)!.reason}`] : []))];
+  return <Card title={table.title}>
+    <div className="overflow-x-auto"><table className="w-full border-collapse tabular-nums">
+      <thead><tr className="border-b border-rule text-footnote text-muted">{table.head.map((h, i) => <th key={h + i} className={`px-2 py-2 font-semibold ${i ? "text-right whitespace-nowrap" : "text-left"}`}>{h}</th>)}</tr></thead>
+      <tbody>{table.rows.map(r => <tr key={r.label} className={`border-b border-divider align-top ${r.total ? "font-bold" : ""}`}>
+        <th scope="row" className={`px-2 py-2 text-left ${r.total ? "" : "font-normal"} ${r.sub ? "pl-7 text-muted" : ""}`}>{r.label}</th>
+        {r.cells.map((c, i) => <td key={i} className="px-2 py-2 text-right"><Cell figure={c} flag={r.flags[i]} tools={tools} /></td>)}
+      </tr>)}</tbody>
+    </table></div>
+    {[table.note, ...over, ...lack.slice(0, 4)].map(n => n && <p key={n} className="text-footnote text-muted">{n}</p>)}
+  </Card>;
+}
+
+// ---- Tổng quan ------------------------------------------------------------------------------------------------------
+
+function Overview({ view, tools }: { view: View; tools: Tools }) {
+  const [arv, ...rest] = view.trends;
+  return <>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{view.cards.map(c => <Kpi key={c.id} card={c} tools={tools} />)}</div>
+    <div className="grid gap-4 lg:grid-cols-2">
+      {arv && <ChartView chart={arv} tools={tools} />}
+      <Cascade goals={view.cascade} period={view.periodLabel} tools={tools} />
+      {rest.map(c => <ChartView key={c.id} chart={c} tools={tools} />)}
     </div>
-    {!filtered.length && <p>{result.findings.length ? "Không có dòng phù hợp." : "Không có phát hiện nào."}</p>}
-    {[...buckets].slice(0, limit).map(([key, rows]) => <FindingGroup key={key} rows={rows} rules={rules} byUnit={byUnit} open={open} />)}
-    {buckets.size > limit && <Button kind="link" onClick={() => setLimit(limit + pageSize)}>Xem thêm {byUnit ? "đơn vị" : "quy tắc"} ({buckets.size - limit})</Button>}
   </>;
 }
 
-function FindingGroup({ rows, rules, byUnit, open }: Pick<Actions, "rules" | "open"> & { rows: Finding[]; byUnit: boolean }) {
-  const [limit, setLimit] = useState(pageSize);
-  const [expanded, setExpanded] = useState(false);
-  const first = rows[0]!;
-  const rule = rules.get(first.code)!;
-  return <details className="finding border-t border-divider pt-3" onToggle={e => setExpanded(e.currentTarget.open)}>
-    <summary className="cursor-pointer">
-      <span className="float-right ml-2 text-footnote text-muted">{byUnit ? rows.length + " dòng" : unitCount(rows)}</span>
-      {byUnit ? <b>{first.unit || "Toàn biểu"}</b> : <><Badge group={rule.group} /><b>{rule.name}</b></>}
-    </summary>
-    {expanded && rows.slice(0, limit).map((f, i) => {
-      const r = rules.get(f.code)!;
-      return <div key={i} className="mt-2 flex flex-col gap-2 rounded-ctl bg-surface-2 p-4">
-        {byUnit && <p><Badge group={r.group} /><b>{r.name}</b></p>}
-        <b>{[f.unit || "Toàn biểu", f.period].filter(Boolean).join(" · ")}</b>
-        {f.details.map((d,j) => <p key={j} className="tabular-nums">{d.replace(/^[A-Z]+\d+ · /, "")}</p>)}
-        <Advice rule={r} />
-        {f.sources.length > 0 && <p>Đối chiếu với {f.sources.join(", ")}</p>}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-footnote text-muted">
-          <span>{[f.sheet === "*" ? "Liên biểu" : f.sheet, f.code, f.cells.length && "Ô " + f.cells.join(", "), "Mức " + f.level].filter(Boolean).join(" · ")}</span>
-          <Button kind="link" onClick={() => open(f.code)}><NavIcon name="book" size={16} />Giải thích quy tắc</Button>
-        </div>
-      </div>;
-    })}
-    {rows.length > limit && <Button kind="link" onClick={() => setLimit(limit + pageSize)}>Xem thêm {Math.min(pageSize, rows.length - limit)} dòng</Button>}
-  </details>;
+function Kpi({ card, tools }: { card: CardData; tools: Tools }) {
+  const f = card.figure;
+  const line = (label: string, d: Delta) => <div className="flex flex-wrap justify-between gap-x-2" title={d.reason}><dt className="whitespace-nowrap text-muted">{label}</dt><dd className={`text-right ${d.change === undefined ? "text-muted" : "font-semibold"}`}>{d.text}</dd></div>;
+  return <section aria-label={card.label} className="flex min-w-0 flex-col gap-1.5 rounded-card bg-surface px-3 py-4 xl:px-4 shadow-[inset_0_0_0_1px_var(--color-divider)]">
+    <h3 className="font-semibold text-muted">{card.label}</h3>
+    <p className={`text-[28px] leading-9 font-bold tabular-nums ${f.value === undefined ? "text-title2 text-muted" : f.wrong ? "text-alarm" : ""}`}>{show(f.value, card.unit)}</p>
+    <div className="flex flex-wrap items-center justify-between gap-1 text-footnote text-muted">
+      <span>{f.value === undefined ? f.reason !== NO_VALUE && f.reason : [parts(f), card.basis || f.period].filter(Boolean).join(" · ")}{f.small && " · mẫu số nhỏ"}</span>
+      {card.flag && <FlagButton flag={card.flag} tools={tools} />}
+    </div>
+    {f.over && <p className={`text-footnote ${f.wrong ? "text-alarm" : "text-muted"}`}>{f.over}</p>}
+    <dl className="mt-auto flex flex-col gap-1 border-t border-divider pt-2 text-footnote">
+      {card.previous && line("So quý trước", card.previous)}{line("So cùng kỳ", card.lastYear)}
+    </dl>
+  </section>;
 }
 
-const sections = ["Cấu trúc và tệp", ...Array.from({length:9}, (_,i) => "Bảng " + (i+1)), "So với quý trước", "Đối chiếu nguồn"];
-const glossary = [
-  ["ARV", "Thuốc điều trị HIV"], ["PrEP", "Dự phòng trước phơi nhiễm HIV"],
-  ["PCR", "Xét nghiệm phát hiện vật liệu di truyền của vi rút"],
-  ["MSM", "Nam quan hệ tình dục với nam"], ["HMED", "Hệ thống quản lý điều trị HIV"],
-  ["HIV INFO", "Hệ thống quản lý thông tin người nhiễm HIV"],
-];
+function Cascade({ goals, period, tools }: { goals: Goal[]; period: string; tools: Tools }) {
+  const explain = ["CS-12b", "CS-06"].map(m => tools.explain[m]).filter((e): e is Explain => !!e);
+  const bars: Bar[] = goals.map(g => ({ name: g.name, sub: g.label, figure: g.figure, dim: g.figure.small }));
+  return <ChartCard id="cascade" title="Khối 95-95-95" sub={`${period}. Vạch đứt: 95%`} explain={explain} tools={tools}
+    notes={[...goals.flatMap(g => g.notes), "95 thứ hai: " + (tools.explain["CS-12b"]?.note ?? "")]}>
+    {(width, svg) => <PlotBars svgRef={svg} width={width} bars={bars} target={0.95} label="Khối 95-95-95" />}
+  </ChartCard>;
+}
 
-function RuleGuide({ rules, target, update, saving }: Pick<Actions, "rules" | "update" | "saving"> & { target: string }) {
-  const [query, setQuery] = useState("");
-  const [section, setSection] = useState("");
-  const [off, setOff] = useState(false);
-  const all = [...rules.values()];
-  const matches = all.filter(r => (!section || section === r.section) && (!off || !r.visible) &&
-    fold([r.code, r.name, r.checks, r.example, r.mayBeValid, r.action, r.condition, r.advice].join(" ")).includes(fold(query.trim())));
-  useEffect(() => {
-    if (!target) return;
-    const el = document.getElementById("rule-" + target) as HTMLDetailsElement | null;
-    if (el) {
-      el.open = true;
-      el.scrollIntoView?.({ block: "center" });
-      el.querySelector("summary")?.focus({ preventScroll: true });
-    }
-  }, [target]);
+// ---- Theo chủ đề ----------------------------------------------------------------------------------------------------
+
+function Topics({ view, selected, onSelect, tools }: { view: View; selected: string; onSelect: (id: string) => void; tools: Tools }) {
+  const topic: Topic = view.topics.find(t => t.id === selected) ?? view.topics[0]!;
   return <>
-    <Card title="HEAD kiểm gì trong báo cáo Thông tư 05">
-      <p>HEAD kiểm phép cộng, so giữa các quý và đối chiếu với HMED, HIV INFO. Ô trống là thiếu dữ liệu, số 0 là đã ghi nhận không có.</p>
-      <div className="flex flex-wrap gap-3 text-footnote">
-        <span><Badge group="fix" />Sai phép cộng hoặc vô lý</span>
-        <span><Badge group="review" />Bất thường, có thể vẫn đúng</span>
-        <span><Badge group="info" />Thường hợp lệ</span>
-      </div>
-      <p>Đọc tên cảnh báo, đơn vị, quý và số lệch. Xem trường hợp vẫn đúng và việc cần làm trước khi kết luận. Sửa ở hệ thống báo cáo, xuất lại tệp rồi nạp vào HEAD.</p>
-      <div className="flex flex-wrap justify-between gap-3">
-        <details className="basis-auto open:basis-full">
-          <summary className="cursor-pointer font-semibold text-brand">Khi tỉnh sáp nhập hoặc cơ sở đổi tên</summary>
-          <p className="mt-2">HEAD tìm quý trước trong tệp đang kiểm rồi đến các tệp đã nạp. Khi so tỉnh mới với địa giới cũ, HEAD chỉ cộng khi đủ các tỉnh thành phần cùng quý, cùng biểu và mỗi tỉnh có một dòng. Nếu thiếu thành phần, trùng dòng hoặc chưa xác định được địa giới để quy đổi, hãy kiểm tra tên tỉnh và nạp đủ tệp trước khi so lại.</p>
-          <p className="mt-2">Cơ sở phải khớp cả tỉnh và tên. HEAD không tự quy đổi cơ sở giữa hai địa giới. Với tên cũ và mới trong cùng tỉnh, hãy xác minh trước khi ghép. Sau khi ghép, nếu cùng kỳ và trùng toàn bộ số liệu thì giữ một dòng. Nếu số khác nhau, HEAD giữ cả hai và bỏ qua phép so cần dòng duy nhất.</p>
-        </details>
-        <details className="open:basis-full">
-          <summary className="cursor-pointer font-semibold text-brand">Từ viết tắt</summary>
-          <table className="mt-2 text-left"><tbody>{glossary.map(([abbr,text]) => <tr key={abbr}><th className="pr-4">{abbr}</th><td>{text}</td></tr>)}</tbody></table>
-        </details>
-      </div>
-    </Card>
-    <Card title="Giải thích quy tắc" aside={<>
-      <span className="text-footnote text-muted">Đang bật {all.filter(r => r.visible).length} / {rules.size}</span>
-      <Button kind="secondary" disabled={saving} onClick={() => update({ reset: true })}>Về mặc định</Button>
-    </>}>
-      <div className="flex flex-wrap items-center gap-3">
-        <input className={field + " flex-1 basis-56"} type="search" aria-label="Tìm quy tắc" placeholder="Tìm tên, nội dung hoặc mã quy tắc" value={query} onChange={e => setQuery(e.target.value)} />
-        <select className={field} aria-label="Bảng báo cáo" value={section} onChange={e => setSection(e.target.value)}>
-          <option value="">Tất cả bảng</option>{sections.map(s => <option key={s}>{s}</option>)}
-        </select>
-        <label className="flex items-center gap-2"><input className="size-4 cursor-pointer accent-[var(--color-brand)]" type="checkbox" checked={off} onChange={e => setOff(e.target.checked)} />Đang tắt</label>
-      </div>
-      <p className="text-footnote text-muted">Mặc định hiện tất cả. Khi tắt một mã, HEAD vẫn tính và ghi số dòng đã tắt trên màn hình và trong Excel.</p>
-      {!matches.length && <p>Không có quy tắc phù hợp.</p>}
-      {sections.map(s => {
-        const items = matches.filter(r => r.section === s);
-        return items.length > 0 && <section key={s}>
-          <h3 className="mb-1 font-bold text-brand">{s} · {items.length}</h3>
-          {items.map(r => <article key={r.code} className="flex items-start gap-2 border-t border-divider py-3">
-            <details id={"rule-" + r.code} className="min-w-0 flex-1">
-              <summary className="cursor-pointer font-semibold"><Badge group={r.group} />{r.name}</summary>
-              <div className="mt-3 flex flex-col gap-2 rounded-ctl bg-surface-2 p-4">
-                <p><b>HEAD kiểm gì?</b>　{r.checks}</p>
-                {r.threshold != null && <p className="text-footnote text-muted">Ngưỡng {Number((100*r.threshold).toFixed(4)).toLocaleString("vi-VN")}% · Mẫu số tối thiểu {r.minDen}</p>}
-                <p><b>Ví dụ</b>　{r.example}</p>
-                <Advice rule={r} />
-                <p className="text-footnote text-muted">{r.code} · Mức {r.level}</p>
-              </div>
-            </details>
-            <label className={"flex cursor-pointer items-center gap-2 py-1 text-footnote font-semibold " + (r.visible ? "" : "text-warn")}>
-              <input type="checkbox" aria-label={"Hiện " + r.code} disabled={saving} checked={r.visible}
-                className="size-4 cursor-pointer accent-[var(--color-brand)]" onChange={e => update({ code:r.code, visible:e.target.checked })} />
-              {r.visible ? "Hiện" : "Đang tắt"}
-            </label>
-          </article>)}
-        </section>;
-      })}
-    </Card>
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Chủ đề">
+      {view.topics.map(t => <button key={t.id} type="button" aria-pressed={t === topic} onClick={() => onSelect(t.id)}
+        className={`press min-h-8 cursor-pointer rounded-pill px-3.5 text-footnote font-semibold text-brand ${t === topic ? "bg-chosen shadow-[inset_0_0_0_1.5px_var(--color-brand)]" : "bg-surface shadow-[inset_0_0_0_1px_var(--color-edge)] hover:bg-surface-2"}`}>{t.name}</button>)}
+    </div>
+    <div className="grid gap-4 lg:grid-cols-2">
+      {topic.charts.map((c, i) => <ChartView key={c.id} chart={c} tools={tools} className={topic.charts.length % 2 === 1 && i === topic.charts.length - 1 || topic.id === "harm" ? "lg:col-span-2" : ""} />)}
+    </div>
+    {topic.notices.map(n => <p key={n} className="rounded-ctl bg-surface px-4 py-3">{n}</p>)}
+    {topic.tables.map(t => <DataTable key={t.id} table={t} tools={tools} />)}
+    <section className="flex flex-col gap-1 rounded-card bg-surface-2 px-5 py-4"><h2 className="font-semibold">Nhận xét</h2><p>{topic.comment}</p></section>
   </>;
+}
+
+// ---- So sánh địa bàn ------------------------------------------------------------------------------------------------
+
+type CompareProps = { bridge: Bridge; view: View; stamp: string; metric: string; level: Level | undefined; onMetric: (m: string) => void; onLevel: (l: Level) => void; tools: Tools };
+
+function Compare({ bridge, view, stamp, metric, level, onMetric, onLevel, tools }: CompareProps) {
+  const { options, query } = view;
+  // Viện mở một tỉnh có tệp liệt kê thì so theo cơ sở được; chưa chọn tỉnh thì so theo tỉnh.
+  const levels = options.levels.filter(l => l !== "facility" || options.facilities.length > 0 || options.levels.length === 1);
+  const at = level && levels.includes(level) ? level : levels[0]!;
+  const [state, setState] = useState<{ ranking?: Ranking; error?: string }>({});
+  const load = useCallback(() => {
+    let live = true;
+    bridge.call<Ranking>("tt05.compare", { ...query, metric, level: at }, { wait: "unbounded" })
+      .then(ranking => { if (live) setState({ ranking }); }).catch(e => { if (live) setState({ error: message(e) }); });
+    return () => { live = false; };
+  }, [bridge, query, metric, at]);
+  useEffect(load, [load, stamp]);
+  const r = state.ranking;
+  const chosen = options.metrics.find(m => m.id === metric);
+  const topics = view.topics.map(t => ({ name: t.name, list: options.metrics.filter(m => m.topic === t.id) })).filter(t => t.list.length);
+  return <>
+    <div className="flex flex-wrap items-end gap-3">
+      <Labelled text="Chỉ số" grow><select className={field} value={metric} onChange={e => onMetric(e.target.value)}>
+        {topics.map(t => <optgroup key={t.name} label={t.name}>{t.list.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</optgroup>)}
+      </select></Labelled>
+      {levels.length > 1 && <div className="flex flex-col gap-1 text-footnote text-muted">So theo
+        <Segmented label="So theo" value={at} options={levels.map(value => ({ value, label: LEVELS[value] }))} onChange={onLevel} />
+      </div>}
+    </div>
+    {chosen?.yearOnly && view.query.period !== "12" && <p className="rounded-ctl bg-surface px-4 py-3">Chỉ số này chỉ tính cho cả năm. Chọn kỳ Cả năm.</p>}
+    {state.error && <Card><p role="alert" className="text-alarm">{state.error}</p></Card>}
+    {!r && !state.error && <p role="status">Đang so sánh…</p>}
+    {r && (r.rows.length + r.small.length + r.missing.length === 0
+      ? <Card><p>Chưa có số theo cơ sở. Nạp tệp Thông tư 05 loại liệt kê theo cơ sở để so sánh.</p></Card>
+      : <RankingView ranking={r} level={at} tools={tools} />)}
+  </>;
+}
+
+function RankingView({ ranking: r, level, tools }: { ranking: Ranking; level: Level; tools: Tools }) {
+  const rate = r.unit !== "Count";
+  const all = [...r.rows, ...r.small, ...r.missing];
+  const headings: Record<number, string> = {};
+  if (r.small.length) headings[r.rows.length] = "Mẫu số dưới 20, không xếp hạng";
+  if (r.missing.length) headings[r.rows.length + r.small.length] = NO_VALUE;
+  const dim = new Set(r.small);
+  // Mỗi lý do chỉ ghi một lần dưới biểu đồ khi nhiều đơn vị cùng lý do; bảng vẫn ghi đủ.
+  const bars: Bar[] = all.map(x => ({ name: x.name, figure: r.missing.includes(x) && r.missing.length > 3 ? { ...x.figure, reason: undefined } as unknown as Figure : r.rows.filter(y => y.figure.over).length > 3 ? { ...x.figure, over: undefined } as unknown as Figure : x.figure, dim: dim.has(x) }));
+  const over = [...new Set(all.flatMap(x => x.figure.over ? ["Trên 100%, thanh dừng ở mép. " + x.figure.over] : []))];
+  const sub = r.periodLabel + (r.target !== undefined ? `. Vạch đứt: mục tiêu ${show(r.target, "Percent").replace(",0", "")}` : "");
+  return <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+    <ChartCard id="compare" title={r.label} sub={sub} explain={[r.explain]} notes={[...over, ...r.notes]} tools={{ ...tools, source: r.source }} excel={{ metric: r.metric, level }}>
+      {(width, svg) => <PlotBars svgRef={svg} width={width} bars={bars} headings={headings} target={r.target} label={r.label} />}
+    </ChartCard>
+    <Card title="Bảng số">
+      {r.unit === "Percent" && <p className="text-footnote text-muted">Chênh lệch tính bằng điểm phần trăm</p>}
+      <div className="overflow-x-auto"><table className="w-full tabular-nums">
+        <thead><tr className="border-b border-rule text-footnote text-muted">{["Đơn vị", rate ? "Tỷ lệ" : "Số", r.against].map((h, i) => <th key={h} className={`px-2 py-2 font-semibold ${i ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
+        <tbody>{[...all, r.total].map(x => <tr key={x === r.total ? "total" : x.name} className={`border-b border-divider align-top ${x === r.total ? "font-bold" : ""}`}>
+          <th scope="row" className={`px-2 py-2 text-left ${x === r.total ? "" : "font-normal"}`}>{x.name}
+            {x === r.total && all.length > 1 && <small className="block font-normal text-muted">{x.figure.used}/{x.figure.total} đơn vị có số</small>}
+            {x.figure.value === undefined && x.figure.reason && x.figure.reason !== NO_VALUE && <small className="block font-normal text-muted">{x.figure.reason}</small>}
+          </th>
+          <td className="px-2 py-2 text-right"><Cell figure={x.figure} flag={x.flag} tools={tools} /></td>
+          <td className={`px-2 py-2 text-right ${x.delta.change === undefined ? "text-muted" : ""}`} title={x.delta.reason}>{x.delta.text}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </Card>
+  </div>;
 }

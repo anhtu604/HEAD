@@ -1,3 +1,4 @@
+import tt05Captured from "./mockTt05View.json";
 import { mockRules, mockSourceReport } from "./mockTt05";
 import { mockReview } from "./mockReview";
 // Máy chủ giả cho `npm run dev`: mô phỏng các phương thức host.*, session.*, prefs.* của C# trong bộ nhớ, đủ để xem và thử
@@ -684,6 +685,11 @@ export function mockTransport(): Transport {
       const t = tier as { area: Record<string, string | null> } | null;
       return mockMapShapes(t?.area.provinceName ?? undefined, String(p.key ?? "00"));
     },
+    // Số giả của bộ kiểm thử, chụp từ cầu nối C# (tuyến Tỉnh). Bộ lọc chỉ đổi lựa chọn, không tính lại.
+    "tt05.view": p => ({ ...tt05Captured.view, query: { ...tt05Captured.view.query, ...p } }),
+    "tt05.compare": () => tt05Captured.compare,
+    "tt05.annual": () => tt05Captured.annual,
+    "tt05.exportChart": () => ({ saved: true, fileName: "TT05_Bieu_do.xlsx", folder: "Thư mục giả lập" }),
     "tt05.sources": () => mockSourceReport(),
     "tt05.sourceCases": () => Array.from({length:18},(_,i)=>"TEST-"+(1000+i)),
     "tt05.sourceFacilities": () => [
@@ -794,6 +800,14 @@ export function mockTransport(): Transport {
       setTimeout(() => {
         try {
           requireOpen();
+          if (p.kind === "tt05year") {
+            if (p.mode !== "append") for (const d of datasets) if (d.kind === "tt05year") d.active = false;
+            const file = { id: nextDataset++, kind: "tt05year", tt05Years: [2024, 2025], fileName: "Bao_cao_nam_gia.xlsx", rowCount: 12,
+              fingerprint: "00", importedAt: new Date().toISOString(), exportDate: "2026-06-19", active: true };
+            datasets.unshift(file);
+            resolve({ accepted: [file], skipped: [], rejected: [] });
+            return;
+          }
           if (p.kind === "tt05") {
             if (p.mode !== "append") for (const d of datasets) if (d.kind === "tt05") d.active = false;
             const file = { id: nextDataset++, kind: "tt05", tt05Period: "Quý 2/2026", fileName: "B4-08.xlsx", rowCount: 27,
