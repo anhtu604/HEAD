@@ -76,6 +76,23 @@ public sealed partial class ProvinceReport
         else d.Space();
     }
 
+    /// <summary>Tệp TT05 có quý trước nhưng thiếu quý cuối kỳ.</summary>
+    private bool LacksEnd => quarterly && !f.HasQuarter(Now.End);
+
+    private bool Late(params Tt05Result[] results) => results.Any(r => r.Value is null && (r.Reason == Tt05ProvinceFigures.NoEnd || LacksEnd));
+
+    /// <summary>Vì sao số cuối kỳ để trống.</summary>
+    private static string Without(string what, Tt05Period end) => $"Chưa có số {what} vì thiếu số {Label(end)}.";
+
+    /// <summary>Câu nhận xét từ số TT05. Để trống vì thiếu quý cuối thì ghi rõ, không chỉ chừa dòng trống.</summary>
+    private void Say(string what, string text, params Tt05Result[] results) => Say(what, text, Late(results), results);
+
+    private void Say(string what, string text, bool late, params Tt05Result[] results)
+    {
+        if (late) d.Note(Without(what, Now.End));
+        Say(text, [.. results.Select(r => r.Value)]);
+    }
+
     private void Empty(string title, string reason, string[] names, params string[] columns) =>
         d.Grid(title, Need(reason) + " Kỳ báo cáo " + Period + ".", [48, .. columns.Select(_ => 18)], ["Nội dung", .. columns],
             names.Select(n => columns.Select(_ => "").Prepend(n).ToArray()));

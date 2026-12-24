@@ -25,9 +25,9 @@ public sealed class ProvinceWord
             "Số:       /BC-KSBT", $"{province}, ngày     tháng     năm     ",
             $"Công tác phòng, chống HIV/AIDS {place} {province} · {period}", 22, 22));
 
-    /// <summary>Thể thức của Viện và Cục.</summary>
-    public void Header(string parent, string[] unit, string number, string place, int year, string subject) =>
-        parts.AddRange(HeaderParts([parent], unit, number, $"{place}, ngày     tháng     năm {year}", subject, 22, 22));
+    /// <summary>Thể thức của xã, Viện và Cục. Ngày ký để trống cả năm: báo cáo kỳ này có thể ký vào năm sau.</summary>
+    public void Header(string[] parent, string[] unit, string number, string place, string subject) =>
+        parts.AddRange(HeaderParts(parent, unit, number, $"{place}, ngày     tháng     năm     ", subject, 22, 22));
 
     public void Signature(string title) => parts.AddRange(SignatureParts(["- ………;", "- Lưu: VT."], title));
 

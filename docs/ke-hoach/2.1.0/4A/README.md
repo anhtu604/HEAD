@@ -58,7 +58,7 @@ Giao diện thật. Số và câu chữ chép từ kết quả của phần C# t
 
 ## Điểm tự chọn cần duyệt
 
-1. **Tỉnh thiếu quý cuối: Word tỉnh và Word Viện khác nhau ở PrEP.** Viện và Trung ương để trống "Còn dùng PrEP cuối kỳ" theo mockup. Word tỉnh vẫn in số của quý trước kèm ghi chú thiếu quý. Chưa sửa Word tỉnh. Đủ quý thì số của 34 tỉnh khớp nhau.
+1. **Tỉnh thiếu quý cuối.** Đã quyết ở QĐ-T85: Word tỉnh, Viện và Trung ương cùng để trống số cộng dồn và số cuối kỳ, ghi rõ thiếu quý nào. Số của 34 tỉnh khớp nhau ở cả hai loại báo cáo, kể cả khi thiếu quý.
 2. 95 thứ nhất của vùng để trống khi thiếu số ước tính của một tỉnh. Thiếu HIV INFO của một tỉnh thì vẫn cộng các tỉnh có số và ghi dấu (*).
 3. Biểu đồ Methadone và PrEP chỉ cộng tỉnh đủ cả hai số ở cả 5 quý.
 4. Phát hiện ở mục V đếm trên dòng tỉnh, trong các quý của kỳ, bỏ quy tắc đang ẩn và nhóm chỉ để biết. Mỗi tỉnh nêu tối đa hai phát hiện chính. Bảng cơ sở tối đa 10 dòng, chỉ có ở Viện.
@@ -103,4 +103,3 @@ Chưa đo trên Windows và bản Release.
 - Chưa mở bằng Microsoft Word. Phần "Sửa dữ liệu" của biểu đồ và vị trí nhãn vạch mục tiêu: **chưa xác minh**.
 - Vạch mục tiêu và vạch khu vực là hình vẽ đặt trên biểu đồ. Sửa dữ liệu trong Word thì vạch không tự dời.
 - Word Trung ương nhắc "xem trong tệp Excel". Tệp này có ở 4b.
-- Dòng "đã chỉnh, khác mặc định" cạnh ngưỡng làm ở bước Cài đặt ngưỡng.

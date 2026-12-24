@@ -23,6 +23,8 @@ public sealed partial class ProvinceWordTests
         var want = Expected.GetProperty("cases").GetProperty(id);
         var (hiv, quarterly) = (want.GetProperty("sources").GetProperty("hiv").GetBoolean(), want.GetProperty("sources").GetProperty("tt05").GetBoolean());
         var bytes = new Sample(want.GetProperty("sources")).Render();
+        if (Environment.GetEnvironmentVariable("HEAD_PREVIEW_DIR") is { } dir)
+            File.WriteAllBytes(Path.Combine(dir, FileNames[id]), bytes);
         using var zip = new ZipArchive(new MemoryStream(bytes));
         XDocument Read(ZipArchiveEntry e)
         {
@@ -84,14 +86,12 @@ public sealed partial class ProvinceWordTests
                     Assert.Equal((double)pt.Element(c + "v")!, double.Parse(cells[col + ((int)pt.Attribute("idx")! + 2)]!, CultureInfo.InvariantCulture));
             }
         }
-        if (Environment.GetEnvironmentVariable("HEAD_PREVIEW_DIR") is { } dir)
-            File.WriteAllBytes(Path.Combine(dir, FileNames[id]), bytes);
     }
 
     private static readonly Dictionary<string, string> FileNames = new()
     {
         ["full"] = "Tinh-du-nguon.docx", ["tt05"] = "Tinh-chi-TT05-quy.docx", ["hiv"] = "Tinh-chi-HIV-INFO.docx", ["noAnnual"] = "Tinh-thieu-bao-cao-nam.docx",
-        ["noTargets"] = "Tinh-thieu-chi-tieu.docx", ["noEstimates"] = "Tinh-thieu-so-uoc-tinh.docx", ["gap"] = "Tinh-thieu-quy-II.docx", ["unmerged"] = "Tinh-khong-sap-nhap.docx",
+        ["noTargets"] = "Tinh-thieu-chi-tieu.docx", ["noEstimates"] = "Tinh-thieu-so-uoc-tinh.docx", ["gap"] = "Tinh-thieu-quy-II.docx", ["lastGap"] = "Tinh-thieu-quy-cuoi.docx", ["unmerged"] = "Tinh-khong-sap-nhap.docx",
     };
 
     /// <summary>Dữ liệu giả của bộ tính JS, đưa vào đúng mã dựng báo cáo của ứng dụng.</summary>

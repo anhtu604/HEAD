@@ -69,7 +69,11 @@ public static class Tt05Goals
 
 /// <param name="ValueYear">Năm của kết quả; khác năm chỉ tiêu thì không tính tiến độ.</param>
 /// <param name="Missing">Quý không có số trong kỳ. Còn thiếu quý thì không tính tiến độ.</param>
-public sealed record Tt05GoalRow(int Number, string Name, double? Target, double? Value, int ValueYear, bool HasProgress, IReadOnlyList<Tt05Period> Missing);
+public sealed record Tt05GoalRow(int Number, string Name, double? Target, double? Value, int ValueYear, bool HasProgress, IReadOnlyList<Tt05Period> Missing)
+{
+    /// <summary>Để trống vì thiếu số quý cuối kỳ, dù quý trước có số.</summary>
+    public bool Late { get; init; }
+}
 
 /// <summary>Một mục tiêu 95: tử số, mẫu số, số cần đạt (95% mẫu số, làm tròn lên) và số còn thiếu.</summary>
 public sealed record Tt05Goal95(double? Num, double? Den)
@@ -95,6 +99,9 @@ public sealed record Tt05Shares(int Total, IReadOnlyList<(string Name, int Count
 public sealed class Tt05ProvinceFigures
 {
     public const string NoRegion = "Chưa rõ khu vực";
+
+    /// <summary><see cref="Tt05Result.Reason"/> của số để trống vì thiếu quý cuối, dù quý trước cùng năm có số.</summary>
+    public const string NoEnd = "Thiếu số quý cuối kỳ";
     private readonly Tt05ProvinceInput input;
     private readonly Tt05UnitKey unit;
     private readonly QualityContext context;
@@ -152,7 +159,11 @@ public sealed class Tt05ProvinceFigures
 
     public Tt05Result Count(string column, Tt05Span span, Tt05UnitKey? at = null)
     {
-        var r = input.Quarterly.Measure(column, span, [at ?? unit]);
+        var u = at ?? unit;
+        // Số cộng dồn và số cuối kỳ nằm ở quý cuối. Thiếu quý đó thì chưa có số, không lấy số quý trước thay vào (QĐ-T85).
+        var latest = Tt05Catalog.Default.Column(column).Accumulation == Tt05Accumulation.Latest;
+        var r = input.Quarterly.Measure(column, latest ? Tt05Span.OfQuarter(span.Year, span.To) : span, [u]);
+        if (latest && r.Value is null && Enumerable.Range(1, span.To - 1).Any(q => input.Quarterly.Series.Value(u, new(span.Year, q), column) is not null)) r = r with { Reason = NoEnd };
         Use([column], r, at);
         return r;
     }
@@ -248,7 +259,7 @@ public sealed class Tt05ProvinceFigures
             return new(i + 1, Tt05Goals.Names[i], target, value, year, value is not null && target > 0 && year == now.Year && missing is not { Count: > 0 }, value is null ? [] : missing ?? []);
         }
 
-        Tt05GoalRow Tt(int i, string column, Tt05Span span) => Count(column, span) is var r ? Row(i, r.Value, now.Year, r.MissingQuarters) : throw new InvalidOperationException();
+        Tt05GoalRow Tt(int i, string column, Tt05Span span) => Count(column, span) is var r ? Row(i, r.Value, now.Year, r.MissingQuarters) with { Late = r.Reason == NoEnd } : throw new InvalidOperationException();
         return
         [
             Tt(0, "1.3", last), Tt(1, "1.7", last), Tt(2, "1.10", last), Tt(3, "3.3", last), Tt(4, "8.9", now), Row(5, NewCases, now.Year),

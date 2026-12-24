@@ -200,6 +200,28 @@ public sealed class Tt05CommuneBridgeTests : IDisposable
     }
 
     [Fact]
+    public void CommuneOverviewAndFindingsUseTheSavedThresholdAndReportADamagedOne()
+    {
+        var req = new JsonObject { ["id"] = Import("replace", "xa/xa-2.xlsx")["accepted"]![0]!["id"]!.GetValue<long>() };
+        int Review() => Run("tt05.overview")["review"]!.GetValue<int>();
+        JsonArray Found() => Run("tt05.findings", req.DeepClone())["findings"]!.AsArray();
+        int Places() => Found().Where(f => f!["level"]!.GetValue<string>() != "T").Select(f => (f!["code"]!.ToString(), f["sheet"]?.ToString(), f["period"]?.ToString(), f["unit"]?.ToString())).Distinct().Count();
+        var (review, places) = (Review(), Places());
+        Assert.Equal(places, review);
+
+        Run("tt05.setThresholds", new JsonObject { ["values"] = new JsonObject { ["B2-08"] = 0.1m, ["K-01"] = 0.1m } });
+        Assert.True(Places() > places);
+        Assert.Equal(Places(), Review());
+
+        session.Database.Settings.Set(Tt05Bridge.ThresholdsKey, """{"B2-08":{"percent":0}}""", clock.Now);
+        Assert.Equal((review, places), (Review(), Places()));
+        const string problem = "Ngưỡng đã lưu của B2-08 không hợp lệ. HEAD đang dùng ngưỡng mặc định cho quy tắc này.";
+        Assert.Contains(problem, Run("tt05.findings", req.DeepClone())["notices"]!.AsArray().Select(n => n!.GetValue<string>()));
+        var excel = tt05.BeginExportScoped("tt05.exportCheck", req.DeepClone(), work.CurrentTier()).Build().Bytes;
+        Assert.Contains(problem, Assert.IsType<string>(Head.Import.SpreadsheetImport.ReadWorkbook(excel).Sheet("Kết quả kiểm tra")!.Cell(1, 0)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WordReportUsesTheChosenQuarterAndRefusesWhatItCannotAnswer()
     {
         ExportFile Export(string? period) => tt05.BeginExportScoped("tt05.exportCommune", period is null ? null : new JsonObject { ["period"] = period }, work.CurrentTier()).Build();
@@ -215,6 +237,16 @@ public sealed class Tt05CommuneBridgeTests : IDisposable
         // Tệp khác số chưa chọn thì không xuất.
         Import("append", "xa/xa-1-khac-so.xlsx");
         Assert.Contains("Chưa chọn tệp", Assert.Throws<BridgeException>(() => Export("Quý 2 - Năm 2026")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AQuarterWithOnlyBlankTablesIsNotExported()
+    {
+        Import("append", "xa/xa-quy-trong.xlsx");
+        ExportFile Export(string period) => tt05.BeginExportScoped("tt05.exportCommune", new JsonObject { ["period"] = period }, work.CurrentTier()).Build();
+        var refused = Assert.Throws<BridgeException>(() => Export("Quý 3 - Năm 2026"));
+        Assert.Equal(("data.missing", "Tệp để trống mọi bảng của Quý 3/2026, chưa có gì để báo cáo."), (refused.Code, refused.Message));
+        Assert.Equal("Xa_Gia_Dinh_quy_2_2026.docx", Export("Quý 2 - Năm 2026").FileName);
     }
 
     [Fact]

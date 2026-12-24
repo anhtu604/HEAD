@@ -66,6 +66,8 @@ internal sealed partial class Tt05Bridge
         var stored = AnalysisBridge.ReadPlhiv(db);
         var plhiv = area.Provinces.ToDictionary(x => x.Name, x => (IReadOnlyList<PlhivEstimate>)[.. AnalysisBridge.PlhivOf(stored, x.Name).Select(e => e.Number)], StringComparer.Ordinal);
         var hidden = Hidden(db);
+        // Đọc cùng lúc với PrepareModel nên đúng là ngưỡng đã dùng để kiểm tra.
+        var limits = ReadLimits(db);
         return () =>
         {
             var model = load();
@@ -79,7 +81,7 @@ internal sealed partial class Tt05Bridge
             var input = new Tt05RegionInput
             {
                 Provinces = area.Provinces, Groups = area.Groups, Now = plan.Now, Cut = plan.Cut, Quarterly = model.Analytics,
-                Hiv = plan.HivReason is null ? (loaded!.Epi, people) : null, Plhiv = plhiv, Flags = model.Flags, Hidden = hidden,
+                Hiv = plan.HivReason is null ? (loaded!.Epi, people) : null, Plhiv = plhiv, Flags = model.Flags, Hidden = hidden, Rules = limits.Rules, RuleProblems = limits.Problems,
             };
             var figures = new Tt05RegionFigures(input);
             scope.EnsureValid(token);

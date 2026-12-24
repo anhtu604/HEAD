@@ -40,6 +40,8 @@ public sealed partial class ProvinceReport
         d.Grid($"Chỉ tiêu năm {Year} và kết quả {Period}", string.Join(" ", source), [8, 40, 15, 21, 16], ["STT", "Nội dung", "Chỉ tiêu", "Kết quả", "Tiến độ"], goals.Select(Row));
         if (goals.Where(g => g.Missing.Count > 0).ToList() is { Count: > 0 } partial)
             d.Note($"* Dòng {string.Join(", ", partial.Select(g => g.Number))} thiếu {Names(partial.SelectMany(g => g.Missing))}, số chỉ gồm các quý đã có nên để trống tiến độ.");
+        if (goals.Where(g => g.Late).ToList() is { Count: > 0 } late)
+            d.Note($"Dòng {string.Join(", ", late.Select(g => g.Number))} để trống vì thiếu số {Label(Now.End)}. HEAD không lấy số quý trước thay vào.");
         d.Note("Dòng 9 và 10 chỉ tính xét nghiệm hằng năm. Mục tiêu 95 thứ ba tính cả xét nghiệm sau 6 tháng và hằng năm.");
         if (f.InsuredTooHigh) d.Note($"Cần xem lại số có thẻ BHYT năm {f.AnnualYear} vì cao hơn số đang điều trị ARV cuối năm đó.");
     }
@@ -53,7 +55,7 @@ public sealed partial class ProvinceReport
         if (three[1].Num is not null || three[2].Has) source.Add(Tt);
         if (hiv) source.Add($"HIV INFO chốt {Cut:dd/MM/yyyy}.");
         if (f.Plhiv is { } p) source.Add($"Số người nhiễm ước tính {(p.Year is null ? "chưa ghi năm" : "năm " + p.YearText)}: {p.SourceText.TrimEnd('.')}.");
-        string?[] need = [hiv ? null : "HIV INFO cho hai cột đầu", lacksPlhiv ? NeedPlhiv + " cho cột đầu" : null, three[1].Num is null || !three[2].Has ? NeedQuarterly + " cho hai cột sau" : null];
+        string?[] need = [hiv ? null : "HIV INFO cho hai cột đầu", lacksPlhiv ? NeedPlhiv + " cho cột đầu" : null, three[1].Num is null && three[2].Has && LacksEnd ? $"tệp TT05 {Label(Now.End)} cho cột điều trị ARV" : three[1].Num is null || !three[2].Has ? NeedQuarterly + " cho hai cột sau" : null];
         if (need.Any(n => n is not null)) source.Add(Need(need));
         if (f.PlhivConflict.Length > 0) source.Add(f.PlhivConflict);
         d.Grid("Kết quả thực hiện mục tiêu 95–95–95", string.Join(" ", source), [34, 22, 22, 22], ["Chỉ số", "Biết tình trạng HIV", "Điều trị ARV", "Tải lượng dưới 1.000 bản sao/ml"],

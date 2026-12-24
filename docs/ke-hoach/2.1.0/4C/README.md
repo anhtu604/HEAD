@@ -13,6 +13,8 @@ Sáu quy tắc "Nên xem lại" cho sửa phần trăm: B4-08, B4-09, B3-06, B2-
 - **Ngưỡng đã lưu bị hỏng:** HEAD dùng mặc định cho quy tắc đó và báo ở Cài đặt, màn Kiểm tra và tệp Excel.
 - **Chưa chỉnh hoặc đã khôi phục:** kết quả và tệp Excel kết quả kiểm tra giống từng byte với trước khi chỉnh.
 - **Tệp Excel** ghi "đã chỉnh, khác mặc định" cạnh ngưỡng đã sửa.
+- **Word Viện và Trung ương**, mục V, có bảng nêu từng ngưỡng khác mặc định: mức đang dùng, mức mặc định và câu "đã chỉnh, khác mặc định". Ngưỡng đã lưu bị hỏng thì mục V ghi đang dùng mặc định. Không chỉnh gì thì tệp Word giống từng byte với trước.
+- **Quy tắc vừa chỉnh vừa tắt hiển thị:** bảng ghi thêm là quy tắc đó không được đếm.
 
 Ví dụ trong Giải thích quy tắc viết cho mức mặc định. Khi ngưỡng đã chỉnh, HEAD thêm "Ví dụ theo ngưỡng mặc định 90%." để không hiểu nhầm.
 
@@ -24,16 +26,17 @@ Màn Chỉ tiêu và số ước tính có thêm câu "Số không giữ sẽ b�
 |---|---|---|---|
 | Ô "Chỉ xét khi có từ" | Sửa được | Chỉ hiện chữ, kèm câu nhắc tự xem | QĐ-T83 |
 | Tên B2-08 và K-01 | Tên rút gọn | Tên đang dùng ở màn Kiểm tra | Một quy tắc chỉ có một tên |
-| Câu sau khi lưu | "HEAD đang kiểm tra lại số liệu đã mở" | "Màn Kiểm tra số liệu và tệp kết quả kiểm tra dùng ngưỡng mới" | HEAD tính lại khi mở màn, không chạy ngầm lúc bấm Lưu |
-| Chân thẻ | "Báo cáo xuất từ máy này ghi rõ" | "Tệp kết quả kiểm tra xuất từ máy này ghi rõ" | Word chưa có dòng này, xem dưới |
+| Câu sau khi lưu | "HEAD đang kiểm tra lại số liệu đã mở" | "Màn Kiểm tra số liệu, tệp kết quả kiểm tra và Word tuyến Viện, Trung ương dùng ngưỡng mới" | HEAD tính lại khi mở màn, không chạy ngầm lúc bấm Lưu |
+| Chân thẻ | "Báo cáo xuất từ máy này ghi rõ" | "Tệp kết quả kiểm tra và Word tuyến Viện, Trung ương xuất từ máy này ghi rõ điều đó" | Nêu đúng những tệp có ghi ngưỡng |
 
 ## Phép làm sai đã thử
 
 11 phép đều báo đỏ: màn Kiểm tra, Tổng quan, Giải thích, Excel tỉnh hoặc Excel xã dùng ngưỡng mặc định; nhận số ngoài giới hạn; lưu một phần khi có ô sai; cho sửa mã ngoài danh sách; ngưỡng hỏng mà không báo; lưu cả mức mặc định; đổi số tối thiểu.
 
+Bốn phép từng lọt nay có kiểm thử và đều báo đỏ: đổi ngưỡng rồi mở lại báo cáo mà vẫn dùng số đã nhớ; phần tính cho Word chạy bằng ngưỡng mặc định; Tổng quan của xã chạy bằng ngưỡng mặc định; xã không báo ngưỡng đã lưu bị hỏng.
+
 ## Chưa làm
 
-- Word Viện và Trung ương chưa ghi "đã chỉnh, khác mặc định" (QĐ-T82). Phần này nối sau khi 4a vào dev.
 - Chưa thử trên Windows bằng tay.
 
 ## Ảnh

@@ -48,7 +48,8 @@ internal sealed class Tt05Index
 
     private readonly bool commune;
 
-    internal Tt05Index(Tt05Source source)
+    /// <param name="read">Đọc ô Tổng của Bảng 1 như trên màn hình (<see cref="Tt05HarmTotals"/>); bộ kiểm tra để false để dùng ô gốc.</param>
+    internal Tt05Index(Tt05Source source, bool read = false)
     {
         Source = source;
         commune = source.Workbook.Commune is not null;
@@ -59,8 +60,9 @@ internal sealed class Tt05Index
             var k = (sheet.Name, period);
             if (!slices.TryGetValue(k, out var slice)) slices[k] = slice = new Slice();
             var area = Classify(block);
-            foreach (var (key, row) in Tt05Units.Entries(block))
+            foreach (var (key, raw) in Tt05Units.Entries(block))
             {
+                var row = read ? Tt05HarmTotals.Read(sheet.Name, raw) : raw;
                 var normalized = Normalize(key);
                 if (!slice.Rows.TryAdd(normalized, row)) slice.Rows[normalized] = null;
                 slice.Areas[normalized] = area;

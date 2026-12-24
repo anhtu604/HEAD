@@ -164,8 +164,80 @@ public sealed class Tt05DashboardTests(ITestOutputHelper output)
         Assert.Contains(part.Warnings, w => w.Title == "Kỳ này không có Bảng 3, Bảng 4, Bảng 5, Bảng 6, Bảng 7, Bảng 8");
         Assert.NotNull(part.Cards.Single(c => c.Id == "2.171").Figure.Value);
         Assert.Null(part.Cards.Single(c => c.Id == "4.65").Figure.Value);
-        Assert.Contains("chưa có số", part.Topics.Single(t => t.Id == "mmt").Comment, StringComparison.Ordinal);
+        Assert.Equal("Chưa có số bệnh nhân đang điều trị Methadone, người điều trị trên 12 tháng, người bỏ điều trị.", part.Topics.Single(t => t.Id == "mmt").Comment);
+        // Không còn kiểu "có chưa có số", ở mọi chủ đề.
+        Assert.All(part.Topics.Concat(view.Topics), t => Assert.DoesNotMatch(@"(có|,|;|với) chưa có số|\s[,.;]|  ", t.Comment));
         Assert.DoesNotContain(part.Topics.Single(t => t.Id == "mmt").Charts.SelectMany(c => c.Lines).SelectMany(l => l.Points), p => p.Value == 0);
+    }
+
+    /// <summary>Nhận xét theo chủ đề của tỉnh giả khi chỉ giữ một phần số của năm 2026. <paramref name="blank"/>: ô xóa trắng, dạng "3.3" ở một quý.</summary>
+    private static Dictionary<string, string> Comments(Tt05Span span, Func<string, int, bool> keep, params (string Column, int Quarter)[] blank)
+    {
+        Tt05Row Blank(Tt05Row row, string sheet, int quarter)
+        {
+            var numbers = row.Numbers.ToArray();
+            foreach (var (column, q) in blank)
+                if (q == quarter && column.Split('.') is [var n, var c] && sheet == "Bảng " + n) numbers[int.Parse(c, System.Globalization.CultureInfo.InvariantCulture)] = null;
+            return row with { Numbers = numbers };
+        }
+
+        var sources = Tt05IndicatorTests.Sources("tinh").Select(s => s with
+        {
+            Workbook = s.Workbook with
+            {
+                Sheets = [.. s.Workbook.Sheets.Select(t => t with
+                {
+                    Blocks = [.. t.Blocks.Where(b => b.Period is not { Year: 2026 } p || keep(t.Name, p.Quarter))
+                        .Select(b => b.Period is { Year: 2026 } p ? b with { Rows = [.. b.Rows.Select(r => Blank(r, t.Name, p.Quarter))] } : b)],
+                })],
+            },
+        }).ToList();
+        return new Tt05Dashboard(new(new(sources))).View(span, new("Tỉnh giả", [new("Hà Tĩnh", null)])).Topics.ToDictionary(t => t.Id, t => t.Comment);
+    }
+
+    /// <summary>QĐ-T18: thiếu quý cuối thì vẫn dùng quý mới nhất có số, và câu nhận xét ghi đúng quý đó.</summary>
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void CommentsNameTheQuarterTheNumberBelongsTo(int to)
+    {
+        var said = Comments(Tt05Span.FromStart(2026, to), (_, q) => q <= 2);
+        Assert.Equal("Đến hết Quý 2/2026, có 2.361 người nhận bơm kim tiêm, 9.006 người nhận bao cao su, 2.053 người nhận chất bôi trơn.", said["harm"]);
+        Assert.Equal("Quý 1, Quý 2 năm 2026 có 11.853 lượt xét nghiệm HIV, 160 lượt dương tính.", said["test"]);
+        Assert.Equal("Cuối Quý 2/2026 có 455 bệnh nhân đang điều trị Methadone, 389 người điều trị trên 12 tháng (85,5%). Quý 1, Quý 2 năm 2026 có 12 người bỏ điều trị.", said["mmt"]);
+        Assert.Equal("Cuối Quý 2/2026 có 2.228 người đang điều trị ARV. Quý 1, Quý 2 năm 2026 có 117 người mới điều trị, 26 người bỏ trị, 8 người tử vong. Tỷ lệ ức chế vi rút của Quý 1, Quý 2 năm 2026: 98,3%.", said["arv"]);
+        Assert.Equal("Từ đầu năm đến hết Quý 2/2026 có 701 khách hàng dùng PrEP ít nhất 1 lần. Quý 1, Quý 2 năm 2026 có 109 khách hàng mới. Cuối Quý 2/2026 có 693 người đang dùng (98,9%).", said["prep"]);
+        Assert.StartsWith("Quý 1, Quý 2 năm 2026 có 105 người được điều trị lao tiềm ẩn", said["tb"], StringComparison.Ordinal);
+        Assert.StartsWith("Quý 1, Quý 2 năm 2026 có 13 trẻ đẻ sống", said["mtct"], StringComparison.Ordinal);
+        Assert.StartsWith("Quý 1, Quý 2 năm 2026 có 282 lượt truyền thông", said["media"], StringComparison.Ordinal);
+        Assert.All(said.Values, t => Assert.DoesNotMatch(@"9 tháng|Cả năm|Trong kỳ|Quý [34]", t));
+    }
+
+    [Fact]
+    public void CommentsStayAsTheyWereWhenEveryQuarterIsThere()
+    {
+        var said = Comments(Tt05Span.FromStart(2026, 3), (_, _) => true);
+        Assert.Equal("Đến hết Quý 3/2026, có 3.484 người nhận bơm kim tiêm, 12.871 người nhận bao cao su, 3.248 người nhận chất bôi trơn.", said["harm"]);
+        Assert.Equal("9 tháng năm 2026 có 18.029 lượt xét nghiệm HIV, 250 lượt dương tính.", said["test"]);
+        Assert.Equal("Cuối Quý 3/2026 có 464 bệnh nhân đang điều trị Methadone; 394 người điều trị trên 12 tháng (84,9%). Trong kỳ có 16 người bỏ điều trị.", said["mmt"]);
+        Assert.Equal("Cuối Quý 3/2026 có 2.281 người đang điều trị ARV; trong kỳ có 177 người mới điều trị, 31 người bỏ trị, 13 người tử vong. Tỷ lệ ức chế vi rút: 98,7%.", said["arv"]);
+        Assert.Equal("9 tháng năm 2026 có 157 người được điều trị lao tiềm ẩn trên 177 người mới điều trị ARV (88,7%). Mục tiêu là 90%.", said["tb"]);
+        Assert.Equal("9 tháng năm 2026 có 20 trẻ đẻ sống từ mẹ nhiễm HIV, 10 trẻ được dự phòng ARV; 12 trẻ được làm PCR lần 1, 0 trẻ dương tính.", said["mtct"]);
+        Assert.Equal("9 tháng năm 2026 có 811 khách hàng dùng PrEP ít nhất 1 lần, 227 khách hàng mới. Cuối Quý 3/2026 có 795 người đang dùng (98,0%).", said["prep"]);
+        Assert.Equal("9 tháng năm 2026 có 445 lượt truyền thông với 6.266 lượt người tham dự.", said["media"]);
+    }
+
+    /// <summary>Các số trong một câu thuộc hai quý khác nhau thì thành hai câu; số thiếu quý giữa ghi rõ đã cộng quý nào.</summary>
+    [Fact]
+    public void NumbersOfDifferentQuartersAreNotPutInOneSentence()
+    {
+        var said = Comments(Tt05Span.FromStart(2026, 3), (sheet, q) => sheet != "Bảng 9" || q != 2, ("1.21", 3), ("3.3", 3), ("8.15", 3), ("4.65", 3));
+        Assert.Equal("Đến hết Quý 2/2026, có 2.361 người nhận bơm kim tiêm. Đến hết Quý 3/2026, có 12.871 người nhận bao cao su, 3.248 người nhận chất bôi trơn.", said["harm"]);
+        // Số trên 12 tháng của Quý 3, tỷ lệ chỉ tính được ở Quý 2.
+        Assert.Equal("Cuối Quý 2/2026 có 455 bệnh nhân đang điều trị Methadone. Cuối Quý 3/2026 có 394 người điều trị trên 12 tháng (85,5%, Quý 2 năm 2026). Trong kỳ có 16 người bỏ điều trị.", said["mmt"]);
+        Assert.StartsWith("Cuối Quý 2/2026 có 2.228 người đang điều trị ARV. Trong kỳ có 177 người mới điều trị", said["arv"], StringComparison.Ordinal);
+        Assert.Equal("Từ đầu năm đến hết Quý 3/2026 có 811 khách hàng dùng PrEP ít nhất 1 lần. 9 tháng năm 2026 có 227 khách hàng mới. Cuối Quý 2/2026 có 693 người đang dùng (98,9%).", said["prep"]);
+        Assert.StartsWith("Quý 1, Quý 3 năm 2026 có ", said["media"], StringComparison.Ordinal);
     }
 
     [Fact]

@@ -95,19 +95,6 @@ public static class Tt05CommuneView
         ("Các đối tượng khác", 147), ("Trẻ em dưới 15 tuổi", 159),
     ];
 
-    /// <summary>
-    /// HIV-INFO để trống ô Tổng của Bảng 1 khi cả sáu nhóm ghi 0. Chỉ trường hợp đó được đọc là 0; có nhóm khác 0 hoặc có nhóm trống thì ô
-    /// Tổng vẫn là chưa có số, không tự cộng. Trả dòng mới, số đã đọc từ tệp giữ nguyên.
-    /// </summary>
-    private static Tt05Row ZeroTotals(Tt05Row row)
-    {
-        var blank = Enumerable.Range(0, Services.Length).Where(i => row.IsBlank(HarmTotal + i) && HarmGroups.All(g => row.Numbers[g.Col + i] == 0)).ToList();
-        if (blank.Count == 0) return row;
-        var numbers = row.Numbers.ToArray();
-        foreach (var i in blank) numbers[HarmTotal + i] = 0;
-        return row with { Numbers = numbers };
-    }
-
     /// <summary>Quý ngay sau đợt sáp nhập: số của xã trước quý này là của địa giới khác.</summary>
     internal static readonly Tt05Period Merge = new(2025, 3);
 
@@ -141,7 +128,7 @@ public static class Tt05CommuneView
                 Periods.Add(period);
                 if (!slices.TryGetValue((sheet.Name, period), out var slice)) slices[(sheet.Name, period)] = slice = new() { Shown = sheet.Shown };
                 var group = Tt05Communes.Group(block)[0];
-                Tt05Row Read(Tt05Row row) => sheet.Name == Harm1 ? ZeroTotals(row) : row;
+                Tt05Row Read(Tt05Row row) => Tt05HarmTotals.Read(sheet.Name, row);
                 slice.Own ??= Read(group.Province);
                 if (slice.Units.Count == 0) slice.Units.AddRange(group.Facilities.Select(Read));
                 if (slice.Extras.Count == 0) slice.Extras.AddRange(Tt05Communes.Extras(block).Select(Read));

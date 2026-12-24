@@ -54,7 +54,7 @@ export function ThresholdsCard({ bridge }: { bridge: Bridge }) {
       <p className="text-footnote text-muted">Ngưỡng dùng cho các phát hiện “Nên xem lại”. Đổi ngưỡng không đổi số liệu và không ảnh hưởng nhóm “Cần sửa”. Lưu riêng trên máy này.</p>
       {saved?.problems.map(p => <p key={p} role="alert" className="rounded-ctl bg-warn-wash px-4 py-3 text-body text-warn">{p}</p>)}
       {!saved && !error && <p className="text-body text-muted">Đang đọc ngưỡng…</p>}
-      <form onSubmit={e => { e.preventDefault(); if (edited.length && !wrong.length) void send({ values: Object.fromEntries(edited.map(r => [r.code, parse(text(r))])) }, "Đã lưu ngưỡng. Màn Kiểm tra số liệu và tệp kết quả kiểm tra dùng ngưỡng mới."); }}>
+      <form onSubmit={e => { e.preventDefault(); if (edited.length && !wrong.length) void send({ values: Object.fromEntries(edited.map(r => [r.code, parse(text(r))])) }, "Đã lưu ngưỡng. Màn Kiểm tra số liệu, tệp kết quả kiểm tra và Word tuyến Viện, Trung ương dùng ngưỡng mới."); }}>
         {rows.map(r => {
           const bad = thresholdError(text(r), r), value = parse(text(r)), differs = value !== r.defaultPercent, id = `nguong-${r.code}`;
           return <div key={r.code} className="grid grid-cols-[minmax(0,1fr)_11rem_7rem] items-center gap-x-5 border-t border-divider py-3.5 text-body">
@@ -77,7 +77,7 @@ export function ThresholdsCard({ bridge }: { bridge: Bridge }) {
         {error && <p role="alert" className="pb-3 text-body text-alarm">{error}</p>}
         {saved && <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-divider pt-4">
           <span className={`flex-1 text-footnote ${wrong.length ? "text-alarm" : "text-muted"}`}>{wrong.length ? `Sửa ${wrong.length} ô báo lỗi rồi mới lưu được.`
-            : changed.length ? `${changed.length}/${rows.length} ngưỡng khác mặc định. Tệp kết quả kiểm tra xuất từ máy này ghi rõ điều đó.` : "Tất cả ngưỡng đang ở mức mặc định."}</span>
+            : changed.length ? `${changed.length}/${rows.length} ngưỡng khác mặc định. Tệp kết quả kiểm tra và Word tuyến Viện, Trung ương xuất từ máy này ghi rõ điều đó.` : "Tất cả ngưỡng đang ở mức mặc định."}</span>
           <Button disabled={busy || (!changed.length && !saved.problems.length)} onClick={() => setRestoring(true)}>Khôi phục mặc định</Button>
           <Button type="submit" kind="compact" busy={busy} disabled={!edited.length || wrong.length > 0}>Lưu</Button>
         </div>}

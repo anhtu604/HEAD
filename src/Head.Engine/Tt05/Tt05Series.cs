@@ -61,7 +61,7 @@ public sealed class Tt05Series
 
     public Tt05Series(IReadOnlyList<Tt05Source> sources)
     {
-        newest = sources.OrderByDescending(s => s.Id).Select(s => new Tt05Index(s)).ToList();
+        newest = sources.OrderByDescending(s => s.Id).Select(s => new Tt05Index(s, read: true)).ToList();
         Periods = sources.SelectMany(s => s.Workbook.Sheets).SelectMany(s => s.Blocks).Select(b => b.Period).OfType<Tt05Period>().Distinct().Order().ToList();
     }
 

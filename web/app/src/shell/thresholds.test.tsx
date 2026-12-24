@@ -50,8 +50,8 @@ it("chỉ gửi ngưỡng vừa sửa, rồi khôi phục được", async () =>
   expect(el.textContent).toContain("Khác mặc định, chưa lưu");
   await click(button("Lưu"));
   expect(call).toHaveBeenLastCalledWith("tt05.setThresholds", { values: { "B4-08": 92.5 } });
-  expect(el.textContent).toContain("Đã lưu ngưỡng.");
-  expect(el.textContent).toContain("2/6 ngưỡng khác mặc định.");
+  expect(el.textContent).toContain("Đã lưu ngưỡng. Màn Kiểm tra số liệu, tệp kết quả kiểm tra và Word tuyến Viện, Trung ương dùng ngưỡng mới.");
+  expect(el.textContent).toContain("2/6 ngưỡng khác mặc định. Tệp kết quả kiểm tra và Word tuyến Viện, Trung ương xuất từ máy này ghi rõ điều đó.");
   await click(button("Khôi phục mặc định"));
   const box = document.querySelector('[role="dialog"]')!;
   expect(box.textContent).toContain("92,5% → 90%");

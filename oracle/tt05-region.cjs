@@ -245,6 +245,8 @@ const cases = Object.fromEntries(Object.entries({
   thieuTinh: { area: "TW", drop: ["Sơn La", "Phú Thọ", "Nghệ An", "Huế", "Đắk Lắk", "Đồng Nai", "Tây Ninh", "Cần Thơ"].flatMap((p) => [5, 6, 7, 8, 9, 10, 11].map((i) => [p, i])), noHiv: ["Cần Thơ"] },
   thieuUocTinh: { area: "NIHE", estimate: { "Quảng Ninh": null, "Hà Tĩnh": [5000, 5200] } }, trungUongThieuUocTinh: { area: "TW", estimate: { "Cà Mau": null } },
   vienDu: { area: "NIHE" }, vienNamTrungBo: { area: "IPNT" }, vienTayNguyen: { area: "TIHE", ...gaps }, vienMienNam: { area: "IPHCM", ...gaps }, trungUongDu: { area: "TW" },
+  // So cùng kỳ: Lào Cai thiếu quý II năm trước, Sơn La để trống lượt xét nghiệm quý I năm trước. Kỳ này cả hai đều đủ.
+  thieuCungKy: { area: "NIHE", drop: [["Lào Cai", 6]], blank: [["Sơn La", 7, "2.171"]] },
   // Chỉ còn 7 tỉnh có số quý III: hai bảng cao nhất, thấp nhất không trùng tỉnh.
   itTinh: { area: "TW", drop: NATION.slice(7).map((p) => [p, 11]) },
 }).map(([id, c]) => [id, report(c)]));
