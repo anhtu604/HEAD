@@ -83,6 +83,7 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T73 | Tuyến xã không hiện tỷ lệ dương tính, chỉ hiện số đếm. Mỗi bảng có ba trạng thái: có số khác 0, ghi 0, chưa có số | Chủ dự án, 24/12/2026 |
 | QĐ-T74 | Giảm hại tuyến xã ghi "Người mới trong Quý N", bằng số cộng dồn quý này trừ quý trước cùng năm. Thiếu quý trước hoặc hiệu số âm thì ghi lý do, không hiện số | Chủ dự án, 24/12/2026 |
 | QĐ-T75 | Word tuyến xã làm sau khi giao diện đạt, 1 đến 2 trang, chỉ ghi tổng số ca dương tính, không tách theo nhóm hay giới. Dòng thứ hai trùng tên xã giữ riêng, chờ đơn vị quản lý HIV INFO trả lời | Chủ dự án, 24/12/2026 |
+| QĐ-T76 | Tuyến xã: ô Tổng của Bảng 1 trống mà cả sáu nhóm ghi 0 thì đọc là 0. Trường hợp khác vẫn là chưa có số, không tự cộng | Điều phối, 24/12/2026 |
 
 Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
 

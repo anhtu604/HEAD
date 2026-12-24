@@ -118,14 +118,48 @@ public sealed class Tt05CommuneViewTests
         var harm = View(Q1, zero).Harm!;
         Assert.True(harm.Zero);
         Assert.Empty(harm.Groups);
-        // Hai số bằng 0, một số để trống: chưa đủ để nói xã ghi 0 người. Cột 21 là tổng số người nhận bơm kim tiêm.
-        var partly = zero with { Workbook = new([.. zero.Workbook.Sheets.Select(s => s.Name != "Bảng 1" ? s : s with { Blocks = [.. s.Blocks.Select(b => b with { Rows = [.. b.Rows.Select(r => r with { Numbers = [.. r.Numbers.Select((n, i) => i == 21 ? null : n)] })] })] })]) };
+        // Hai số bằng 0, một số để trống mà có nhóm (cột 3) cũng trống: chưa đủ để nói xã ghi 0 người. Cột 21 là tổng số người nhận bơm kim tiêm.
+        var partly = zero with { Workbook = new([.. zero.Workbook.Sheets.Select(s => s.Name != "Bảng 1" ? s : s with { Blocks = [.. s.Blocks.Select(b => b with { Rows = [.. b.Rows.Select(r => r with { Numbers = [.. r.Numbers.Select((n, i) => i is 3 or 21 ? null : n)] })] })] })]) };
         harm = View(Q1, partly).Harm!;
         Assert.False(harm.Zero);
         Assert.Equal([null, 0, 0], harm.Items.Select(i => i.Value));
         Assert.False(View(Q1, source).Harm!.Zero);
         Assert.Null(View(Q1, Without(source, "Bảng 1", Q1)).Harm);
         Assert.Contains("Can thiệp giảm hại", View(Q1, Without(source, "Bảng 1", Q1)).MissingCards);
+    }
+
+    [Fact]
+    public void BlankTotalIsZeroOnlyWhenAllSixGroupsAreZero()
+    {
+        const string file = "xa-tong-trong.xlsx";
+        var source = Source(file);
+        Assert.All([21, 22, 23], c => Assert.Null(Want(file, "Bảng 1", Q1, c)));
+        var first = View(Q1, source);
+        Assert.True(first.Harm!.Zero);
+        Assert.Empty(first.Harm.Groups);
+        Assert.Equal(6, first.Harm.ZeroGroups.Count);
+        Assert.DoesNotContain("Can thiệp giảm hại", first.MissingCards);
+        Assert.Equal("zero", first.Tables.Single(t => t.Sheet == "Bảng 1").State);
+        // Theo đơn vị: xã và trạm cùng đọc là 0.
+        var part = first.Parts.Single(p => p.Title == "Can thiệp giảm hại");
+        Assert.All(part.Lines, l => Assert.Equal((0d, 0d, "same"), (l.Own.Value, l.Units.Single(u => u.State != "norow").Value, l.Kind)));
+        Assert.Equal("Xã và các đơn vị đều ghi 0.", part.Quiet);
+
+        // Quý 1 trống kiểu này, quý 2 có 8 thì người mới là 8. Một nhóm trống thì vẫn chưa có số.
+        var second = View(Q2, source).Harm!;
+        Assert.Equal((8d, 8d), (second.Items[0].Value, second.Items[0].Added.Value));
+        Assert.Equal((null, "Chưa có số"), (second.Items[1].Value, second.Items[1].Added.Reason));
+        Assert.Equal((0d, 0d), (second.Items[2].Value, second.Items[2].Added.Value));
+        Assert.False(second.Zero);
+        Assert.Null(View(Q2, source).Parts.Single(p => p.Title == "Can thiệp giảm hại").Lines[1].Own.Value);
+
+        // Có nhóm khác 0 mà Tổng trống: không tự cộng.
+        var third = View(Q3, source).Harm!;
+        Assert.Equal((null, "Chưa có số"), (third.Items[0].Value, third.Items[0].Added.Reason));
+        Assert.False(third.Zero);
+
+        // Số đã đọc từ tệp và Excel góp ý giữ ô gốc.
+        Assert.All(source.Workbook.Sheet("Bảng 1")!.Blocks.Single(b => b.Period == Q1).Rows, r => Assert.True(r.IsBlank(21)));
     }
 
     [Fact]

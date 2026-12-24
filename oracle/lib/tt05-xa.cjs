@@ -10,6 +10,8 @@
 //   xa-khac.xlsx      xã khác, tên chỉ khác dấu
 //   xa-trang-thai.xlsx quý 1/2026 để trống 5 bảng, quý 2 có 6 bảng toàn số 0, quý 3 số người nhận bơm kim tiêm thấp hơn quý 2 một người
 //   xa-don-vi-khac.xlsx như xa-2, khác hai số ở dòng trạm quý 2
+//   xa-tong-trong.xlsx Bảng 1 như tệp thật, ô Tổng là chuỗi rỗng. Quý 1: sáu nhóm ghi 0 ở cả xã và trạm. Quý 2: bơm kim tiêm có 8,
+//                     bao cao su có một nhóm trống, chất bôi trơn sáu nhóm ghi 0. Quý 3: có nhóm khác 0 mà Tổng vẫn trống
 //   xa-khong-nam-truoc.xlsx chỉ có quý 1 và 2 của 2026
 //   tinh-thieu-7.xlsx tệp tỉnh thiếu Bảng 7, hai biểu cuối đánh số lùi như tệp xã
 //   manifest.json     số đúng của dòng xã theo quý và biểu của mẫu, các phát hiện mong đợi (tính thẳng từ số đã sinh, không đọc tệp)
@@ -129,6 +131,15 @@ function make({ seed, out, province, order, tools }) {
   }
   states[3]["Bảng 1"] = states[2]["Bảng 1"].map((v, c) => (c === 21 ? v - 1 : v));
   save("xa-trang-thai.xlsx", order.map((q) => ({ label: label(q), rows: [{ name: COMMUNE, values: clone(states[q]) }, { name: STATION, values: clone(stationStates[q]) }] })), null);
+  // Ô null được ghi thành chuỗi rỗng, đúng kiểu ô của HIV-INFO.
+  const harm = (edit) => { const v = commune[1]["Bảng 1"].map((_, c) => (c < 3 || c > 20 ? null : 0)); edit?.(v); return v; };
+  const blankTotal = clone(commune), blankUnit = clone(units);
+  for (const m of [blankTotal, blankUnit]) {
+    m[1]["Bảng 1"] = harm();
+    m[2]["Bảng 1"] = harm((v) => { v[3] = v[21] = 8; v[7] = null; });
+    m[3]["Bảng 1"] = harm((v) => { v[3] = 8; });
+  }
+  save("xa-tong-trong.xlsx", order.map((q) => ({ label: label(q), rows: [{ name: COMMUNE, values: clone(blankTotal[q]) }, { name: STATION, values: clone(blankUnit[q]) }] })), null);
   const unitChanged = full();
   unitChanged.find((b) => b.label === label(2)).rows[1].values["Bảng 9"] = media(2, 10);
   save("xa-don-vi-khac.xlsx", unitChanged, expected);
