@@ -29,12 +29,13 @@ public sealed partial class ProvinceReport
         var q = quarters[^1];
         d.H("3.2. Điều trị MMT");
         Plot("Điều trị Methadone qua các quý", "column", quarters, "Bảng 3", [("Đang điều trị", t => M("3.3", t)), ("Bỏ điều trị", t => M("3.24", t))]);
-        Say($"Cuối {Label(q)} có {N(M("3.3", q).Value)} người đang điều trị Methadone. Trong quý có {N(M("3.24", q).Value)} người bỏ điều trị.", M("3.3", q).Value, M("3.24", q).Value);
+        Say("điều trị Methadone", $"Cuối {Label(q)} có {N(M("3.3", q).Value)} người đang điều trị Methadone. Trong quý có {N(M("3.24", q).Value)} người bỏ điều trị.", M("3.3", q), M("3.24", q));
 
         d.H("4. Hoạt động tư vấn xét nghiệm HIV");
         Plot("Lượt xét nghiệm và kết quả dương tính", quarters, "Bảng 2", [("Lượt xét nghiệm", t => M("2.171", t)), ("Lượt dương tính", t => M("2.174", t))],
             "Tỷ lệ HIV (+)", t => I("CS-01", t));
         var tests = I("CS-01", q);
+        if (Late(tests)) d.Note(Without("lượt xét nghiệm của quý", q.End));
         Say(ProvinceWord.PartOf(tests.Num, tests.Den, $"{Label(q)} ghi nhận {N(tests.Num)} lượt dương tính trong {N(tests.Den)} lượt xét nghiệm.",
             $"{Label(q)} ghi {N(tests.Num)} lượt dương tính và {N(tests.Den)} lượt xét nghiệm.")
             + (M("2.174", quarters[^2]).Value is { } earlier ? $" Quý trước có {N(earlier)} lượt dương tính." : ""), tests.Num, tests.Den);
@@ -68,6 +69,10 @@ public sealed partial class ProvinceReport
         }
 
         var partial = spans.Select((t, i) => (t, Names: Names(missing[i]))).Where(p => p.Names.Length > 0).ToList();
+        // Số cộng dồn và số cuối kỳ của kỳ nhiều quý: thiếu quý cuối thì cột để trống.
+        foreach (var (t, i) in spans.Select((t, i) => (t, i)).Where(p => !p.t.Single))
+            if (table.Where(s => s.Values[i].Reason == Tt05ProvinceFigures.NoEnd).Select(s => $"\"{s.Name}\"").ToList() is { Count: > 0 } blank)
+                d.Note($"{Label(t)}: " + Without(string.Join(", ", blank), t.End));
         if (partial.Count > 0) d.Note($"* {string.Join(". ", partial.Select(p => $"{Label(p.t)} thiếu {p.Names}, số chỉ gồm các quý đã có"))}.");
     }
 
@@ -114,7 +119,8 @@ public sealed partial class ProvinceReport
         Tt05Result[] Services(Tt05Span t) => [.. Enumerable.Range(0, 4).SelectMany(g => Enumerable.Range(0, 4).Select(s => Service(t, g, s)))];
         bool Reported(Tt05Span t) => Services(t).Any(r => r.Value is not null);
         string Source(Tt05Span t) => (Reported(t) ? $"Nguồn TT05, Bảng 1 và 2 · {Label(t)}, đến {QuarterEnd(t)}." : Need($"{NeedQuarterly} năm {t.Year}, Bảng 1 và 2"))
-            + " " + EstimateSource(t.Year) + Lack(Services(t));
+            + " " + EstimateSource(t.Year) + Lack(Services(t))
+            + (Services(t).Any(r => r.Reason == Tt05ProvinceFigures.NoEnd) ? $" Bảng 1 ghi số cộng dồn nên ba cột bơm kim tiêm, bao cao su, chất bôi trơn để trống vì thiếu số {Label(t.End)}." : "");
         foreach (var t in spans)
         {
             if (!Reported(t))
@@ -128,7 +134,7 @@ public sealed partial class ProvinceReport
             d.Note("Một người có thể nhận nhiều dịch vụ, không cộng các cột. Bảng 1 và 2 đếm người sử dụng ma túy và người bán dâm, rộng hơn nhóm nghiện chích ma túy (NCMT) và phụ nữ bán dâm (PNBD) dùng để ước tính.");
         }
         var (needles, condoms) = (M("1.3", Now), M("1.7", Now));
-        Say($"Trong {When(needles, condoms)}, {N(needles.Value)} người sử dụng ma túy nhận bơm kim tiêm và {N(condoms.Value)} người bán dâm nhận bao cao su.", needles.Value, condoms.Value);
+        Say("nhận bơm kim tiêm, bao cao su", $"Trong {When(needles, condoms)}, {N(needles.Value)} người sử dụng ma túy nhận bơm kim tiêm và {N(condoms.Value)} người bán dâm nhận bao cao su.", needles, condoms);
         d.H("Số người theo nhóm và dịch vụ");
         foreach (var t in spans)
             d.Grid("Số người nhận dịch vụ · " + Label(t), Source(t),
@@ -184,14 +190,15 @@ public sealed partial class ProvinceReport
         d.H("5.1. Điều trị ARV");
         Plot("Kết quả điều trị ARV toàn " + Place, "column", Years, "Bảng 4", [("Đang điều trị", t => M("4.65", t)), ("Mới điều trị", t => M("4.23", t)), ("Bỏ trị và tử vong", f.Lost)]);
         var (onArv, started) = (M("4.65", Quarter), M("4.23", Now));
-        Say($"Đến {QuarterEnd(Now)}, có {N(onArv.Value)} người đang điều trị ARV. Trong {When(started)} có {N(started.Value)} người bắt đầu điều trị.", onArv.Value, started.Value);
+        Say("đang điều trị ARV", $"Đến {QuarterEnd(Now)}, có {N(onArv.Value)} người đang điều trị ARV. Trong {When(started)} có {N(started.Value)} người bắt đầu điều trị.", onArv, started);
 
         d.H("Kết quả điều trị ARV tại từng cơ sở");
         var sites = f.Facilities;
         string[] Facility(Tt05UnitKey? u) =>
             [u?.Facility?.Replace(input.Key, Province, StringComparison.Ordinal) ?? "Tổng", N(f.Count("4.65", Quarter, u).Value),
                 N(f.Count("4.23", Now, u).Value), "", Rate(f.Rate("CS-05", Now, at: u)), Rate(f.Rate("CS-06", Now, at: u))];
-        d.Grid("Điều trị ARV theo cơ sở", (quarterly ? Tt + " Bảng 4." : Need(NeedQuarterly + ", Bảng 4")) + (sites.Count == 0 ? " " + Need("tệp TT05 liệt kê cơ sở để có số từng cơ sở") : ""), [28, 13, 12, 16, 16, 15],
+        d.Grid("Điều trị ARV theo cơ sở", (quarterly ? Tt + " Bảng 4." : Need(NeedQuarterly + ", Bảng 4")) + (sites.Count == 0 ? " " + Need("tệp TT05 liệt kê cơ sở để có số từng cơ sở") : "")
+            + (Late(onArv) ? $" Cột Đang ARV để trống vì thiếu số {Label(Now.End)}." : ""), [28, 13, 12, 16, 16, 15],
             ["Cơ sở", "Đang ARV", "Mới ARV", "Tỷ lệ điều trị trong ngày", "Bỏ trị / tử vong", "TLVR < 1.000"],
             [.. sites.Select(u => Facility(u)).Where(row => row.Skip(1).Any(v => v.Length > 0)), Facility(null)]);
         // Dòng "Tổng" lấy từ dòng tỉnh, không cộng lại các cơ sở.
@@ -240,19 +247,23 @@ public sealed partial class ProvinceReport
         d.H("6. Điều trị PrEP");
         var groups = Enumerable.Range(10, 5).Select(c => M($"8.{c}", Now)).ToArray();
         if (!d.Chart("Khách hàng dùng PrEP ít nhất một lần theo nhóm", $"{Tt} Bảng 8.{(Tt.Contains("Thiếu", StringComparison.Ordinal) ? "" : Lack(groups))}", "pie", ["NCMT", "MSM", "PNBD", "TG", "Khác"], [S("Khách hàng", groups.Select(r => r.Value))], cm: 7.4))
-            d.Note(Need(NeedQuarterly + ", Bảng 8"));
+            d.Note(Late(groups) ? Without("khách hàng dùng PrEP theo nhóm", Now.End) : Need(NeedQuarterly + ", Bảng 8"));
         Plot("Khách hàng đang sử dụng PrEP cuối quý", "line", f.Last(6), "Bảng 8", [("Khách hàng", t => M("8.15", t))]);
-        var (current, before) = (M("8.15", Quarter).Value, M("8.15", f.Last(2)[0]).Value);
-        Say($"Cuối {Label(Quarter)} có {N(current)} người đang sử dụng PrEP, so với {N(before)} người cuối quý trước.", current, before);
+        var (current, before) = (M("8.15", Quarter), M("8.15", f.Last(2)[0]));
+        Say("đang sử dụng PrEP", $"Cuối {Label(Quarter)} có {N(current.Value)} người đang sử dụng PrEP, so với {N(before.Value)} người cuối quý trước.", Late(current), current, before);
         d.H($"Kết quả điều trị PrEP tại {Place} " + Province);
         var targets = Years.Select(t => f.Target(t.Year, Tt05Goals.Prep)).ToArray();
         if (targets.All(t => t is null)) d.Note(Need("chỉ tiêu năm để so với kết quả PrEP"));
-        else d.Chart("Chỉ tiêu năm và số dùng PrEP ít nhất một lần", $"{(quarterly ? "Nguồn TT05, Bảng 8." : Need(NeedQuarterly + ", Bảng 8"))} Chỉ tiêu năm do đơn vị nhập.", "column", [.. Years.Select(Label)],
-            [S("Chỉ tiêu năm", targets), S("Kết quả", Years.Select(t => M("8.9", t).Value))]);
+        else
+        {
+            d.Chart("Chỉ tiêu năm và số dùng PrEP ít nhất một lần", $"{(quarterly ? "Nguồn TT05, Bảng 8." : Need(NeedQuarterly + ", Bảng 8"))} Chỉ tiêu năm do đơn vị nhập.", "column", [.. Years.Select(Label)],
+                [S("Chỉ tiêu năm", targets), S("Kết quả", Years.Select(t => M("8.9", t).Value))]);
+            if (Late(M("8.9", Now))) d.Note(Without("dùng PrEP ít nhất một lần", Now.End));
+        }
         Plot("Sử dụng PrEP theo kỳ báo cáo", "column", Years, "Bảng 8", [("Ít nhất một lần", t => M("8.9", t)), ("Đang dùng", t => M("8.15", t)), ("Mới", t => M("8.3", t))]);
         var (ever, fresh) = (M("8.9", Now), M("8.3", Now));
-        Say(ProvinceWord.PartOf(fresh.Value, ever.Value,
+        Say("dùng PrEP ít nhất một lần", ProvinceWord.PartOf(fresh.Value, ever.Value,
             $"Trong {When(ever, fresh)}, {N(ever.Value)} người dùng PrEP ít nhất một lần, trong đó {N(fresh.Value)} người bắt đầu dùng.",
-            $"Trong {When(ever, fresh)}, có {N(ever.Value)} người dùng PrEP ít nhất một lần và {N(fresh.Value)} người bắt đầu dùng."), ever.Value, fresh.Value);
+            $"Trong {When(ever, fresh)}, có {N(ever.Value)} người dùng PrEP ít nhất một lần và {N(fresh.Value)} người bắt đầu dùng."), ever, fresh);
     }
 }

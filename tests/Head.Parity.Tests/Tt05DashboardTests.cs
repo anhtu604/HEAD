@@ -164,7 +164,9 @@ public sealed class Tt05DashboardTests(ITestOutputHelper output)
         Assert.Contains(part.Warnings, w => w.Title == "Kỳ này không có Bảng 3, Bảng 4, Bảng 5, Bảng 6, Bảng 7, Bảng 8");
         Assert.NotNull(part.Cards.Single(c => c.Id == "2.171").Figure.Value);
         Assert.Null(part.Cards.Single(c => c.Id == "4.65").Figure.Value);
-        Assert.Contains("chưa có số", part.Topics.Single(t => t.Id == "mmt").Comment, StringComparison.Ordinal);
+        Assert.Equal("Chưa có số bệnh nhân đang điều trị Methadone, người điều trị trên 12 tháng, người bỏ điều trị.", part.Topics.Single(t => t.Id == "mmt").Comment);
+        // Không còn kiểu "có chưa có số", ở mọi chủ đề.
+        Assert.All(part.Topics.Concat(view.Topics), t => Assert.DoesNotMatch(@"(có|,|;|với) chưa có số|\s[,.;]|  ", t.Comment));
         Assert.DoesNotContain(part.Topics.Single(t => t.Id == "mmt").Charts.SelectMany(c => c.Lines).SelectMany(l => l.Points), p => p.Value == 0);
     }
 

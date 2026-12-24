@@ -107,3 +107,19 @@ TT05 không điền được: dân số, số người nhiễm ước tính (95 
 - Chưa mở tám tệp Word và hai tệp Excel bằng Microsoft Office. Đã mở cả tám tệp Word bằng LibreOffice và kiểm tra cấu trúc bằng Open XML SDK. Việc thử tay ghi ở [mục 4a](../KE_HOACH.md#4a-trước-phát-hành).
 - Chưa chạy bản cài trên Windows. Ảnh chụp bằng trình duyệt Chromium nối với phần C#.
 - Chưa có bản Viện và TW (G16).
+
+## Thiếu quý cuối của kỳ (QĐ-T85)
+
+Báo cáo 9 tháng, tỉnh chưa nạp Quý III. Trước đây Word lấy số Quý II cho các số cộng dồn. Nay để trống và ghi "vì thiếu số Q3/2026".
+
+| Chỗ trong Word tỉnh | Trước | Nay |
+|---|---|---|
+| Số người nhận dịch vụ giảm hại: bảng, biểu đồ, câu nhận xét | Số Quý II | Ba cột bơm kim tiêm, bao cao su, chất bôi trơn để trống |
+| Khách hàng dùng PrEP theo nhóm (biểu đồ tròn) | Số Quý II | Không vẽ, có một câu ghi lý do |
+| Chỉ tiêu và số dùng PrEP; sử dụng PrEP theo kỳ (biểu đồ, câu nhận xét) | Số Quý II | Để trống điểm 9 tháng, có câu ghi lý do |
+| Kết quả điều trị ARV: cột "Đang điều trị" | Số Quý II | Để trống, có câu ghi lý do |
+| 11 chỉ tiêu, dòng 5 (PrEP) | Số Quý II kèm dấu (*) | Để trống |
+| 11 chỉ tiêu, dòng 1, 2, 3, 4, 8 | Đã để trống, không nói lý do | Để trống, có câu ghi lý do |
+| Methadone, xét nghiệm trong quý, đang điều trị ARV, đang dùng PrEP | Đã để trống, không nói lý do | Có câu ghi lý do |
+
+Số cộng theo từng quý (xét nghiệm, mới điều trị, PrEP mới, tải lượng) không đổi: vẫn cộng các quý đã có, kèm dấu (*). Đủ quý, hoặc chỉ thiếu quý giữa, thì tệp Word giống từng byte với bản trước.

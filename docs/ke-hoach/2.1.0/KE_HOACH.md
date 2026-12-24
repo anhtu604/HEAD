@@ -90,6 +90,8 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T80 | Viện và Trung ương nạp số người nhiễm ước tính bằng một tệp Excel, mỗi tỉnh một dòng, vẫn sửa tay được | Chủ dự án, 24/12/2026 |
 | QĐ-T81 | Chỉ 6 ngưỡng của QĐ-T55 được chỉnh: B4-08, B4-09, B3-06, B2-08, B8-04, K-01 | Chủ dự án, 24/12/2026 |
 | QĐ-T82 | Word và Excel ghi "đã chỉnh, khác mặc định" cạnh ngưỡng đã sửa | Chủ dự án, 24/12/2026 |
+| QĐ-T84 | Mở rộng QĐ-T76 cho cả bốn tuyến: ô Tổng của Bảng 1 trống mà cả sáu nhóm ghi 0 thì đọc là 0, ở dòng tỉnh và dòng cơ sở, khi hiển thị, khi cộng và khi đếm số đơn vị có số. Trường hợp khác vẫn là chưa có số, không tự cộng. Bộ kiểm tra và Excel góp ý dùng ô gốc | Điều phối, 24/12/2026 |
+| QĐ-T85 | Word tuyến Tỉnh thiếu quý cuối của kỳ: số cộng dồn (Bảng 1, 8.9 đến 8.14) và số cuối kỳ (3.3, 4.65, 8.15 đến 8.20) để trống và ghi rõ thiếu quý nào, không lấy số quý trước. Số cộng theo từng quý vẫn cộng các quý đã có, kèm dấu (*) | Điều phối, 24/12/2026 |
 
 Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
 

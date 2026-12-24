@@ -184,6 +184,19 @@ public sealed class RegionWordTests
             Assert.Equal(want.GetProperty("issues").EnumerateObject().Select(p => (p.Name, p.Value[0].GetInt32(), p.Value[1].GetInt32())), figures.Issues.Select(i => (i.Province, i.Fix, i.Review)));
     }
 
+    /// <summary>So cùng kỳ chỉ tính tỉnh đủ số ở cả hai kỳ: tỉnh thiếu một quý năm trước bị loại dù kỳ trước vẫn có số cộng dở.</summary>
+    [Fact]
+    public void LastYearComparisonLeavesOutProvincesMissingAQuarterThen()
+    {
+        var (full, gap) = (new Tt05RegionFigures(Input("vienDu")), new Tt05RegionFigures(Input("thieuCungKy")));
+        foreach (var m in new[] { Tt05RegionMetric.Tests, Tt05RegionMetric.ArvStart }) Assert.True(gap.Total(m).Full == gap.Names.Count);
+        // Lượt xét nghiệm loại Lào Cai và Sơn La, mới điều trị ARV chỉ loại Lào Cai; số cuối kỳ không cần quý II.
+        Assert.Equal((full.Names.Count - 2, full.Names.Count - 1, full.Names.Count),
+            (gap.Change(Tt05RegionMetric.Tests).Provinces, gap.Change(Tt05RegionMetric.ArvStart).Provinces, gap.Change(Tt05RegionMetric.Arv).Provinces));
+        Assert.Equal(full.Change(Tt05RegionMetric.Tests).Now - full.At("Lào Cai", Tt05RegionMetric.Tests).Num - full.At("Sơn La", Tt05RegionMetric.Tests).Num, gap.Change(Tt05RegionMetric.Tests).Now);
+        Assert.Equal(full.Change(Tt05RegionMetric.ArvStart).Now - full.At("Lào Cai", Tt05RegionMetric.ArvStart).Num, gap.Change(Tt05RegionMetric.ArvStart).Now);
+    }
+
     // Số của một tỉnh ở báo cáo Trung ương phải bằng số in trong Word của chính tỉnh đó, cùng kỳ và cùng ngày chốt.
     [Fact]
     public void EachProvinceMatchesItsOwnWordReport()
@@ -202,14 +215,11 @@ public sealed class RegionWordTests
             using var stream = zip.GetEntry("word/document.xml")!.Open();
             var tables = XDocument.Load(stream).Descendants(W + "tbl").Select(t => t.Elements(W + "tr").Select(r => r.Elements(W + "tc").Select(c => c.Value).ToArray()).ToArray()).ToArray();
             string Goal(string name) => tables.SelectMany(t => t).First(r => r.Length == 5 && r[1] == name)[3];
-            var late = f.At(p.Name, Tt05RegionMetric.Arv).Has;
             Assert.Equal(N(Tt05RegionMetric.NewCases), Goal("Phát hiện mới HIV"));
             Assert.Equal(N(Tt05RegionMetric.Tests), Goal("Lượt xét nghiệm HIV"));
             Assert.Equal(N(Tt05RegionMetric.Methadone), Goal("Đang điều trị Methadone"));
             Assert.Equal(N(Tt05RegionMetric.Arv), Goal("Đang điều trị ARV"));
-            // Thiếu quý cuối: Word tỉnh ghi số PrEP của quý trước kèm quý thiếu, báo cáo Viện và Trung ương để trống như mockup.
-            if (late) Assert.Equal(N(Tt05RegionMetric.PrepEver), Goal("Dùng PrEP ít nhất một lần"));
-            else Assert.Equal("", N(Tt05RegionMetric.PrepEver));
+            Assert.Equal(N(Tt05RegionMetric.PrepEver), Goal("Dùng PrEP ít nhất một lần"));
             var three = tables.SelectMany(t => t).Single(r => r[0] == "Kết quả" && r.Length == 4);
             Assert.Equal(new[] { Tt05RegionMetric.Known, Tt05RegionMetric.OnArv, Tt05RegionMetric.LowViral }.Select(m => ProvinceWord.Percent(f.At(p.Name, m).Num, f.At(p.Name, m).Den)), three.Skip(1).Select(v => v.TrimEnd('*', '†')));
 

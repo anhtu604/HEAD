@@ -215,6 +215,14 @@ function report(want) {
   else absent.push("cần chỉ tiêu năm để so với kết quả PrEP");
   chart("Sử dụng PrEP theo kỳ báo cáo", names, ["Ít nhất một lần", YEARS.map((y) => last(8, 9, y))], ["Đang dùng", YEARS.map((y) => last(8, 15, y))], ["Mới", YEARS.map((y) => sum(8, 3, y))]);
 
+  // Thiếu quý cuối kỳ: số cộng dồn và số cuối kỳ để trống, nói rõ vì sao và không nhắc lại số quý trước. Thiếu quý giữa thì không ghi câu này.
+  if (src.drop === `${Y}|3`) {
+    texts.push("Chưa có số nhận bơm kim tiêm, bao cao su vì thiếu số Q3/2026.", "Chưa có số điều trị Methadone vì thiếu số Q3/2026.", "Chưa có số đang điều trị ARV vì thiếu số Q3/2026.",
+      "Chưa có số khách hàng dùng PrEP theo nhóm vì thiếu số Q3/2026.", "Chưa có số đang sử dụng PrEP vì thiếu số Q3/2026.", "Chưa có số dùng PrEP ít nhất một lần vì thiếu số Q3/2026.",
+      "ba cột bơm kim tiêm, bao cao su, chất bôi trơn để trống vì thiếu số Q3/2026.", "Dòng 1, 2, 3, 4, 5, 8 để trống vì thiếu số Q3/2026.");
+    absent.push(`!${N(cells[`${KEY}|8|${Y}|2`][9])} người dùng PrEP`, `!${N(cells[`${KEY}|1|${Y}|2`][3])} người sử dụng ma túy`);
+  } else absent.push("!vì thiếu số Q3/2026");
+
   // Mạng lưới, 11 chỉ tiêu
   tables["Cơ sở cung cấp dịch vụ phòng, chống HIV/AIDS"] = [...areas.map((a) => [a, "", "", "", "", ""]), ["Tổng cộng", ...[3, 6, 4, 5, 7].map((c) => N(year(4, c)))]];
   const goals = [["NCMT nhận bơm kim tiêm", last(1, 3, Y)], ["PNBD nhận bao cao su", last(1, 7, Y)], ["MSM nhận bao cao su", last(1, 10, Y)], ["Đang điều trị Methadone", last(3, 3, Y)],
@@ -260,7 +268,7 @@ const ALL = { hiv: true, tt05: true, annual: true, targets: true, estimates: tru
 const NONE = { hiv: false, tt05: false, annual: false, targets: false, estimates: false };
 const cases = Object.fromEntries(Object.entries({
   full: ALL, tt05: { ...NONE, tt05: true }, hiv: { ...NONE, hiv: true }, noAnnual: { ...ALL, annual: false }, noTargets: { ...ALL, targets: false },
-  noEstimates: { ...ALL, estimates: false }, gap: { ...ALL, drop: "2026|2" }, unmerged: { ...ALL, merged: false },
+  noEstimates: { ...ALL, estimates: false }, gap: { ...ALL, drop: "2026|2" }, lastGap: { ...ALL, drop: "2026|3" }, unmerged: { ...ALL, merged: false },
 }).map(([id, sources]) => [id, report(sources)]));
 assert.ok(cases.full.tables["Lượt xét nghiệm và kết quả dương tính theo nhóm, Q4/2025 đến Q3/2026"].length === 13);
 fs.writeFileSync(path.join(DIR, "word.json"), JSON.stringify({ inputs, cases, rounding, changes }));
