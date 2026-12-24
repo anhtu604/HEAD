@@ -240,6 +240,16 @@ public sealed class Tt05CommuneBridgeTests : IDisposable
     }
 
     [Fact]
+    public void AQuarterWithOnlyBlankTablesIsNotExported()
+    {
+        Import("append", "xa/xa-quy-trong.xlsx");
+        ExportFile Export(string period) => tt05.BeginExportScoped("tt05.exportCommune", new JsonObject { ["period"] = period }, work.CurrentTier()).Build();
+        var refused = Assert.Throws<BridgeException>(() => Export("Quý 3 - Năm 2026"));
+        Assert.Equal(("data.missing", "Tệp để trống mọi bảng của Quý 3/2026, chưa có gì để báo cáo."), (refused.Code, refused.Message));
+        Assert.Equal("Xa_Gia_Dinh_quy_2_2026.docx", Export("Quý 2 - Năm 2026").FileName);
+    }
+
+    [Fact]
     public void BothKindsOfFileCountOnceAndDifferentNumbersAreAsked()
     {
         Import("append", "xa/xa-1.xlsx", "xa/xa-2.xlsx");

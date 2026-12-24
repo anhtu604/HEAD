@@ -193,17 +193,33 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
         /// <summary>Số viết trong câu nhận xét; thiếu thì "chưa có số".</summary>
         private string Say(string id, string unit = "") => Of(id) is { Value: not null } r ? Tt05Text.Of(r, Tt05Metric.Get(id).Unit) + (unit.Length > 0 ? " " + unit : "") : "chưa có số";
 
+        /// <param name="Lead">Lời dẫn khi số đúng kỳ đang chọn.</param>
+        /// <param name="At">Lời dẫn khi số thuộc kỳ khác, theo tên kỳ của số.</param>
+        private sealed record Part(string Lead, Func<string, string> At, params (string Id, string What, string? Rate)[] Items);
+
+        private static Part Ends(string lead, params (string Id, string What, string? Rate)[] items) => new(lead, at => $"Cuối {at} có", items);
+        private static Part Sums(string lead, params (string Id, string What, string? Rate)[] items) => new(lead, at => $"{at} có", items);
+
         /// <summary>
-        /// Câu nhận xét. Đủ số thì dùng <paramref name="full"/>; thiếu thì chỉ nêu các số đã có, rồi nói chưa có số nào.
+        /// Kỳ thật sự của số (QĐ-T18): số cuối quý và số cộng dồn từ đầu năm thuộc quý mới nhất có số; số cộng từng quý gồm các quý đã cộng.
+        /// Đúng kỳ đang chọn thì null.
         /// </summary>
-        private string Remark(string full, params (string Lead, (string Id, string What, string? Rate)[] Items)[] parts)
+        private string? Else(string id) => Of(id) is not { Value: not null, Complete: false } r ? null
+            : Tt05Metric.Get(id).AtEnd ? Tt05Text.Period(r.Quarters[^1]) : r.PeriodLabel;
+
+        /// <summary>
+        /// Câu nhận xét. Mọi số đủ và đúng kỳ đang chọn thì dùng <paramref name="full"/>. Không thì mỗi kỳ một câu, chỉ nêu số đã có, rồi nói chưa
+        /// có số nào.
+        /// </summary>
+        private string Remark(string full, params Part[] parts)
         {
-            bool Has(string id) => Of(id).Value is not null;
-            var lacking = parts.SelectMany(p => p.Items).Where(i => !Has(i.Id)).Select(i => i.What).ToList();
-            if (lacking.Count == 0) return full;
-            var said = parts.Select(p => (p.Lead, Items: p.Items.Where(i => Has(i.Id)).Select(i => Say(i.Id, i.Id == "CS-06" ? "" : i.What) + (i.Rate is null ? "" : Rate(i.Rate))).ToList()))
-                .Where(p => p.Items.Count > 0).Select(p => $"{p.Lead} {string.Join(", ", p.Items)}.");
-            return string.Join(" ", said.Append($"Chưa có số {string.Join(", ", lacking)}."));
+            var items = parts.SelectMany(p => p.Items.Select(i => (Part: p, i.Id, i.What, i.Rate))).ToList();
+            var lacking = items.Where(i => Of(i.Id).Value is null).Select(i => i.What).ToList();
+            if (lacking.Count == 0 && items.All(i => Else(i.Id) is null)) return full;
+            var said = items.Where(i => Of(i.Id).Value is not null)
+                .GroupBy(i => Else(i.Id) is { } at ? i.Part.At(at) : i.Part.Lead)
+                .Select(g => $"{g.Key} {string.Join(", ", g.Select(i => Say(i.Id, i.Id == "CS-06" ? "" : i.What) + (i.Rate is null ? "" : Rate(i.Rate, i.Id))))}.");
+            return string.Join(" ", lacking.Count == 0 ? said : said.Append($"Chưa có số {string.Join(", ", lacking)}."));
         }
 
         public Tt05View Build()
@@ -389,7 +405,7 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
 
             return new("harm", "Giảm hại", charts, tables, notices,
                 Remark($"Đến hết {Tt05Text.Period(span.End)}, có {Say("1.21", "người nhận bơm kim tiêm")}, {Say("1.22", "người nhận bao cao su")}, {Say("1.23", "người nhận chất bôi trơn")}.",
-                    ($"Đến hết {Tt05Text.Period(span.End)}, có", [("1.21", "người nhận bơm kim tiêm", null), ("1.22", "người nhận bao cao su", null), ("1.23", "người nhận chất bôi trơn", null)])));
+                    new Part($"Đến hết {Tt05Text.Period(span.End)}, có", at => $"Đến hết {at}, có", ("1.21", "người nhận bơm kim tiêm", null), ("1.22", "người nhận bao cao su", null), ("1.23", "người nhận chất bôi trơn", null))));
         }
 
         private Tt05Topic Test()
@@ -402,12 +418,12 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
                 ],
                 [
                     Quarters("test.table", "2.171", "2.174"),
-                    new("test.groups", "Theo nhóm đối tượng, " + When, ["Nhóm", "Lượt xét nghiệm", "Lượt dương tính"],
+                    new("test.groups", "Theo nhóm đối tượng, " + (Else("2.171") ?? When), ["Nhóm", "Lượt xét nghiệm", "Lượt dương tính"],
                         groups.Select(g => Group(g.Label, [g.Den[0], g.Num[0]], total: g.Id == "all", sub: g.Id.StartsWith("PNMT_", StringComparison.Ordinal))).ToList(),
                         "Đếm theo lượt. Một người có thể xét nghiệm nhiều lần nên không tính tỷ lệ theo người."),
                 ],
                 [], Remark($"{When} có {Say("2.171", "lượt xét nghiệm HIV")}, {Say("2.174", "lượt dương tính")}.",
-                    ($"{When} có", [("2.171", "lượt xét nghiệm HIV", null), ("2.174", "lượt dương tính", null)])));
+                    Sums($"{When} có", ("2.171", "lượt xét nghiệm HIV", null), ("2.174", "lượt dương tính", null))));
         }
 
         private Tt05Topic Methadone() => new("mmt", "Methadone",
@@ -417,10 +433,12 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
             ],
             [Quarters("mmt.table", "3.3", "3.9", "CS-11a", "3.12", "CS-11b", "3.24", "CS-11c")], [],
             Remark($"Cuối {Tt05Text.Period(span.End)} có {Say("3.3", "bệnh nhân đang điều trị Methadone")}; {Say("3.9", "người điều trị trên 12 tháng")}{Rate("CS-11a")}. Trong kỳ có {Say("3.24", "người bỏ điều trị")}.",
-                ($"Cuối {Tt05Text.Period(span.End)} có", [("3.3", "bệnh nhân đang điều trị Methadone", null), ("3.9", "người điều trị trên 12 tháng", "CS-11a")]),
-                ("Trong kỳ có", [("3.24", "người bỏ điều trị", null)])));
+                Ends($"Cuối {Tt05Text.Period(span.End)} có", ("3.3", "bệnh nhân đang điều trị Methadone", null), ("3.9", "người điều trị trên 12 tháng", "CS-11a")),
+                Sums("Trong kỳ có", ("3.24", "người bỏ điều trị", null))));
 
-        private string Rate(string id) => Of(id) is { Value: not null } r ? $" ({Tt05Text.Of(r, Tt05Metric.Get(id).Unit)})" : "";
+        /// <summary>Tỷ lệ trong ngoặc sau một số. Hai số khác kỳ thì ghi thêm kỳ của tỷ lệ.</summary>
+        private string Rate(string id, string? beside = null) => Of(id) is not { Value: not null } r ? ""
+            : $" ({Tt05Text.Of(r, Tt05Metric.Get(id).Unit)}{(beside is null || r.Quarters.SequenceEqual(Of(beside).Quarters) ? "" : ", " + r.PeriodLabel)})";
 
         private Tt05Line Sides(string id, bool den, string label, string color) => new(label, color, quarters.Select(q => Figure(id, q)).Select(f => new Tt05Figures
         {
@@ -435,9 +453,9 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
             ],
             [Quarters("arv.table", "4.65", "4.23", "4.51", "4.30", "QD-T43", "4.58", "CS-06", "CS-07", "CS-12b") with { Note = "95 thứ hai: " + Tt05Metric.Get("CS-12b").Explanation.Note }], [],
             Remark($"Cuối {Tt05Text.Period(span.End)} có {Say("4.65", "người đang điều trị ARV")}; trong kỳ có {Say("4.23", "người mới điều trị")}, {Say("4.51", "người bỏ trị")}, {Say("4.58", "người tử vong")}. Tỷ lệ ức chế vi rút: {Say("CS-06")}.",
-                ($"Cuối {Tt05Text.Period(span.End)} có", [("4.65", "người đang điều trị ARV", null)]),
-                ("Trong kỳ có", [("4.23", "người mới điều trị", null), ("4.51", "người bỏ trị", null), ("4.58", "người tử vong", null)]),
-                ("Tỷ lệ ức chế vi rút:", [("CS-06", "người có kết quả tải lượng", null)])));
+                Ends($"Cuối {Tt05Text.Period(span.End)} có", ("4.65", "người đang điều trị ARV", null)),
+                Sums("Trong kỳ có", ("4.23", "người mới điều trị", null), ("4.51", "người bỏ trị", null), ("4.58", "người tử vong", null)),
+                new Part("Tỷ lệ ức chế vi rút:", at => $"Tỷ lệ ức chế vi rút của {at}:", ("CS-06", "người có kết quả tải lượng", null))));
 
         private Tt05Topic Tuberculosis() => new("tb", "Lao/HIV",
             [
@@ -446,7 +464,7 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
             ],
             [Quarters("tb.table", "4.23", "5.9", "CS-08", "QD-T57")], [],
             Of("CS-08") is { Value: not null } r
-                ? $"{When} có {Tt05Text.Number(r.Num!.Value)} người được điều trị lao tiềm ẩn trên {Tt05Text.Number(r.Den!.Value)} người mới điều trị ARV{Rate("CS-08")}. Mục tiêu là 90%."
+                ? $"{Else("CS-08") ?? When} có {Tt05Text.Number(r.Num!.Value)} người được điều trị lao tiềm ẩn trên {Tt05Text.Number(r.Den!.Value)} người mới điều trị ARV{Rate("CS-08")}. Mục tiêu là 90%."
                 : $"{When} chưa có số điều trị lao tiềm ẩn.");
 
         private Tt05Topic MotherChild() => new("mtct", "Mẹ con",
@@ -457,7 +475,7 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
             ],
             [Quarters("mtct.table", "6.4", "6.5", "6.6", "6.7", "6.8", "CS-09a", "7.3", "7.5", "CS-09b")], [],
             Remark($"{When} có {Say("6.7", "trẻ đẻ sống từ mẹ nhiễm HIV")}, {Say("6.8", "trẻ được dự phòng ARV")}; {Say("7.3", "trẻ được làm PCR lần 1")}, {Say("7.5", "trẻ dương tính")}.",
-                ($"{When} có", [("6.7", "trẻ đẻ sống từ mẹ nhiễm HIV", null), ("6.8", "trẻ được dự phòng ARV", null), ("7.3", "trẻ được làm PCR lần 1", null), ("7.5", "trẻ dương tính", null)])));
+                Sums($"{When} có", ("6.7", "trẻ đẻ sống từ mẹ nhiễm HIV", null), ("6.8", "trẻ được dự phòng ARV", null), ("7.3", "trẻ được làm PCR lần 1", null), ("7.5", "trẻ dương tính", null))));
 
         private Tt05Topic Prep()
         {
@@ -475,13 +493,14 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
                     Columns("prep.clients", "Khách hàng PrEP theo quý", "Số khách hàng", [Line("8.9", "c", "Ít nhất 1 lần"), Line("8.15", "a", "Đang dùng"), Line("8.3", "d", "Mới")], metrics: ["8.9", "8.15", "8.3"]),
                 ],
                 [
-                    new("prep.groups", "Theo nhóm đối tượng, " + When, ["Nhóm", "Ít nhất 1 lần", "Đang dùng cuối kỳ", "Tỷ lệ còn đang dùng"],
+                    new("prep.groups", "Theo nhóm đối tượng, " + (Else("8.9") is { } at ? "đến hết " + at : When), ["Nhóm", "Ít nhất 1 lần", "Đang dùng cuối kỳ", "Tỷ lệ còn đang dùng"],
                         [.. groups.Where(v => v.Id != "all").Select(Row), Row(groups.First(v => v.Id == "all"))]),
                     Quarters("prep.table", "8.9", "8.15", "CS-10", "8.3"),
                 ],
                 [], Remark($"{When} có {Say("8.9", "khách hàng dùng PrEP ít nhất 1 lần")}, {Say("8.3", "khách hàng mới")}. Cuối {Tt05Text.Period(span.End)} có {Say("8.15", "người đang dùng")}{Rate("CS-10")}.",
-                    ($"{When} có", [("8.9", "khách hàng dùng PrEP ít nhất 1 lần", null), ("8.3", "khách hàng mới", null)]),
-                    ($"Cuối {Tt05Text.Period(span.End)} có", [("8.15", "người đang dùng", "CS-10")])));
+                    // Số khách hàng dùng PrEP ít nhất 1 lần là số cộng dồn từ đầu năm.
+                    new Part($"Từ đầu năm đến hết {Tt05Text.Period(span.End)} có", at => $"Từ đầu năm đến hết {at} có", ("8.9", "khách hàng dùng PrEP ít nhất 1 lần", null)),
+                    Sums($"{When} có", ("8.3", "khách hàng mới", null)), Ends($"Cuối {Tt05Text.Period(span.End)} có", ("8.15", "người đang dùng", "CS-10"))));
         }
 
         private Tt05Topic Media() => new("media", "Truyền thông",
@@ -491,6 +510,6 @@ public sealed class Tt05Dashboard(Tt05Analytics analytics, Tt05Flags? flags = nu
             ],
             [Quarters("media.table", "9.3", "9.4", "CS-13") with { Note = string.Join(". ", new[] { "Đếm theo lượt, một người có thể được truyền thông nhiều lần" }.Concat(Of("CS-13").Notes.Where(n => n.StartsWith("Dân số", StringComparison.Ordinal)))) + "." }], [],
             Remark($"{When} có {Say("9.3", "lượt truyền thông")} với {Say("9.4", "lượt người tham dự")}.",
-                ($"{When} có", [("9.3", "lượt truyền thông", null), ("9.4", "lượt người tham dự", null)])));
+                Sums($"{When} có", ("9.3", "lượt truyền thông", null), ("9.4", "lượt người tham dự", null))));
     }
 }

@@ -149,7 +149,7 @@ public sealed class RegionReport
 
     public byte[] Render(double createdUtcMs)
     {
-        d.Header("BỘ Y TẾ", h.Unit, h.Number, h.Place, input.Cut.Year, $"Công tác phòng, chống HIV/AIDS {h.Area} · {Period}");
+        d.Header(["BỘ Y TẾ"], h.Unit, h.Number, h.Place, $"Công tác phòng, chống HIV/AIDS {h.Area} · {Period}");
         if (h.Banner is { } banner) d.Note(banner);
         Summary();
         Targets();

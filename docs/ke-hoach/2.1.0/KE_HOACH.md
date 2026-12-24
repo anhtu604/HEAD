@@ -92,8 +92,8 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T82 | Word và Excel ghi "đã chỉnh, khác mặc định" cạnh ngưỡng đã sửa | Chủ dự án, 24/12/2026 |
 | QĐ-T83 | Cài đặt ngưỡng chỉ cho sửa phần trăm. Số tối thiểu giữ cố định 20, riêng K-01 giữ 30, và màn hình ghi "Đơn vị ít hơn không được cảnh báo, cần tự xem" | Chủ dự án, 24/12/2026 |
 | QĐ-T84 | Mở rộng QĐ-T76 cho cả bốn tuyến: ô Tổng của Bảng 1 trống mà cả sáu nhóm ghi 0 thì đọc là 0, ở dòng tỉnh và dòng cơ sở, khi hiển thị, khi cộng và khi đếm số đơn vị có số. Trường hợp khác vẫn là chưa có số, không tự cộng. Bộ kiểm tra và Excel góp ý dùng ô gốc | Điều phối, 24/12/2026 |
-| QĐ-T85 | Word tuyến Tỉnh thiếu quý cuối của kỳ: số cộng dồn (Bảng 1, 8.9 đến 8.14) và số cuối kỳ (3.3, 4.65, 8.15 đến 8.20) để trống và ghi rõ thiếu quý nào, không lấy số quý trước. Số cộng theo từng quý vẫn cộng các quý đã có, kèm dấu (*) | Điều phối, 24/12/2026 |
-| QĐ-T86 | Word tuyến xã: một quý, 1 đến 2 trang. Chỉ ghi tổng số lượt dương tính, không tách theo nhóm, giới hay đơn vị | Điều phối, 24/12/2026 |
+| QĐ-T85 | Chỉ áp dụng cho Word tuyến Tỉnh, Viện, Trung ương. Thiếu quý cuối của kỳ: số cộng dồn (Bảng 1, 8.9 đến 8.14) và số cuối kỳ (3.3, 4.65, 8.15 đến 8.20) để trống và ghi rõ thiếu quý nào, không lấy số quý trước. Số cộng theo từng quý vẫn cộng các quý đã có, kèm dấu (*). Màn hình không để trống: giữ số của quý mới nhất theo QĐ-T18, câu nhận xét ghi đúng quý của số | Điều phối và chủ dự án, 24/12/2026 |
+| QĐ-T86 | Word tuyến xã: một quý, 1 đến 2 trang. Chỉ ghi tổng số lượt dương tính, không tách theo nhóm, giới hay đơn vị. Thể thức như báo cáo Nghị định 30 của xã: "TRẠM Y TẾ XÃ …", ký hiệu "/BC-TYT", người ký Trưởng trạm, ngày ký và nơi nhận để trống. Word Viện, Trung ương cũng để trống năm ký | Điều phối và chủ dự án, 24/12/2026 |
 
 Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
 

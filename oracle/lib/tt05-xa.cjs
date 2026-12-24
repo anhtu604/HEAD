@@ -14,6 +14,7 @@
 //                     bao cao su có một nhóm trống, chất bôi trơn sáu nhóm ghi 0. Quý 3: có nhóm khác 0 mà Tổng vẫn trống
 //   xa-khong-nam-truoc.xlsx chỉ có quý 1 và 2 của 2026
 //   tinh-thieu-7.xlsx tệp tỉnh thiếu Bảng 7, hai biểu cuối đánh số lùi như tệp xã
+//   xa-quy-trong.xlsx quý 3 có dòng xã và trạm nhưng để trống mọi bảng
 //   manifest.json     số đúng của dòng xã theo quý và biểu của mẫu, các phát hiện mong đợi (tính thẳng từ số đã sinh, không đọc tệp)
 
 const fs = require("node:fs");
@@ -132,6 +133,8 @@ function make({ seed, out, province, order, tools }) {
   states[3]["Bảng 1"] = states[2]["Bảng 1"].map((v, c) => (c === 21 ? v - 1 : v));
   save("xa-trang-thai.xlsx", order.map((q) => ({ label: label(q), rows: [{ name: COMMUNE, values: clone(states[q]) }, { name: STATION, values: clone(stationStates[q]) }] })), null);
   // Ô null được ghi thành chuỗi rỗng, đúng kiểu ô của HIV-INFO.
+  const nothing = (m) => Object.fromEntries(Object.entries(m).map(([s, v]) => [s, v.map(() => null)]));
+  save("xa-quy-trong.xlsx", order.map((q) => ({ label: label(q), rows: [[COMMUNE, commune], [STATION, units]].map(([name, m]) => ({ name, values: q === 3 ? nothing(m[q]) : clone(m[q]) })) })), null);
   const harm = (edit) => { const v = commune[1]["Bảng 1"].map((_, c) => (c < 3 || c > 20 ? null : 0)); edit?.(v); return v; };
   const blankTotal = clone(commune), blankUnit = clone(units);
   for (const m of [blankTotal, blankUnit]) {

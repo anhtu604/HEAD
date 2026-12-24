@@ -26,7 +26,8 @@ public sealed class CommuneReport(Tt05CommuneReport view, string? banner = null)
     public byte[] Render(double createdUtcMs)
     {
         if (view.Open) throw new InvalidOperationException("Chưa chọn tệp cho quý này.");
-        d.Header("ỦY BAN NHÂN DÂN " + view.Commune.ToUpper(Vi), ["TRẠM Y TẾ"], "Số:       /BC-TYT", "……", now.Year, $"Công tác phòng, chống HIV/AIDS {Place} · {view.Label}");
+        // Tên cơ quan như báo cáo Nghị định 30 của xã (Nd30Xa).
+        d.Header(["ỦY BAN NHÂN DÂN", view.Commune.ToUpper(Vi)], ["TRẠM Y TẾ", view.Commune.ToUpper(Vi)], "Số:       /BC-TYT", "……", $"Công tác phòng, chống HIV/AIDS {Place} · {view.Label}");
         if (banner is not null) d.Note(banner);
         Results();
         Harm();

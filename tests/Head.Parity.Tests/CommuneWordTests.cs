@@ -116,6 +116,44 @@ public sealed class CommuneWordTests
         Assert.Equal(0, gone.Charts);
     }
 
+    /// <summary>Thể thức như báo cáo Nghị định 30 của xã. Ngày ký để trống cả năm, vì báo cáo Quý 4 thường ký vào năm sau.</summary>
+    [Fact]
+    public void TheHeaderNamesTheStationAndLeavesTheSigningDateOpen()
+    {
+        var word = Word(Q2, Source("xa-2.xlsx"));
+        var head = word.Text.Split('\n').Select(t => t.Trim()).ToList();
+        Assert.Equal(["ỦY BAN NHÂN DÂN", "XÃ GIẢ ĐỊNH", "TRẠM Y TẾ", "XÃ GIẢ ĐỊNH"], head.Where(t => t is "ỦY BAN NHÂN DÂN" or "XÃ GIẢ ĐỊNH" or "TRẠM Y TẾ"));
+        Assert.Contains("Số:       /BC-TYT", head);
+        Assert.Contains("……, ngày     tháng     năm", head);
+        Assert.Contains("TRƯỞNG TRẠM", head);
+        Assert.Contains("- ………;", head);
+    }
+
+    [Fact]
+    public void WhatTheReportLeavesOutIsSaid()
+    {
+        var word = Word(Q2, Source("xa-2.xlsx"));
+        Assert.Contains("Báo cáo này chưa nêu số của ", word.Text, StringComparison.Ordinal);
+        Assert.Contains("Tệp có thêm một dòng cũng ghi Xã Giả Định và có số khác 0. Chưa rõ là số của nơi nào nên báo cáo không dùng dòng này.", word.Text, StringComparison.Ordinal);
+        // Tệp không có dòng thứ hai thì không có câu này.
+        Assert.DoesNotContain("Tệp có thêm một dòng", Word(Q2, Source("xa-1.xlsx")).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WhyNewPeopleCannotBeCountedIsSaid()
+    {
+        // Không có Bảng 1 của Quý 1: chỉ còn cột "từ đầu năm" và một câu nói lý do.
+        var source = Source("xa-1.xlsx");
+        var gone = source with { Workbook = source.Workbook with { Sheets = [.. source.Workbook.Sheets.Select(s => s.Name == "Bảng 1" ? s with { Blocks = [.. s.Blocks.Where(b => b.Period != Q1)] } : s)] } };
+        var word = Word(Q2, gone);
+        Assert.Contains("Người mới trong Quý 2: chưa tính được vì chưa có số Quý 1.", word.Text, StringComparison.Ordinal);
+        Assert.Equal(4, word.Row("Tổng").Length);
+        // Số cộng dồn giảm: ô người mới để trống, không ghi số âm, và nói lý do.
+        var less = Word(Q3, Source("xa-trang-thai.xlsx"));
+        Assert.Contains("Người mới trong Quý 3, ô trống: số cộng dồn thấp hơn quý trước, cần xem lại.", less.Text, StringComparison.Ordinal);
+        Assert.Equal("", less.Row("Tổng")[2]);
+    }
+
     [Fact]
     public void AQuarterWithoutAChosenFileIsRefused() =>
         Assert.Throws<InvalidOperationException>(() => new CommuneReport(Tt05CommuneView.Build([], new HashSet<Tt05Period> { Q1 }, Commune)).Render(0));

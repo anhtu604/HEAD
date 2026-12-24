@@ -110,6 +110,8 @@ TT05 không điền được: dân số, số người nhiễm ước tính (95 
 
 ## Thiếu quý cuối của kỳ (QĐ-T85)
 
+Mục này chỉ nói về Word. Màn hình giữ số của quý mới nhất theo QĐ-T18 và ghi rõ là số của quý nào.
+
 Báo cáo 9 tháng, tỉnh chưa nạp Quý III. Trước đây Word lấy số Quý II cho các số cộng dồn. Nay để trống và ghi "vì thiếu số Q3/2026".
 
 | Chỗ trong Word tỉnh | Trước | Nay |
