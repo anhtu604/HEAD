@@ -1,7 +1,7 @@
 import type { ImportOutcome } from "../../work/useWork";
 // G10a. Lưu tuyến trước khi nạp nguồn có giới hạn tuyến, để backend luôn kiểm tra quyền.
 import { SourceButton, SourceReport, useSourceReports } from "../../work/SourceButton";
-import { available, descriptions } from "../../work/sourceAccess";
+import { available, describe } from "../../work/sourceAccess";
 import { HelpEntry } from "../../help/HelpEntry";
 import { displayVersion, FULL_NAME } from "../../ui/brand";
 import { VietnamMap } from "../../ui/VietnamMap";
@@ -19,6 +19,7 @@ import {
   datasetLine,
   draftComplete,
   draftFrom,
+  forPlace,
   placeTitle,
   TIER_CARDS,
   type Catalog,
@@ -43,7 +44,7 @@ type Props = {
 
 const BARS = [8, 13, 18, 22];
 
-export function TierPicker({ bridge, status, host, tier, data, onDataChanged, onEnter, onCancel }: Props) {
+export function TierPicker({ bridge, status, host, tier, data: stored, onDataChanged, onEnter, onCancel }: Props) {
   const [draft, setDraft] = useState<Draft>(() => draftFrom(tier));
   const { report, reports, notices, setReports } = useSourceReports();
   useEffect(() => setReports([]), [draft.id, draft.provinceCode, draft.communeCode, draft.institute, setReports]);
@@ -115,6 +116,7 @@ export function TierPicker({ bridge, status, host, tier, data, onDataChanged, on
         ? [draft.provinceCode]
         : [];
   const blocker = !complete ? "Chọn đủ địa bàn để vào phân tích" : null;
+  const data = forPlace(stored, draft.id, draft);
   const have = available(data, draft.id);
 
   return (
@@ -237,7 +239,7 @@ export function TierPicker({ bridge, status, host, tier, data, onDataChanged, on
 
         <section className="flex max-w-[1000px] flex-col gap-3">
           <h2 className="text-title2 font-semibold">Bạn đang có dữ liệu nào?</h2>
-          <p className="text-footnote text-muted">Có thể nạp nhiều nguồn hoặc vào HEAD trước. Nạp {draft.id === "XA" ? "Sổ A6" : "Thông tư 05"} sẽ lưu tuyến đang chọn.</p>
+          <p className="text-footnote text-muted">Có thể nạp nhiều nguồn hoặc vào HEAD trước. Nạp {draft.id === "XA" ? "Sổ A6, Thông tư 05" : "Thông tư 05"} sẽ lưu tuyến đang chọn.</p>
           <div className="grid grid-cols-3 gap-3">
             <SourceReport value={report}>
             {sourcesFor(draft.id).filter(s => s.kind !== "tt05year").map(({ kind, name }) => {
@@ -245,7 +247,7 @@ export function TierPicker({ bridge, status, host, tier, data, onDataChanged, on
               const restricted = kind === "tt05" || kind === "a6";
               return <div key={kind} className="flex min-w-0 flex-col gap-2 rounded-[16px] border border-edge bg-surface p-4">
                 <h3 className="text-headline font-semibold text-brand">{kind === "a6" ? "Sổ A6" : name}</h3>
-                <p className="text-footnote text-muted">{descriptions[kind === "hivinfo" ? "epi" : kind]}</p>
+                <p className="text-footnote text-muted">{describe(kind === "hivinfo" ? "epi" : kind, draft.id)}</p>
                 {!!files.length && <div className="max-h-36 overflow-y-auto text-footnote">
                   {files.map(file => <div className="border-t border-divider py-1" key={file.id}>
                     <b className="break-all">{file.fileName}</b>

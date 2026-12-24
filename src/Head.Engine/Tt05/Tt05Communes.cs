@@ -107,6 +107,50 @@ public static class Tt05CommuneFiles
     private static Tt05Workbook Without(Tt05Workbook workbook, HashSet<Tt05Period> periods) => periods.Count == 0 ? workbook
         : workbook with { Sheets = [.. workbook.Sheets.Select(s => s with { Blocks = [.. s.Blocks.Where(b => b.Period is not { } p || !periods.Contains(p))] })] };
 
+    /// <summary>
+    /// Các chỗ khác số giữa các tệp của một quý, để người dùng chọn. Cột tổng đứng trước, cột tách nam nữ đứng sau.
+    /// </summary>
+    public static IReadOnlyList<Tt05CommuneDifference> Differences(IReadOnlyList<Tt05Source> sources, Tt05CommuneChoice choice)
+    {
+        var files = choice.Files.Select(id => new Tt05Index(sources.Single(s => s.Id == id))).ToList();
+        var all = new List<(bool Split, Tt05CommuneDifference Item)>();
+        foreach (var spec in Tt05Catalog.Default.Sheets)
+        {
+            var slices = files.Select(f => f.Get(spec.Name, choice.Period)).ToList();
+            foreach (var key in slices.OfType<Tt05Index.Slice>().SelectMany(s => s.Rows.Keys).Distinct())
+            {
+                var rows = slices.Select(s => s?.Rows.GetValueOrDefault(key)).ToList();
+                var have = rows.OfType<Tt05Row>().ToList();
+                // Một tệp có hai dòng cùng tên đơn vị thì không so từng cột được.
+                if (slices.Any(s => s is not null && s.Rows.TryGetValue(key, out var r) && r is null))
+                {
+                    if (slices.Count(s => s?.Rows.ContainsKey(key) == true) > 1)
+                        all.Add((false, new(Shown(spec.Name), key.Facility ?? "", "Có tệp ghi nhiều dòng cùng tên", [.. slices.Select(_ => "")])));
+                    continue;
+                }
+
+                if (have.Count < 2) continue;
+                foreach (var column in spec.Columns)
+                {
+                    string Value(Tt05Row? r) => r is null ? "Không có dòng" : r.Text(column.Col) ?? (r.Numbers[column.Col] is { } n
+                        ? n.ToString("#,0.####", new System.Globalization.CultureInfo("vi-VN")) : "Chưa có số");
+                    var values = rows.Select(Value).ToList();
+                    if (have.Select(Value).Distinct().Count() < 2) continue;
+                    var path = column.Path.Split(" > ");
+                    all.Add((path[^1] is "Nam" or "Nữ", new(Shown(spec.Name), key.Facility ?? "", string.Join(" · ", path
+                        .Where(p => p is not ("Tổng số" or "Số lượng" or "Số khách hàng" or "Số người được nhận dịch vụ") && !p.StartsWith("Người từ 15 tuổi", StringComparison.Ordinal))), values)));
+                }
+            }
+        }
+
+        string Shown(string sheet) => sources.Select(s => s.Workbook.Sheet(sheet)).FirstOrDefault(s => s?.Status == Tt05SheetStatus.Ok)?.Shown ?? sheet;
+        return [.. all.OrderBy(d => d.Split).Select(d => d.Item)];
+    }
+
+    /// <summary>Tệp có dòng của đơn vị trong xã ở quý này.</summary>
+    public static bool HasUnits(Tt05Source source, Tt05Period period) =>
+        source.Workbook.Sheets.SelectMany(s => s.Blocks).Any(b => b.Period == period && b.Commune is not null && Tt05Communes.Group(b)[0].Facilities.Count > 0);
+
     // Chỉ so dòng có ở cả hai tệp: tệp chỉ có xã không có dòng của các đơn vị.
     private static bool Differ(Tt05Index a, Tt05Index b, Tt05Period period) => Tt05Catalog.Default.Sheets.Any(sheet =>
         a.Get(sheet.Name, period) is { } x && b.Get(sheet.Name, period) is { } y &&

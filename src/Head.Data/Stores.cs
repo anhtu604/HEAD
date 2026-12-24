@@ -281,14 +281,15 @@ public sealed class DatasetStore(SqliteConnection connection, DatabaseReaders? r
     /// dùng khác của loại này vẫn dùng (HMED gồm nhiều tệp, mỗi tệp theo một tài khoản), trừ khi <paramref name="replace"/>:
     /// khi đó các bộ cũ thôi dùng và dòng của chúng bị xóa, chỉ giữ thông tin tệp. Trả về id theo thứ tự <paramref name="sets"/>.
     /// </summary>
-    public IReadOnlyList<long> SaveDocuments(string kind, IReadOnlyList<DocumentSet> sets, bool replace, DateTimeOffset now)
+    /// <param name="only">Khi thay: chỉ gỡ các bộ này. Không có thì gỡ mọi bộ của loại nguồn.</param>
+    public IReadOnlyList<long> SaveDocuments(string kind, IReadOnlyList<DocumentSet> sets, bool replace, DateTimeOffset now, IReadOnlyCollection<long>? only = null)
     {
         using var exclusive = readers?.Exclusive();
         using var bulk = EncryptedDatabase.BulkWrite(connection);
         using var transaction = connection.BeginTransaction();
         if (replace)
         {
-            RetireKind(kind, transaction);
+            RetireKind(kind, transaction, only);
         }
 
         var ids = new List<long>(sets.Count);
@@ -372,29 +373,34 @@ public sealed class DatasetStore(SqliteConnection connection, DatabaseReaders? r
     private const int CancelCheckMask = 255;
 
     /// <summary>Gỡ mọi bộ đang dùng của một loại nguồn (như <see cref="Retire"/> cho từng bộ). Trả về các bộ đã gỡ.</summary>
-    public IReadOnlyList<DatasetInfo> RetireKind(string kind)
+    /// <param name="only">Chỉ gỡ các bộ này. Không có thì gỡ mọi bộ của loại nguồn.</param>
+    public IReadOnlyList<DatasetInfo> RetireKind(string kind, IReadOnlyCollection<long>? only = null)
     {
-        var active = List(kind).Where(d => d.Active).ToList();
+        var active = List(kind).Where(d => d.Active && only?.Contains(d.Id) != false).ToList();
         using var transaction = connection.BeginTransaction();
-        RetireKind(kind, transaction);
+        RetireKind(kind, transaction, only);
         transaction.Commit();
         return active;
     }
 
-    private void RetireKind(string kind, SqliteTransaction transaction)
+    private void RetireKind(string kind, SqliteTransaction transaction, IReadOnlyCollection<long>? only)
     {
+        const string chosen = "($only IS NULL OR id IN (SELECT value FROM json_each($only)))";
+        var ids = only is null ? (object)DBNull.Value : $"[{string.Join(',', only)}]";
         using (var drop = connection.CreateCommand())
         {
             drop.Transaction = transaction;
-            drop.CommandText = "DELETE FROM source_rows WHERE dataset_id IN (SELECT id FROM datasets WHERE kind = $kind);";
+            drop.CommandText = $"DELETE FROM source_rows WHERE dataset_id IN (SELECT id FROM datasets WHERE kind = $kind AND {chosen});";
             drop.Parameters.AddWithValue("$kind", kind);
+            drop.Parameters.AddWithValue("$only", ids);
             drop.ExecuteNonQuery();
         }
 
         using var off = connection.CreateCommand();
         off.Transaction = transaction;
-        off.CommandText = "UPDATE datasets SET active = 0 WHERE kind = $kind;";
+        off.CommandText = $"UPDATE datasets SET active = 0 WHERE kind = $kind AND {chosen};";
         off.Parameters.AddWithValue("$kind", kind);
+        off.Parameters.AddWithValue("$only", ids);
         off.ExecuteNonQuery();
     }
 

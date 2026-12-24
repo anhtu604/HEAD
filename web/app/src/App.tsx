@@ -1,10 +1,10 @@
 import type { ImportOutcome } from "./work/useWork";
-import { draftComplete, draftFrom } from "./work/work";
+import { draftComplete, draftFrom, forPlace } from "./work/work";
 // Gốc giao diện HEAD 2.0: nối với C#, rồi chọn màn theo trạng thái phiên (thiết kế mục 4.2, 11, 12).
 //   chưa có tài khoản → Khởi tạo; đã khóa → Mở khóa; mở bằng mã khôi phục → Đặt mật khẩu mới;
 //   đã mở và chọn đủ địa bàn → Khung chính, nếu chưa thì Chọn tuyến.
 // Khi C# được mở với --report (CI), chạy màn tự kiểm tra P0 thay cho giao diện sản phẩm.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { TierPicker } from "./screens/tier/TierPicker";
 import type { SessionStatus, Theme } from "./session/session";
 import { useWorkspace } from "./work/useWork";
@@ -98,6 +98,7 @@ export function Workspace(props: WorkspaceProps) {
   const [initialReports, setInitialReports] = useState<ImportOutcome[]>([]);
   const [view, setView] = useState<"picker" | "shell" | null>(null);
   const ready = !!ws.tier && draftComplete(draftFrom(ws.tier));
+  const here = useMemo(() => ws.data && ws.tier ? forPlace(ws.data, ws.tier.id, ws.tier.area) : ws.data, [ws.data, ws.tier]);
   useEffect(() => {
     if (!ws.loaded) return;
     setView(v => !ready ? "picker" : v ?? "shell");
@@ -141,7 +142,7 @@ export function Workspace(props: WorkspaceProps) {
     <AppShell
       {...props}
       tier={ws.tier}
-      data={ws.data}
+      data={here!}
       onDataChanged={() => void ws.refresh()}
       initialReports={initialReports}
       onChangeTier={() => { setInitialReports([]); setView("picker"); }}

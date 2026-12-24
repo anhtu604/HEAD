@@ -1,14 +1,14 @@
 import { Button, Card } from "../ui/controls";
 import { NavIcon } from "../ui/icons";
 import { SourceButton, type ImportProps } from "../work/SourceButton";
-import { descriptions, requirements, names } from "../work/sourceAccess";
+import { describe, requirements, names, type descriptions } from "../work/sourceAccess";
 import type { DatasetKind, TierId } from "../work/work";
 
 type Props = ImportProps & { have: Set<DatasetKind>; tier: TierId };
 
 export function SourceGate({ screen, tier, have, ...props }: Props & { screen: keyof typeof descriptions }) {
   const groups = requirements(screen, tier);
-  return <Card title={descriptions[screen]}>
+  return <Card title={describe(screen, tier)}>
     {screen === "compare" && tier === "TW" && <p>Tuyến Trung ương chỉ đối chiếu theo tỉnh chẩn đoán từ HIV INFO.</p>}
     {groups.map(options => {
       const present = options.filter(k => have.has(k));

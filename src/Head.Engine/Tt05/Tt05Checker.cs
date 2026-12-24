@@ -431,6 +431,15 @@ public static class Tt05Checker
         {
             if (!Coverage.TryGetValue(code, out var stat)) return;
             stat.Skip(reason);
+            if (period is { } own)
+            {
+                foreach (var lag in new[] { 1, 2, 4 })
+                {
+                    if (reason != Tt05Index.CommuneBoundary(own.Back(lag))) continue;
+                    stat.MissingComparisons.Add(lag == 4 ? $"Không so với năm {own.Back(4).Year} vì địa giới xã đã đổi"
+                        : $"Không so với Quý {own.Back(lag).Quarter}/{own.Back(lag).Year} vì địa giới xã đã đổi");
+                }
+            }
             if (period is not { } current || !reason.StartsWith("Thiếu kỳ báo cáo", StringComparison.Ordinal)) return;
             foreach (var lag in new[] { 1, 2, 4 })
             {
