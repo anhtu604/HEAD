@@ -46,8 +46,10 @@ internal sealed partial class WorkBridge
     {
         try
         {
+            // Tệp của xã khác vẫn nằm trong hồ sơ, không tính là đã nạp cho xã đang chọn.
+            var area = kind == DatasetKinds.Tt05Commune && CurrentTier() is { } tier ? AreaCode(tier.Area) : null;
             return session.Database.Datasets.List(kind)
-                .Where(d => d.Active)
+                .Where(d => d.Active && (area is null || AreaOf(d) == area))
                 .Select(d => new HmedKnownFile(d.FileName, SummaryOf(d)?["size"]?.GetValue<long>() ?? -1, d.Sha256))
                 .ToList();
         }
@@ -291,7 +293,7 @@ internal sealed partial class WorkBridge
     /// <summary>Thông tin tệp HMED, Sổ A6, TT05, báo cáo năm TT05 lưu ở cột <c>column_map</c>; bộ khác hoặc giá trị hỏng thì null.</summary>
     private static JsonObject? SummaryOf(DatasetInfo d)
     {
-        if (d.Kind is not (DatasetKinds.Hmed or DatasetKinds.A6 or DatasetKinds.Tt05 or DatasetKinds.Tt05Annual) || d.ColumnMap is null)
+        if (d.Kind is not (DatasetKinds.Hmed or DatasetKinds.A6 or DatasetKinds.Tt05 or DatasetKinds.Tt05Commune or DatasetKinds.Tt05Annual) || d.ColumnMap is null)
         {
             return null;
         }
@@ -305,6 +307,13 @@ internal sealed partial class WorkBridge
             return null;
         }
     }
+
+    /// <summary>Mã địa bàn của một tệp TT05 tuyến xã.</summary>
+    internal static string? AreaOf(DatasetInfo d) => SummaryOf(d)?["area"]?.GetValue<string>();
+
+    /// <summary>Tệp TT05 có quý này không.</summary>
+    internal static bool HasPeriod(DatasetInfo d, string label) =>
+        SummaryOf(d)?["periods"] is JsonArray periods && periods.Any(p => p?.GetValue<string>() == label);
 
     private static JsonArray Strings(IEnumerable<string> values) => new(values.Select(v => (JsonNode?)v).ToArray());
 

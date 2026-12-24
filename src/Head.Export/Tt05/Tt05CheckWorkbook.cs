@@ -30,12 +30,15 @@ public static class Tt05CheckWorkbook
         IReadOnlySet<string>? hidden = null)
     {
         hidden ??= new HashSet<string>();
+        rules = rules.For(workbook);
         var note = Visibility(rules.Rules.Select(r => r.Code), hidden, findings.Select(f => f.Code));
         findings = findings.Where(f => !hidden.Contains(f.Code)).OrderBy(f => rules.Rule(f.Code)?.Explanation.Order).ToArray();
         var sheets = new List<XlsxSheet> { Summary(findings, fileName, rules, report, note) };
         foreach (var spec in catalog.Sheets)
         {
             var sheet = workbook.Sheet(spec.Name);
+            // Tệp xã không có biểu chẩn đoán sớm; dòng ghi chú ở trang đầu đã nói. Biểu còn lại mang đúng tên sheet của tệp gốc.
+            if (sheet is not null && Tt05Communes.Absent(workbook, sheet)) continue;
             sheets.Add(sheet is { Status: Tt05SheetStatus.Ok }
                 ? Form(spec, sheet, rules, findings.Where(f => f.Sheet == spec.Name).ToList())
                 : Unreadable(spec, sheet));
@@ -68,7 +71,7 @@ public static class Tt05CheckWorkbook
             {
                 f.Code,
                 f.Level.ToString(),
-                f.Sheet == "*" ? "Mọi biểu" : f.Sheet,
+                f.Sheet == "*" ? "Mọi biểu" : f.Shown,
                 f.Period ?? "",
                 f.Unit ?? "",
                 string.Join(", ", f.Cells),
@@ -170,7 +173,7 @@ public static class Tt05CheckWorkbook
 
         var widths = new List<double> { 6, 32 };
         widths.AddRange(Enumerable.Repeat(12.0, spec.Cols - 2));
-        return new XlsxSheet(spec.Name, rows, widths)
+        return new XlsxSheet(sheet.Shown, rows, widths)
         {
             Merges = spec.HeaderMerges.Select(m => (m.R1 - 1, m.C1 - 1, m.R2 - 1, m.C2 - 1)).ToList(),
             Highlights = highlights.Keys.ToHashSet(),

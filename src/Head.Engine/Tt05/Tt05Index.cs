@@ -27,7 +27,9 @@ internal sealed class Tt05Index
     internal enum Geography { Unknown, Former, Current }
 
     internal static Geography Classify(Tt05Block block) => Classify(
-        Tt05Units.Group(block).Select(g => g.Province.Name).ToList(), block.Period is { } p && p.CompareTo(new(2025, 3)) >= 0);
+        Tt05Units.Group(block).Select(g => g.Province.Name).ToList(), block.Period is { } p && AfterMerge(p));
+
+    private static bool AfterMerge(Tt05Period period) => period.CompareTo(new(2025, 3)) >= 0;
 
     /// <param name="afterMerge">Số liệu chốt từ Quý 3/2025 trở đi.</param>
     internal static Geography Classify(IReadOnlyCollection<string> names, bool afterMerge)
@@ -44,9 +46,12 @@ internal sealed class Tt05Index
 
     internal Tt05Source Source { get; }
 
+    private readonly bool commune;
+
     internal Tt05Index(Tt05Source source)
     {
         Source = source;
+        commune = source.Workbook.Commune is not null;
         foreach (var sheet in source.Workbook.Sheets.Where(s => s.Status == Tt05SheetStatus.Ok))
         foreach (var block in sheet.Blocks)
         {
@@ -85,7 +90,12 @@ internal sealed class Tt05Index
             if (!cross && lag == 0 && index != current) break;
             if (index.Get(target, when) is not { } slice) continue;
             available = true;
-            if (lag > 0 || cross)
+            if (current.commune)
+            {
+                // Tên xã giữ nguyên qua đợt sáp nhập 7/2025 chưa chắc là cùng địa giới, nên không so hai bên mốc này.
+                if (AfterMerge(period) != AfterMerge(when)) { reason = Boundary; return []; }
+            }
+            else if (lag > 0 || cross)
             {
                 var parts = Components(key.Province);
                 var provinceKey = unit with { Facility = null };

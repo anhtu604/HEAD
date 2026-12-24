@@ -49,6 +49,7 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
                 "tier.set" => SetTier(p),
                 "data.list" => List(),
                 "data.importCancel" => CancelMapping(p),
+                "data.importConfirm" => ConfirmTt05Commune(p),
                 "data.columns" => BeginColumns(p).Compute(),
                 "data.setColumns" => SetColumns(p),
                 "columns.saved.list" => SavedColumns(),
@@ -239,9 +240,10 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
     }
 
     /// <summary>Tuyến đã lưu; chưa chọn hoặc giá trị hỏng thì null.</summary>
-    internal Tier? ReadTier()
+    internal Tier? ReadTier() => TierOf(session.Database.Settings.Get(TierSettingKey));
+
+    private static Tier? TierOf(string? stored)
     {
-        var stored = session.Database.Settings.Get(TierSettingKey);
         if (stored is null || JsonNode.Parse(stored) is not JsonObject o || o["id"]?.GetValue<string>() is not { } id)
         {
             return null;
@@ -393,6 +395,13 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
         {
             var latest = periods.Select(n => Head.Engine.Tt05.Tt05Period.Parse(n?.GetValue<string>())).Max();
             if (latest is { } q) json["tt05Period"] = $"Quý {q.Quarter}/{q.Year}";
+        }
+
+        if (d.Kind == DatasetKinds.Tt05Commune && SummaryOf(d) is { } xa)
+        {
+            json["tt05Commune"] = xa["commune"]?.DeepClone();
+            json["tt05Periods"] = xa["periods"]?.DeepClone();
+            return json;
         }
 
         // Báo cáo năm TT05: các năm có trong tệp, biểu không đọc được.

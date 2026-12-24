@@ -168,6 +168,9 @@ public static class DatasetKinds
     public const string A6 = "a6";
     public const string Tt05 = "tt05";
 
+    /// <summary>Tệp Thông tư 05 của một xã, từ 2.1.0. Loại riêng để số của xã không lẫn vào tuyến Tỉnh, Viện, Trung ương khi đổi tuyến.</summary>
+    public const string Tt05Commune = "tt05xa";
+
     /// <summary>Báo cáo năm Thông tư 05 (Phụ lục 5), từ 2.1.0.</summary>
     public const string Tt05Annual = "tt05year";
 }

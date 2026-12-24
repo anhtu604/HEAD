@@ -94,7 +94,7 @@ internal sealed partial class WorkBridge
 
     public void ClearPending(SessionToken token)
     {
-        if (!SessionScope.For(session).TryRunLocked(token, () => pending.SetLocked(null)))
+        if (!SessionScope.For(session).TryRunLocked(token, () => { pending.SetLocked(null); pendingCommune.SetLocked(null); }))
         {
             throw SessionScope.Locked();
         }
@@ -214,6 +214,7 @@ internal sealed partial class WorkBridge
     {
         var token = SessionScope.For(session).Capture();
         if (pending.GetOrDefault(token)?.Id == Required(p, "pending")) pending.Clear();
+        if (pendingCommune.GetOrDefault(token)?.Id == Required(p, "pending")) pendingCommune.Clear();
         return new JsonObject { ["cancelled"] = true };
     }
 

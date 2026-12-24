@@ -149,7 +149,7 @@ public sealed class Tt05Combined
             conflicts);
     }
 
-    private static bool SameRow(Tt05Row a, Tt05Row b)
+    internal static bool SameRow(Tt05Row a, Tt05Row b)
     {
         if (a.Numbers.Length != b.Numbers.Length)
         {

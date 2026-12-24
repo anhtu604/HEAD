@@ -91,6 +91,10 @@ public sealed record Tt05Row(string Name, int Row, double? Stt, double?[] Number
 /// </summary>
 public sealed record Tt05Block(string Label, int Row, double?[] Header, IReadOnlyList<Tt05Row> Rows, bool LabelFromFileName = false)
 {
+    /// <summary>Tên xã, khi khối thuộc tệp của một xã (<see cref="Tt05Communes"/>). Tệp tỉnh, Viện, TW thì null và không ghi ra JSON.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Commune { get; init; }
+
     [JsonIgnore]
     public Tt05Period? Period => Tt05Period.Parse(Label);
 }
@@ -111,6 +115,16 @@ public enum Tt05SheetStatus
 public sealed record Tt05Sheet(
     string Name, Tt05SheetStatus Status, IReadOnlyList<string> MissingColumns, int[] FileColumns, IReadOnlyList<Tt05Block> Blocks)
 {
+    /// <summary>
+    /// Tên sheet trong tệp gốc khi khác tên biểu của mẫu, ví dụ "Bảng 7" của tệp xã là Bảng 8 của mẫu. Trùng tên thì null.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? FileName { get; init; }
+
+    /// <summary>Tên sheet để chỉ cho người dùng, luôn là tên trong tệp gốc.</summary>
+    [JsonIgnore]
+    public string Shown => FileName ?? Name;
+
     /// <summary>Địa chỉ ô trong tệp gốc của cột mẫu <paramref name="col"/> ở dòng <paramref name="row"/>.</summary>
     public string Address(int col, int row) =>
         Tt05Catalog.Address(col < FileColumns.Length && FileColumns[col] > 0 ? FileColumns[col] : col, row);
@@ -120,6 +134,10 @@ public sealed record Tt05Sheet(
 public sealed record Tt05Workbook(IReadOnlyList<Tt05Sheet> Sheets)
 {
     public Tt05Sheet? Sheet(string name) => Sheets.FirstOrDefault(s => s.Name == name);
+
+    /// <summary>Tên xã, khi đây là tệp của một xã; không phải thì null.</summary>
+    [JsonIgnore]
+    public string? Commune => Sheets.SelectMany(s => s.Blocks).Select(b => b.Commune).FirstOrDefault(c => c is not null);
 
     /// <summary>Số biểu đọc được.</summary>
     [JsonIgnore]
@@ -138,4 +156,5 @@ public sealed record Tt05Workbook(IReadOnlyList<Tt05Sheet> Sheets)
 [JsonSerializable(typeof(List<Tt05FacilityMerge>))]
 [JsonSerializable(typeof(List<Tt05TypedEstimate>))]
 [JsonSerializable(typeof(List<Tt05Target>))]
+[JsonSerializable(typeof(List<Tt05SavedChoice>))]
 public sealed partial class Tt05Json : JsonSerializerContext;

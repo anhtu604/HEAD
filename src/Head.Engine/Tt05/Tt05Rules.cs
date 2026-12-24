@@ -103,6 +103,29 @@ public sealed class Tt05RuleSet
 
     public static Tt05RuleSet Default => Embedded.Value;
 
+    /// <summary>
+    /// Bộ quy tắc cho một tệp. Tệp xã dùng thêm hai quy tắc XA, bỏ phép kiểm chỉ hợp với tệp tỉnh trở lên, và bỏ phép kiểm dựa vào
+    /// Bảng 7 khi tệp không có bảng này. Tệp tuyến khác giữ nguyên bộ quy tắc.
+    /// </summary>
+    public Tt05RuleSet For(Tt05Workbook workbook) => workbook.Commune is null ? this
+        : ForCommune(workbook.Sheet(Tt05Communes.EarlyDiagnosis) is { Status: Tt05SheetStatus.Ok });
+
+    public Tt05RuleSet ForCommune(bool earlyDiagnosis = false)
+    {
+        static bool Uses(Tt05Comparison c) => c.Sheet == Tt05Communes.EarlyDiagnosis || c.Lhs.Concat(c.Rhs).Any(t => t.Sheet == Tt05Communes.EarlyDiagnosis);
+        var own = CommuneRules.Value;
+        return new(Version, [.. Rules
+            .Where(r => r.Code is not ("S-04" or "S-08" or "B4-10") && (earlyDiagnosis || !r.Comparisons.Any(Uses)))
+            .Select(r => own.Rule(r.Code) is { } text ? r with { Title = text.Title, ConditionTemplate = text.ConditionTemplate, AdviceTemplate = text.AdviceTemplate, Template = text.Template } : r),
+            .. own.Rules.Where(r => r.Code.StartsWith("XA-", StringComparison.Ordinal))]);
+    }
+
+    private static readonly Lazy<Tt05RuleSet> CommuneRules = new(() =>
+    {
+        using var stream = Tt05Catalog.Resource("tt05-rules-xa.json");
+        return Load(stream);
+    });
+
     public string Version { get; }
 
     public IReadOnlyList<Tt05Rule> Rules { get; }
