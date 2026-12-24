@@ -10,6 +10,7 @@ import { COPYRIGHT_NOTICE, displayVersion, FULL_NAME } from "../ui/brand";
 import { NavIcon } from "../ui/icons";
 import { identifiedExportLabel, type IdentifiedExportLog } from "../work/records";
 import { formatNumber, formatStamp, type TierSelection } from "../work/work";
+import { ThresholdsCard } from "./ThresholdsCard";
 import { UpdateCard } from "./UpdateCard";
 
 /** Yêu cầu từ menu tài khoản trên thanh tiêu đề: mở hộp Đổi mật khẩu, hoặc cuộn tới phần Tài khoản. n tăng mỗi lần bấm. */
@@ -127,6 +128,8 @@ export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged
           description="Mặc định tắt: loại dòng “Ca phụ” (cột Phân loại ca) trước khi gộp trùng, như HEAD 1.0. Đổi thì dữ liệu đang mở chạy lại."
         />
       </Card>
+
+      <ThresholdsCard bridge={bridge} />
 
       <IdentifiedExportsCard bridge={bridge} />
 

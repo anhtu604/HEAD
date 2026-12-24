@@ -143,7 +143,7 @@ function Conflict({ label, conflict, disabled, onKeep }: { label: string; confli
   const [failure, setFailure] = useState<string>();
   const keep = (n: StoredGoal) => { setBusy(true); setFailure(undefined); onKeep(n).catch((e: unknown) => { setFailure(fail(e)); setBusy(false); }); };
   return <>
-    <tr className={cell}><td>{label}</td><td colSpan={3} className="text-alarm"><span role="alert">{conflict.text} Báo cáo để trống 95 thứ nhất đến khi chọn.</span>{failure && <span role="alert" className="block">{failure}</span>}</td></tr>
+    <tr className={cell}><td>{label}</td><td colSpan={3} className="text-alarm"><span role="alert">{conflict.text} Báo cáo để trống 95 thứ nhất đến khi chọn.</span><span className="block text-footnote text-muted">Số không giữ sẽ bị thay.</span>{failure && <span role="alert" className="block">{failure}</span>}</td></tr>
     {conflict.numbers.map(n => <tr key={n.area} className="[&_td]:px-3 [&_td]:pb-2.5">
       <td className="!pl-6 text-footnote text-muted">{n.area}</td><td className="text-right font-semibold tabular-nums">{n.value}</td>
       <td className="[overflow-wrap:anywhere]">{n.source || "Chưa ghi"}{n.date && `, nhập ${n.date}`}</td>

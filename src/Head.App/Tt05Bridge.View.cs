@@ -103,7 +103,8 @@ internal sealed partial class Tt05Bridge
         var files = new JsonArray(national, 
             Strings(infos.Concat(annual).Select(i => i.Id + ":" + i.Kind)), JsonSerializer.SerializeToNode(merges, Tt05Json.Default.ListTt05FacilityMerge),
             hivInfo is null ? null : $"{hivInfo.Id}:{hivInfo.ColumnMap}:{DedupSettings.Read(db).Stamp}:{today.Year}",
-            db.Settings.Get(AnalysisBridge.PopulationSettingKey)).ToJsonString();
+            db.Settings.Get(AnalysisBridge.PopulationSettingKey), db.Settings.Get(ThresholdsKey)).ToJsonString();
+        var limits = ReadLimits(db);
         var stamp = files + db.Settings.Get(EstimatesKey);
         return () =>
         {
@@ -126,7 +127,7 @@ internal sealed partial class Tt05Bridge
                 scope.EnsureValid(token);
                 var series = new Tt05Series(sources);
                 var checks = new Tt05Checks(sources);
-                var reports = sources.Select(s => (s.Id, checks.Run(s.Id, national).Findings)).ToList();
+                var reports = sources.Select(s => (s.Id, checks.Run(s.Id, national, rules: limits.Rules).Findings)).ToList();
                 Tt05Analytics With(Tt05Estimates e) => new(series, Tt05Outside.Of(e, known, populations));
                 var own = new Tt05Estimates(years, typed);
                 var model = new Model(stamp, files, With(own), new Tt05Flags(sources, series, reports), series.Periods, years, own, With);
