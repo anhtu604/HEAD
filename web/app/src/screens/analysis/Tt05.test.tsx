@@ -23,7 +23,7 @@ it("Tra cứu đủ mã, mức của bộ quy tắc và đúng tuyến", () => {
     expect(rules.get(code)).toMatchObject({ level, condition: expect.any(String), advice: expect.any(String) });
   }
   for (const tier of ["XA", "TINH", "VIEN", "TW"] as const)
-    expect(navFor(tier).some(g => g.items.some(i => i.id === "tt05"))).toBe(tier !== "XA");
+    expect(navFor(tier).some(g => g.items.some(i => i.id === "tt05"))).toBe(true);
 });
 
 it("Nạp TT05 không cần HIV INFO, lọc, đối chiếu và xuất đúng cặp tệp", async () => {

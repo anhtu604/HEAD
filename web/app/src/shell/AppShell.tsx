@@ -48,6 +48,7 @@ import { UpdateNotices } from "./UpdateCard";
 import { BarButton, BarChip, TitleBar, type WindowFrame } from "./TitleBar";
 import { Sources } from "./Sources";
 import { Tt05 } from "../screens/analysis/Tt05";
+import { Tt05Commune } from "../screens/analysis/Tt05Commune";
 import { ProvinceReportCard, ProvinceWordDialog } from "../screens/analysis/ProvinceReport";
 import { ProvinceGoals } from "../screens/analysis/ProvinceGoals";
 
@@ -67,7 +68,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
     label: "Báo cáo",
     items: [
       { id: "reports", name: "Báo cáo", icon: "doc" },
-      { id: "tt05", name: "Thông tư 05", icon: "law", tiers: ["TINH", "VIEN", "TW"] },
+      { id: "tt05", name: "Thông tư 05", icon: "law", tiers: ["XA", "TINH", "VIEN", "TW"] },
     ],
   },
   {
@@ -507,6 +508,8 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
           <ReportsWithoutHiv bridge={bridge} have={have} onDataChanged={onDataChanged} go={setChosen} />
         ) : missing && screen !== "reports" && screen !== "sources" ? (
           <SourceGate bridge={bridge} tier={tier.id} have={have} screen={screen} onDataChanged={onDataChanged} />
+        ) : screen === "tt05" && tier.id === "XA" ? (
+          <Tt05Commune bridge={bridge} data={data} onDataChanged={onDataChanged} onSources={() => setChosen("sources")} />
         ) : screen === "tt05" ? (
           <Tt05 tier={tier.id} key={`${tier.id}:${checkFile ? "check" : ""}`} check={checkFile} bridge={bridge} data={data} canCopyImage={host?.clipboardImage === true} onDataChanged={onDataChanged} onSources={() => setChosen("sources")} />
         ) : screen === "sources" ? (

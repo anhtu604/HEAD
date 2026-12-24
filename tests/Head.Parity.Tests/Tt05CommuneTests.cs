@@ -28,8 +28,11 @@ public sealed class Tt05CommuneTests
 
     public static TheoryData<string> Files() => [.. Manifest.GetProperty("files").EnumerateArray().Select(f => f.GetProperty("file").GetString()!)];
 
+    /// <summary>Các tệp có ghi sẵn phát hiện mong đợi.</summary>
+    public static TheoryData<string> CheckedFiles() => [.. Files().Select(f => f.Data).Where(f => Entry(f).GetProperty("expect").ValueKind == JsonValueKind.Array)];
+
     [Theory]
-    [MemberData(nameof(Files))]
+    [MemberData(nameof(CheckedFiles))]
     public void FindingsMatchManifest(string file)
     {
         static string Key(string code, string sheet, string? period, string? unit, IEnumerable<string> cells) =>
@@ -145,10 +148,10 @@ public sealed class Tt05CommuneTests
         var wb = Read("xa-1.xlsx");
         var report = new Tt05Checks([new(1, "", wb)]).Run(1);
         Assert.True(report.Coverage["B8-03"].Ran > 0);
-        Assert.DoesNotContain("khác địa giới", report.Coverage["B8-03"].Reasons.Keys);
+        Assert.DoesNotContain(report.Coverage["B8-03"].Reasons.Keys, k => k.Contains("địa giới", StringComparison.Ordinal));
         // Chuyển ba quý về hai bên mốc 1/7/2025.
         var moved = wb with { Sheets = [.. wb.Sheets.Select(s => s with { Blocks = [.. s.Blocks.Select(b => b with { Label = b.Period!.Value.Back(3).Label })] })] };
-        Assert.Contains("khác địa giới", new Tt05Checks([new(1, "", moved)]).Run(1).Coverage["B8-03"].Reasons.Keys);
+        Assert.Contains("Khác địa giới xã với Quý 2 năm 2025", new Tt05Checks([new(1, "", moved)]).Run(1).Coverage["B8-03"].Reasons.Keys);
     }
 
     [Fact]

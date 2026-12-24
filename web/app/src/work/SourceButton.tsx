@@ -3,6 +3,7 @@ import type { Bridge } from "../bridge";
 import { Button } from "../ui/controls";
 import { NavIcon } from "../ui/icons";
 import { ColumnMapping } from "./ColumnMapping";
+import { CommuneQuestions } from "./CommuneQuestions";
 import { ImportFeedback } from "./ImportFeedback";
 import { useImport, type ImportOutcome } from "./useWork";
 import { names } from "./sourceAccess";
@@ -28,6 +29,7 @@ export function SourceButton({ bridge, kind, onDataChanged, prepare, onBusy, dis
       <NavIcon name="file" size={16} />{imp.busy ? "Đang đọc tệp" : label ?? "Nạp " + names[kind]}
     </Button>
     <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} showMapping />
+    {imp.questions && <CommuneQuestions questions={imp.questions} onAnswer={imp.answer} />}
     {imp.mapping && <ColumnMapping key={imp.mapping.pending} view={imp.mapping} onCancel={imp.cancelMapping} onSubmit={imp.applyMapping} />}
   </>;
 }

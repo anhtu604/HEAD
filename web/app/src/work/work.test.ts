@@ -6,6 +6,7 @@ import {
   draftFrom,
   emptyDraft,
   fold,
+  forPlace,
   formatBytes,
   formatDate,
   formatStamp,
@@ -64,7 +65,7 @@ describe("địa bàn", () => {
 
 describe("nguồn dữ liệu", () => {
   it("nguồn theo tuyến", () => {
-    expect(sourcesFor("XA").map((s) => s.kind)).toEqual(["hivinfo", "hmed", "a6"]);
+    expect(sourcesFor("XA").map((s) => s.kind)).toEqual(["hivinfo", "hmed", "a6", "tt05"]);
     expect(sourcesFor("TINH").map((s) => s.kind)).toEqual(["hivinfo", "hmed", "tt05", "tt05year"]);
     expect(sourcesFor("TW").map((s) => s.kind)).toEqual(["hivinfo", "hmed", "tt05", "tt05year"]);
   });
@@ -142,6 +143,17 @@ describe("thẻ dữ liệu trên thanh tiêu đề", () => {
     ];
     expect(dataChipText({ datasets, storageBytes: 0 }, "TW")).toBe("TT05 Quý 1/2026");
     expect(dataChipText({ datasets: [ds(1, "tt05", null)], storageBytes: 0 }, "TINH")).toBe("TT05 chưa rõ kỳ");
+  });
+
+  it("tệp Thông tư 05 của xã chỉ hiện ở đúng xã đã nạp", () => {
+    const xa = "tt05xa" as "tt05";
+    const all = { storageBytes: 0, datasets: [ds(1, "tt05", null), ds(2, xa, null, true, { tt05Area: "90/1", tt05Period: "Quý 3/2026" }), ds(3, xa, null, true, { tt05Area: "90/2" }),
+      ds(4, xa, null, false, { tt05Area: "90/1" }), ds(5, "tt05year", null), ds(6, "hmed", null)] };
+    const seen = (id: "XA" | "TINH", communeCode: string | null) => forPlace(all, id, { provinceCode: "90", communeCode }).datasets.map((d) => [d.id, d.kind]);
+    expect(seen("XA", "1")).toEqual([[2, "tt05"], [4, "tt05"], [6, "hmed"]]);
+    expect(seen("XA", "2")).toEqual([[3, "tt05"], [6, "hmed"]]);
+    expect(seen("TINH", null)).toEqual([[1, "tt05"], [5, "tt05year"], [6, "hmed"]]);
+    expect(dataChipText(forPlace(all, "XA", { provinceCode: "90", communeCode: "1" }), "XA")).toBe("HMED chưa rõ ngày · TT05 Quý 3/2026");
   });
 
   it("một nguồn ghi đủ ngày", () => {

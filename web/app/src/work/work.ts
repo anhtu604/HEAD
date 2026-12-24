@@ -1,6 +1,8 @@
 // Tuyến, địa bàn và nguồn dữ liệu phía giao diện (thiết kế 4.2 bước 3–4, concept Chọn tuyến và Nguồn dữ liệu).
 // Kiểm tra chính thức nằm ở C# (WorkBridge); ở đây là kiểu dữ liệu, nhãn và cách định dạng để hiển thị.
 
+import type { CommuneQuestion } from "./tt05Commune";
+
 export type TierId = "XA" | "TINH" | "VIEN" | "TW";
 
 export type TierArea = {
@@ -38,6 +40,8 @@ export type Dataset = {
   rowCount: number;
   active: boolean;
   tt05Period?: string;
+  /** Tệp Thông tư 05 của xã: mã tỉnh và mã xã đã chọn lúc nạp. */
+  tt05Area?: string;
   /** Các năm trong tệp báo cáo năm Thông tư 05. */
   tt05Years?: number[];
   hmed?: HmedFileInfo;
@@ -52,7 +56,11 @@ export type ImportReply = { cancelled: true } | { cancelled?: false; dataset: Da
 export type FileNote = { name: string; reason: string };
 
 /** Kết quả nạp HMED, Sổ A6: các tệp đã lưu, tệp trùng bị bỏ qua, tệp lỗi bị từ chối. */
-export type HmedImportReply = { cancelled: true } | { cancelled?: false; accepted: Dataset[]; skipped: FileNote[]; rejected: FileNote[] };
+export type HmedImportReply = { cancelled: true } | {
+  cancelled?: false; accepted: Dataset[]; skipped: FileNote[]; rejected: FileNote[];
+  /** Tệp Thông tư 05 của xã chờ người dùng xác nhận, chưa lưu. */
+  pending?: string; questions?: CommuneQuestion[];
+};
 
 /** Nạp HMED, Sổ A6: thay mọi tệp đang dùng, hoặc thêm vào. */
 export type ImportMode = "replace" | "append";
@@ -109,12 +117,12 @@ export function tierBadge(sel: TierSelection | null): { title: string; sub: stri
   return { title: sel.shortLabel, sub: sel.id === "TW" ? "Toàn quốc" : sel.areaLabel };
 }
 
-/** Nguồn dữ liệu theo tuyến (thiết kế 7.1): HIV INFO mọi tuyến; HMED mọi tuyến; A6 chỉ tuyến xã; TT05 từ tuyến tỉnh. */
+/** Nguồn dữ liệu theo tuyến (thiết kế 7.1): HIV INFO mọi tuyến; HMED mọi tuyến; A6 chỉ tuyến xã; TT05 mọi tuyến, báo cáo năm từ tuyến tỉnh. */
 export const SOURCES: { kind: DatasetKind; name: string; use: string; tiers: TierId[] }[] = [
   { kind: "hivinfo", name: "HIV INFO", use: "Giám sát ca bệnh · tình hình dịch và chất lượng dữ liệu", tiers: ["XA", "TINH", "VIEN", "TW"] },
   { kind: "hmed", name: "HMED", use: "Điều trị ARV · dùng cho Ghép nối và Phân tích HMED", tiers: ["XA", "TINH", "VIEN", "TW"] },
   { kind: "a6", name: "Sổ tử vong A6", use: "Tử vong tại trạm y tế · chỉ tuyến xã", tiers: ["XA"] },
-  { kind: "tt05", name: "Thông tư 05", use: "Số liệu báo cáo theo Thông tư 05", tiers: ["TINH", "VIEN", "TW"] },
+  { kind: "tt05", name: "Thông tư 05", use: "Số liệu báo cáo theo Thông tư 05", tiers: ["XA", "TINH", "VIEN", "TW"] },
   { kind: "tt05year", name: "Báo cáo năm Thông tư 05", use: "Số ước tính để tính độ bao phủ giảm hại", tiers: ["TINH", "VIEN", "TW"] },
 ];
 
@@ -123,6 +131,19 @@ export const IMPORTABLE: DatasetKind[] = ["hivinfo", "hmed", "a6", "tt05", "tt05
 
 export function sourcesFor(tier: TierId | null) {
   return SOURCES.filter((s) => tier === null || s.tiers.includes(tier));
+}
+
+/**
+ * Danh sách nguồn theo địa bàn. C# lưu tệp Thông tư 05 của xã bằng loại riêng "tt05xa". Ở đúng xã đó thì coi là "tt05"; tệp của xã khác,
+ * của tuyến khác không hiện là đang dùng.
+ */
+export function forPlace(data: DataList, id: TierId, area: { provinceCode: string | null; communeCode: string | null }): DataList {
+  const own = `${area.provinceCode}/${area.communeCode}`;
+  return { ...data, datasets: data.datasets.flatMap((d): Dataset[] => {
+    const commune = (d.kind as string) === "tt05xa";
+    const mine = commune ? id === "XA" && d.tt05Area === own : id !== "XA" || (d.kind !== "tt05" && d.kind !== "tt05year");
+    return mine ? [commune ? { ...d, kind: "tt05" } : d] : d.active || commune ? [] : [d];
+  }) };
 }
 
 export const sourceName = (kind: DatasetKind) => SOURCES.find((s) => s.kind === kind)?.name ?? kind;
@@ -166,9 +187,9 @@ export function dataChipText(data: DataList, tier: TierId): string {
     const m = /^Quý ([1-4])\/(\d{4})$/.exec(d.tt05Period ?? "");
     return m ? [{ value: m[0], order: Number(m[2]) * 4 + Number(m[1]) }] : [];
   });
-  const short = parts.length + Number(tier !== "XA" && reports.length > 0) > 1;
+  const short = parts.length + Number(reports.length > 0) > 1;
   const labels = parts.map(([name, date]) => `${name} ${date ? (short ? formatDate(date).slice(0, 5) : formatDate(date)) : "chưa rõ ngày"}`);
-  if (tier !== "XA" && reports.length) labels.push("TT05 " + (periods.sort((a,b) => b.order-a.order)[0]?.value ?? "chưa rõ kỳ"));
+  if (reports.length) labels.push("TT05 " + (periods.sort((a,b) => b.order-a.order)[0]?.value ?? "chưa rõ kỳ"));
   return labels.join(" · ") || "Nguồn dữ liệu";
 }
 

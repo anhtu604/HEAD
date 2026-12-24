@@ -182,6 +182,7 @@ public sealed class Tt05CommuneBridgeTests : IDisposable
 
         work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
         Assert.Empty(Run("tt05.overview")["files"]!.AsArray());
+        Assert.ThrowsAny<BridgeException>(() => Run("tt05.commune"));
         Assert.Equal("data.forbidden", Refused(() => work.PrepareTt05CommuneImport(SessionScope.For(session).Capture(), [Source("xa/xa-1.xlsx")], false, [])));
     }
 
@@ -205,6 +206,75 @@ public sealed class Tt05CommuneBridgeTests : IDisposable
         // Gỡ tệp đang chọn: hai tệp còn lại cùng số, không còn gì để hỏi.
         work.Invoke("data.remove", new JsonObject { ["id"] = third });
         Assert.Empty(Run("tt05.overview")["choices"]!.AsArray());
+    }
+
+    [Fact]
+    public void ReplacingOrRemovingFilesLeavesOtherCommunesAlone()
+    {
+        Import("append", "xa/xa-2.xlsx");
+        Area(Commune, "2");
+        Import("append", "xa/xa-1.xlsx");
+        Import("replace", "xa/xa-trang-thai.xlsx");
+        Assert.Equal("xa-trang-thai.xlsx", Assert.Single(Run("tt05.overview")["files"]!.AsArray())!["fileName"]!.GetValue<string>());
+        work.Invoke("data.removeAll", new JsonObject { ["kind"] = "tt05" });
+        Assert.Empty(Run("tt05.overview")["files"]!.AsArray());
+        Area(Commune);
+        Assert.Equal("xa-2.xlsx", Assert.Single(Run("tt05.overview")["files"]!.AsArray())!["fileName"]!.GetValue<string>());
+        // Dòng số liệu còn đủ, không chỉ còn thông tin tệp.
+        Assert.Equal("Quý 3/2026", Run("tt05.commune")["label"]!.GetValue<string>());
+        var listed = work.Invoke("data.list", null)!["datasets"]!.AsArray().Single(d => d!["active"]!.GetValue<bool>())!;
+        Assert.Equal(("92/1", "Quý 3/2026"), (listed["tt05Area"]!.GetValue<string>(), listed["tt05Period"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void ScreenAndCardReadTheSameNumbers()
+    {
+        Assert.Equal("data.missing", Refused(() => Run("tt05.commune")));
+        Assert.Null(Run("tt05.overview")["latest"]);
+        Import("append", "xa/xa-trang-thai.xlsx");
+        var overview = Run("tt05.overview");
+        var latest = Run("tt05.commune");
+        Assert.Equal("Quý 3/2026", latest["label"]!.GetValue<string>());
+        Assert.Equal(latest["summary"]!.GetValue<string>(), overview["latest"]!["summary"]!.GetValue<string>());
+        Assert.Equal(1, overview["files"]![0]!["units"]!.GetValue<int>());
+        Assert.Equal("2 bảng có số khác 0, 6 bảng ghi 0", Run("tt05.commune", new JsonObject { ["period"] = "Quý 2 - Năm 2026" })["summary"]!.GetValue<string>());
+
+        // Tắt quy tắc thì số chỗ cần xem lại cũng bớt.
+        var before = overview["review"]!.GetValue<int>();
+        Run("tt05.setVisibility", new JsonObject { ["code"] = "XA-01", ["visible"] = false });
+        Assert.True(Run("tt05.overview")["review"]!.GetValue<int>() < before);
+    }
+
+    [Fact]
+    public void ChoiceShowsWhenEachFileWasLoadedAndWhatDiffers()
+    {
+        Import("append", "xa/xa-2.xlsx");
+        clock.Now += TimeSpan.FromHours(1);
+        var later = Import("append", "xa/xa-1-khac-so.xlsx")["accepted"]![0]!["id"]!.GetValue<long>();
+        var choice = Assert.Single(Run("tt05.overview")["choices"]!.AsArray())!;
+        var files = choice["files"]!.AsArray();
+        Assert.Equal([false, true], files.Select(f => f!["newest"]!.GetValue<bool>()));
+        Assert.Equal([true, false], files.Select(f => f!["units"]!.GetValue<bool>()));
+        Assert.True(string.CompareOrdinal(files[0]!["importedAt"]!.GetValue<string>(), files[1]!["importedAt"]!.GetValue<string>()) < 0);
+        Assert.Equal(["60", "61"], choice["differences"]![0]!["values"]!.AsArray().Select(v => v!.GetValue<string>()));
+        Assert.Null(choice["chosen"]);
+
+        // Không tự chọn tệp nạp sau: quý này chưa có số cho đến khi người dùng chọn.
+        var period = new JsonObject { ["period"] = "Quý 2 - Năm 2026" };
+        Assert.True(Run("tt05.commune", period.DeepClone())["open"]!.GetValue<bool>());
+        Run("tt05.chooseFile", new JsonObject { ["period"] = "Quý 2 - Năm 2026", ["id"] = later });
+        var view = Run("tt05.commune", period.DeepClone());
+        Assert.Equal(61, view["cards"]!.AsArray().Single(c => c!["id"]!.GetValue<string>() == "media")!["value"]!.GetValue<double>());
+        Assert.Empty(view["units"]!.AsArray());
+    }
+
+    [Fact]
+    public void FilesLoadedTogetherHaveNoLaterOne()
+    {
+        Import("append", "xa/xa-2.xlsx");
+        Import("append", "xa/xa-1-khac-so.xlsx");
+        var choice = Assert.Single(Run("tt05.overview")["choices"]!.AsArray())!;
+        Assert.All(choice["files"]!.AsArray(), f => Assert.False(f!["newest"]!.GetValue<bool>()));
     }
 
     [Fact]

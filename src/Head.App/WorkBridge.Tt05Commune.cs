@@ -102,6 +102,8 @@ internal sealed partial class WorkBridge
                 ["index"] = i,
                 ["name"] = set.FileName,
                 ["commune"] = name,
+                ["selected"] = tier.Area.CommuneName,
+                ["province"] = tier.Area.ProvinceName,
                 ["kind"] = same ? "ambiguous" : "different",
                 ["provinces"] = Strings(Tt05Communes.Provinces(name)),
                 ["reason"] = same

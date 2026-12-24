@@ -43,7 +43,7 @@ function FilesFeedback({ outcome, onDismiss }: { outcome: Extract<ImportOutcome,
     <Notice tone={failed ? "alarm" : "warn"} onDismiss={onDismiss}>
       <span className="font-semibold">{title}</span>
       {skipped.length > 0 ? <NoteList label={`Bỏ qua ${formatNumber(skipped.length)} tệp trùng`} notes={skipped} /> : null}
-      {rejected.length > 0 ? <NoteList label={`Từ chối ${formatNumber(rejected.length)} tệp sai cấu trúc`} notes={rejected} /> : null}
+      {rejected.length > 0 ? <NoteList label={`Từ chối ${formatNumber(rejected.length)} tệp`} notes={rejected} /> : null}
     </Notice>
   );
 }

@@ -76,6 +76,13 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T66 | Tệp Excel nhập tay chỉ gồm chỉ tiêu năm, số người nhiễm ước tính và số ước tính 4 nhóm nguy cơ. Mục khác thiếu nguồn để trống cho người dùng gõ trong Word | Chủ dự án, 23/12/2026 |
 | QĐ-T67 | Báo cáo Word tuyến Tỉnh dùng 5 nhóm tuổi của mẫu (0–14, 15–29, 30–39, 40–49, 50+) cho cả người còn sống và người mới phát hiện, thêm "Không rõ" nếu có. Người còn sống tính tuổi theo ngày chốt, người mới phát hiện theo ngày phát hiện. Màn hình và báo cáo NĐ30 giữ nhóm tuổi hiện có | Chủ dự án, 23/12/2026 |
 | QĐ-T68 | Tỷ lệ TT05 làm tròn một chữ số thập phân, đúng nửa thì tròn lên theo giá trị thật của tử số/mẫu số: 23/80 là 28,8%, không phải 28,7%. Số âm đúng nửa thì làm tròn ra xa số 0: -6,25 thành -6,3. Chỉ làm tròn một lần: 28,749% là 28,7%. Áp dụng giống nhau cho màn hình, Word và Excel của TT05, gồm cả cột chênh lệch. Làm ở 3B. Màn hình và báo cáo HIV INFO, HMED giữ nguyên | Chủ dự án, 23/12/2026 |
+| QĐ-T69 | Tuyến xã không so số của quý từ Quý 3/2025 trở đi với quý trước mốc này, vì địa giới xã đã đổi. Xét mốc này trước khi xét thiếu tệp | Chủ dự án, 24/12/2026 |
+| QĐ-T70 | Tuyến xã bỏ S-04, S-08 và B4-10. XA-01 thay S-08 | Chủ dự án, 24/12/2026 |
+| QĐ-T71 | Hai tệp xã cùng quý khác số: người dùng chọn một tệp cho cả quý. HEAD nêu giờ nạp, tệp nạp sau, chỗ khác và không tự chọn | Chủ dự án, 24/12/2026 |
+| QĐ-T72 | Tên xã có ở nhiều nơi thì hỏi mỗi lần nạp, không nhớ câu trả lời | Chủ dự án, 24/12/2026 |
+| QĐ-T73 | Tuyến xã không hiện tỷ lệ dương tính, chỉ hiện số đếm. Mỗi bảng có ba trạng thái: có số khác 0, ghi 0, chưa có số | Chủ dự án, 24/12/2026 |
+| QĐ-T74 | Giảm hại tuyến xã ghi "Người mới trong Quý N", bằng số cộng dồn quý này trừ quý trước cùng năm. Thiếu quý trước hoặc hiệu số âm thì ghi lý do, không hiện số | Chủ dự án, 24/12/2026 |
+| QĐ-T75 | Word tuyến xã làm sau khi giao diện đạt, 1 đến 2 trang, chỉ ghi tổng số ca dương tính, không tách theo nhóm hay giới. Dòng thứ hai trùng tên xã giữ riêng, chờ đơn vị quản lý HIV INFO trả lời | Chủ dự án, 24/12/2026 |
 
 Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
 
@@ -236,7 +243,7 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 
 ### Đợt 3: giao diện
 
-**Cập nhật G10a.** Sau khi chọn đủ tuyến và địa bàn, có thể vào ngay hoặc nạp nhiều nguồn. Tỉnh, Viện và Trung ương có thẻ Thông tư 05. Xã chưa có thẻ này cho đến khi G10b hoàn tất. Bộ đọc và mockup của G10b ở [G10b.md](G10b.md), chờ duyệt mockup. [Bảng điều kiện và kiểm thử](G10a.md).
+**Cập nhật G10a.** Sau khi chọn đủ tuyến và địa bàn, có thể vào ngay hoặc nạp nhiều nguồn. Mọi tuyến có thẻ Thông tư 05. Tuyến xã có màn riêng, chờ nghiệm thu: [G10b.md](G10b.md). [Bảng điều kiện và kiểm thử](G10a.md).
 
 | Commit | Việc | Điều kiện hoàn thành |
 |---|---|---|

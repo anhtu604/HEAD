@@ -14,6 +14,8 @@ const routes = ["XA","TINH","VIEN","TW"] as const;
 const dataOf = (files: DatasetKind[]): DataList => ({storageBytes:0,datasets:files.map((kind,id) => ({
   kind, id:id+1, active:true, rowCount:1, fileName:kind+".xlsx", importedAt:"2026-01-01", exportDate:null, fingerprint:"",
 }))});
+// C# lưu tệp Thông tư 05 của xã bằng loại riêng, kèm mã địa bàn.
+const own = (tier: TierId, data: DataList): DataList => tier !== "XA" ? data : { ...data, datasets: data.datasets.map(d => d.kind === T ? { ...d, kind: "tt05xa" as DatasetKind, tt05Area: "90/90001" } : d) };
 function selection(id: TierId): TierSelection {
   return {id, areaLabel:"Địa bàn thử", label:id, shortLabel:id, area:{
     provinceCode:"90", communeCode:"90001", provinceName:"Tỉnh thử", communeName:"Xã thử", institute:"NIHE",
@@ -73,9 +75,9 @@ async function click(button:Element | null | undefined) {
 for (const tier of routes) {
   const variants: DatasetKind[][] = tier === "XA" ? [...sets,[A],[H,A],[M,A],[A,M],[H,M,A]] : sets;
   for (const files of variants) it(tier + " mở và mở lại · " + (files.join("+") || "không có tệp"), async () => {
-    const {bridge,call} = host(selection(tier),dataOf(files));
-    const hiv = files.includes(H), hmed = files.includes(M), tt = tier !== "XA" && files.includes(T);
-    const last = files.filter(k => k !== T || tt).at(-1);
+    const {bridge,call} = host(selection(tier),own(tier,dataOf(files)));
+    const hiv = files.includes(H), hmed = files.includes(M), tt = files.includes(T);
+    const last = files.at(-1);
     const expected = hiv ? "Tình hình dịch" : last === M ? "Phân tích HMED" : last === T ? "Thông tư 05" : "Nguồn dữ liệu";
     for (const key of [1,2]) {
       await mount(bridge,key);
@@ -86,8 +88,7 @@ for (const tier of routes) {
     const find = (name:string) => nav.find(b => b.getAttribute("aria-label")?.startsWith(name));
     expect(find("Tình hình dịch")?.getAttribute("aria-label")).toBe("Tình hình dịch" + (hiv ? "" : " · Cần HIV INFO"));
     expect(find("Phân tích HMED")?.getAttribute("aria-label")).toBe("Phân tích HMED" + (hmed ? "" : " · Cần HMED"));
-    if (tier !== "XA") expect(find("Thông tư 05")?.getAttribute("aria-label")).toBe("Thông tư 05" + (tt ? "" : " · Cần TT05"));
-    expect(!!find("Thông tư 05")).toBe(tier !== "XA");
+    expect(find("Thông tư 05")?.getAttribute("aria-label")).toBe("Thông tư 05" + (tt ? "" : " · Cần TT05"));
     expect(!!find("Ghép nối HMED")).toBe(tier !== "VIEN");
     if (!hiv) {
       await click(find("Báo cáo"));
@@ -95,7 +96,12 @@ for (const tier of routes) {
       expect(el.textContent?.includes("Excel góp ý ở")).toBe(tt);
       expect(el.textContent?.includes("Xuất tệp ở")).toBe(hmed);
     }
-    if (tt && !hiv && (!hmed || tier === "TW")) {
+    if (tt && tier === "XA") {
+      await click(find("Thông tư 05"));
+      await click([...el.querySelectorAll("main button")].find(b => b.textContent?.startsWith("Kiểm tra số liệu")));
+      expect(el.textContent).toContain("Bản cho tuyến xã");
+      expect(el.textContent).not.toContain("Đối chiếu nguồn");
+    } else if (tt && !hiv && (!hmed || tier === "TW")) {
       await click(find("Thông tư 05"));
       await click([...el.querySelectorAll("main button")].find(b => b.textContent === "Kiểm tra số liệu"));
       await click([...el.querySelectorAll("main button")].find(b => b.textContent?.startsWith("Đối chiếu nguồn")));
@@ -150,13 +156,14 @@ it("Vào ngay khi chọn Trung ương, không cần tệp", async () => {
   expect(page()).toBe("Nguồn dữ liệu");
 });
 
-it("Chọn xã cần đủ xã và không có thẻ TT05 trước G10b", async () => {
+it("Chọn xã cần đủ xã; tệp TT05 của tỉnh không tính là của xã", async () => {
   const t = selection("XA");
   t.area.communeCode = null;
   const {bridge} = host(t,dataOf([T]));
   await mount(bridge);
   expect(el.textContent).toContain("Sổ A6");
-  expect(el.textContent).not.toContain("Thông tư 05");
+  expect(el.textContent).toContain("Thông tư 05");
+  expect(el.textContent).not.toContain("tt05.xlsx");
   expect([...el.querySelectorAll("button")].find(b => b.textContent?.includes("Vào, nạp dữ liệu sau"))?.disabled).toBe(true);
 });
 

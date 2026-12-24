@@ -1,3 +1,4 @@
+import communeCaptured from "./mockTt05Commune.json";
 import tt05Captured from "./mockTt05View.json";
 import provinceCaptured from "./mockTt05Province.json";
 import { mockRules, mockSourceReport } from "./mockTt05";
@@ -110,6 +111,11 @@ export function mockTransport(): Transport {
   const popOverrides = new Map<string, number>();
   let phcr: PhcrParams = { minExcess: 2, sdMode: "sample", evalMonth: "", minMonthlyByProvince: {} };
   let tt05Rules = mockRules;
+  // Tuyến xã, kết quả thật của C# trên tệp giả. ?xa=co|khong|hai|chon|donvi: đã nạp; ?xa=trung|khac: chưa nạp, tệp sắp chọn phải hỏi lại.
+  type Captured = { overview: unknown; views: Record<string, unknown>; findings: Record<string, unknown>; datasets: unknown[] };
+  const communeCases = communeCaptured as unknown as Record<string, Captured>;
+  let communeCase = communeCases[params.get("xa") ?? ""];
+  const inCommune = () => (tier as { id?: string } | null)?.id === "XA";
   const datasets: MockDataset[] = [];
   let nextDataset = 1;
   const addDataset = (fileName: string, exportDate: string, rowCount: number, importedAt = new Date().toISOString()) => {
@@ -205,8 +211,9 @@ export function mockTransport(): Transport {
     if (params.get("tier") === "VIEN") tier = tierJson("VIEN", { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: "IPHCM" });
     // ?tier=XA: tuyến xã, có sẵn hai tệp Sổ A6 (màn Tử vong A6).
     if (params.get("tier") === "XA") {
-      tier = tierJson("XA", { provinceCode: "90", provinceName: "Tỉnh An Hòa", communeCode: "90001", communeName: "Phường An Lạc", institute: null });
+      tier = tierJson("XA", { provinceCode: "90", provinceName: "Tỉnh An Hòa", communeCode: "90001", communeName: params.has("xa") ? "Xã Giả Định" : "Phường An Lạc", institute: null });
       importA6("replace");
+      if (communeCase) datasets.push(...structuredClone(communeCase.datasets) as MockDataset[]);
     }
   }
 
@@ -708,13 +715,20 @@ export function mockTransport(): Transport {
       {province:"Tỉnh An Hòa",facility:"Điểm thử A",source:"HMED",name:"Điểm thử A",options:["Điểm thử A","Điểm thử B"],confirmed:false}],
     "tt05.setSourceFacilities": () => [],
     "tt05.exportSourceCases": () => ({saved:true,fileName:"TT05_Ca_da_dem.xlsx",folder:"Thư mục giả lập"}),
-    "tt05.rules": () => tt05Rules,
+    "tt05.commune": p => {
+      if (!communeCase) throw new SessionError("data.missing", "Chưa nạp tệp Thông tư 05 của xã.");
+      return communeCase.views[String(p?.period ?? "Quý 3 - Năm 2026")];
+    },
+    "tt05.overview": () => communeCase?.overview ?? { files: [], choices: [], review: 0, latest: null },
+    "tt05.chooseFile": () => { communeCase = communeCases.chon; return { saved: true }; },
+    "tt05.rules": () => inCommune() ? communeCaptured.rules : tt05Rules,
     "tt05.setVisibility": p => {
       tt05Rules = p.reset ? mockRules : tt05Rules.map(r => r.code === p.code ? { ...r, visible: !!p.visible } : r);
       return tt05Rules;
     },
-    "tt05.findings": () => {
+    "tt05.findings": p => {
       requireOpen();
+      if (inCommune()) return communeCase?.findings[String(p.id)] ?? communeCases.co!.findings["1"];
       return {
         sheets: Array.from({ length: 9 }, (_, i) => ({ name: "Bảng " + (i + 1), status: "ok", missingColumns: [] })),
         notices: [], comparedRows: null,
@@ -792,6 +806,11 @@ export function mockTransport(): Transport {
     mappingSaved = p.save === true;
     return mappedImport();
   };
+  methods["data.importConfirm"] = () => {
+    communeCase = communeCases.co!;
+    datasets.push(...structuredClone(communeCase.datasets) as MockDataset[]);
+    return { accepted: communeCase.datasets, skipped: [], rejected: [] };
+  };
   methods["data.importCancel"] = () => { mappingPending = false; return { cancelled: true }; };
   methods["data.columns"] = () => ({ ...mappingSample, pending: undefined, needsMapping: undefined, manual: mappingManual });
   methods["data.setColumns"] = p => {
@@ -816,6 +835,14 @@ export function mockTransport(): Transport {
               fingerprint: "00", importedAt: new Date().toISOString(), exportDate: "2026-06-19", active: true };
             datasets.unshift(file);
             resolve({ accepted: [file], skipped: [], rejected: [] });
+            return;
+          }
+          if (p.kind === "tt05" && inCommune()) {
+            const same = params.get("xa") !== "khac";
+            resolve({ accepted: [], skipped: [], rejected: [], pending: "mock-xa", questions: [{
+              index: 0, name: same ? "TT05_xuat_theo_bieu.xlsx" : "TT05_xa_khac.xlsx", commune: same ? "Xã Giả Định" : "Xã Giả Đinh",
+              selected: "Xã Giả Định", province: "Tỉnh An Hòa", kind: same ? "ambiguous" : "different", provinces: same ? ["Tỉnh An Hòa", "Tỉnh Bình Lâm", "Tỉnh Cửa Sông"] : [], reason: "",
+            }] });
             return;
           }
           if (p.kind === "tt05") {

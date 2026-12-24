@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import type { Bridge } from "../../bridge";
 import { Button, Card } from "../../ui/controls";
 import { NavIcon } from "../../ui/icons";
+import { CommuneQuestions } from "../../work/CommuneQuestions";
+import { detailRow } from "../../work/tt05Commune";
 import { ImportFeedback } from "../../work/ImportFeedback";
 import { useImport } from "../../work/useWork";
 import { fold, formatNumber, type DataList } from "../../work/work";
@@ -30,6 +32,7 @@ export function Tt05Check({ tier, bridge, data, onDataChanged, onSources, focus,
     }).catch(() => { if (live) setRuleError("Không tải được hướng dẫn quy tắc."); });
     return () => { live = false; };
   }, [bridge]);
+  const commune = tier === "XA";
   const [tab, setTab] = useState("check");
   const guide = tab === "guide";
   const have = available(data, tier);
@@ -61,12 +64,12 @@ export function Tt05Check({ tier, bridge, data, onDataChanged, onSources, focus,
   return <div className="flex flex-col gap-4 text-body">
     <div className="flex flex-wrap items-center gap-2">
       <Button kind={tab === "check" ? "compact" : "secondary"} aria-pressed={tab === "check"} onClick={() => setTab("check")}>Kết quả kiểm tra</Button>
-      <Button kind={tab === "sources" ? "compact" : "secondary"} aria-pressed={tab === "sources"} onClick={() => setTab("sources")}>Đối chiếu nguồn{needCompare && " · " + needCompare}</Button>
+      {!commune && <Button kind={tab === "sources" ? "compact" : "secondary"} aria-pressed={tab === "sources"} onClick={() => setTab("sources")}>Đối chiếu nguồn{needCompare && " · " + needCompare}</Button>}
       <Button kind={guide ? "compact" : "secondary"} aria-pressed={guide} onClick={() => open("")}><NavIcon name="book" size={16} />Giải thích quy tắc</Button>
-      <span className="ml-auto text-footnote text-muted">Bộ quy tắc 0.2 · Bản thử</span>
+      <span className="ml-auto text-footnote text-muted">Bộ quy tắc 0.2 · {commune ? "Bản cho tuyến xã" : "Bản thử"}</span>
     </div>
     {ruleError && <p className="text-alarm">{ruleError}</p>}
-    {guide && <RuleGuide {...actions} target={target} />}
+    {guide && <RuleGuide {...actions} target={target} commune={commune} />}
     <div hidden={guide}>
       <div className="flex flex-col gap-4">
         <Card title={id ? "Tệp báo cáo" : "Nạp báo cáo Thông tư 05"} aside={<>
@@ -81,28 +84,29 @@ export function Tt05Check({ tier, bridge, data, onDataChanged, onSources, focus,
                 {files.map(f => <option key={f.id} value={f.id}>{f.fileName} · #{f.id}</option>)}
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-footnote text-muted">Đối chiếu C-01
+            {(!commune || files.length > 1) && <label className="flex flex-col gap-1 text-footnote text-muted">Đối chiếu C-01
               <select className={field} disabled={files.length < 2 || imp.busy} value={compareId ?? ""} onChange={e => setOther(Number(e.target.value) || undefined)}>
                 <option value="">{files.length < 2 ? "Thêm tệp để đối chiếu" : "Chỉ kiểm tra tệp đã chọn"}</option>
                 {files.filter(f => f.id !== id).map(f => <option key={f.id} value={f.id}>{f.fileName} · #{f.id}</option>)}
               </select>
-            </label>
+            </label>}
           </div> : <div className="flex flex-col gap-2">
             <p>Trên HIV INFO, chọn <b>Xuất theo biểu</b> rồi mở một hoặc nhiều tệp <b>.xlsx</b> tại đây.</p>
-            <p className="text-muted">HEAD tự kiểm tra 9 biểu sau khi nạp. Khi thử, dùng tệp giả và ghi góp ý trong Excel. Tệp “Xuất tổng hợp” chưa được hỗ trợ.</p>
+            <p className="text-muted">HEAD tự kiểm tra {commune ? 8 : 9} biểu sau khi nạp. Khi thử, dùng tệp giả và ghi góp ý trong Excel. Tệp “Xuất tổng hợp” chưa được hỗ trợ.</p>
           </div>}
           <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
+          {imp.questions && <CommuneQuestions questions={imp.questions} onAnswer={imp.answer} />}
         </Card>
         {id && tab === "sources" && needCompare && <SourceGate bridge={bridge} have={have} screen="compare" tier={tier} onDataChanged={onDataChanged} />}
         {id && tab === "sources" && !needCompare && <SourcePanel actions={actions} key={JSON.stringify([id,data.datasets.filter(d => d.active).map(d => d.id)])} id={id} bridge={bridge} onSources={onSources} />}
         {tab === "check" && data.datasets.some(d => d.active && d.kind === "tt05year") && <AnnualFiles bridge={bridge} key={data.datasets.filter(d => d.active).map(d => d.id).join()} />}
-        {id && tab === "check" && <Results focus={focus?.file === id ? focus : undefined} actions={actions} key={JSON.stringify([id, compareId, files.map(f => f.id)])} bridge={bridge} request={{ id, compareId }} importing={imp.busy} />}
+        {id && tab === "check" && <Results commune={commune} focus={focus?.file === id ? focus : undefined} actions={actions} key={JSON.stringify([id, compareId, files.map(f => f.id)])} bridge={bridge} request={{ id, compareId }} importing={imp.busy} />}
       </div>
     </div>
   </div>;
 }
 
-function Results({ bridge, request, importing, actions, focus }: { focus: Flag | undefined; actions: Actions; bridge: Bridge; request: { id: number; compareId: number | undefined }; importing: boolean }) {
+function Results({ bridge, request, importing, actions, focus, commune }: { commune: boolean; focus: Flag | undefined; actions: Actions; bridge: Bridge; request: { id: number; compareId: number | undefined }; importing: boolean }) {
   const { id, compareId } = request;
   const [result, setResult] = useState<Check>();
   const [failed, setFailed] = useState("");
@@ -128,7 +132,7 @@ function Results({ bridge, request, importing, actions, focus }: { focus: Flag |
     {compareId && <p className="text-footnote text-muted">C-01 chỉ so các dòng cùng biểu, kỳ và tên đơn vị giữa hai tệp. Địa chỉ ô thuộc tệp kiểm tra.</p>}
     {result.notices.length > 0 && <p className="text-footnote text-warn">{result.notices.join(" · ")}</p>}
     {result.comparedRows !== null && <p>C-01 đã so {formatNumber(result.comparedRows)} dòng.</p>}
-    {actions.rules.size > 0 && <Findings result={result} focus={focus} {...actions} />}
+    {actions.rules.size > 0 && <Findings result={result} commune={commune} focus={focus} {...actions} />}
   </Card>;
 }
 
@@ -197,13 +201,14 @@ function Coverage({ result }: { result: Check }) {
   </div>;
 }
 
-function unitCount(rows: Finding[]) {
+function unitCount(rows: Finding[], commune: boolean) {
+  if (commune) return rows.length + " chỗ";
   const counts = [false, true].map(facility =>
     new Set(rows.filter(f => !!f.facility === facility && f.unit).map(f => f.unit)).size);
   return [rows.length + " dòng", counts[0] && counts[0] + " tỉnh", counts[1] && counts[1] + (rows[0]?.code === "S-05" ? " cặp cơ sở" : " cơ sở")].filter(Boolean).join(" · ");
 }
 
-function Findings({ result, rules, update, open, saving, focus }: Actions & { result: Check; focus: Flag | undefined }) {
+function Findings({ result, rules, update, open, saving, focus, commune }: Actions & { commune: boolean; result: Check; focus: Flag | undefined }) {
   const [byUnit, setByUnit] = useState(false);
   const [limit, setLimit] = useState(pageSize);
   const [group, setGroup] = useState<Group | "">("");
@@ -248,27 +253,27 @@ function Findings({ result, rules, update, open, saving, focus }: Actions & { re
       <Button kind="link" onClick={() => { setGroup(""); setFilters(empty); }}>Bỏ lọc</Button>
     </div>
     {!filtered.length && <p>{result.findings.length ? "Không có dòng phù hợp." : "Không có phát hiện nào."}</p>}
-    {[...buckets].slice(0, limit).map(([key, rows]) => <FindingGroup key={key} rows={rows} rules={rules} byUnit={byUnit} open={open} expand={!byUnit && key === focus?.code} />)}
+    {[...buckets].slice(0, limit).map(([key, rows]) => <FindingGroup key={key} rows={rows} rules={rules} commune={commune} byUnit={byUnit} open={open} expand={!byUnit && key === focus?.code} />)}
     {buckets.size > limit && <Button kind="link" onClick={() => setLimit(limit + pageSize)}>Xem thêm {byUnit ? "đơn vị" : "quy tắc"} ({buckets.size - limit})</Button>}
   </>;
 }
 
-function FindingGroup({ rows, rules, byUnit, open, expand }: Pick<Actions, "rules" | "open"> & { rows: Finding[]; byUnit: boolean; expand: boolean }) {
+function FindingGroup({ rows, rules, byUnit, open, expand, commune }: Pick<Actions, "rules" | "open"> & { commune: boolean; rows: Finding[]; byUnit: boolean; expand: boolean }) {
   const [limit, setLimit] = useState(pageSize);
   const [expanded, setExpanded] = useState(expand);
   const first = rows[0]!;
   const rule = rules.get(first.code)!;
   return <details open={expanded} className="finding border-t border-divider pt-3" onToggle={e => setExpanded(e.currentTarget.open)}>
     <summary className="cursor-pointer">
-      <span className="float-right ml-2 text-footnote text-muted">{byUnit ? rows.length + " dòng" : unitCount(rows)}</span>
+      <span className="float-right ml-2 text-footnote text-muted">{byUnit ? rows.length + " dòng" : unitCount(rows, commune)}</span>
       {byUnit ? <b>{first.unit || "Toàn biểu"}</b> : <><Badge group={rule.group} /><b>{rule.name}</b></>}
     </summary>
     {expanded && rows.slice(0, limit).map((f, i) => {
       const r = rules.get(f.code)!;
       return <div key={i} className="mt-2 flex flex-col gap-2 rounded-ctl bg-surface-2 p-4">
         {byUnit && <p><Badge group={r.group} /><b>{r.name}</b></p>}
-        <b>{[f.unit || "Toàn biểu", f.period].filter(Boolean).join(" · ")}</b>
-        {f.details.map((d,j) => <p key={j} className="tabular-nums">{d.replace(/^[A-Z]+\d+ · /, "")}</p>)}
+        <b>{[f.unit || "Toàn biểu", f.period, commune && f.sheet !== "*" && f.sheet].filter(Boolean).join(" · ")}</b>
+        {f.code === "XA-01" || f.code === "XA-02" ? <CommuneDetails finding={f} /> : f.details.map((d,j) => <p key={j} className="tabular-nums">{d.replace(/^[A-Z]+\d+ · /, "")}</p>)}
         <Advice rule={r} />
         {f.sources.length > 0 && <p>Đối chiếu với {f.sources.join(", ")}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2 text-footnote text-muted">
@@ -281,6 +286,30 @@ function FindingGroup({ rows, rules, byUnit, open, expand }: Pick<Actions, "rule
   </details>;
 }
 
+/** Chi tiết XA-01, XA-02: cột tổng xếp thành bảng, ô ghi riêng nam, nữ thu gọn. */
+function CommuneDetails({ finding }: { finding: Finding }) {
+  const rows = finding.details.map(detailRow);
+  const main = rows.filter(r => !r.split), split = rows.filter(r => r.split);
+  const compare = finding.code === "XA-01";
+  const head = compare ? ["Số nào", "Ô", "Xã", "Các đơn vị", "Chênh"] : ["Số nào", "Ô", "Dòng thứ hai ghi"];
+  const table = (list: typeof rows) => <div className="overflow-x-auto"><table className="w-full tabular-nums">
+    <thead><tr className="text-footnote text-muted">{head.map((h, i) => <th key={h} className={`py-1 pr-3 font-semibold ${i === 2 || i === 4 ? "text-right" : "text-left"}`}>{h}</th>)}</tr></thead>
+    <tbody>{list.map((r, i) => <tr key={i} className="border-t border-divider align-top">
+      {r.own === undefined ? <td colSpan={head.length} className="py-1.5">{[r.cell, r.name, r.text].filter(Boolean).join(" · ")}</td> : <>
+        <td className="py-1.5 pr-3">{r.name}</td><td className="py-1.5 pr-3 text-muted">{r.cell}</td>
+        <td className={`py-1.5 pr-3 text-right font-semibold ${compare ? "" : "text-warn"}`}>{r.own}</td>
+        {compare && <><td className="min-w-60 py-1.5 pr-3"><b>{r.units}</b> <span className="text-muted">({r.each})</span></td>
+          <td className="py-1.5 pr-3 text-right font-semibold whitespace-nowrap text-warn">{r.gap ?? <span className="font-normal text-muted">Không tính</span>}</td></>}
+      </>}
+    </tr>)}</tbody>
+  </table></div>;
+  return <>
+    {table(main.length > 0 ? main : split)}
+    {main.length > 0 && split.length > 0 && <details><summary className="cursor-pointer text-footnote font-semibold text-brand">Xem thêm {split.length} ô ghi riêng nam, nữ</summary>{table(split)}</details>}
+    <p>{compare ? "HEAD dùng số của dòng xã." : "HEAD chưa dùng số này, không cộng vào xã và không cộng vào các đơn vị."}</p>
+  </>;
+}
+
 const sections = ["Cấu trúc và tệp", ...Array.from({length:9}, (_,i) => "Bảng " + (i+1)), "So với quý trước", "Đối chiếu nguồn"];
 const glossary = [
   ["ARV", "Thuốc điều trị HIV"], ["PrEP", "Dự phòng trước phơi nhiễm HIV"],
@@ -289,7 +318,7 @@ const glossary = [
   ["HIV INFO", "Hệ thống quản lý thông tin người nhiễm HIV"],
 ];
 
-function RuleGuide({ rules, target, update, saving }: Pick<Actions, "rules" | "update" | "saving"> & { target: string }) {
+function RuleGuide({ rules, target, update, saving, commune }: Pick<Actions, "rules" | "update" | "saving"> & { commune: boolean; target: string }) {
   const [query, setQuery] = useState("");
   const [section, setSection] = useState("");
   const [off, setOff] = useState(false);
@@ -307,7 +336,7 @@ function RuleGuide({ rules, target, update, saving }: Pick<Actions, "rules" | "u
   }, [target]);
   return <>
     <Card title="HEAD kiểm gì trong báo cáo Thông tư 05">
-      <p>HEAD kiểm phép cộng, so giữa các quý và đối chiếu với HMED, HIV INFO. Ô trống là thiếu dữ liệu, số 0 là đã ghi nhận không có.</p>
+      <p>HEAD kiểm phép cộng, so giữa các quý và {commune ? "so số của xã với tổng các đơn vị trong xã" : "đối chiếu với HMED, HIV INFO"}. Ô trống là thiếu dữ liệu, số 0 là đã ghi nhận không có.</p>
       <div className="flex flex-wrap gap-3 text-footnote">
         <span><Badge group="fix" />Sai phép cộng hoặc vô lý</span>
         <span><Badge group="review" />Bất thường, có thể vẫn đúng</span>
@@ -315,11 +344,11 @@ function RuleGuide({ rules, target, update, saving }: Pick<Actions, "rules" | "u
       </div>
       <p>Đọc tên cảnh báo, đơn vị, quý và số lệch. Xem trường hợp vẫn đúng và việc cần làm trước khi kết luận. Sửa ở hệ thống báo cáo, xuất lại tệp rồi nạp vào HEAD.</p>
       <div className="flex flex-wrap justify-between gap-3">
-        <details className="basis-auto open:basis-full">
+        {!commune && <details className="basis-auto open:basis-full">
           <summary className="cursor-pointer font-semibold text-brand">Khi tỉnh sáp nhập hoặc cơ sở đổi tên</summary>
           <p className="mt-2">HEAD tìm quý trước trong tệp đang kiểm rồi đến các tệp đã nạp. Khi so tỉnh mới với địa giới cũ, HEAD chỉ cộng khi đủ các tỉnh thành phần cùng quý, cùng biểu và mỗi tỉnh có một dòng. Nếu thiếu thành phần, trùng dòng hoặc chưa xác định được địa giới để quy đổi, hãy kiểm tra tên tỉnh và nạp đủ tệp trước khi so lại.</p>
           <p className="mt-2">Cơ sở phải khớp cả tỉnh và tên. HEAD không tự quy đổi cơ sở giữa hai địa giới. Với tên cũ và mới trong cùng tỉnh, hãy xác minh trước khi ghép. Sau khi ghép, nếu cùng kỳ và trùng toàn bộ số liệu thì giữ một dòng. Nếu số khác nhau, HEAD giữ cả hai và bỏ qua phép so cần dòng duy nhất.</p>
-        </details>
+        </details>}
         <details className="open:basis-full">
           <summary className="cursor-pointer font-semibold text-brand">Từ viết tắt</summary>
           <table className="mt-2 text-left"><tbody>{glossary.map(([abbr,text]) => <tr key={abbr}><th className="pr-4">{abbr}</th><td>{text}</td></tr>)}</tbody></table>
@@ -333,7 +362,7 @@ function RuleGuide({ rules, target, update, saving }: Pick<Actions, "rules" | "u
       <div className="flex flex-wrap items-center gap-3">
         <input className={field + " flex-1 basis-56"} type="search" aria-label="Tìm quy tắc" placeholder="Tìm tên, nội dung hoặc mã quy tắc" value={query} onChange={e => setQuery(e.target.value)} />
         <select className={field} aria-label="Bảng báo cáo" value={section} onChange={e => setSection(e.target.value)}>
-          <option value="">Tất cả bảng</option>{sections.map(s => <option key={s}>{s}</option>)}
+          <option value="">Tất cả bảng</option>{sections.filter(s => all.some(r => r.section === s)).map(s => <option key={s}>{s}</option>)}
         </select>
         <label className="flex items-center gap-2"><input className="size-4 cursor-pointer accent-[var(--color-brand)]" type="checkbox" checked={off} onChange={e => setOff(e.target.checked)} />Đang tắt</label>
       </div>

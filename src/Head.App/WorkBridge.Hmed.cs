@@ -207,8 +207,9 @@ internal sealed partial class WorkBridge
             var saved = new JsonArray();
             if (plan.Accepted.Count > 0)
             {
-                var retired = plan.Replace ? db.Datasets.List(plan.Kind).Where(d => d.Active).ToList() : [];
-                var ids = db.Datasets.SaveDocuments(plan.Kind, plan.Accepted, plan.Replace, now);
+                var only = OwnFiles(plan.Kind);
+                var retired = plan.Replace ? db.Datasets.List(plan.Kind).Where(d => d.Active && only?.Contains(d.Id) != false).ToList() : [];
+                var ids = db.Datasets.SaveDocuments(plan.Kind, plan.Accepted, plan.Replace, now, only);
                 foreach (var old in retired)
                 {
                     db.Audit.Append(AuditKinds.DatasetRemoved, new JsonObject { ["kind"] = old.Kind, ["file"] = old.FileName }.ToJsonString(), now);
@@ -269,12 +270,22 @@ internal sealed partial class WorkBridge
     {
         var db = session.Database;
         var now = time.GetUtcNow();
-        foreach (var info in db.Datasets.RetireKind(kind))
+        // Màn hình chỉ biết một loại Thông tư 05; ở tuyến xã đó là tệp của xã đang chọn.
+        if (kind == DatasetKinds.Tt05 && CurrentTier()?.Id == Head.Engine.Tiers.TierIds.Commune) kind = DatasetKinds.Tt05Commune;
+        foreach (var info in db.Datasets.RetireKind(kind, OwnFiles(kind)))
         {
             db.Audit.Append(AuditKinds.DatasetRemoved, new JsonObject { ["kind"] = info.Kind, ["file"] = info.FileName }.ToJsonString(), now);
         }
 
         return null;
+    }
+
+    /// <summary>Tệp của xã đang chọn; tệp của xã khác trong cùng hồ sơ không được gỡ hay thay. Loại nguồn khác thì null, là tất cả.</summary>
+    private HashSet<long>? OwnFiles(string kind)
+    {
+        if (kind != DatasetKinds.Tt05Commune) return null;
+        var area = CurrentTier() is { Id: Head.Engine.Tiers.TierIds.Commune } tier ? AreaCode(tier.Area) : null;
+        return session.Database.Datasets.List(kind).Where(d => d.Active && AreaOf(d) == area).Select(d => d.Id).ToHashSet();
     }
 
     /// <summary>Loại nguồn của một bộ dữ liệu (để biết có cần bỏ phân tích HIV INFO đang giữ không); không có thì null.</summary>
