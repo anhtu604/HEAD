@@ -8,8 +8,8 @@ namespace Head.Engine.Tt05;
 public sealed class Tt05ParseException(string message) : Exception(message);
 
 /// <summary>
-/// Đọc tệp "Xuất theo biểu" của HIV-INFO (TT05) từ bảng tính đã đọc thô (<see cref="RawWorkbook"/>). Mỗi biểu được tìm theo tên
-/// sheet; cột số liệu được nhận theo đường dẫn tiêu đề của <see cref="Tt05Catalog"/>. Biểu thiếu cột của mẫu thì không đọc
+/// Đọc tệp "Xuất theo biểu" của HIV-INFO (TT05) từ bảng tính đã đọc thô (<see cref="RawWorkbook"/>). Mỗi biểu được nhận theo
+/// tiêu đề: thử sheet trùng tên trước, không khớp thì tìm sheet khác có đủ cột của mẫu (tệp xã đánh số lùi hai biểu cuối). Cột số liệu được nhận theo đường dẫn tiêu đề của <see cref="Tt05Catalog"/>. Biểu thiếu cột của mẫu thì không đọc
 /// (S-01). Tiêu đề từ dòng 3 đến trước dòng số liệu đầu tiên (thường là dòng 8; có tệp chỉ đến dòng 7): dòng số liệu đầu tiên là
 /// dòng có số ở cột A hoặc ở một cột số liệu. Từ đó: dòng có cột A trống là dòng nhãn kỳ (cột B là nhãn; tệp không có nhãn thì
 /// cột B trống nhưng vẫn có số tổng), dòng có cột A là dòng đơn vị. Ô trống (kể cả chuỗi rỗng hay chỉ có khoảng trắng) là null,
@@ -25,7 +25,7 @@ public static partial class Tt05Parser
     public static Tt05Workbook Parse(RawWorkbook workbook, Tt05Catalog catalog, string? fileName = null)
     {
         var fallback = Tt05Period.FromFileName(fileName)?.Label;
-        var sheets = catalog.Sheets.Select(spec => ParseSheet(workbook.Sheet(spec.Name), spec, fallback)).ToList();
+        var sheets = Tt05Communes.Mark(ParseSheets(workbook, catalog, fallback));
         if (sheets.All(s => s.Status != Tt05SheetStatus.Ok))
         {
             if (Tt05AnnualParser.Recognizes(workbook))
@@ -51,6 +51,29 @@ public static partial class Tt05Parser
 
     [GeneratedRegex(@"^(?:(\d{1,2}) tháng|cả năm|năm)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Cumulative();
+
+    private static List<Tt05Sheet> ParseSheets(RawWorkbook workbook, Tt05Catalog catalog, string? fallback)
+    {
+        var sheets = catalog.Sheets.Select(spec => ParseSheet(workbook.Sheet(spec.Name), spec, fallback)).ToList();
+        var used = sheets.Where(s => s.Status == Tt05SheetStatus.Ok).Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
+        for (var i = 0; i < sheets.Count; i++)
+        {
+            if (sheets[i].Status == Tt05SheetStatus.Ok) continue;
+            foreach (var name in workbook.SheetNames.Where(n => !used.Contains(n)))
+            {
+                var found = ParseSheet(workbook.Sheet(name), catalog.Sheets[i], fallback);
+                if (found.Status != Tt05SheetStatus.Ok) continue;
+                sheets[i] = found with { FileName = name };
+                used.Add(name);
+                break;
+            }
+        }
+
+        // Sheet trùng tên biểu này đã nhận là biểu khác theo tiêu đề: tệp không có biểu này, không phải sai tiêu đề.
+        return [.. sheets.Select(s => s.Status == Tt05SheetStatus.Mismatch && used.Contains(s.Name)
+            ? new Tt05Sheet(s.Name, Tt05SheetStatus.Missing, [], [], [])
+            : s)];
+    }
 
     private static Tt05Sheet ParseSheet(RawSheet? raw, Tt05SheetSpec spec, string? fallbackLabel)
     {

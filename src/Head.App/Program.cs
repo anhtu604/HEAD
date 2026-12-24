@@ -550,7 +550,7 @@ internal sealed class BridgeHost(
         }
 
         if (method is "data.remove" && (p?["id"]?.GetValue<long>() is not { } removing
-            || work.KindOf(removing) is not (Head.Data.DatasetKinds.Hmed or Head.Data.DatasetKinds.A6 or Head.Data.DatasetKinds.Tt05 or Head.Data.DatasetKinds.Tt05Annual)))
+            || work.KindOf(removing) is not (Head.Data.DatasetKinds.Hmed or Head.Data.DatasetKinds.A6 or Head.Data.DatasetKinds.Tt05 or Head.Data.DatasetKinds.Tt05Commune or Head.Data.DatasetKinds.Tt05Annual)))
         {
             // Bộ HIV INFO đổi: bỏ dữ liệu phân tích đang giữ trong bộ nhớ. Đổi tuyến thì không cần: analysis.run so tuyến
             // và chỉ tính lại phần theo tuyến. Gỡ tệp HMED không đổi phân tích HIV INFO.
@@ -1039,7 +1039,8 @@ internal sealed class BridgeHost(
 
                 if (tt05)
                 {
-                    national = work.EnsureTt05Tier() == "TW";
+                    kind = work.Tt05ImportKind(kind);
+                    national = work.CurrentTier()?.Id == "TW";
                 }
 
                 known = work.KnownFiles(kind);

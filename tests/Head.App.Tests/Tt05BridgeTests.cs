@@ -493,7 +493,7 @@ public sealed partial class Tt05BridgeTests : IDisposable
     }
 
     [Fact]
-    public void CommuneTierCannotUseTt05()
+    public void CommuneTierCannotUseProvinceCommands()
     {
         var province = AreaCatalog.Default.Provinces[0];
         work.Invoke("tier.set", new JsonObject
@@ -504,7 +504,8 @@ public sealed partial class Tt05BridgeTests : IDisposable
         Assert.Throws<BridgeException>(() => work.EnsureTt05Tier());
         foreach (var action in new[] { "tt05.sources", "tt05.sourceFacilities", "tt05.setSourceFacilities", "tt05.sourceCases" })
             Assert.Throws<BridgeException>(() => tt05.BeginScoped(action, null, work.CurrentTier()));
-        Assert.Throws<BridgeException>(() => tt05.BeginScoped("tt05.overview", null, work.CurrentTier()));
+        // Tuyến xã có tổng quan riêng (G10b), không thấy tệp của tuyến khác.
+        Assert.Empty(Run("tt05.overview")["files"]!.AsArray());
     }
 
     [Fact]

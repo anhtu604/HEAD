@@ -8,7 +8,7 @@ internal sealed partial class Tt05Bridge
 {
     private const string HiddenKey = "tt05.hiddenRules";
     private static readonly HashSet<string> KnownCodes = Tt05RuleSet.Default.Rules.Select(r => r.Code)
-        .Concat(Tt05Sources.Rules.Select(r => r.Code)).ToHashSet(StringComparer.Ordinal);
+        .Concat(Tt05RuleSet.Default.ForCommune().Rules.Select(r => r.Code)).Concat(Tt05Sources.Rules.Select(r => r.Code)).ToHashSet(StringComparer.Ordinal);
 
     // Chỉ lưu các mã đã tắt. Không chuyển lựa chọn hiển thị vào bộ máy kiểm tra.
     private static HashSet<string> Hidden(HeadDatabase db) =>
@@ -30,7 +30,7 @@ internal sealed partial class Tt05Bridge
         db.Settings.Set(HiddenKey, Strings(hidden.Order(StringComparer.Ordinal)).ToJsonString(), time.GetUtcNow());
     }
 
-    private static JsonArray Guide(HashSet<string> hidden)
+    private static JsonArray Guide(HashSet<string> hidden, bool commune = false)
     {
         var rows = new JsonArray();
         void Add(string code, string level, string section, Tt05Explanation e, string condition, string advice, double? limit, double min)
@@ -43,10 +43,10 @@ internal sealed partial class Tt05Bridge
                 ["threshold"] = limit, ["minDen"] = min,
             });
         }
-        foreach (var r in Tt05RuleSet.Default.Rules)
+        foreach (var r in commune ? Tt05RuleSet.Default.ForCommune().Rules : Tt05RuleSet.Default.Rules)
             Add(r.Code, r.Level.ToString(), r.Sheet ?? (r.Code.StartsWith("K-", StringComparison.Ordinal)
                 ? "So với quý trước" : "Cấu trúc và tệp"), r.Explanation, r.Condition, r.Advice, r.Threshold, r.MinDenominator);
-        foreach (var r in Tt05Sources.Rules)
+        foreach (var r in commune ? [] : Tt05Sources.Rules)
             Add(r.Code, r.Level, "Đối chiếu nguồn", r.Explanation, r.Title, r.Note, r.Limit, r.Min);
         return rows;
     }

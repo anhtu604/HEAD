@@ -334,7 +334,9 @@ function buildWorkbook(blocks, opts = {}) {
     // shortHeader: biểu có tiêu đề đến dòng 7, số liệu từ dòng 8 (gặp ở tệp thật). noLabel: tệp không có nhãn kỳ (NT-05).
     let row = opts.shortHeader === spec.name ? 8 : 9;
     let stt = 0;
-    for (const block of blocks) {
+    for (const full of blocks) {
+      // Đơn vị không có dòng ở biểu này thì values[tên biểu] là undefined (tệp xã: bệnh viện chỉ có ở Bảng 2).
+      const block = { ...full, rows: full.rows.filter((u) => u.values[spec.name]) };
       const first = row + 1;
       const last = row + block.rows.length;
       ws[`B${row}`] = { t: "s", v: opts.noLabel ? "" : block.label };
@@ -361,7 +363,7 @@ function buildWorkbook(blocks, opts = {}) {
     ws["!ref"] = `A1:${colName(spec.cols)}${Math.max(row - 1, 8)}`;
     ws["!merges"] = spec.merges.map((m) => XLSX.utils.decode_range(m));
     ws["!cols"] = [{ wch: 6 }, { wch: 30 }];
-    XLSX.utils.book_append_sheet(wb, ws, spec.name);
+    XLSX.utils.book_append_sheet(wb, ws, opts.rename?.[spec.name] ?? spec.name);
   }
   if (opts.swapSheets) {
     const [a, b] = opts.swapSheets.map((n) => wb.SheetNames.indexOf(n));
@@ -861,6 +863,7 @@ function main() {
     process.exit(1);
   }
   console.log(`make-synth-tt05: ${manifest.files.length} tệp → ${args.out}`);
+  require("./lib/tt05-xa.cjs").make({ seed: args.seed, out: path.join(args.out, "xa"), province: P, order, tools: { facilityModel, sumModels, buildWorkbook, writeWorkbook, provinceBlocks, clone, label, rng } });
 }
 
 // Gộp các phát hiện cùng (quy tắc, biểu, kỳ, đơn vị); danh sách ô là hợp của các ô.

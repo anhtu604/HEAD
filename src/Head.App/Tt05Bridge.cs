@@ -39,6 +39,7 @@ internal sealed partial class Tt05Bridge
     /// <summary>Bước 1, trên luồng giao diện: kiểm tra tuyến, tham số, chụp danh sách tệp đang dùng. Trả phần tính ở luồng nền.</summary>
     internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p, Tier? tier)
     {
+        if (tier?.Id == TierIds.Commune && CommuneMethods.Contains(method)) return BeginCommune(method, p, tier);
         EnsureTier(tier);
         var token = scope.Capture();
         var db = scope.Database(token);
@@ -156,6 +157,7 @@ internal sealed partial class Tt05Bridge
             throw new BridgeException("unknown_method", "Lệnh không hợp lệ.");
         }
 
+        if (tier?.Id == TierIds.Commune && method == "tt05.exportCheck") return BeginCommuneExport(p, tier);
         EnsureTier(tier);
         var token = scope.Capture();
         var db = scope.Database(token);
@@ -272,17 +274,7 @@ internal sealed partial class Tt05Bridge
         var files = new JsonArray();
         foreach (var source in sources)
         {
-            var findings = checks.Run(source.Id, national).Findings;
-            files.Add(new JsonObject
-            {
-                ["id"] = source.Id,
-                ["fileName"] = source.FileName,
-                ["importedAt"] = stored.First(s => s.Info.Id == source.Id).Info.ImportedAt,
-                ["periods"] = Strings(source.Workbook.Labels()),
-                ["readableSheets"] = source.Workbook.ReadableSheets,
-                ["facilities"] = Tt05Units.HasFacilities(source.Workbook),
-                ["findings"] = Counts(findings),
-            });
+            files.Add(FileJson(source, stored, checks.Run(source.Id, national).Findings));
         }
 
         return new JsonObject
@@ -306,6 +298,17 @@ internal sealed partial class Tt05Bridge
         };
     }
 
+    private static JsonObject FileJson(Tt05Source source, IReadOnlyList<StoredFile> stored, IReadOnlyList<Tt05Finding> findings) => new()
+    {
+        ["id"] = source.Id,
+        ["fileName"] = source.FileName,
+        ["importedAt"] = stored.First(s => s.Info.Id == source.Id).Info.ImportedAt,
+        ["periods"] = Strings(source.Workbook.Labels()),
+        ["readableSheets"] = source.Workbook.ReadableSheets,
+        ["facilities"] = Tt05Units.HasFacilities(source.Workbook),
+        ["findings"] = Counts(findings),
+    };
+
     private static JsonObject Findings(Tt05Source source, Tt05Report report)
     {
         var findings = report.Findings;
@@ -316,7 +319,7 @@ internal sealed partial class Tt05Bridge
             foreach (var (reason, count) in stat.Reasons) reasons[reason] = count;
             coverage[code] = new JsonObject { ["ran"] = stat.Ran, ["skipped"] = stat.Skipped, ["reasons"] = reasons };
         }
-        var rules = Tt05RuleSet.Default;
+        var rules = Tt05RuleSet.Default.For(source.Workbook);
         return new JsonObject
         {
             ["id"] = source.Id,
@@ -326,9 +329,9 @@ internal sealed partial class Tt05Bridge
             ["missing"] = Strings(report.Coverage.Values.SelectMany(c => c.MissingComparisons).Distinct()),
             ["notices"] = Strings(report.Notices),
             ["comparedRows"] = report.ComparedRows,
-            ["sheets"] = new JsonArray(source.Workbook.Sheets.Select(s => (JsonNode?)new JsonObject
+            ["sheets"] = new JsonArray(source.Workbook.Sheets.Where(s => !Tt05Communes.Absent(source.Workbook, s)).Select(s => (JsonNode?)new JsonObject
             {
-                ["name"] = s.Name,
+                ["name"] = s.Shown,
                 ["status"] = s.Status switch
                 {
                     Tt05SheetStatus.Ok => "ok",
@@ -342,7 +345,7 @@ internal sealed partial class Tt05Bridge
                 ["code"] = f.Code,
                 ["level"] = f.Level.ToString(),
                 ["title"] = rules.Rule(f.Code)?.Title ?? "",
-                ["sheet"] = f.Sheet,
+                ["sheet"] = f.Shown,
                 ["period"] = f.Period,
                 ["unit"] = f.Unit,
                 ["facility"] = f.IsFacility,

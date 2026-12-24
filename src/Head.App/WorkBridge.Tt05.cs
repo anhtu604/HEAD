@@ -39,6 +39,10 @@ internal sealed partial class WorkBridge
                 try
                 {
                     var parsed = Tt05Parser.Parse(workbook, name);
+                    if (parsed.Commune is { } commune)
+                    {
+                        throw new FileRejectedException($"Đây là tệp của {commune}. Tuyến này cần tệp xuất từ tài khoản tỉnh trở lên. Muốn xem số của xã thì chuyển sang tuyến xã ở Tuyến và địa bàn.");
+                    }
                     return (size, hash, exportDate) => Tt05Documents(parsed, name, size, hash, exportDate, national);
                 }
                 catch (Tt05ParseException ex)

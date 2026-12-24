@@ -73,10 +73,11 @@ public static class Tt05Units
 
     /// <summary>
     /// Chia các dòng của một khối kỳ theo tỉnh. Khối không có dòng nào là tên tỉnh (tệp của một đơn vị lạ) thì mỗi dòng là một
-    /// đơn vị cấp trên cùng. Dòng cơ sở đứng trước tỉnh đầu tiên cũng là đơn vị cấp trên cùng.
+    /// đơn vị cấp trên cùng. Dòng cơ sở đứng trước tỉnh đầu tiên cũng là đơn vị cấp trên cùng. Tệp xã: xem <see cref="Tt05Communes"/>.
     /// </summary>
     public static IReadOnlyList<Tt05ProvinceRows> Group(Tt05Block block)
     {
+        if (block.Commune is not null) return Tt05Communes.Group(block);
         var result = new List<Tt05ProvinceRows>();
         Tt05Row? province = null;
         var facilities = new List<Tt05Row>();
@@ -219,10 +220,10 @@ public static class Tt05Units
                 string? province = null;
                 foreach (var row in block.Rows)
                 {
-                    if (IsProvince(row.Name))
+                    if (block.Commune is null ? IsProvince(row.Name) : Tt05Communes.Same(row.Name, block.Commune))
                     {
-                        province = row.Name;
-                        names = map.GetValueOrDefault(TextNormalizer.ProvinceKey(row.Name));
+                        province = block.Commune ?? row.Name;
+                        names = map.GetValueOrDefault(TextNormalizer.ProvinceKey(province));
                         rows.Add(row);
                         continue;
                     }
