@@ -99,32 +99,43 @@ internal sealed partial class Tt05Bridge
                     _ => FacilityChoices(load()),
                 });
             }
+            case "tt05.thresholds":
+            case "tt05.setThresholds":
+            {
+                if (method == "tt05.setThresholds") SaveThresholds(db, p);
+                var reply = ThresholdsJson(db);
+                return Guard(() => reply);
+            }
+
             case "tt05.rules":
             case "tt05.setVisibility":
             {
                 var hidden = Hidden(db);
                 if (method == "tt05.setVisibility") SetVisibility(db, p, hidden);
-                return Guard(() => Guide(hidden));
+                var limits = ReadLimits(db);
+                return Guard(() => Guide(hidden, limits.Rules));
             }
 
             case "tt05.overview":
             {
                 var infos = Active(db);
                 var merges = ReadMerges(db);
+                var limits = ReadLimits(db);
                 return Guard(() =>
                 {
                     var stored = Stored(token, infos);
-                    return Overview(Sources(stored, merges), stored, tier?.Id == "TW");
+                    return Overview(Sources(stored, merges), stored, tier?.Id == "TW", limits.Rules);
                 });
             }
 
             case "tt05.findings":
             {
                 var check = PrepareCheck(token, db, p, tier?.Id == "TW");
+                var limits = ReadLimits(db);
                 return Guard(() =>
                 {
                     var (source, _, findings) = check();
-                    return Findings(source, findings);
+                    return Findings(source, findings, limits.Rules);
                 });
             }
 
@@ -167,6 +178,7 @@ internal sealed partial class Tt05Bridge
         if (method == "tt05.goalsTemplate") return (token, PrepareGoalsTemplate(db, tier, folder));
         var check = PrepareCheck(token, db, p, tier?.Id == "TW");
         var hidden = Hidden(db);
+        var limits = ReadLimits(db);
         var load = PrepareSources(token, db, p, tier!, false);
         if (method == "tt05.exportSourceCases")
         {
@@ -188,7 +200,7 @@ internal sealed partial class Tt05Bridge
         {
             var (source, other, report) = check();
             var label = other is null ? source.FileName : $"{source.FileName} · Đối chiếu C-01 với {other}";
-            var bytes = Tt05CheckWorkbook.Build(source.Workbook, report.Findings, label, Tt05Catalog.Default, Tt05RuleSet.Default, report, load(), hidden);
+            var bytes = Tt05CheckWorkbook.Build(source.Workbook, report.Findings, label, Tt05Catalog.Default, limits.Rules, report, load(), hidden);
             scope.EnsureValid(token);
             return new ExportFile("tt05Check", Tt05CheckWorkbook.SuggestedName(source.FileName), bytes, 11, report.Findings.Count(f => !hidden.Contains(f.Code)), folder);
         });
@@ -215,10 +227,11 @@ internal sealed partial class Tt05Bridge
             throw new BridgeException("data.missing", "Không có tệp TT05 này.");
 
         var merges = ReadMerges(db);
+        var limits = ReadLimits(db);
         return () =>
         {
             var sources = Sources(Stored(token, infos), merges);
-            var report = new Tt05Checks(sources).Run(id, national, other);
+            var report = limits.Told(new Tt05Checks(sources).Run(id, national, other, limits.Rules));
             scope.EnsureValid(token);
             return (sources.Single(s => s.Id == id), sources.SingleOrDefault(s => s.Id == other)?.FileName, report);
         };
@@ -267,14 +280,14 @@ internal sealed partial class Tt05Bridge
             s.Info.FileName,
             Tt05Units.ApplyMerges(WorkBridge.Tt05WorkbookOf(s.Documents), merges))).ToList();
 
-    private static JsonObject Overview(IReadOnlyList<Tt05Source> sources, IReadOnlyList<StoredFile> stored, bool national)
+    private static JsonObject Overview(IReadOnlyList<Tt05Source> sources, IReadOnlyList<StoredFile> stored, bool national, Tt05RuleSet rules)
     {
         var combined = Tt05Combined.Combine(sources);
         var checks = new Tt05Checks(sources);
         var files = new JsonArray();
         foreach (var source in sources)
         {
-            files.Add(FileJson(source, stored, checks.Run(source.Id, national).Findings));
+            files.Add(FileJson(source, stored, checks.Run(source.Id, national, rules: rules).Findings));
         }
 
         return new JsonObject
@@ -309,7 +322,7 @@ internal sealed partial class Tt05Bridge
         ["findings"] = Counts(findings),
     };
 
-    private static JsonObject Findings(Tt05Source source, Tt05Report report)
+    private static JsonObject Findings(Tt05Source source, Tt05Report report, Tt05RuleSet limits)
     {
         var findings = report.Findings;
         var coverage = new JsonObject();
@@ -319,7 +332,7 @@ internal sealed partial class Tt05Bridge
             foreach (var (reason, count) in stat.Reasons) reasons[reason] = count;
             coverage[code] = new JsonObject { ["ran"] = stat.Ran, ["skipped"] = stat.Skipped, ["reasons"] = reasons };
         }
-        var rules = Tt05RuleSet.Default.For(source.Workbook);
+        var rules = limits.For(source.Workbook);
         return new JsonObject
         {
             ["id"] = source.Id,

@@ -116,7 +116,7 @@ it("cùng năm có hai số khác nhau: hiện tên đã lưu, giữ một số;
     : { ...captured.goals, plhiv: [{ year: 2026, value: "", source: "", date: "", conflict }], plhivParts: [part] });
   expect(g.el.textContent).not.toContain(part);
   await g.click([...g.el.querySelectorAll("button")].find(b => b.textContent === "Số người nhiễm ước tính")!);
-  for (const text of [part, conflict.text, "Hồ Chí Minh60.500Chưa ghiGiữ số này", "Thành phố Hồ Chí Minh61.000Khảo sát giả 2026, nhập 01/12/2026Giữ số này", "TP. Hồ Chí Minh62.000Chưa ghi, nhập 02/12/2026Giữ số này"]) expect(g.el.textContent).toContain(text);
+  for (const text of [part, conflict.text, "Số không giữ sẽ bị thay.", "Hồ Chí Minh60.500Chưa ghiGiữ số này", "Thành phố Hồ Chí Minh61.000Khảo sát giả 2026, nhập 01/12/2026Giữ số này", "TP. Hồ Chí Minh62.000Chưa ghi, nhập 02/12/2026Giữ số này"]) expect(g.el.textContent).toContain(text);
   await g.click(g.el.querySelector('[aria-label="Giữ số 61.000, Thành phố Hồ Chí Minh"]')!);
   expect(g.sent("tt05.saveGoals")).toEqual([{ items: [{ kind: "plhiv", year: 2026, key: "", value: "61.000", source: "Khảo sát giả 2026" }] }]);
   expect(g.el.textContent).toContain("Đã giữ số 61.000.");
