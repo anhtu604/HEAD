@@ -706,6 +706,7 @@ export function mockTransport(): Transport {
     "tt05.setEstimates": () => ({ saved: true }),
     // Kết quả thật của C# trên bộ tệp giả; lưu ở đây chỉ trả lại số mẫu.
     "tt05.provinceCheck": () => wordMock().check,
+    "tt05.exportCommune": () => ({ saved: true, fileName: "Xa_Gia_Dinh_quy_3_2026.docx", folder: "Thư mục giả lập" }),
     "tt05.exportProvince": () => ({ saved: true, fileName: wordMock().check.fileName, folder: "Thư mục giả lập" }),
     "tt05.goals": () => wordMock().goals,
     "tt05.saveGoals": () => wordMock().goals,

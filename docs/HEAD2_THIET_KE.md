@@ -1397,6 +1397,7 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-46 | Báo cáo Word từ Thông tư 05 mở cho tuyến Viện và Trung ương, dùng cùng tên lệnh với tuyến Tỉnh (`tt05.provinceCheck`, `tt05.exportProvince`, `tt05.goals`, `tt05.saveGoals`, `tt05.goalsImport`, `tt05.goalsTemplate`). Phía C# chọn báo cáo theo tuyến và từ chối tỉnh, Viện ngoài địa bàn. Số người nhiễm ước tính theo tỉnh lưu ở `plhiv.estimatesByYear`. [Cách làm và ảnh](ke-hoach/2.1.0/4A/README.md). Chờ nghiệm thu | HEAD 1.0 không có báo cáo này. |
 | LECH-47 | Cài đặt có thẻ "Ngưỡng kiểm tra Thông tư 05" cho 6 quy tắc của QĐ-T55. Lưu ở khóa cài đặt `tt05.thresholds`, riêng từng máy, chỉ lưu ngưỡng khác mặc định. `tt05.thresholds` đọc, `tt05.setThresholds { values \| reset }` lưu; C# kiểm giới hạn 0,1 đến 100 và danh sách mã. Word Viện và Trung ương nêu từng ngưỡng khác mặc định ở mục V. [Cách làm và ảnh](ke-hoach/2.1.0/4C/README.md) |
 | LECH-48 | Ô Tổng của Bảng 1 được đọc ở một chỗ (`Tt05HarmTotals`) cho cả bốn tuyến. `Tt05Series` dùng cách đọc này, `Tt05Checks` và Excel góp ý dùng ô gốc. Word tuyến Tỉnh để trống số cộng dồn và số cuối kỳ khi thiếu quý cuối (QĐ-T84, QĐ-T85). Câu nhận xét trên màn hình chỉ nêu số đã có, số thiếu gom vào một câu "Chưa có số …" |
+| LECH-49 | Thêm báo cáo Word một quý cho tuyến xã: `tt05.exportCommune { period }`, nút "Xuất Word" ở màn Thông tư 05 của xã. `CommuneReport` chỉ trình bày số của `Tt05CommuneView`. Tuyến khác gọi lệnh này bị từ chối |
 
 ### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp và chuẩn hóa bản ghi
 

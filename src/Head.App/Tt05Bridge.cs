@@ -34,7 +34,7 @@ internal sealed partial class Tt05Bridge
     public static bool Handles(string method) => method.StartsWith("tt05.", StringComparison.Ordinal);
 
     /// <summary>Lệnh xuất tệp: lưu qua hộp thoại chọn thư mục như các tệp xuất khác.</summary>
-    internal static readonly IReadOnlySet<string> ExportMethods = new HashSet<string>(StringComparer.Ordinal) { "tt05.exportCheck", "tt05.exportSourceCases", "tt05.exportChart", "tt05.exportProvince", "tt05.goalsTemplate" };
+    internal static readonly IReadOnlySet<string> ExportMethods = new HashSet<string>(StringComparer.Ordinal) { "tt05.exportCheck", "tt05.exportSourceCases", "tt05.exportChart", "tt05.exportProvince", "tt05.exportCommune", "tt05.goalsTemplate" };
 
     /// <summary>Bước 1, trên luồng giao diện: kiểm tra tuyến, tham số, chụp danh sách tệp đang dùng. Trả phần tính ở luồng nền.</summary>
     internal (SessionToken Token, Func<JsonNode?> Compute) BeginScoped(string method, JsonNode? p, Tier? tier)
@@ -171,7 +171,9 @@ internal sealed partial class Tt05Bridge
         }
 
         if (tier?.Id == TierIds.Commune && method == "tt05.exportCheck") return BeginCommuneExport(p, tier);
+        if (tier?.Id == TierIds.Commune && method == "tt05.exportCommune") return BeginCommuneReport(p, tier);
         EnsureTier(tier);
+        if (method == "tt05.exportCommune") throw new BridgeException("data.forbidden", "Báo cáo này dùng ở tuyến xã.");
         var token = scope.Capture();
         var db = scope.Database(token);
         var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
