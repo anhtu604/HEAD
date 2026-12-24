@@ -461,3 +461,4 @@ for (const s of scenarios) {
 fs.writeFileSync(path.join(OUT, "expected.json"), JSON.stringify(result));
 console.log(`tt05-indicators: ${scenarios.length} tình huống, ${total} kết quả → ${OUT}`);
 require("./tt05-word.cjs");
+require("./tt05-region.cjs");

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Head.Domain.Tables;
 using Head.Engine.Text;
+using Head.Engine.Tiers;
 
 namespace Head.Engine.Tt05;
 
@@ -42,14 +43,29 @@ public static class Tt05GoalFile
         for (var i = 0; i < Sheets.Count; i++)
         {
             if (book.Sheet(Sheets[i]) is not { Range: { } range } sheet) errors.Add(new(Sheets[i], "", "Không có trang này. Dùng tệp mẫu của HEAD."));
-            else new Reader((Tt05GoalKind)i, sheet, range, items, errors).Run(province);
+            else new Reader((Tt05GoalKind)i, Sheets[i], sheet, range, items, errors).Run(province);
         }
 
         if (errors.Count == 0 && items.Count == 0) errors.Add(new("", "", "Tệp chưa có số nào."));
         return (errors.Count > 0 ? [] : items, errors);
     }
 
-    private sealed class Reader(Tt05GoalKind kind, RawSheet sheet, SheetRange range, List<Tt05GoalItem> items, List<Tt05GoalError> errors)
+    /// <summary>Tệp số người nhiễm ước tính của Viện và Trung ương: một trang, mỗi tỉnh một dòng.</summary>
+    public const string RegionSheet = "Số ước tính theo tỉnh";
+    public static IReadOnlyList<string> RegionHeaders { get; } = ["Tỉnh, thành phố", "Năm", "Số ước tính", "Nguồn"];
+
+    /// <param name="provinces">Các tỉnh hiện nay của địa bàn. Tệp có tỉnh ngoài danh sách này thì báo lỗi ở ô đó.</param>
+    public static (IReadOnlyList<Tt05GoalItem> Items, IReadOnlyList<Tt05GoalError> Errors) ReadRegion(RawWorkbook book, IReadOnlyList<string> provinces, string area)
+    {
+        var items = new List<Tt05GoalItem>();
+        var errors = new List<Tt05GoalError>();
+        if (book.Sheet(RegionSheet) is not { Range: { } range } sheet) errors.Add(new(RegionSheet, "", "Không có trang này. Dùng tệp mẫu của HEAD."));
+        else new Reader(Tt05GoalKind.Plhiv, RegionSheet, sheet, range, items, errors).RunRegion(provinces, area);
+        if (errors.Count == 0 && items.Count == 0) errors.Add(new("", "", "Tệp chưa có số nào."));
+        return (errors.Count > 0 ? [] : items, errors);
+    }
+
+    private sealed class Reader(Tt05GoalKind kind, string title, RawSheet sheet, SheetRange range, List<Tt05GoalItem> items, List<Tt05GoalError> errors)
     {
         private readonly HashSet<(int, string)> seen = [];
 
@@ -60,7 +76,7 @@ public static class Tt05GoalFile
             return name + (row + 1).ToString(CultureInfo.InvariantCulture);
         }
 
-        private void Wrong(int row, int col, string message) => errors.Add(new(Sheets[(int)kind], Address(row, col), message));
+        private void Wrong(int row, int col, string message) => errors.Add(new(title, Address(row, col), message));
 
         private string Text(int row, int col) => sheet.Cell(row, col) switch
         {
@@ -157,6 +173,48 @@ public static class Tt05GoalFile
                 if (!seen.Add((y, key))) Wrong(r, 0, $"Năm {y}{(group ? " của nhóm này" : "")} bị lặp.");
                 else items.Add(new(kind, Address(r, number), y, key, n, source));
             }
+        }
+
+        public void RunRegion(IReadOnlyList<string> provinces, string area)
+        {
+            var header = Enumerable.Range(0, Math.Min(range.EndRow + 1, 20)).FirstOrDefault(r => Enumerable.Range(0, RegionHeaders.Count).All(c => Same(Text(r, c), RegionHeaders[c])), -1);
+            if (header < 0)
+            {
+                Wrong(0, 0, $"Không thấy dòng tiêu đề \"{string.Join("\", \"", RegionHeaders)}\". Dùng tệp mẫu của HEAD.");
+                return;
+            }
+
+            for (var r = header + 1; r <= range.EndRow; r++)
+            {
+                if (Enumerable.Range(0, RegionHeaders.Count).All(c => Text(r, c).Length == 0)) continue;
+                var source = Text(r, 3);
+                // Dòng mẫu đã điền sẵn tên tỉnh và năm nhưng chưa có số thì bỏ qua.
+                if (Text(r, 2).Length == 0)
+                {
+                    if (source.Length > 0) Wrong(r, 2, Tt05Estimates.SourceOnly + ".");
+                    continue;
+                }
+
+                var province = Province(r, provinces, area);
+                var year = Year(r, 1);
+                var value = Number(r, 2);
+                if (source.Length > Tt05Estimates.MaxSource) Wrong(r, 3, $"Nguồn dài quá {Tt05Estimates.MaxSource} ký tự.");
+                if (province is null || year is not { } y || value is not { } n) continue;
+                if (!seen.Add((y, province))) Wrong(r, 0, $"{province} năm {y} bị lặp.");
+                else items.Add(new(kind, Address(r, 2), y, province, n, source));
+            }
+        }
+
+        /// <summary>Chỉ nhận tên tỉnh hiện nay. Tên tỉnh trước sáp nhập chỉ là một phần của tỉnh mới nên không dùng được.</summary>
+        private string? Province(int row, IReadOnlyList<string> provinces, string area)
+        {
+            var text = Text(row, 0);
+            if (text.Length == 0) Wrong(row, 0, "Chưa ghi tên tỉnh.");
+            else if (Tt05Units.CurrentProvince(text) is not { } p) Wrong(row, 0, $"Không có tỉnh \"{text}\" trong danh mục.");
+            else if (PlhivArea.Whole(text) is null) Wrong(row, 0, $"\"{text}\" nay là một phần của {TierScope.ProvinceShortName(p.Name)}. Nhập số của cả tỉnh hiện nay.");
+            else if (provinces.FirstOrDefault(x => Tt05Units.CurrentProvince(x)?.Code == p.Code) is { } own) return own;
+            else Wrong(row, 0, $"{TierScope.ProvinceShortName(p.Name)} không thuộc {area}.");
+            return null;
         }
 
         private int? Year(int row, int col)

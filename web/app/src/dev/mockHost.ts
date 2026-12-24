@@ -1,5 +1,6 @@
 import tt05Captured from "./mockTt05View.json";
 import provinceCaptured from "./mockTt05Province.json";
+import regionCaptured from "./mockTt05Region.json";
 import { mockRules, mockSourceReport } from "./mockTt05";
 import { mockReview } from "./mockReview";
 // Máy chủ giả cho `npm run dev`: mô phỏng các phương thức host.*, session.*, prefs.* của C# trong bộ nhớ, đủ để xem và thử
@@ -165,6 +166,8 @@ export function mockTransport(): Transport {
     const rejected = a6Round > 1 ? [{ name: "A6_khong_tieu_de.xlsx", reason: "Không tìm thấy tiêu đề Họ tên và Ngày tử vong của Sổ A6 trong 30 dòng đầu." }] : [];
     return { accepted, skipped: [], rejected };
   };
+  const tierId = () => (tier as { id?: string } | null)?.id;
+  const wordMock = () => tierId() === "TW" ? regionCaptured.TW : tierId() === "VIEN" ? regionCaptured.VIEN : provinceCaptured;
   const tierJson = (id: string, area: Record<string, string | null>) => {
     const [label, shortLabel] = TIER_LABELS[id]!;
     const inst = INSTITUTES.find((i) => i.id === area.institute);
@@ -692,11 +695,12 @@ export function mockTransport(): Transport {
     "tt05.estimates": p => ({ province: "Hà Tĩnh", provinces: ["Hà Tĩnh"], year: Number(p?.year ?? 2025), years: [2026, 2025, 2024], scope: null, note: null, rows: [["NCMT", "Nghiện chích ma túy"], ["PNBD", "Phụ nữ bán dâm"], ["MSM", "Nam quan hệ tình dục đồng giới"], ["TG", "Người chuyển đổi giới tính"]].map(([group, name]) => ({ group, name, file: "Chưa có số", hasFile: false, value: "", source: "", status: "" })) }),
     "tt05.setEstimates": () => ({ saved: true }),
     // Kết quả thật của C# trên bộ tệp giả; lưu ở đây chỉ trả lại số mẫu.
-    "tt05.provinceCheck": () => provinceCaptured.check,
-    "tt05.exportProvince": () => ({ saved: true, fileName: provinceCaptured.check.fileName, folder: "Thư mục giả lập" }),
-    "tt05.goals": () => provinceCaptured.goals,
-    "tt05.saveGoals": () => provinceCaptured.goals,
-    "tt05.goalsImport": () => provinceCaptured.import,
+    "tt05.provinceCheck": () => wordMock().check,
+    "tt05.exportProvince": () => ({ saved: true, fileName: wordMock().check.fileName, folder: "Thư mục giả lập" }),
+    "tt05.goals": () => wordMock().goals,
+    "tt05.saveGoals": () => wordMock().goals,
+    // ?tep=sai: tệp Excel có ô sai.
+    "tt05.goalsImport": () => params.get("tep") === "sai" ? regionCaptured.VIEN.wrong : tierId() === "TINH" ? provinceCaptured.import : regionCaptured.VIEN.import,
     "tt05.goalsTemplate": () => ({ saved: true, fileName: "Chi_tieu_uoc_tinh_Ha_Tinh.xlsx", folder: "Thư mục giả lập" }),
     "tt05.annual": () => tt05Captured.annual,
     "tt05.exportChart": () => ({ saved: true, fileName: "TT05_Bieu_do.xlsx", folder: "Thư mục giả lập" }),

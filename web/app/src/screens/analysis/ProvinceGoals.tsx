@@ -1,6 +1,7 @@
-// Màn Chỉ tiêu và số ước tính của tuyến Tỉnh (G13), mở từ màn Báo cáo. Ba thẻ dùng chung một lệnh lưu; tệp Excel phải qua thẻ
+// Màn Chỉ tiêu và số ước tính của tuyến Tỉnh (G13), mở từ màn Báo cáo. Viện, Trung ương dùng cùng màn nhưng chỉ có số người nhiễm
+// ước tính, mỗi tỉnh một dòng (4a). Mọi thẻ dùng chung một lệnh lưu; tệp Excel phải qua thẻ
 // "Kiểm tra trước khi lưu". C# kiểm quyền, kiểm từng số rồi ghi một lần.
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import type { Bridge } from "../../bridge";
 import { Button, Card, Dialog } from "../../ui/controls";
 import { NavIcon } from "../../ui/icons";
@@ -23,7 +24,7 @@ const at = (list: StoredGoal[], year: number | null, key?: string) => list.find(
 export function ProvinceGoals({ bridge, onBack, onSaved }: { bridge: Bridge; onBack: () => void; onSaved: () => void }) {
   const [goals, setGoals] = useState<Goals>();
   const [error, setError] = useState<string>();
-  const [tab, setTab] = useState<GoalKind>("target");
+  const [picked, setTab] = useState<GoalKind>("target");
   const [year, setYear] = useState<number>();
   const [editing, setEditing] = useState(false);
   const [review, setReview] = useState<Review>();
@@ -48,7 +49,7 @@ export function ProvinceGoals({ bridge, onBack, onSaved }: { bridge: Bridge; onB
     run().catch((e: unknown) => setNote({ text: e instanceof Error ? e.message : String(e), bad: true })).finally(() => setBusy(undefined));
   };
   const template = () => work("template", async () => {
-    const text = savedMessage(await bridge.call<ExportResult>("tt05.goalsTemplate", {}, { wait: "unbounded" }));
+    const text = savedMessage(await bridge.call<ExportResult>("tt05.goalsTemplate", goals?.region ? { year: year ?? goals.year } : {}, { wait: "unbounded" }));
     if (text) setNote({ text });
   });
   const pick = () => work("file", async () => {
@@ -62,23 +63,30 @@ export function ProvinceGoals({ bridge, onBack, onSaved }: { bridge: Bridge; onB
     {error ? <><p role="alert" className="text-alarm">{error}</p><div className="flex gap-2.5"><Button onClick={onBack}>Về Báo cáo</Button><Button onClick={load}>Thử lại</Button></div></> : <p role="status">Đang đọc số đã lưu…</p>}
   </Card>;
 
+  const region = goals.region === true;
+  const tab = region ? "plhiv" : picked;
   const shownYear = year ?? goals.year;
-  const lines: Line[] = tab === "target"
+  const lines: Line[] = region
+    ? (goals.provinces ?? []).map(({ name }) => { const s = at(goals.plhiv, shownYear, name); return { key: name, year: shownYear, label: name, value: s?.value ?? "", source: s?.source ?? "" }; })
+    : tab === "target"
     ? goals.names.map((label, i) => ({ key: `${i + 1}`, year: shownYear, label, value: at(goals.targets, shownYear, `${i + 1}`)?.value ?? "", source: "" }))
     : tab === "group"
       ? goals.groupNames.map(g => { const s = at(goals.groups, shownYear, g.id); return { key: g.id, year: shownYear, label: g.name, value: s?.value ?? "", source: s?.source ?? "" }; })
       : [...goals.years.map(y => y as number | null), ...(at(goals.plhiv, null) ? [null] : [])]
         .map(y => { const s = at(goals.plhiv, y); return { key: "", year: y, label: y === null ? "Chưa ghi năm" : `Năm ${y}`, value: s?.value ?? "", source: s?.source ?? "" }; });
-  const date = (l: Line) => (tab === "group" ? at(goals.groups, l.year, l.key) : at(goals.plhiv, l.year))?.date ?? "";
-  const clash = (l: Line) => (tab === "plhiv" ? goals.plhiv.find(g => g.year === l.year)?.conflict : undefined);
-  const title = tab === "target" ? "11 chỉ tiêu được giao" : tab === "group" ? "Số người ước tính của 4 nhóm nguy cơ" : "Số người nhiễm HIV ước tính của tỉnh";
+  const date = (l: Line) => (tab === "group" ? at(goals.groups, l.year, l.key) : at(goals.plhiv, l.year, region ? l.key : undefined))?.date ?? "";
+  const clash = (l: Line) => (tab === "plhiv" ? goals.plhiv.find(g => g.year === l.year && (!region || g.key === l.key))?.conflict : undefined);
+  const groupOf = (l: Line) => goals.provinces?.find(p => p.name === l.key)?.group ?? "";
+  const usedOf = (l: Line) => goals.used?.find(u => u.year === l.year && u.key === l.key)?.text;
+  const filled = lines.filter(l => l.value).length;
+  const title = region ? "Số người nhiễm HIV ước tính theo tỉnh" : tab === "target" ? "11 chỉ tiêu được giao" : tab === "group" ? "Số người ước tính của 4 nhóm nguy cơ" : "Số người nhiễm HIV ước tính của tỉnh";
 
   return <div className="flex flex-col gap-4 text-body">
     <div className="flex flex-wrap items-start gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <button type="button" onClick={onBack} className="press flex min-h-8 w-fit cursor-pointer items-center gap-1.5 font-semibold text-brand hover:text-accent"><span aria-hidden>←</span>Về Báo cáo</button>
-        <h2 className="text-title2 font-semibold">Chỉ tiêu và số ước tính</h2>
-        <p className="text-footnote text-muted">Dùng cho toàn tỉnh {goals.province} theo địa giới hiện nay. {goals.scope ? `${goals.scope}.` : ""}</p>
+        <h2 className="text-title2 font-semibold">{region ? "Số ước tính theo tỉnh" : "Chỉ tiêu và số ước tính"}</h2>
+        <p className="text-footnote text-muted">{region ? `Dùng cho ${lines.length} tỉnh, thành phố ${goals.province === "toàn quốc" ? "trên" : "của"} ${goals.province} theo địa giới hiện nay.` : `Dùng cho toàn tỉnh ${goals.province} theo địa giới hiện nay.`} {goals.scope ? `${goals.scope}.` : ""}</p>
       </div>
       <Button className="min-h-10" busy={busy === "template"} disabled={!!busy || !!review} onClick={template}>Tải tệp mẫu</Button>
       <Button kind="compact" className="min-h-10" busy={busy === "file"} disabled={!!busy || !!review && review.errors.length === 0} onClick={pick}>Nạp Excel</Button>
@@ -89,15 +97,16 @@ export function ProvinceGoals({ bridge, onBack, onSaved }: { bridge: Bridge; onB
       setReview(undefined);
       setNote({ text: `Đã lưu ${items.length} số từ ${review.fileName}.` });
     }} />}
-    <div className="flex flex-wrap gap-2" role="tablist" aria-label="Loại số">
+    {!region && <div className="flex flex-wrap gap-2" role="tablist" aria-label="Loại số">
       {TABS.map(([id, name]) => <Button key={id} role="tab" aria-selected={tab === id} kind={tab === id ? "compact" : "secondary"} onClick={() => { setTab(id); setNote(undefined); }}>{name}</Button>)}
-    </div>
+    </div>}
     <Card>
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="text-headline font-semibold">{title}</h3>
-        {tab !== "plhiv" && <select aria-label="Năm" className={`h-9 w-32 flex-none rounded-ctl bg-surface px-2.5 text-body text-ink outline-none ${edge}`} value={shownYear} onChange={e => setYear(Number(e.target.value))}>
+        {(region || tab !== "plhiv") && <select aria-label="Năm" className={`h-9 w-32 flex-none rounded-ctl bg-surface px-2.5 text-body text-ink outline-none ${edge}`} value={shownYear} onChange={e => setYear(Number(e.target.value))}>
           {goals.years.map(y => <option key={y} value={y}>Năm {y}</option>)}
         </select>}
+        {region && <span className="text-footnote text-muted">Đã có {filled}/{lines.length} tỉnh</span>}
         <span className="flex-1" />
         <Button disabled={!!review} onClick={() => { setNote(undefined); setEditing(true); }}><NavIcon name="pencil" size={15} />Sửa tay</Button>
       </div>
@@ -108,18 +117,22 @@ export function ProvinceGoals({ bridge, onBack, onSaved }: { bridge: Bridge; onB
           <td className="text-right tabular-nums">{at(goals.targets, shownYear - 1, l.key)?.value ?? "—"}</td><td className="text-right font-semibold tabular-nums">{l.value || "—"}</td>
         </tr>)}</tbody>
       </table> : <table className="w-full border-collapse text-left">
-        <thead className={head}><tr><th>{tab === "group" ? "Nhóm" : "Năm"}</th><th className="w-36 !text-right">Số ước tính</th><th className="w-[38%]">Nguồn</th><th className="w-32">Ngày nhập</th></tr></thead>
-        <tbody>{lines.map(l => clash(l) ? <Conflict key={l.key + l.year} label={l.label} conflict={clash(l)!} disabled={!!review}
-          onKeep={async n => { await store([{ kind: "plhiv", year: n.year, key: "", value: n.value, source: n.source ?? "" }]); setNote({ text: `Đã giữ số ${n.value}.` }); }} /> : <tr key={l.key + l.year} className={cell}>
-          <td>{l.label}</td><td className="text-right font-semibold tabular-nums">{l.value || "—"}</td><td className="[overflow-wrap:anywhere]">{l.source || (l.value ? "Chưa ghi" : "")}</td><td className="text-muted">{date(l)}</td>
-        </tr>)}</tbody>
+        <thead className={head}><tr><th>{region ? "Tỉnh, thành phố" : tab === "group" ? "Nhóm" : "Năm"}</th><th className="w-36 !text-right">Số ước tính</th><th className="w-[38%]">Nguồn</th><th className="w-32">Ngày nhập</th></tr></thead>
+        <tbody>{lines.map((l, i) => <Fragment key={l.key + l.year}>
+          {region && groupOf(l) && groupOf(l) !== (i > 0 ? groupOf(lines[i - 1]!) : "") && <tr className={`${cell} bg-surface-2 font-semibold`}><th colSpan={4} scope="colgroup" className="px-3 py-2 text-left">{groupOf(l)}</th></tr>}
+          {clash(l) ? <Conflict label={l.label} conflict={clash(l)!} disabled={!!review}
+          onKeep={async n => { await store([{ kind: "plhiv", year: n.year, key: region ? l.key : "", value: n.value, source: n.source ?? "" }]); setNote({ text: `Đã giữ số ${n.value}${region ? ` của ${l.key}` : ""}.` }); }} /> : <tr className={cell}>
+          <td>{l.label}</td><td className="text-right font-semibold tabular-nums">{l.value || "—"}</td><td className="[overflow-wrap:anywhere]">{l.source || (l.value ? "Chưa ghi" : <span className="text-muted">{usedOf(l) ?? ""}</span>)}</td><td className="text-muted">{date(l)}</td>
+        </tr>}</Fragment>)}</tbody>
       </table>}
       {tab === "plhiv" && goals.plhivParts.map(text => <p key={text} className="text-footnote">{text}</p>)}
       <p className="text-footnote text-muted">{tab === "target" ? "Tiến độ trong báo cáo chỉ tính khi chỉ tiêu cùng năm với số thực hiện."
         : tab === "group" ? "Dùng chung với bảng nhập ở màn Thông tư 05. Độ bao phủ giảm hại chỉ tính khi số ước tính cùng năm."
-          : "Dùng chung với chuỗi 95-95-95 ở màn Tình hình dịch. Báo cáo lấy số của năm báo cáo, chưa có thì lấy năm gần nhất trước đó và ghi rõ năm."}</p>
+          : region ? "Mẫu số của mục tiêu 95 thứ nhất. Tỉnh chưa có số thì 95 thứ nhất của cả địa bàn để trống. Năm chưa có số thì báo cáo lấy năm gần nhất trước đó và ghi rõ năm."
+            : "Dùng chung với chuỗi 95-95-95 ở màn Tình hình dịch. Báo cáo lấy số của năm báo cáo, chưa có thì lấy năm gần nhất trước đó và ghi rõ năm."}</p>
     </Card>
-    {editing && <EditDialog title={tab === "target" ? `Chỉ tiêu năm ${shownYear}` : tab === "group" ? `Ước tính 4 nhóm nguy cơ, năm ${shownYear}` : "Số người nhiễm ước tính"}
+    {editing && <EditDialog title={tab === "target" ? `Chỉ tiêu năm ${shownYear}` : tab === "group" ? `Ước tính 4 nhóm nguy cơ, năm ${shownYear}` : `Số người nhiễm ước tính${region ? `, năm ${shownYear}` : ""}`}
+      column={region ? "Tỉnh, thành phố" : tab === "target" ? "Chỉ tiêu" : tab === "group" ? "Nhóm" : "Năm"}
       kind={tab} lines={lines} onClose={() => setEditing(false)} onSave={async items => { await store(items); setEditing(false); setNote({ text: "Đã lưu." }); }} />}
   </div>;
 }
@@ -139,7 +152,7 @@ function Conflict({ label, conflict, disabled, onKeep }: { label: string; confli
   </>;
 }
 
-function EditDialog({ title, kind, lines, onClose, onSave }: { title: string; kind: GoalKind; lines: Line[]; onClose: () => void; onSave: (items: GoalChange[]) => Promise<void> }) {
+function EditDialog({ title, column, kind, lines, onClose, onSave }: { title: string; column: string; kind: GoalKind; lines: Line[]; onClose: () => void; onSave: (items: GoalChange[]) => Promise<void> }) {
   const [draft, setDraft] = useState(lines);
   const [touched, setTouched] = useState<Record<number, boolean>>({});
   const [failure, setFailure] = useState<string>();
@@ -169,7 +182,7 @@ function EditDialog({ title, kind, lines, onClose, onSave }: { title: string; ki
       <form className="flex flex-col gap-3 text-body" onSubmit={e => { e.preventDefault(); void save(); }}>
         <p className="text-footnote text-muted">Chưa có số thì để trống. Xóa số trong ô rồi lưu là xóa số đã lưu.</p>
         <div>
-          <div className={`${columns} pb-1.5 text-footnote text-muted`}><span>{kind === "target" ? "Chỉ tiêu" : kind === "group" ? "Nhóm" : "Năm"}</span><span className="text-right">Số</span>{sourced && <span>Nguồn</span>}</div>
+          <div className={`${columns} pb-1.5 text-footnote text-muted`}><span>{column}</span><span className="text-right">Số</span>{sourced && <span>Nguồn</span>}</div>
           {draft.map((l, i) => {
             const error = touched[i] ? entryError(l) : undefined, blur = () => setTouched(t => ({ ...t, [i]: true }));
             return <div key={l.key + l.year} className={`${columns} border-t border-divider py-1.5`}>

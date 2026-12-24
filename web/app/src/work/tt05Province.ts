@@ -1,8 +1,9 @@
-// Dữ liệu của hộp thoại Xuất Word và màn Chỉ tiêu và số ước tính (tuyến Tỉnh). Mọi số do C# tính và định dạng.
+// Dữ liệu của hộp thoại Xuất Word (ba tuyến), màn Chỉ tiêu và số ước tính (Tỉnh) và màn Số ước tính theo tỉnh (Viện, Trung ương). Mọi số do C# tính và định dạng.
 export type ProvinceQuery = { year?: number; months?: number; cut?: string };
 export type ProvinceSource = { id: "quarterly" | "annual" | "hiv" | "goals"; name: string; level: "ok" | "part" | "none"; state: string; note: string; action?: string | null };
 export type ProvinceCheck = {
-  province: string; place: string; years: number[]; year: number; months: number; cut: string; cutMin: string; cutMax: string; hasHiv: boolean;
+  /** Tên tỉnh; với Viện, Trung ương là "khu vực miền Bắc", "toàn quốc" và `region` bật. */
+  province: string; place: string; region?: boolean; years: number[]; year: number; months: number; cut: string; cutMin: string; cutMax: string; hasHiv: boolean;
   quarterEnd: string; ready: boolean; fileName: string; sources: ProvinceSource[]; flags: number; flagFile?: number | null; manual: string;
 };
 export const REPORT_PERIODS = [[3, "Quý I"], [6, "6 tháng đầu năm"], [9, "9 tháng đầu năm"], [12, "Cả năm"]] as const;
@@ -14,6 +15,8 @@ export type StoredPlhiv = StoredGoal & { conflict?: { text: string; numbers: (St
 export type Goals = {
   province: string; scope?: string | null; years: number[]; year: number; names: string[];
   targets: StoredGoal[]; plhiv: StoredPlhiv[]; plhivParts: string[]; groups: StoredGoal[]; groupNames: { id: string; name: string }[];
+  /** Viện, Trung ương: `plhiv` có `key` là tên tỉnh; `used` là số báo cáo sẽ dùng khi năm đó chưa có số. */
+  region?: boolean; provinces?: { name: string; group: string }[]; used?: { key: string; year: number; text: string }[];
 };
 export type GoalChange = { kind: GoalKind; year: number | null; key: string; value: string; source: string };
 export type ImportItem = GoalChange & { sheet: string; cell: string; name: string; old?: string | null; oldSource: string; conflict: boolean };

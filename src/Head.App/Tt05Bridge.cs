@@ -64,13 +64,15 @@ internal sealed partial class Tt05Bridge
                 return Guard(() => new JsonObject { ["saved"] = true });
 
             case "tt05.provinceCheck":
-                return Guard(PrepareProvinceCheck(token, db, p, tier));
+                return Guard(IsRegion(tier) ? PrepareRegionCheck(token, db, p, tier) : PrepareProvinceCheck(token, db, p, tier));
 
             case "tt05.goals":
             case "tt05.saveGoals":
             {
-                if (method == "tt05.saveGoals") SaveGoals(db, p, tier);
-                var goals = GoalsJson(db, tier);
+                var region = IsRegion(tier);
+                if (method == "tt05.saveGoals" && region) SaveRegionGoals(db, p, tier);
+                else if (method == "tt05.saveGoals") SaveGoals(db, p, tier);
+                var goals = region ? RegionGoalsJson(db, tier) : GoalsJson(db, tier);
                 return Guard(() => goals);
             }
 
@@ -163,8 +165,8 @@ internal sealed partial class Tt05Bridge
         var db = scope.Database(token);
         var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
         if (method == "tt05.exportChart") return (token, PrepareChartExport(token, db, p, tier!, folder));
-        if (method == "tt05.exportProvince") return (token, PrepareProvinceExport(token, db, p, tier, folder));
-        if (method == "tt05.goalsTemplate") return (token, PrepareGoalsTemplate(db, tier, folder));
+        if (method == "tt05.exportProvince") return (token, IsRegion(tier) ? PrepareRegionExport(token, db, p, tier, folder) : PrepareProvinceExport(token, db, p, tier, folder));
+        if (method == "tt05.goalsTemplate") return (token, IsRegion(tier) ? PrepareRegionTemplate(db, p, tier, folder) : PrepareGoalsTemplate(db, tier, folder));
         var check = PrepareCheck(token, db, p, tier?.Id == "TW");
         var hidden = Hidden(db);
         var load = PrepareSources(token, db, p, tier!, false);

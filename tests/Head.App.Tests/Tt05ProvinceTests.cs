@@ -60,7 +60,7 @@ public sealed partial class Tt05BridgeTests
     private static JsonNode SourceRow(JsonNode check, string id) => check["sources"]!.AsArray().Single(s => (string?)s!["id"] == id)!;
 
     [Fact]
-    public void OnlyTheProvinceTierMayReportAndSetTargets()
+    public void CommuneTierMayNotReportOrSetTargets()
     {
         Import(true, Copy("indicators/toan-quoc-1.xlsx"));
         tt05.PickGoalsFile = () => throw new InvalidOperationException("Không được mở hộp thoại khi tuyến không có quyền.");
@@ -73,9 +73,6 @@ public sealed partial class Tt05BridgeTests
                 Assert.Equal("data.forbidden", Assert.Throws<BridgeException>(() => tt05.BeginExportScoped(method, new JsonObject { ["province"] = "Hà Tĩnh" }, work.CurrentTier())).Code);
         }
 
-        Denied();
-        UseTier("VIEN", "NIHE");
-        Denied();
         work.Invoke("tier.set", new JsonObject { ["id"] = "XA", ["area"] = new JsonObject { ["provinceCode"] = own.Code, ["communeCode"] = own.Communes[0].Code } });
         Denied();
         Assert.Null(session.Database.Settings.Get(Tt05Bridge.TargetsKey));

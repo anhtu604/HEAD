@@ -7,14 +7,17 @@ public static partial class Nd30Word
 {
     // Tách khỏi XML NĐ30 cũ để giữ nguyên từng byte. Với biểu đồ kết hợp,
     // các chuỗi cuối (RateLines) là tỷ lệ (0..1) trên trục phải. NaN là ô trống trong sổ nhúng.
-    private static bool IsReportChart(ChartSpec spec) => spec.Kind is "column" or "line" or "column-line" or "pie";
+    private static bool IsReportChart(ChartSpec spec) => spec.Kind is "column" or "line" or "lines" or "column-line" or "pie" or "bar";
 
     private static string ReportChart(ChartSpec spec)
     {
+        if (spec.Kind == "bar") return BarChart(spec);
         int n = spec.Categories.Count, count = spec.Series.Count;
         var pie = spec.Kind == "pie";
+        // "lines": các đường ngang hàng, mỗi đường một màu và có nhãn. "line": từ đường thứ hai là mục tiêu.
+        var peers = spec.Kind == "lines";
         var combo = spec.Kind == "column-line";
-        var bars = combo ? count - spec.RateLines : spec.Kind == "line" ? 0 : count;
+        var bars = combo ? count - spec.RateLines : peers || spec.Kind == "line" ? 0 : count;
         if (n == 0 || count == 0 || (pie && count != 1) || (combo && (spec.RateLines < 1 || bars < 1))
             || spec.Series.Any(s => s.Data.Count != n || !s.Data.Any(double.IsFinite)))
             throw new ArgumentException("Thiếu dữ liệu biểu đồ.", nameof(spec));
@@ -37,20 +40,20 @@ public static partial class Nd30Word
             var s = spec.Series[i];
             var col = XlsxWriter.ColumnName(i + 1);
             var fmt = spec.IsPercent || (line && combo) ? "0.0%" : "#,##0";
-            var second = line && i > bars; // đường mục tiêu: nét đứt, không ghi nhãn từng điểm
-            var color = second ? goal : combo ? rate : "005EAA";
+            var second = line && !peers && i > bars; // đường mục tiêu: nét đứt, không ghi nhãn từng điểm
+            var color = second ? goal : combo || (peers && i > 0) ? rate : "005EAA";
             var shape = line
-                ? $"""<a:ln w="28575">{Solid(color)}<a:prstDash val="{(second ? "dash" : "solid")}"/></a:ln>"""
+                ? $"""<a:ln w="28575">{Solid(color)}<a:prstDash val="{(second ? "dash" : peers && i > 0 ? "sysDash" : "solid")}"/></a:ln>"""
                 : Fill(i);
             var symbol = line
-                ? $"""<c:marker><c:symbol val="{(second ? "diamond" : "circle")}"/><c:size val="6"/><c:spPr>{Solid(color)}</c:spPr></c:marker>"""
+                ? $"""<c:marker><c:symbol val="{(second || (peers && i > 0) ? "diamond" : "circle")}"/><c:size val="6"/><c:spPr>{Solid(color)}</c:spPr></c:marker>"""
                 : "";
             var slices = pie ? string.Concat(Enumerable.Range(0, n).Select(k =>
                 $"""<c:dPt><c:idx val="{k}"/><c:spPr>{Fill(k)}</c:spPr></c:dPt>""")) : "";
             // Nhãn tỷ lệ có nền trắng để đọc được khi điểm nằm trên cột; có đường mục tiêu thì ghi dưới điểm.
             var back = line && combo ? $"<c:spPr>{Solid("FFFFFF")}</c:spPr>" : "";
             var labels = bars > 3 || second ? "" :
-                $"""<c:dLbls><c:numFmt formatCode="{fmt}" sourceLinked="0"/>{back}{TxPr(900, true, line && combo ? rate : "000000")}<c:dLblPos val="{(!line ? "outEnd" : combo && spec.RateLines > 1 ? "b" : "t")}"/><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>""";
+                $"""<c:dLbls><c:numFmt formatCode="{fmt}" sourceLinked="0"/>{back}{TxPr(900, true, line && combo ? rate : "000000")}<c:dLblPos val="{(!line ? "outEnd" : (combo && spec.RateLines > 1) || (peers && Lower(i)) ? "b" : "t")}"/><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>""";
             return $"""
                 <c:ser><c:idx val="{i}"/><c:order val="{i}"/>
                 <c:tx><c:strRef><c:f>Sheet1!${col}$1</c:f>{StrCache([s.Name])}</c:strRef></c:tx>
@@ -59,6 +62,9 @@ public static partial class Nd30Word
                 <c:val><c:numRef><c:f>Sheet1!${col}$2:${col}${n + 1}</c:f>{NumCache(s.Data, fmt)}</c:numRef></c:val>{(line ? """<c:smooth val="0"/>""" : "")}</c:ser>
                 """;
         }
+
+        // Hai đường ngang hàng: nhãn của đường thấp hơn đặt ở dưới để không đè nhau.
+        bool Lower(int i) => spec.Series[i].Data.Where(double.IsFinite).Sum() < spec.Series.Max(s => s.Data.Where(double.IsFinite).Sum());
 
         // Biểu đồ kết hợp: cột chiếm khoảng 2/3 chiều cao để nhãn số người không đè lên đường tỷ lệ.
         double? Max(bool secondary)
@@ -87,12 +93,12 @@ public static partial class Nd30Word
                 """;
         }
 
-        var primary = string.Concat(Enumerable.Range(0, combo ? bars : count).Select(i => Series(i, spec.Kind == "line")));
+        var primary = string.Concat(Enumerable.Range(0, combo ? bars : count).Select(i => Series(i, peers || spec.Kind == "line")));
         const string ids = """<c:axId val="1"/><c:axId val="2"/>""";
         var plot = spec.Kind switch
         {
             "pie" => $"""<c:pieChart><c:varyColors val="1"/>{primary}</c:pieChart>""",
-            "line" => $"""<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>{primary}<c:marker val="1"/>{ids}</c:lineChart>""",
+            "line" or "lines" => $"""<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>{primary}<c:marker val="1"/>{ids}</c:lineChart>""",
             _ => $"""<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>{primary}<c:gapWidth val="65"/>{ids}</c:barChart>"""
         };
         if (combo) plot += $"""<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>{string.Concat(Enumerable.Range(bars, count - bars).Select(i => Series(i, true)))}<c:marker val="1"/><c:axId val="3"/><c:axId val="4"/></c:lineChart>""";

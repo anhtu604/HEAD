@@ -4,6 +4,14 @@ namespace Head.Engine.Tt05;
 /// <param name="Count">Tổng số phát hiện liên quan; các trường khác là của phát hiện đầu tiên.</param>
 public sealed record Tt05Flag(long File, string Code, string Sheet, string Period, string Unit, int Count);
 
+/// <summary>Một phát hiện của số đang được dùng, nhóm "Cần sửa" hoặc "Nên xem lại".</summary>
+/// <param name="Name">Tên dễ đọc của quy tắc.</param>
+/// <param name="Sheet">Biểu có phát hiện; "*" là mọi biểu.</param>
+/// <param name="Unit">Tên cơ sở; phát hiện trên số của cả tỉnh thì null.</param>
+/// <param name="Detail">Chi tiết ở ô đầu tiên.</param>
+/// <param name="Cells">Số ô có cùng phát hiện.</param>
+public sealed record Tt05Issue(string Code, bool Fix, string Name, string Sheet, Tt05Period Period, string? Unit, string Detail, int Cells);
+
 /// <summary>
 /// Tra phát hiện nhóm "Cần sửa" theo ô số liệu. Chỉ tính phát hiện của tệp đang được dùng số (tệp nạp sau thắng). Phát hiện không
 /// ẩn số và không đổi phép tính.
@@ -13,21 +21,32 @@ public sealed class Tt05Flags
     private sealed record Entry(long File, string Code, string Sheet, string Unit, HashSet<int>? Columns);
 
     private readonly Dictionary<(Tt05Period, Tt05UnitKey), List<Entry>> map = [];
+    private readonly Dictionary<string, List<(Tt05UnitKey Unit, Tt05Issue Issue)>> issues = new(StringComparer.Ordinal);
 
     public Tt05Flags(IReadOnlyList<Tt05Source> sources, Tt05Series series, IEnumerable<(long File, IReadOnlyList<Tt05Finding> Findings)> reports)
     {
-        var groups = Tt05RuleSet.Default.Rules.Where(r => r.Explanation.Group == "fix").Select(r => r.Code).ToHashSet(StringComparer.Ordinal);
+        var groups = Tt05RuleSet.Default.Rules.Where(r => r.Explanation.Group is "fix" or "review").ToDictionary(r => r.Code, r => r.Explanation, StringComparer.Ordinal);
+        var seen = new HashSet<(string, string, Tt05Period, Tt05UnitKey)>();
         foreach (var (id, findings) in reports)
         {
             var source = sources.Single(s => s.Id == id);
             var units = new Dictionary<string, Tt05UnitKey>(StringComparer.Ordinal);
             foreach (var key in source.Workbook.Sheets.SelectMany(s => s.Blocks).SelectMany(Tt05Units.Entries).Select(e => e.Key))
                 units.TryAdd(key.Display, Tt05Index.Normalize(key));
-            foreach (var f in findings.Where(f => groups.Contains(f.Code)))
+            foreach (var f in findings.Where(f => groups.ContainsKey(f.Code)))
             {
                 if (f.Unit is null || !units.TryGetValue(f.Unit, out var unit) || Tt05Period.Parse(f.Period) is not { } period) continue;
                 var sheet = source.Workbook.Sheet(f.Sheet);
                 if (sheet is not null && series.Holder(f.Sheet, period, unit) != id) continue;
+                var (fix, name) = (groups[f.Code].Group == "fix", groups[f.Code].Name);
+                // Phát hiện chung cho mọi biểu có thể lặp ở hai tệp cùng quý: đếm một lần.
+                if (seen.Add((f.Code, f.Sheet, period, unit)))
+                {
+                    if (!issues.TryGetValue(unit.Province, out var own)) issues[unit.Province] = own = [];
+                    own.Add((unit, new(f.Code, fix, name, f.Sheet, period, unit.Facility, f.Details.FirstOrDefault() ?? "", Math.Max(1, f.Cells.Count))));
+                }
+
+                if (!fix) continue;
                 var columns = sheet is null || f.Cells.Count == 0 ? null : f.Cells.Select(c => Column(sheet, c)).ToHashSet();
                 if (!map.TryGetValue((period, unit), out var list)) map[(period, unit)] = list = [];
                 list.Add(new(id, f.Code, f.Sheet, f.Unit, columns));
@@ -74,6 +93,18 @@ public sealed class Tt05Flags
         }
 
         return first is null ? null : first with { Count = seen.Count };
+    }
+
+    /// <summary>
+    /// Phát hiện của một tỉnh theo địa giới hiện nay, gồm cả các tỉnh trước sáp nhập, ở những quý này. <paramref name="facilities"/>: lấy
+    /// phát hiện ở từng cơ sở thay cho phát hiện trên số của cả tỉnh.
+    /// </summary>
+    public IReadOnlyList<Tt05Issue> Issues(string province, bool facilities, IEnumerable<Tt05Period> periods, IReadOnlySet<string> hidden)
+    {
+        var wanted = periods.ToHashSet();
+        return [.. Tt05Index.Components(province).Prepend(Tt05Index.Province(province)).Distinct(StringComparer.Ordinal)
+            .SelectMany(key => issues.GetValueOrDefault(key) ?? [])
+            .Where(x => x.Unit.Facility is not null == facilities && wanted.Contains(x.Issue.Period) && !hidden.Contains(x.Issue.Code)).Select(x => x.Issue)];
     }
 
     private static bool Touches(Entry e, string sheet, int col) => e.Columns is null ? e.Sheet == "*" || e.Sheet == sheet : e.Sheet == sheet && e.Columns.Contains(col);

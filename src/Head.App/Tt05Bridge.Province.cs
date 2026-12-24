@@ -12,7 +12,7 @@ namespace Head.App;
 
 /// <summary>
 /// Báo cáo Word tuyến Tỉnh (G15): <c>tt05.provinceCheck</c> { year, months, cut } cho hộp thoại, <c>tt05.exportProvince</c> cùng tham số.
-/// Chỉ tuyến Tỉnh, kiểm ở đây. Luôn lấy toàn tỉnh: không đọc bộ lọc nào của màn hình, tham số lạ bị bỏ qua. Không bắt buộc có tệp
+/// Phần này của tuyến Tỉnh, kiểm ở đây; Viện và Trung ương ở <c>Tt05Bridge.Region.cs</c>. Luôn lấy toàn tỉnh: không đọc bộ lọc nào của màn hình, tham số lạ bị bỏ qua. Không bắt buộc có tệp
 /// TT05 hay HIV INFO, chỉ cần một trong hai hoặc báo cáo năm.
 /// </summary>
 internal sealed partial class Tt05Bridge
@@ -31,13 +31,7 @@ internal sealed partial class Tt05Bridge
     {
         var own = ReportProvince(tier);
         var name = TierScope.ProvinceShortName(own.Name);
-        int? asked = p?["year"] is JsonValue y && y.TryGetValue<int>(out var year) ? year : null;
-        int? months = p?["months"] is JsonValue m && m.TryGetValue<int>(out var count) ? count : null;
-        if (asked is < Tt05GoalFile.MinYear or > Tt05GoalFile.MaxYear || months is not (null or 3 or 6 or 9 or 12)) throw new BridgeException("invalid_params", "Kỳ báo cáo không hợp lệ.");
-        DateOnly? wanted = Field(p, "cut") is { Length: > 0 } text
-            ? DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : throw new BridgeException("invalid_params", "Ngày chốt không hợp lệ.")
-            : null;
-
+        var (asked, months, wanted) = PeriodAsked(p);
         var load = PrepareModel(token, db, national: false, allowEmpty: true);
         var today = DateOnly.FromDateTime(time.GetUtcNow().AddHours(7).Date);
         var hiv = db.Datasets.Active(DatasetKinds.HivInfo) is null ? null : analysis.HivLoader(db, token, tier, today);
@@ -54,26 +48,13 @@ internal sealed partial class Tt05Bridge
             var series = model.Analytics.Series;
             var quarters = model.Periods.Where(q => Enumerable.Range(1, 9).Any(t => series.Has(unit, q, $"Bảng {t}"))).ToList();
             var people = loaded?.Scoped ?? [];
-            DateOnly? data = people.Count == 0 ? null
-                : DateOnly.TryParseExact(loaded!.Info.ExportDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : loaded.Intake.DefaultCutoff;
-            var latest = quarters.Count > 0 ? quarters[^1] : data is { } at ? Finished(at) : new Tt05Period(model.Annual.Years.DefaultIfEmpty(today.Year - 1).Max(), 4);
-            var reportYear = asked ?? latest.Year;
-            var length = months ?? 3 * (reportYear == latest.Year ? latest.Quarter : quarters.Where(q => q.Year == reportYear).Select(q => q.Quarter).DefaultIfEmpty(4).Max());
-            var now = Tt05Span.FromStart(reportYear, length / 3);
-            var end = new DateOnly(reportYear, length, DateTime.DaysInMonth(reportYear, length));
-
-            // Danh sách ca phải có số trong năm báo cáo; tệp cũ hơn thì các mục HIV INFO để trống, không lấy số năm trước thay vào.
-            string? reason = hiv is null ? "Chưa nạp" : people.Count == 0 ? $"Tệp HIV INFO không có ca của {name}" : null;
-            if (reason is null && data!.Value.Year < reportYear) reason = $"Tệp chỉ có số đến {data:dd/MM/yyyy}";
-            var last = reason is null && data < end ? data.Value : end;
-            var cut = wanted ?? last;
-            if (cut.Year != reportYear || cut > last) throw new BridgeException("invalid_params", $"Ngày chốt phải từ 01/01/{reportYear} đến {last:dd/MM/yyyy}.");
+            var plan = PlanOf(asked, months, wanted, quarters, people.Count == 0 ? null : loaded, model.Annual.Years, hiv is not null, name, today);
 
             var former = Tt05Estimates.Former(name);
             var input = new Tt05ProvinceInput
             {
-                Province = name, Key = name, City = own.Name.StartsWith("Thành phố", StringComparison.OrdinalIgnoreCase), Now = now, Cut = cut,
-                Hiv = reason is null ? AnalysisBridge.ProvinceHiv(loaded!, populations) : null,
+                Province = name, Key = name, City = own.Name.StartsWith("Thành phố", StringComparison.OrdinalIgnoreCase), Now = plan.Now, Cut = plan.Cut,
+                Hiv = plan.HivReason is null ? AnalysisBridge.ProvinceHiv(loaded!, populations) : null,
                 Quarterly = model.Analytics, Annual = model.Annual, Estimates = model.Estimates,
                 Targets = targets.GroupBy(t => t.Year).ToDictionary(g => g.Key, g => Enumerable.Range(1, Tt05Goals.Names.Count).Select(i => g.FirstOrDefault(t => t.Row == i)?.Value).ToArray()),
                 Plhiv = plhiv, Regions = former,
@@ -81,10 +62,45 @@ internal sealed partial class Tt05Bridge
             var figures = new Tt05ProvinceFigures(input);
             var bytes = new ProvinceReport(input, figures).Render(created);
             scope.EnsureValid(token);
-            List<int> years = [.. quarters.Select(q => q.Year).Concat(model.Annual.Years).Concat(data is { } x ? [x.Year, x.Year - 1] : []).Append(reportYear).Distinct().OrderDescending()];
-            var file = $"{Nd30Tier.FileSlug(name)}_{(now.IsYear ? "nam" : $"{length}_thang")}_{reportYear}.docx";
-            return new(input, figures, bytes, model, file, years, data, reason);
+            var file = $"{Nd30Tier.FileSlug(name)}_{(plan.Now.IsYear ? "nam" : $"{3 * plan.Now.To}_thang")}_{plan.Now.Year}.docx";
+            return new(input, figures, bytes, model, file, plan.Years, plan.Data, plan.HivReason);
         };
+    }
+
+    /// <summary>Kỳ người dùng chọn; bỏ trống thì chọn theo số liệu đang có.</summary>
+    private static (int? Year, int? Months, DateOnly? Cut) PeriodAsked(JsonNode? p)
+    {
+        int? asked = p?["year"] is JsonValue y && y.TryGetValue<int>(out var year) ? year : null;
+        int? months = p?["months"] is JsonValue m && m.TryGetValue<int>(out var count) ? count : null;
+        if (asked is < Tt05GoalFile.MinYear or > Tt05GoalFile.MaxYear || months is not (null or 3 or 6 or 9 or 12)) throw new BridgeException("invalid_params", "Kỳ báo cáo không hợp lệ.");
+        DateOnly? wanted = Field(p, "cut") is { Length: > 0 } text
+            ? DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : throw new BridgeException("invalid_params", "Ngày chốt không hợp lệ.")
+            : null;
+        return (asked, months, wanted);
+    }
+
+    private sealed record ReportPlan(Tt05Span Now, DateOnly Cut, DateOnly? Data, string? HivReason, IReadOnlyList<int> Years);
+
+    /// <summary>Kỳ báo cáo, ngày chốt HIV INFO và lý do không dùng được HIV INFO, chung cho cả ba tuyến.</summary>
+    /// <param name="loaded">Danh sách ca đã nạp; null khi chưa có tệp hoặc tệp không có ca của địa bàn.</param>
+    private static ReportPlan PlanOf(int? asked, int? months, DateOnly? wanted, IReadOnlyList<Tt05Period> quarters, LoadedAnalysis? loaded,
+        IEnumerable<int> annual, bool hasFile, string area, DateOnly today)
+    {
+        DateOnly? data = loaded is null ? null
+            : DateOnly.TryParseExact(loaded.Info.ExportDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : loaded.Intake.DefaultCutoff;
+        var latest = quarters.Count > 0 ? quarters[^1] : data is { } at ? Finished(at) : new Tt05Period(annual.DefaultIfEmpty(today.Year - 1).Max(), 4);
+        var reportYear = asked ?? latest.Year;
+        var length = months ?? 3 * (reportYear == latest.Year ? latest.Quarter : quarters.Where(q => q.Year == reportYear).Select(q => q.Quarter).DefaultIfEmpty(4).Max());
+        var end = new DateOnly(reportYear, length, DateTime.DaysInMonth(reportYear, length));
+
+        // Danh sách ca phải có số trong năm báo cáo; tệp cũ hơn thì các mục HIV INFO để trống, không lấy số năm trước thay vào.
+        string? reason = !hasFile ? "Chưa nạp" : loaded is null ? $"Tệp HIV INFO không có ca của {area}" : null;
+        if (reason is null && data!.Value.Year < reportYear) reason = $"Tệp chỉ có số đến {data:dd/MM/yyyy}";
+        var last = reason is null && data < end ? data.Value : end;
+        var cut = wanted ?? last;
+        if (cut.Year != reportYear || cut > last) throw new BridgeException("invalid_params", $"Ngày chốt phải từ 01/01/{reportYear} đến {last:dd/MM/yyyy}.");
+        return new(Tt05Span.FromStart(reportYear, length / 3), cut, data, reason,
+            [.. quarters.Select(q => q.Year).Concat(annual).Concat(data is { } x ? [x.Year, x.Year - 1] : []).Append(reportYear).Distinct().OrderDescending()]);
     }
 
     /// <summary>Quý gần nhất đã hết trước ngày dữ liệu.</summary>
@@ -115,30 +131,39 @@ internal sealed partial class Tt05Bridge
         return () =>
         {
             var done = job();
-            var now = done.Input.Now;
-            var end = new DateOnly(now.Year, 3 * now.To, DateTime.DaysInMonth(now.Year, 3 * now.To));
-            var last = done.HivReason is null && done.Data < end ? done.Data!.Value : end;
             var flag = done.Model.Flags.Count(done.Figures.Used, hidden);
-            return new JsonObject
-            {
-                ["province"] = done.Input.Province, ["place"] = done.Input.City ? "Thành phố" : "Tỉnh",
-                ["years"] = new JsonArray(done.Years.Select(y => (JsonNode?)y).ToArray()),
-                ["year"] = now.Year, ["months"] = 3 * now.To,
-                ["cut"] = Iso(done.Input.Cut), ["cutMin"] = $"{now.Year}-01-01", ["cutMax"] = Iso(last), ["hasHiv"] = done.HivReason is null,
-                ["quarterEnd"] = $"Quý {Roman(now.To)} của TT05 kết thúc ngày 14/{3 * now.To:00}/{now.Year}.",
-                ["ready"] = Ready(done), ["fileName"] = done.FileName,
-                ["sources"] = new JsonArray(SourceRows(done).Select(r => (JsonNode?)new JsonObject
-                {
-                    ["id"] = r.Id, ["name"] = r.Name, ["level"] = r.Level, ["state"] = r.State, ["note"] = r.Note, ["action"] = r.Action,
-                }).ToArray()),
-                ["flags"] = flag?.Count ?? 0, ["flagFile"] = flag?.File,
-                ["manual"] = (done.HivReason is not null && done.Figures.Cascade()[2].Has ? "Mục tiêu 95 thứ ba vẫn tính được từ TT05. " : "") + "Giám sát trọng điểm, nhiễm mới, dự án và kiến nghị do đơn vị bổ sung trong Word.",
-            };
+            var reply = CheckJson(done.Input.Now, done.Input.Cut, done.Data, done.HivReason, done.Years, Ready(done), done.FileName, SourceRows(done));
+            reply["province"] = done.Input.Province;
+            reply["place"] = done.Input.City ? "Thành phố" : "Tỉnh";
+            reply["flags"] = flag?.Count ?? 0;
+            reply["flagFile"] = flag?.File;
+            reply["manual"] = (done.HivReason is not null && done.Figures.Cascade()[2].Has ? "Mục tiêu 95 thứ ba vẫn tính được từ TT05. " : "") + "Giám sát trọng điểm, nhiễm mới, dự án và kiến nghị do đơn vị bổ sung trong Word.";
+            return reply;
         };
     }
 
+    /// <summary>Phần chung của câu trả lời cho hộp thoại Xuất Word.</summary>
+    private static JsonObject CheckJson(Tt05Span now, DateOnly cut, DateOnly? data, string? hivReason, IReadOnlyList<int> years, bool ready, string fileName, IEnumerable<SourceState> sources)
+    {
+        var end = new DateOnly(now.Year, 3 * now.To, DateTime.DaysInMonth(now.Year, 3 * now.To));
+        return new JsonObject
+        {
+            ["years"] = new JsonArray(years.Select(y => (JsonNode?)y).ToArray()),
+            ["year"] = now.Year, ["months"] = 3 * now.To,
+            ["cut"] = Iso(cut), ["cutMin"] = $"{now.Year}-01-01", ["cutMax"] = Iso(hivReason is null && data < end ? data.Value : end), ["hasHiv"] = hivReason is null,
+            ["quarterEnd"] = $"Quý {Roman(now.To)} của TT05 kết thúc ngày 14/{3 * now.To:00}/{now.Year}.",
+            ["ready"] = ready, ["fileName"] = fileName,
+            ["sources"] = new JsonArray(sources.Select(r => (JsonNode?)new JsonObject
+            {
+                ["id"] = r.Id, ["name"] = r.Name, ["level"] = r.Level, ["state"] = r.State, ["note"] = r.Note, ["action"] = r.Action,
+            }).ToArray()),
+        };
+    }
+
+    private sealed record SourceState(string Id, string Name, string Level, string State, string Note, string? Action);
+
     /// <summary>Từng nguồn: có gì, thiếu gì, phần nào của báo cáo sẽ để trống. <c>level</c>: ok, part hoặc none.</summary>
-    private static IEnumerable<(string Id, string Name, string Level, string State, string Note, string? Action)> SourceRows(ProvinceJob j)
+    private static IEnumerable<SourceState> SourceRows(ProvinceJob j)
     {
         var (f, now) = (j.Figures, j.Input.Now);
         static string Names(IEnumerable<Tt05Period> q) => string.Join(", ", q.Select(x => $"quý {Roman(x.Quarter)}/{x.Year}"));
@@ -158,16 +183,16 @@ internal sealed partial class Tt05Bridge
         }
 
         var range = now.Single ? "quý I" : $"quý I–{Roman(now.To)}";
-        yield return ("quarterly", "TT05 quý", !f.HasQuarterly ? "none" : inside.Count > 0 || before.Count > 0 ? "part" : "ok",
+        yield return new("quarterly", "TT05 quý", !f.HasQuarterly ? "none" : inside.Count > 0 || before.Count > 0 ? "part" : "ok",
             !f.HasQuarterly ? $"Chưa có {range}/{now.Year}" : inside.Count > 0 ? "Thiếu " + Names(inside) : $"Đủ {range}", string.Join(" ", notes),
             !f.HasQuarterly || inside.Count > 0 || before.Count > 0 || f.Facilities.Count == 0 ? "Nạp tệp quý" : null);
 
         var due = now.IsYear ? now.Year : now.Year - 1;
-        yield return ("annual", "TT05 năm", !f.HasAnnual ? "none" : f.AnnualYear < due ? "part" : "ok", f.HasAnnual ? $"Có năm {f.AnnualYear}" : "Chưa nạp",
+        yield return new("annual", "TT05 năm", !f.HasAnnual ? "none" : f.AnnualYear < due ? "part" : "ok", f.HasAnnual ? $"Có năm {f.AnnualYear}" : "Chưa nạp",
             !f.HasAnnual ? $"Viêm gan C, mạng lưới, BHYT, ngân sách năm {due}." : f.AnnualYear < due ? $"Chưa có năm {due}. Báo cáo dùng năm {f.AnnualYear} và ghi rõ năm." : "Đủ số viêm gan C, mạng lưới, BHYT và ngân sách.",
             f.HasAnnual && f.AnnualYear >= due ? null : "Nạp báo cáo năm");
 
-        yield return ("hiv", "HIV INFO", j.HivReason is null ? "ok" : "none", j.HivReason ?? $"Có số đến {j.Data:dd/MM/yyyy}",
+        yield return new("hiv", "HIV INFO", j.HivReason is null ? "ok" : "none", j.HivReason ?? $"Có số đến {j.Data:dd/MM/yyyy}",
             j.HivReason is null ? "Đủ phần tình hình dịch." : "Tình hình dịch, chỉ tiêu 6 và hai mục tiêu 95 đầu.", j.HivReason is null ? null : "Nạp danh sách ca");
 
         var set = j.Input.Targets.GetValueOrDefault(now.Year)?.Count(v => v is not null) ?? 0;
@@ -181,7 +206,7 @@ internal sealed partial class Tt05Bridge
         if (groups < 4) lacking.Add(groups == 0 ? "Ước tính 4 nhóm nguy cơ." : $"Ước tính của {4 - groups} nhóm nguy cơ.");
         if (covered < 4) lacking.Add($"Độ bao phủ giảm hại {f.CoverageYear.Year} của {4 - covered} nhóm.");
         var nothing = set == 0 && f.Plhiv is null && f.PlhivConflict.Length == 0 && groups == 0;
-        yield return ("goals", "Chỉ tiêu, ước tính", lacking.Count == 0 ? "ok" : nothing ? "none" : "part",
+        yield return new("goals", "Chỉ tiêu, ước tính", lacking.Count == 0 ? "ok" : nothing ? "none" : "part",
             lacking.Count == 0 ? "Đã nhập đủ" : nothing ? "Chưa có" : "Còn thiếu",
             lacking.Count == 0 ? "Đủ chỉ tiêu và số ước tính." : string.Join(" ", lacking), "Nhập tay hoặc nạp Excel");
     }
