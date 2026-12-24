@@ -5,6 +5,7 @@
 .DESCRIPTION
   Kiểm bản sao lưu; dừng nếu HEAD đang mở; chép bản sao ra cạnh thư mục dữ liệu và so từng tệp; chuyển dữ liệu hiện tại sang
   thư mục khác để giữ lại; đặt dữ liệu cũ, tệp HEAD cũ và lối tắt cũ về chỗ. Không xóa dữ liệu nào. Lỗi thì mọi thứ trở lại như trước khi chạy.
+  Bị ngắt giữa chừng thì chạy lại đúng lệnh này; bản sao lưu chỉ được đọc nên luôn còn nguyên.
 
   Chạy được bằng Windows PowerShell 5.1 và PowerShell 7.
 
@@ -13,11 +14,15 @@
 
 .PARAMETER ChoTrongThu
   Chỉ dùng để thử: giả số byte còn trống của ổ đĩa.
+
+.PARAMETER NgatThu
+  Chỉ dùng để thử: tự tắt đột ngột sau bước thứ mấy, như khi cửa sổ lệnh bị đóng hoặc máy mất điện.
 #>
 [CmdletBinding()]
 param(
     [string] $BanSaoLuu = "",
-    [long] $ChoTrongThu = -1
+    [long] $ChoTrongThu = -1,
+    [int] $NgatThu = 0
 )
 
 #region Phần chung của cai-dat-thu.ps1 và quay-ve.ps1 (hai bản phải giống hệt nhau; tools/ci/thu-cai-dat.ps1 kiểm)
@@ -173,12 +178,36 @@ function Assert-BanSaoLuu([string] $ThuMuc) {
 }
 #endregion
 
+$NhacNgat = "Nếu lệnh bị ngắt giữa chừng, đừng mở HEAD và đừng tạo tài khoản mới. Chạy lại đúng lệnh này."
+
+$soBuoc = 0
+function Step-Thu {
+    $script:soBuoc++
+    if ($NgatThu -gt 0 -and $script:soBuoc -eq $NgatThu) { [Diagnostics.Process]::GetCurrentProcess().Kill(); Start-Sleep -Seconds 60 }
+}
+
+# keystore.json luôn chuyển sau cùng. HEAD không thấy tệp này thì mời tạo tài khoản mới, và khi tạo thì xóa head.db đang có. Chuyển đi
+# sau cùng thì dữ liệu hiện tại không lúc nào nằm lại mà thiếu tệp này; đặt về sau cùng thì có tệp này nghĩa là dữ liệu cũ đã đủ.
+function Get-MucDeChuyen([string] $ThuMuc) {
+    $muc = @(Get-MucGoc $ThuMuc)
+    $muc | Where-Object { $_.Name -ne "keystore.json" }
+    $muc | Where-Object { $_.Name -eq "keystore.json" }
+}
+
+function Get-ConSot([string] $ThuMuc, [string] $Kieu) {
+    $cha = Split-Path -Parent $ThuMuc
+    if (-not (Test-Path -LiteralPath $cha -PathType Container)) { return }
+    $dau = (Split-Path -Leaf $ThuMuc) + ".$Kieu-"
+    Get-ChildItem -LiteralPath $cha -Directory -Force | Where-Object { $_.Name.StartsWith($dau, [StringComparison]::OrdinalIgnoreCase) } | Sort-Object -Property Name | ForEach-Object { $_.FullName }
+}
+
 # Mỗi lần đổi tên hoặc đặt tệp được ghi lại, để lỗi giữa chừng thì làm ngược.
 $daLam = New-Object System.Collections.ArrayList
 function Move-Muc([string] $Tu, [string] $Den) {
     if (Test-Path -LiteralPath $Den) { Dung "Đã có $Den." }
     if (Test-Path -LiteralPath $Tu -PathType Container) { [IO.Directory]::Move($Tu, $Den) } else { [IO.File]::Move($Tu, $Den) }
     [void]$daLam.Add(@($Tu, $Den))
+    Step-Thu
 }
 
 # Thư mục mới tạo ghi với nơi đi rỗng: làm ngược là xóa thư mục, lúc đó đã trống.
@@ -186,11 +215,13 @@ function New-ThuMuc([string] $ThuMuc) {
     if (Test-Path -LiteralPath $ThuMuc) { Dung "Đã có $ThuMuc." }
     [IO.Directory]::CreateDirectory($ThuMuc) | Out-Null
     [void]$daLam.Add(@("", $ThuMuc))
+    Step-Thu
 }
 
 $khoa = $null
 $tam = $null
 $tepTam = @()
+$sot = @()
 try {
     # 1. Bản sao lưu đúng do cai-dat-thu.ps1 tạo và còn nguyên.
     # Không đặt mặc định ở param: PowerShell 5.1 chạy bằng -File thì $PSScriptRoot ở đó còn trống.
@@ -211,6 +242,9 @@ try {
     Assert-KhongChay @($exeMoi, $exeCu)
     $khoa = Enter-Khoa $duLieu
     Write-Host "2. HEAD đang đóng."
+    $sot = @(Get-ConSot $duLieu "dang-khoi-phuc")
+    if ($sot.Count -gt 0) { Write-Host "Lần chạy trước bị ngắt giữa chừng. Lệnh làm lại từ đầu." }
+    Write-Host $NhacNgat
 
     $buoc = "chép bản sao lưu ra"
     # 3. Chép ra cạnh chỗ cần đặt và so từng tệp, trước khi đụng tới dữ liệu hiện tại.
@@ -222,6 +256,7 @@ try {
         Copy-ThuMuc $nguon $tam $m.tep $m.thuMucCon
         $khac = Compare-DanhSach $m.tep (Get-DanhSachTep $tam)
         if ($khac) { Dung "Dữ liệu chép ra không khớp bản sao lưu: $khac." }
+        Step-Thu
     }
     $datExe = ""
     if ($exeCu -and -not ((Test-Path -LiteralPath $exeCu -PathType Leaf) -and (Get-Bam $exeCu) -eq $m.tepHeadCu.sha256)) {
@@ -244,7 +279,7 @@ try {
     # webview-tmp có thể còn tệp bị giữ, và head.lock được giữ suốt lúc chuyển để HEAD không mở lên giữa chừng.
     $giuDuLieu = ""
     if (Test-Path -LiteralPath $duLieu -PathType Container) {
-        $muc = @(Get-MucGoc $duLieu)
+        $muc = @(Get-MucDeChuyen $duLieu)
         if ($muc.Count -gt 0) {
             $giuDuLieu = "$duLieu.$duoi"
             New-ThuMuc $giuDuLieu
@@ -255,7 +290,7 @@ try {
         }
     }
     elseif ($m.coDuLieu) { New-ThuMuc $duLieu }
-    if ($m.coDuLieu) { foreach ($x in @(Get-MucGoc $tam)) { Move-Muc $x.FullName (Join-Path $duLieu $x.Name) } }
+    if ($m.coDuLieu) { foreach ($x in @(Get-MucDeChuyen $tam)) { Move-Muc $x.FullName (Join-Path $duLieu $x.Name) } }
     if ((Test-Path -LiteralPath $exeMoi -PathType Leaf) -and ($datExe -or -not $exeMoi.Equals($exeCu, [StringComparison]::OrdinalIgnoreCase))) { Move-Muc $exeMoi "$exeMoi.$duoi" }
     if ($datExe) {
         if (Test-Path -LiteralPath $exeCu) { Move-Muc $exeCu "$exeCu.$duoi" }
@@ -275,9 +310,20 @@ try {
         Write-Host "Dữ liệu nhập sau khi cài bản mới không có trong bản quay về."
         Write-Host "Thư mục đang giữ dữ liệu đó: $giuDuLieu"
     }
+    if ($sot.Count -gt 0) {
+        # Lần trước bị ngắt khi đang chuyển thì dữ liệu của bản mới nằm ở nhiều thư mục.
+        $khacNua = @(Get-ConSot $duLieu "truoc-quay-ve" | Where-Object { $_ -ne $giuDuLieu })
+        if ($khacNua.Count -gt 0) {
+            Write-Host "Vì lần chạy trước bị ngắt, một phần dữ liệu đó có thể nằm ở các thư mục sau. Hãy giữ tất cả:"
+            foreach ($x in $khacNua) { Write-Host "  $x" }
+        }
+        Write-Host "Bản chép dở của lần chạy bị ngắt, nay không cần nữa:"
+        foreach ($x in $sot) { Write-Host "  $x" }
+    }
     # Lối tắt trỏ tới bản mới không còn dùng được; bản cũ của nó (nếu có) đã đặt về ở trên.
     $loiTatMoi = "$($m.loiTat).$duoi"
     if (Test-Path -LiteralPath $loiTatMoi -PathType Leaf) { [IO.File]::Delete($loiTatMoi) }
+    Step-Thu
     # Từ đây đã quay về xong. Dọn không được thì chỉ cảnh báo.
     try {
         if ($tam) { [IO.Directory]::Delete($tam) }
@@ -305,6 +351,8 @@ catch {
     catch { Write-Host "Chưa dọn hết: $($_.Exception.Message)" }
     try { Exit-Khoa $khoa } catch { Write-Host "Chưa nhả khóa: $($_.Exception.Message)" }
     Write-Host "DỪNG: $loi"
-    if ($sach) { Write-Host "Chưa quay về. Dữ liệu và bản HEAD hiện tại giữ nguyên." } else { Write-Host "Không xóa gì. Dữ liệu nằm ở các đường dẫn nêu trên và trong $BanSaoLuu." }
+    if ($sach -and $sot.Count -gt 0) { Write-Host "Chưa quay về. Dữ liệu vẫn dở dang như sau lần bị ngắt, bản sao lưu vẫn ở $BanSaoLuu." }
+    elseif ($sach) { Write-Host "Chưa quay về. Dữ liệu và bản HEAD hiện tại giữ nguyên." } else { Write-Host "Không xóa gì. Dữ liệu nằm ở các đường dẫn nêu trên và trong $BanSaoLuu." }
+    if (-not $sach -or $sot.Count -gt 0) { Write-Host "Đừng mở HEAD và đừng tạo tài khoản mới. Xử lý lý do trên rồi chạy lại đúng lệnh này." }
     exit 1
 }

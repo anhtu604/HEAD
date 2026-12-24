@@ -143,9 +143,18 @@ powershell -ExecutionPolicy Bypass -File cai-dat-thu.ps1 -TepMoi "D:\Tải về\
 - **Khi quay về**, bản sao được chép ra cạnh thư mục dữ liệu và so từng tệp trước. Sau đó từng mục ở gốc thư mục dữ liệu được chuyển sang `HEAD.truoc-quay-ve-<ngày giờ>`, rồi bản cũ được đặt vào. Lệnh giữ `head.lock` suốt lúc chuyển nên HEAD không mở lên giữa chừng. Tệp HEAD mới cũng được giữ lại với tên tương tự.
 - **Dữ liệu nhập sau khi cài** không có trong bản quay về, chỉ còn trong thư mục được giữ lại.
 
+### Lệnh quay về bị ngắt giữa chừng
+
+**Nếu lệnh bị ngắt giữa chừng, đừng mở HEAD và đừng tạo tài khoản mới. Chạy lại đúng lệnh này.** Cả hai lệnh đều in câu này.
+
+- **Vì sao không được mở HEAD:** khi thư mục dữ liệu thiếu `keystore.json`, HEAD mời tạo tài khoản mới và xóa `head.db` đang có. Vì vậy lệnh chuyển `keystore.json` sau cùng ở cả hai chiều. Khi chuyển đi, dữ liệu hiện tại không lúc nào nằm lại mà thiếu tệp này. Khi đặt về, có tệp này nghĩa là các tệp cũ đã về đủ.
+- **Chạy lại** thì lệnh làm từ đầu bằng bản sao lưu. Bản sao lưu chỉ được đọc nên vẫn nguyên.
+- **Có thể còn sót** `HEAD.dang-khoi-phuc-<giờ>` cạnh thư mục dữ liệu, cùng `HEAD.exe.dang-khoi-phuc-<giờ>` và `HEAD.lnk.dang-khoi-phuc-<giờ>` cạnh tệp HEAD và lối tắt. Đây là bản chép dở của lần bị ngắt, có dữ liệu mã hóa và chiếm chỗ ổ đĩa. Lệnh nêu tên thư mục sót nhưng không tự xóa. Chỉ xóa bằng tay sau khi đã quay về xong và mở được HEAD.
+- **Dữ liệu của bản mới có thể nằm ở nhiều thư mục** `HEAD.truoc-quay-ve-<giờ>`, vì mỗi lần chạy tạo một thư mục. Lệnh liệt kê các thư mục này. Hãy giữ tất cả nếu còn cần số nhập sau khi cài.
+
 ### Kết quả thử trên Windows
 
-`tools/ci/thu-cai-dat.ps1` chạy trong mỗi lượt CI trên Windows, một lần bằng Windows PowerShell 5.1 và một lần bằng PowerShell 7. Mỗi lần 37 ca. Dữ liệu là hồ sơ giả ở trên, đường dẫn có dấu cách, dấu `[ ]` và tiếng Việt. Sau mỗi ca lỗi, mọi tệp ở nơi để dữ liệu, bản cài và lối tắt được so SHA256 với lúc trước khi chạy.
+`tools/ci/thu-cai-dat.ps1` chạy trong mỗi lượt CI trên Windows, một lần bằng Windows PowerShell 5.1 và một lần bằng PowerShell 7. Mỗi lần 54 ca. Dữ liệu là hồ sơ giả ở trên, đường dẫn có dấu cách, dấu `[ ]` và tiếng Việt. Sau mỗi ca lỗi, mọi tệp ở nơi để dữ liệu, bản cài và lối tắt được so SHA256 với lúc trước khi chạy.
 
 | Nhóm | Ca thử | Kết quả |
 |---|---|---|
@@ -156,6 +165,7 @@ powershell -ExecutionPolicy Bypass -File cai-dat-thu.ps1 -TepMoi "D:\Tải về\
 | `webview-tmp` còn tệp bị giữ và đường dẫn hơn 260 ký tự | Cài; quay về, trong lúc tệp vẫn bị giữ | Đều xong. `webview-tmp` nguyên tại chỗ, các tệp khác giống ban đầu |
 | Không xóa được `HEAD.exe.cu` | Cài khi tệp cũ đang được nạp vào bộ nhớ; cài lần sau; tệp sót không trùng bản sao lưu nào; bản sao lưu giữ tệp đó đã hỏng | Lần đầu mã 0 kèm cảnh báo; lần sau tự dọn rồi cài được; hai ca cuối dừng, giữ nguyên mọi tệp |
 | Quay về bị dừng | HEAD đang mở; tệp dữ liệu bị giữ; lỗi sau khi đã đổi tên dữ liệu; thiếu chỗ trống; bản sao lưu hỏng; không phải bản sao lưu | Giữ nguyên mọi tệp |
+| Quay về bị tắt đột ngột | Tắt tiến trình sau từng bước trong 16 bước, có một ca tắt hai lần liền, rồi chạy lại | Lần nào chạy lại cũng khôi phục đủ từng tệp. Mọi tệp của bản mới còn trong các thư mục được giữ lại |
 | Quay về được | Chạy đúng câu lệnh đã in ra | Từng tệp giống ban đầu, dữ liệu của bản mới được giữ lại |
 
 Hai lỗi lộ ra khi thử trên Windows, đã sửa: câu lệnh quay về in ra không chạy được bằng PowerShell 5.1; tệp dữ liệu bị chương trình khác giữ thì lời báo không nói đúng lý do. Bộ thử nay kiểm cả lời báo của từng ca lỗi.
@@ -176,5 +186,6 @@ Nhật ký từng ca nằm ở bước "Thử lệnh cài và lệnh quay về (
 Các mục khác:
 
 - Mở và dùng bằng cửa sổ của bản 2.0.3 đã phát hành trên Windows. Phần 2.0.3 ở trên thử bằng mã nguồn: phần xử lý dữ liệu chạy trên Linux, màn Nguồn dữ liệu dựng riêng với dữ liệu đó.
-- Máy mất điện hoặc cửa sổ lệnh bị đóng giữa chừng. Khi đó tập lệnh không tự dọn; bản sao lưu đã xong thì vẫn dùng được. Nếu xảy ra khi đang quay về, dữ liệu hiện tại có thể nằm một phần ở thư mục `HEAD.truoc-quay-ve-<ngày giờ>`.
+- Máy mất điện thật. Bộ thử tắt đột ngột lệnh quay về, nhưng không thử trường hợp ổ đĩa chưa kịp ghi xong.
+- Lệnh **cài** bị tắt giữa chừng. Lệnh này chỉ đọc dữ liệu, không chuyển; bản sao lưu đã xong thì vẫn dùng được.
 - Phần mềm diệt virus hoặc chính sách của cơ quan chặn chạy tập lệnh.
