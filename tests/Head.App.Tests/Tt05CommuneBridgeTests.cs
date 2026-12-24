@@ -43,10 +43,10 @@ public sealed class Tt05CommuneBridgeTests : IDisposable
     }
 
     // Tên xã giả không có trong danh mục nên ghi thẳng cài đặt, không qua tier.set.
-    private void Area(string commune, string code = "1") => session.Database.Settings.Set(WorkBridge.TierSettingKey, new JsonObject
+    private void Area(string commune, string code = "1", string provinceCode = "92", string province = Province) => session.Database.Settings.Set(WorkBridge.TierSettingKey, new JsonObject
     {
         ["id"] = "XA",
-        ["area"] = new JsonObject { ["provinceCode"] = "92", ["provinceName"] = Province, ["communeCode"] = code, ["communeName"] = commune },
+        ["area"] = new JsonObject { ["provinceCode"] = provinceCode, ["provinceName"] = province, ["communeCode"] = code, ["communeName"] = commune },
     }.ToJsonString(), clock.Now);
 
     private static string Source(string name)
@@ -224,6 +224,36 @@ public sealed class Tt05CommuneBridgeTests : IDisposable
         Assert.Equal("Quý 3/2026", Run("tt05.commune")["label"]!.GetValue<string>());
         var listed = work.Invoke("data.list", null)!["datasets"]!.AsArray().Single(d => d!["active"]!.GetValue<bool>())!;
         Assert.Equal(("92/1", "Quý 3/2026"), (listed["tt05Area"]!.GetValue<string>(), listed["tt05Period"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void SameCommuneCodeInAnotherProvinceIsAnotherCommune()
+    {
+        Import("append", "xa/xa-2.xlsx");
+        Area(Commune, "1", "01", "Thành phố Hà Nội");
+        Assert.Empty(Run("tt05.overview")["files"]!.AsArray());
+        Import("append", "xa/xa-1.xlsx");
+        Import("replace", "xa/xa-trang-thai.xlsx");
+        Assert.Equal("xa-trang-thai.xlsx", Assert.Single(Run("tt05.overview")["files"]!.AsArray())!["fileName"]!.GetValue<string>());
+        work.Invoke("data.removeAll", new JsonObject { ["kind"] = "tt05" });
+        Assert.Empty(Run("tt05.overview")["files"]!.AsArray());
+        Area(Commune);
+        Assert.Equal("xa-2.xlsx", Assert.Single(Run("tt05.overview")["files"]!.AsArray())!["fileName"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("2", "92", Province)]
+    [InlineData("1", "01", "Thành phố Hà Nội")]
+    public void RemovingAFileOfAnotherCommuneIsRefused(string code, string provinceCode, string province)
+    {
+        Import("append", "xa/xa-2.xlsx");
+        var id = Assert.Single(Run("tt05.overview")["files"]!.AsArray())!["id"]!.GetValue<long>();
+        Area(Commune, code, provinceCode, province);
+        Assert.Equal("data.forbidden", Refused(() => work.Invoke("data.remove", new JsonObject { ["id"] = id })));
+        Area(Commune);
+        Assert.Equal(id, Assert.Single(Run("tt05.overview")["files"]!.AsArray())!["id"]!.GetValue<long>());
+        work.Invoke("data.remove", new JsonObject { ["id"] = id });
+        Assert.Empty(Run("tt05.overview")["files"]!.AsArray());
     }
 
     [Fact]

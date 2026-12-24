@@ -347,6 +347,9 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
     {
         var db = session.Database;
         var info = db.Datasets.List().FirstOrDefault(d => d.Id == id) ?? throw new BridgeException("data.missing", "Không có bộ dữ liệu này.");
+        // Một hồ sơ có thể giữ tệp của nhiều xã; tuyến xã chỉ gỡ được tệp của xã đang chọn.
+        if (info.Kind == DatasetKinds.Tt05Commune && CurrentTier() is { Id: Head.Engine.Tiers.TierIds.Commune } tier && AreaOf(info) != AreaCode(tier.Area))
+            throw new BridgeException("data.forbidden", "Tệp này của xã khác. Chuyển sang xã đó để gỡ.");
         if (db.Datasets.Retire(id))
         {
             var detail = new JsonObject { ["kind"] = info.Kind, ["file"] = info.FileName };
