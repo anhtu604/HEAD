@@ -38,7 +38,7 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T28 | B4-10 giữ cảnh báo về chuyển đến và chuyển đi, chỉ xét toàn quốc hoặc khu vực (NV-06). | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T29 | B4-03. Đầu kỳ quý này bằng số đang điều trị cuối kỳ của quý liền trước. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T30 | B4-05. Chỉ đối chiếu số bắt đầu điều trị lần đầu, loại số điều trị lại (NV-07). | ý kiến người phụ trách chuyên môn, 21/12/2026 |
-| QĐ-T31 | B4-06. Kiểm thêm theo năm. Số xét nghiệm tải lượng hằng năm cả năm ≤ tổng 4 quý của (đầu kỳ + mới + điều trị lại + chuyển đến). | ý kiến người phụ trách chuyên môn, 21/12/2026 |
+| QĐ-T31 | B4-06. Kiểm thêm theo năm. Số xét nghiệm tải lượng hằng năm cả năm ≤ tổng 4 quý của (đầu kỳ + mới + điều trị lại + chuyển đến). Cách tính cả năm thay bằng QĐ-T88. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T32 | Tạm bỏ B4-07. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T33 | B4-08 và CS-06. Tử số tỷ lệ ức chế cộng số có kết quả ức chế ở lần xét nghiệm 6 tháng đầu tiên và lần xét nghiệm 12 tháng hằng năm. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
 | QĐ-T34 | CS-03 và tỷ lệ tiếp cận dịch vụ B1 chỉ tính theo năm. Tử số lấy quý IV. Mẫu số là số ước tính đối tượng nguy cơ cao trong báo cáo năm của tuyến tỉnh. | ý kiến người phụ trách chuyên môn, 21/12/2026 |
@@ -95,6 +95,7 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T85 | Chỉ áp dụng cho Word tuyến Tỉnh, Viện, Trung ương. Thiếu quý cuối của kỳ: số cộng dồn (Bảng 1, 8.9 đến 8.14) và số cuối kỳ (3.3, 4.65, 8.15 đến 8.20) để trống và ghi rõ thiếu quý nào, không lấy số quý trước. Số cộng theo từng quý vẫn cộng các quý đã có, kèm dấu (*). Màn hình không để trống: giữ số của quý mới nhất theo QĐ-T18, câu nhận xét ghi đúng quý của số. Excel và PowerPoint: xem QĐ-T87 | Điều phối và chủ dự án, 24/12/2026 |
 | QĐ-T86 | Word tuyến xã: một quý, 1 đến 2 trang. Chỉ ghi tổng số lượt dương tính, không tách theo nhóm, giới hay đơn vị. Thể thức như báo cáo Nghị định 30 của xã: "TRẠM Y TẾ XÃ …", ký hiệu "/BC-TYT", người ký Trưởng trạm, ngày ký và nơi nhận để trống. Word Viện, Trung ương cũng để trống năm ký | Điều phối và chủ dự án, 24/12/2026 |
 | QĐ-T87 | Excel và PowerPoint tuyến Tỉnh, Viện, Trung ương theo cùng cách với Word (QĐ-T85): thiếu quý cuối của kỳ thì số cộng dồn và số cuối kỳ để trống, ghi rõ quý thiếu, không lấy số quý trước | Điều phối, 24/12/2026 |
+| QĐ-T88 | B4-06b, Nên xem lại. Bảng 4, tổng cột 86 của bốn quý không vượt cột 9 quý I cộng tổng cột 23, 30 và 37 của bốn quý. Chỉ kiểm đủ năm, đủ ô, cho từng dòng tỉnh và cơ sở, không áp dụng tuyến xã. Mỗi dòng mỗi năm tối đa một phát hiện, chỉ tính trong báo cáo cả năm. Giữ B4-06 quý. Thay cách tính năm của QĐ-T31 vì cộng bốn phép kiểm quý không phát hiện thêm lỗi. | Chủ dự án, 24/12/2026 |
 
 Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
 
