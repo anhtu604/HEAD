@@ -293,8 +293,53 @@ function report({ area, hiv = true, tt05 = true, drop = [], blank = [], estimate
   }));
   const lacking = names.filter((p) => [9, 10, 11].some((i) => !has(p, i)));
   if (tt05 && lacking.length) tables["Tỉnh chưa đủ báo cáo quý trong kỳ"] = lacking.map((p) => [p, ...[9, 10, 11].map((i) => (has(p, i) ? "Có" : "Chưa có"))]);
-  const excel = sheets();
-  return { excel, area, hiv, tt05, drop, blank, noHiv, estimates: Object.fromEntries(names.map((p) => [p, est(p) ?? null])), tables, charts, notes, ranks, issues };
+  // PowerPoint (4b): mỗi trang là tiêu đề, bảng (bỏ cột chữ giải thích) và biểu đồ. Tiêu đề nêu tăng, giảm tính lại ở đây.
+  function slides() {
+    const every = province ? "Toàn tỉnh" : Where, out = [], bar = (x, star) => (x.a === null || !x.b || x.b < 20 ? null : { v: x.a / x.b, mark: (star ? "*" : "") + (x.a > x.b ? "†" : "") });
+    const chart = (cats, bars, marks) => ({ categories: cats, values: bars.map((b) => b && b.v), marks: marks.filter(Boolean), suffixes: bars.map((b) => (b ? b.mark : "")) });
+    out.push({ title: `Kết quả phòng, chống HIV/AIDS ${province ? (OLD.has(short(area)) && ["Hà Nội", "Huế", "Hải Phòng", "Đà Nẵng", "TP. Hồ Chí Minh", "Cần Thơ"].includes(area) ? "thành phố " : "tỉnh ") + area : tw ? "toàn quốc" : "khu vực"}` });
+    const arv = gather("arv"), used = names.filter((p) => M.arv(p).a !== null).length;
+    const cards = ["dx", "tests", "start", "arv", "mmt", "prep"].map((m) => {
+      const now = sumOf(both[m].map((p) => M[m](p, Y).a)), was = sumOf(both[m].map((p) => M[m](p, Y - 1).a));
+      return [sumText(m) || X, both[m].length && was ? (now === was ? "Không đổi" : signed(tenths(BigInt(now - was) * 1000n, BigInt(was))) + "%") + " so cùng kỳ" : null];
+    });
+    out.push({ title: arv.a === null ? "Số liệu chính" : `${N(arv.a)} người đang điều trị ARV${province ? "" : ` tại ${used}/${n} tỉnh`}`, cards });
+    const g = GOAL.map((m) => gather(m)), good = g.map((x) => bar(x, x.full < x.of));
+    out.push({ title: good.includes(null) ? "Mục tiêu 95 – 95 – 95" : `${g.filter((x) => x.a * 100 >= x.b * 95).length}/3 mục tiêu đạt 95%`,
+      table: g.map((x, k) => [GN[k], x.b ? N(x.a) : "", x.b ? N(x.b) : "", x.b ? sumText(GOAL[k]) : X, ...(province ? [] : [`${x.full}/${n}`])]),
+      charts: good.some(Boolean) ? [chart(GN.map((t, k) => (good[k] ? t : `${t} (${g[k].b ? "mẫu số dưới 20" : "chưa có số"})`)), good, ["Mục tiêu 95%"])] : [] });
+    const five = (first, second, name) => {
+      const at5 = [7, 8, 9, 10, 11], ok = names.filter((p) => [first, second].every(([t, c]) => at5.every((i) => one(p, i, t, c) !== null)));
+      if (!ok.length) return out.push({ title: name(null), charts: [], missing: at5.filter((i) => names.every((p) => one(p, i, ...first) === null || one(p, i, ...second) === null)).map((i) => `${ROMAN[((i - 1) % 4) + 1]}`) });
+      const sums = [first, second].map(([t, c]) => at5.map((i) => sumOf(ok.map((p) => one(p, i, t, c)))));
+      out.push({ title: name(...sums.map((v) => (v[4] > v[0] ? "tăng" : v[4] < v[0] ? "giảm" : "không đổi"))), used: province || ok.length === n ? null : `Cộng ${ok.length}/${n} tỉnh có đủ cả 5 quý`,
+        charts: sums.map((values) => ({ categories: ["Q3/2025", "Q4/2025", "Q1/2026", "Q2/2026", "Q3/2026"], values, marks: [] })) });
+    };
+    five([8, 15], [3, 3], (a, b) => (a === null ? "PrEP và Methadone theo quý" : `${a !== b ? `PrEP ${a}, Methadone ${b}` : a === "không đổi" ? "PrEP và Methadone không đổi" : `PrEP và Methadone đều ${a}`} so với quý III/2025`));
+    five([4, 65], [4, 23], (a) => (a === null ? "Điều trị ARV theo quý" : `Người đang điều trị ARV ${a} so với quý III/2025`));
+    if (province) {
+      const E = excel["Theo cơ sở"].map((r) => [r[0], ...r.slice(1, 3).map((c) => (c ? N(c[0]) + c[1].slice(1) : "")), !r[3] || !r[4] || !r[4][0] ? "" : r[5] ? pct(r[3][0], r[4][0]) + r[5][1].slice(1) : `${N(r[3][0])}/${N(r[4][0])}${r[3][1].slice(1)}${r[3][0] > r[4][0] ? "†" : ""}`]);
+      if (E.length > 1) out.push({ title: "Kết quả điều trị ARV theo cơ sở", table: E });
+      const T = excel["Tiến độ chỉ tiêu"].map((r) => [r[1] ? N(r[1][0]) : "", r[2] ? N(r[2][0]) + r[2][1].slice(1) : "", r[3] ? pct(r[2][0], r[1][0]) : ""]);
+      out.push({ title: "Tiến độ chỉ tiêu năm 2026 (1/2)", goals: T.slice(0, 6) }, { title: "Tiến độ chỉ tiêu năm 2026 (2/2)", goals: T.slice(6) });
+    } else {
+      if (tw) {
+        const panel = (m) => { const l = INST.map((i) => gather(m, i.provinces)), b = l.map((x) => bar(x, x.full < x.of)), all = gather(m); return b.some(Boolean) ? [chart(INST.map((i, k) => i.name + (b[k] ? "" : " (chưa có số)")), b, ["Mục tiêu 95%", bar(all) && `Cả nước ${sumText(m)}`])] : []; };
+        out.push({ title: "So sánh 4 Viện khu vực", charts: [...panel("k2"), ...panel("low")] });
+      }
+      const o = ranks.k2.order, most = tw ? 10 : 99, high = Math.min(most, Math.ceil(o.length / 2)), low = Math.min(most, Math.floor(o.length / 2)), all = gather("k2");
+      const part = (l) => (l.length ? [chart(l.map((x) => x[0]), l.map((x) => bar({ a: x[1], b: x[2] })), ["Mục tiêu 95%", bar(all) && `${tw ? "Cả nước" : "Khu vực"} ${sumText("k2")}`])] : []);
+      out.push({ title: "Kết quả 95 thứ hai theo tỉnh", charts: [...part(o.slice(0, high)), ...part(o.slice(o.length - low))], skipped: hiv && tt05 ? ranks.k2.out.map((x) => [x.province, x.text]) : [] });
+    }
+    const rank = (l) => l.filter((x) => x[1] + x[2] > 0).sort((a, b) => b[1] - a[1] || b[2] - a[2]);
+    const site = {};
+    if (province) for (const r of excel["Cần rà soát"].map((x) => x.split("|")).filter((x) => x[1] !== "Số cả tỉnh")) (site[r[1]] ??= [r[1], 0, 0])[r[2] === "Cần sửa" ? 1 : 2]++;
+    const rows = !tt05 ? [] : province ? [["Số cả tỉnh", ...issues[area]], ...rank(Object.values(site))] : rank(names.map((p) => [p, ...issues[p]])).slice(0, 5);
+    out.push({ title: "Số liệu cần rà soát", counts: rows.map((x) => x.map(String)), lacking: tt05 ? lacking : [] });
+    return out;
+  }
+  const excel = sheets(), deck = slides();
+  return { deck, excel, area, hiv, tt05, drop, blank, noHiv, estimates: Object.fromEntries(names.map((p) => [p, est(p) ?? null])), tables, charts, notes, ranks, issues };
 }
 
 const TARGETS = [900, 700, 800, 400, 400, 120, 10000, 1080, null, 600, 1000];

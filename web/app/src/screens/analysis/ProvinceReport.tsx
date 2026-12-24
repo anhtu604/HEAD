@@ -14,7 +14,7 @@ const field = "min-h-11 w-full min-w-0 rounded-ctl border border-edge bg-surface
 const link = "press min-h-7 w-fit cursor-pointer text-left font-semibold text-brand hover:text-accent disabled:cursor-default disabled:opacity-50";
 const LEVEL = { ok: "bg-ok-wash text-ok", part: "bg-warn-wash text-warn", none: "bg-warn-wash text-warn" } as const;
 /** Dạng tệp gửi cho C#, tên gọi, đuôi tệp và chỗ liệt kê phát hiện trong tệp. */
-const FORMATS = { word: ["Word", ".docx", "nêu ở mục V của báo cáo"], excel: ["Excel", ".xlsx", "nêu ở trang Cần rà soát của tệp"] } as const;
+const FORMATS = { word: ["Word", ".docx", "nêu ở mục V của báo cáo"], excel: ["Excel", ".xlsx", "nêu ở trang Cần rà soát của tệp"], pptx: ["PowerPoint", ".pptx", "nêu ở trang cuối của tệp"] } as const;
 type Format = keyof typeof FORMATS;
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Không kiểm tra được nguồn số liệu.");
 
@@ -124,7 +124,7 @@ export function ProvinceWordDialog({ bridge, data, onDataChanged, onClose, onSou
             {(check.flags > 0 || check.sources.some(s => s.level !== "ok")) && check.ready && <div className="flex items-start justify-between gap-4 rounded-ctl bg-warn-wash px-4 py-3 text-warn">
               <span className="flex flex-col gap-0.5">
                 {check.flags > 0 && <b>{check.flags} phát hiện “Cần sửa” trong số liệu {check.region ? `các tỉnh, ${flagsAt}` : "dùng cho báo cáo"}</b>}
-                <span>Vẫn có thể xuất {formatName}. {format === "word" ? "Các mục thiếu số liệu sẽ có ghi chú dưới bảng." : "Ô thiếu số để trống và có ghi chú."}</span>
+                <span>Vẫn có thể xuất {formatName}. {format === "word" ? "Các mục thiếu số liệu sẽ có ghi chú dưới bảng." : format === "excel" ? "Ô thiếu số để trống và có ghi chú." : "Chỗ thiếu số ghi rõ chưa có số và lý do."}</span>
               </span>
               {check.flags > 0 && <button type="button" className={`${link} whitespace-nowrap`} disabled={busy} onClick={() => onFlags(check.flagFile ?? undefined)}>Xem chi tiết →</button>}
             </div>}

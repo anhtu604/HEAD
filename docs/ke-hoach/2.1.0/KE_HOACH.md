@@ -274,7 +274,7 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 | G14a | **3A đã nghiệm thu** tại `1fffb75`. Biểu đồ LTA (CS-08) có đường mục tiêu 90% và nhãn "BN mới bắt đầu ARV được điều trị LTA". Số LTA cả năm là tổng 4 quý (QĐ-T58). Biểu đồ lao ở BN ARV theo QĐ-T57 | Trục tỷ lệ từ 0%. Dùng số kiểu Việt (ví dụ 12.131 và 88,8%). Ghi rõ thời gian khi năm chưa đủ 12 tháng (ví dụ "9 tháng/2026"). Ghi rõ tên tỷ lệ và cách tính dưới biểu đồ |
 | G15 | **[Bản Word 3A](3A/README.md) đã nghiệm thu tại `1fffb75`, kèm tài liệu `e508849`; hai mockup đã duyệt. [3B](3B/README.md) đã làm xong, chờ nghiệm thu, chưa gộp vào dev.** Nút “Xuất Word”. Khi thiếu HIV INFO, chỉ liệt kê phần thật sự để trống, gồm Phần I. 95 thứ nhất cần HIV INFO và số người nhiễm ước tính. 95 thứ hai cần HIV INFO. 95 thứ ba dùng TT05 và thuộc nhóm có số khi đủ dữ liệu. Không thay số biết tình trạng bằng HMED hay TT05. Báo cáo Word tuyến Tỉnh theo mẫu, Phần II (mục 3–8) và Phần III, có câu nhận xét tự động (QĐ-T09) | Chủ dự án duyệt bản xuất trên dữ liệu giả |
 | G16 | **[Bản nộp 4a](4A/README.md) đã làm xong, chờ nghiệm thu, chưa gộp vào dev.** Mockup rồi dựng báo cáo Word tuyến Viện và TW: bảng tỉnh × chỉ số, xếp hạng, danh sách cần rà soát theo quyền đã xác nhận ở HL-01 | Chủ dự án duyệt mockup trước khi dựng |
-| G17 | Excel số liệu và PowerPoint cho cả 3 tuyến | Mở được trong Office |
+| G17 | **[Bản nộp 4b](4B/README.md) đã làm xong, chờ nghiệm thu, chưa gộp vào dev.** Excel số liệu và PowerPoint cho cả 3 tuyến | Mở được trong Office |
 | G18 | Hướng dẫn sử dụng, README, phiên bản 2.1.0, ghi chú phát hành | CI xanh trên Windows, macOS, Ubuntu. Làm xong [danh sách trước phát hành](#4a-trước-phát-hành) |
 
 ### 4a. Trước phát hành

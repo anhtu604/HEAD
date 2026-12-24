@@ -4,6 +4,9 @@
     <ProjectReference Include="..\Head.Engine\Head.Engine.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Head.Parity.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Hai phần cố định của tệp .xlsx do SheetJS 0.18.5 ghi (giao diện Office mặc định, khai báo mảng động), giữ nguyên từng byte. -->
     <EmbeddedResource Include="Xlsx\Parts\theme1.xml" LogicalName="Head.Export.Xlsx.Parts.theme1.xml" />
     <EmbeddedResource Include="Xlsx\Parts\metadata.xml" LogicalName="Head.Export.Xlsx.Parts.metadata.xml" />

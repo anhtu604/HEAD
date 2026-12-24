@@ -47,7 +47,7 @@ it("hộp thoại liệt kê nguồn thiếu, vẫn cho xuất và gửi đúng 
 it("chọn Excel thì gửi đúng dạng tệp, tên tệp và chỗ xem phát hiện theo dạng đó; đổi dạng không kiểm tra lại nguồn", async () => {
   const d = await word({ flags: 2, region: true });
   const pick = [...d.el.querySelectorAll("select")].at(-1)!;
-  expect([...pick.options].map(o => o.textContent)).toEqual(["Word", "Excel"]);
+  expect([...pick.options].map(o => o.textContent)).toEqual(["Word", "Excel", "PowerPoint"]);
   expect(d.el.textContent).toContain("nêu ở mục V của báo cáo");
   await d.set(pick, "excel");
   expect(d.el.textContent).toContain(captured.check.fileName.replace(".docx", ".xlsx"));
@@ -55,6 +55,11 @@ it("chọn Excel thì gửi đúng dạng tệp, tên tệp và chỗ xem phát 
   expect(d.button("Xuất Word")).toBeUndefined();
   await d.click(d.button("Xuất Excel"));
   expect(d.sent("tt05.exportProvince")).toEqual([{ year: 2026, months: 9, cut: "2026-09-30", format: "excel" }]);
+  await d.set(pick, "pptx");
+  expect(d.el.textContent).toContain(captured.check.fileName.replace(".docx", ".pptx"));
+  expect(d.el.textContent).toContain("nêu ở trang cuối của tệp");
+  await d.click(d.button("Xuất PowerPoint"));
+  expect(d.sent("tt05.exportProvince")[1]).toMatchObject({ format: "pptx" });
   expect(d.sent("tt05.provinceCheck")).toHaveLength(1);
 });
 

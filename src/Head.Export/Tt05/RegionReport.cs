@@ -12,11 +12,14 @@ namespace Head.Export.Tt05;
 /// <param name="Banner">Dòng ghi dưới tiêu đề của bản dùng dữ liệu giả.</param>
 public sealed record RegionHeading(bool Central, string[] Unit, string Number, string Place, string Signer, string Area, string? HivReason = null, string? Banner = null)
 {
+    /// <summary>Tên đơn vị viết thường, để ghi ở bìa trình chiếu.</summary>
+    public string Office { get; init; } = "Cục Phòng bệnh";
+
     public static RegionHeading Of(Institute? institute)
     {
         if (institute is null) return new(true, ["CỤC PHÒNG BỆNH"], "Số:       /BC-PB", "Hà Nội", "CỤC TRƯỞNG", "toàn quốc");
         // Chỉ biết ký hiệu văn bản của Viện Vệ sinh dịch tễ Trung ương; Viện khác để trống cho người dùng điền.
-        return institute.Id switch
+        RegionHeading of = institute.Id switch
         {
             "NIHE" => new(false, ["VIỆN VỆ SINH DỊCH TỄ", "TRUNG ƯƠNG"], "Số:       /BC-VSDTTƯ", "Hà Nội", "VIỆN TRƯỞNG", "khu vực miền Bắc"),
             "IPNT" => new(false, ["VIỆN PASTEUR NHA TRANG"], "Số:       /BC-…", "Khánh Hòa", "VIỆN TRƯỞNG", "khu vực Nam Trung Bộ"),
@@ -24,6 +27,7 @@ public sealed record RegionHeading(bool Central, string[] Unit, string Number, s
             "IPHCM" => new(false, ["VIỆN PASTEUR", "TP. HỒ CHÍ MINH"], "Số:       /BC-…", "TP. Hồ Chí Minh", "VIỆN TRƯỞNG", "khu vực miền Nam"),
             _ => new(false, [institute.Name.ToUpperInvariant()], "Số:       /BC-…", "……", "VIỆN TRƯỞNG", "khu vực " + institute.RegionLabel),
         };
+        return of with { Office = institute.Name };
     }
 }
 

@@ -119,6 +119,14 @@ public sealed record Tt05RegionTotal(double? Num, double? Den, int Used, int Ful
     public double? Ratio => Tt05RegionFigures.Ratio(Num, Den);
 }
 
+/// <summary>Năm quý đến hết kỳ báo cáo của một hoặc vài số, trên cùng một nhóm tỉnh.</summary>
+/// <param name="Provinces">Số tỉnh đã cộng; 0 thì không có số.</param>
+public sealed record Tt05FiveQuarters(IReadOnlyList<Tt05Period> Quarters, IReadOnlyList<double[]> Series, int Provinces)
+{
+    /// <summary>Quý cuối so với cùng quý năm trước: 1 là tăng, −1 là giảm, 0 là không đổi; chưa có số thì null.</summary>
+    public int? Trend(int series) => Provinces == 0 ? null : Math.Sign(Series[series][^1] - Series[series][0]);
+}
+
 /// <summary>So cùng kỳ năm trước, chỉ trên các tỉnh đủ số ở cả hai kỳ.</summary>
 /// <param name="Percent">Tăng (dương) hoặc giảm (âm) bao nhiêu phần trăm; kỳ trước bằng 0 hoặc không có tỉnh nào thì null.</param>
 public sealed record Tt05RegionChange(double? Now, double? Before, int Provinces, decimal? Percent)
@@ -148,19 +156,23 @@ public sealed record Tt05RegionRanking(Tt05RegionMetric Metric, int? Goal, IRead
     /// Các tỉnh cao nhất, tối đa 5. Từ 10 tỉnh trở lên là 5 và 5. Ít hơn thì chia đôi danh sách, lẻ một tỉnh thì tỉnh giữa ở bảng cao
     /// nhất, nên không tỉnh nào ở cả hai bảng.
     /// </summary>
-    public IReadOnlyList<Tt05RankRow> Highest => [.. Rows.Take(Math.Min(Shown, (Rows.Count + 1) / 2))];
+    public IReadOnlyList<Tt05RankRow> Highest => High(Shown);
 
     /// <summary>Các tỉnh thấp nhất, tối đa 5, vẫn theo thứ tự từ cao xuống thấp.</summary>
-    public IReadOnlyList<Tt05RankRow> Lowest => [.. Rows.TakeLast(Math.Min(Shown, Rows.Count / 2))];
+    public IReadOnlyList<Tt05RankRow> Lowest => Low(Shown);
+
+    /// <summary>Như <see cref="Highest"/> và <see cref="Lowest"/> với số tỉnh mỗi bảng do nơi trình bày chọn.</summary>
+    public IReadOnlyList<Tt05RankRow> High(int most) => [.. Rows.Take(Math.Min(most, (Rows.Count + 1) / 2))];
+
+    public IReadOnlyList<Tt05RankRow> Low(int most) => [.. Rows.TakeLast(Math.Min(most, Rows.Count / 2))];
 
     /// <summary>Các tỉnh bằng nhau nằm hai bên chỗ cắt của bảng cao nhất hoặc thấp nhất, theo thứ tự đã xếp.</summary>
-    public IReadOnlyList<IReadOnlyList<Tt05RankRow>> TiesAtCut
+    public IReadOnlyList<IReadOnlyList<Tt05RankRow>> TiesAtCut => Ties(Shown);
+
+    public IReadOnlyList<IReadOnlyList<Tt05RankRow>> Ties(int most)
     {
-        get
-        {
-            var cuts = new[] { Highest.Count, Rows.Count - Lowest.Count }.Distinct().Where(i => i > 0 && i < Rows.Count && Same(Rows[i - 1], Rows[i]));
-            return [.. cuts.Select(i => (IReadOnlyList<Tt05RankRow>)[.. Rows.Where(r => Same(r, Rows[i]))]).DistinctBy(t => t[0].Order)];
-        }
+        var cuts = new[] { High(most).Count, Rows.Count - Low(most).Count }.Distinct().Where(i => i > 0 && i < Rows.Count && Same(Rows[i - 1], Rows[i]));
+        return [.. cuts.Select(i => (IReadOnlyList<Tt05RankRow>)[.. Rows.Where(r => Same(r, Rows[i]))]).DistinctBy(t => t[0].Order)];
     }
 
     private static bool Same(Tt05RankRow a, Tt05RankRow b) => Tt05Round.Compare(a.Num, a.Den, b.Num, b.Den) == 0;
@@ -361,12 +373,12 @@ public sealed class Tt05RegionFigures
     }
 
     /// <summary>Năm quý đến hết kỳ báo cáo, chỉ cộng tỉnh có đủ cả năm quý ở mọi cột, để các quý so được với nhau.</summary>
-    public (IReadOnlyList<Tt05Period> Quarters, IReadOnlyList<double[]> Series, int Provinces) FiveQuarters(params string[] columns)
+    public Tt05FiveQuarters FiveQuarters(params string[] columns)
     {
         List<Tt05Period> quarters = [.. Enumerable.Range(0, 5).Reverse().Select(input.Now.End.Back)];
         var rows = Names.Select(p => columns.Select(c => quarters.Select(q => input.Quarterly.Measure(c, Tt05Span.OfQuarter(q.Year, q.Quarter), [new(p, null)]).Value).ToArray()).ToArray())
             .Where(r => r.All(c => c.All(v => v is not null))).ToList();
-        return (quarters, rows.Count == 0 ? [] : [.. columns.Select((_, i) => quarters.Select((_, q) => rows.Sum(r => r[i][q]!.Value)).ToArray())], rows.Count);
+        return new(quarters, rows.Count == 0 ? [] : [.. columns.Select((_, i) => quarters.Select((_, q) => rows.Sum(r => r[i][q]!.Value)).ToArray())], rows.Count);
     }
 
     // ---- Xếp thứ tự
@@ -440,13 +452,14 @@ public sealed class Tt05RegionFigures
         return result;
     }
 
-    private Tt05RegionIssues ReadIssues(string province)
+    private Tt05RegionIssues ReadIssues(string province) => Gather(province, input.Flags?.Issues(province, facilities: false, input.Now.Quarters, input.Hidden) ?? []);
+
+    private static Tt05RegionIssues Gather(string place, IReadOnlyList<Tt05Issue> all)
     {
-        var all = input.Flags?.Issues(province, facilities: false, input.Now.Quarters, input.Hidden) ?? [];
         // Phát hiện chính: Cần sửa trước, rồi quy tắc có nhiều phát hiện hơn, rồi theo mã. Mỗi quy tắc nêu quý gần nhất.
         var main = all.GroupBy(i => i.Code).OrderBy(g => g.First().Fix ? 0 : 1).ThenByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
             .Select(g => g.OrderByDescending(i => i.Period).First());
-        return new(province, all.Count(i => i.Fix), all.Count(i => !i.Fix), [.. main]);
+        return new(place, all.Count(i => i.Fix), all.Count(i => !i.Fix), [.. main]);
     }
 
     /// <summary>Các tỉnh có nhiều phát hiện nhất: theo số Cần sửa, rồi Nên xem lại, rồi thứ tự danh mục.</summary>
@@ -459,6 +472,10 @@ public sealed class Tt05RegionFigures
     /// <summary>Phát hiện ở từng cơ sở, Cần sửa trước, rồi theo thứ tự tỉnh.</summary>
     public IReadOnlyList<(string Province, Tt05Issue Issue)> FacilityIssues =>
         [.. Names.SelectMany(p => (input.Flags?.Issues(p, facilities: true, input.Now.Quarters, input.Hidden) ?? []).Select(i => (p, i))).OrderBy(x => x.i.Fix ? 0 : 1)];
+
+    /// <summary>Số phát hiện của từng cơ sở có phát hiện: theo số Cần sửa, rồi Nên xem lại.</summary>
+    public IReadOnlyList<Tt05RegionIssues> MostSiteIssues() =>
+        [.. FacilityIssues.GroupBy(x => x.Issue.Unit!).Select(g => Gather(g.Key, [.. g.Select(x => x.Issue)])).OrderByDescending(i => i.Fix).ThenByDescending(i => i.Review)];
 
     /// <summary>Mọi phát hiện trong kỳ: Cần sửa trước, rồi theo thứ tự tỉnh, số cả tỉnh trước số cơ sở, quý gần nhất trước.</summary>
     /// <param name="facilities">Kèm phát hiện ở từng cơ sở; Trung ương chỉ xem đến tỉnh nên không kèm.</param>

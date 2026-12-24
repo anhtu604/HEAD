@@ -17,6 +17,12 @@ internal sealed class RegionText(Tt05RegionInput input, Tt05RegionFigures f)
         [Tt05RegionMetric.ArvStart] = "Người bắt đầu điều trị ARV", [Tt05RegionMetric.Arv] = "Người đang điều trị ARV",
     };
 
+    internal static readonly Dictionary<Tt05RegionMetric, string> Names = new(CountNames)
+    {
+        [Tt05RegionMetric.Known] = "95 thứ nhất: biết tình trạng nhiễm HIV", [Tt05RegionMetric.OnArv] = "95 thứ hai: đang điều trị ARV", [Tt05RegionMetric.LowViral] = "95 thứ ba: tải lượng dưới 1.000 bản sao/ml",
+        [Tt05RegionMetric.ViralCoverage] = "Độ phủ xét nghiệm tải lượng", [Tt05RegionMetric.LatentTb] = "Mới ARV được điều trị lao tiềm ẩn", [Tt05RegionMetric.Babies] = "Trẻ được dự phòng ARV", [Tt05RegionMetric.PrepKept] = "Còn dùng PrEP cuối kỳ",
+    };
+
     internal static readonly string[] GoalNames = ["Biết tình trạng nhiễm HIV", "Đang điều trị ARV", "Tải lượng dưới 1.000 bản sao/ml"];
     internal static readonly string[] RateNames = ["95 thứ hai", "Tải lượng < 1.000", "Độ phủ tải lượng", "Mới ARV điều trị lao tiềm ẩn", "Trẻ được dự phòng ARV", "Còn dùng PrEP cuối kỳ"];
 
@@ -25,7 +31,6 @@ internal sealed class RegionText(Tt05RegionInput input, Tt05RegionFigures f)
         [Tt05RegionMetric.OnArv] = "95 thứ hai: đang điều trị ARV trên số còn sống", [Tt05RegionMetric.LowViral] = "Tải lượng dưới 1.000 bản sao/ml",
         [Tt05RegionMetric.LatentTb] = "Mới ARV được điều trị lao tiềm ẩn", [Tt05RegionMetric.PrepKept] = "Còn dùng PrEP cuối kỳ",
     };
-
 
     /// <summary>Dấu ghi sau số: (*) khi chưa cộng đủ, (†) khi tỷ lệ vượt 100%.</summary>
     internal static string Mark(double? num, double? den, bool partial) => (partial ? "*" : "") + (den is not null && num > den ? "†" : "");
@@ -90,9 +95,7 @@ internal sealed class RegionText(Tt05RegionInput input, Tt05RegionFigures f)
     internal static string Ties(Tt05RegionRanking r) => string.Concat(r.TiesAtCut.Select(t =>
         $" {string.Join(" và ", t.Select(x => x.Province))} có tỷ lệ bằng nhau, xếp theo thứ tự tỉnh ở mục III."));
 
-
     internal static string Signed(decimal? x, string unit) => x is not { } v ? "" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.Abs(v).ToString("N1", Vi) + unit;
-
 
     internal static string Estimates(IReadOnlyList<(string Province, bool Conflict)> lack)
     {
@@ -113,7 +116,6 @@ internal sealed class RegionText(Tt05RegionInput input, Tt05RegionFigures f)
             + string.Join("; ", other.Select(g => $"{(g.Count() == All ? $"cả {All} tỉnh" : string.Join(", ", g.Select(e => e.Province)))} {(g.Key is { } y ? $"dùng số năm {y}" : "chưa ghi năm")}")) + ".";
     }
 
-
     internal static string Plain(Tt05Issue i) => i.Name.EndsWith(')') && i.Name.LastIndexOf(" (Bảng", StringComparison.Ordinal) is > 0 and var at ? i.Name[..at] : i.Name;
 
     /// <summary>Ngưỡng khác mặc định, theo thứ tự trên màn Cài đặt (QĐ-T82).</summary>
@@ -123,6 +125,51 @@ internal sealed class RegionText(Tt05RegionInput input, Tt05RegionFigures f)
         return [.. input.Rules.ChangedThresholds.OrderBy(r => Tt05Thresholds.Codes.ToList().IndexOf(r.Code)).Select(r => ($"{r.Explanation.Name} ({r.Code})",
             $"Báo khi {When(r.Comparisons[0])} {r.Limit}", r.DefaultLimit, "đã chỉnh, khác mặc định" + (input.Hidden.Contains(r.Code) ? "; quy tắc đang tắt hiển thị nên không đếm" : "")))];
     }
+
+    /// <summary>Ngưỡng đã lưu bị hỏng và ngưỡng đã chỉnh; mọi ngưỡng đều mặc định thì rỗng.</summary>
+    internal string LimitsLine => string.Join(" ", input.RuleProblems.Append(Limits() is { Count: > 0 } changed
+        ? $"Tính theo ngưỡng đã chỉnh, khác mặc định: {string.Join("; ", changed.Select(c => $"{c.Rule} {Lower(c.Limit)} (mặc định {c.Default}{(c.Note.Contains(';', StringComparison.Ordinal) ? "; đang tắt hiển thị nên không đếm" : "")})"))}. Có thể khác tệp lập trên máy dùng mức mặc định." : "")).Trim();
+
+    /// <summary>Vì sao một chỉ tiêu chưa tính được tiến độ.</summary>
+    internal string GoalNote(Tt05GoalRow g) => Upper(Join(g.Target is null ? "chưa có chỉ tiêu năm" : "",
+        g.Late ? $"thiếu số {Tt05RegionFigures.Quarters([input.Now.End])}"
+            : g.Value is null ? g.Number - 1 == Tt05Goals.NewCases ? "cần HIV INFO" : g.Number - 1 == Tt05Goals.Insurance ? "cần báo cáo năm" : "chưa có số"
+            : g.ValueYear != input.Now.Year ? $"số của năm {g.ValueYear} nên không tính tiến độ"
+            : g.Missing.Count > 0 ? $"thiếu {Tt05RegionFigures.Quarters(g.Missing)} nên không tính tiến độ" : "",
+        g.Number - 1 is 8 or 9 ? "chỉ tính xét nghiệm hằng năm" : ""));
+
+    /// <summary>Vì sao số gộp để trống hoặc có dấu.</summary>
+    internal string Why(Tt05RegionMetric metric, IReadOnlyList<string>? among = null)
+    {
+        if ((among ?? f.Names) is [var only]) return f.Why(only, metric);
+        var total = f.Total(metric, among);
+        if (!total.Has)
+        {
+            if (metric is Tt05RegionMetric.NewCases or Tt05RegionMetric.Known or Tt05RegionMetric.OnArv && !f.HasHiv) return "chưa có HIV INFO";
+            if (metric == Tt05RegionMetric.Known && f.WithoutEstimate(among) is { Count: > 0 } lack) return Trim(Estimates(lack));
+            // Mọi tỉnh trống vì cùng một lý do, thường là thiếu quý cuối (QĐ-T87): nêu đúng quý đó.
+            var why = (among ?? f.Names).Select(p => f.Why(p, metric)).Distinct().ToList();
+            return why.Count == 1 ? why[0] : among is null && Lacking(metric) is { Length: > 0 } gaps ? gaps : "chưa có số";
+        }
+
+        List<string> notes = [];
+        if (total.Partial)
+            notes.Add("cộng số các tỉnh đã có" + (among is null && Lacking(metric) is { Length: > 0 } names ? ": " + names : ""));
+        if (total.Den is not null && total.Ratio is null) notes.Add(total.Den > 0 ? $"mẫu số dưới {Tt05RegionFigures.MinDenominator}" : "mẫu số bằng 0");
+        if (total.Den > 0 && total.Num > total.Den) notes.Add("vượt 100%");
+        return string.Join("; ", notes);
+    }
+
+    /// <summary>Lý do của nhiều số, gom các số cùng một lý do.</summary>
+    internal static string Reasons(IEnumerable<Tt05RegionMetric> metrics, Func<Tt05RegionMetric, string> why) =>
+        string.Join("; ", metrics.Select(m => (Metric: m, Why: why(m))).Where(x => x.Why.Length > 0).GroupBy(x => x.Why)
+            .Select(g => $"{string.Join(", ", g.Select(x => Names[x.Metric].Split(':')[0]))}: {g.Key}"));
+
+    internal static string Join(params string[] notes) => string.Join("; ", notes.Where(n => n.Length > 0));
+    internal static string Trim(string text) => text.Trim().TrimEnd('.');
+
+    internal static string Upper(string text) => text.Length == 0 ? "" : char.ToUpper(text[0], CultureInfo.InvariantCulture) + text[1..];
+    internal static string Short(Tt05Span now) => now.IsYear ? $"Cả năm {now.Year}" : now.Single ? $"Quý I/{now.Year}" : $"{3 * now.To} tháng/{now.Year}";
 
     /// <summary>Tỷ lệ, cách tính, nguồn.</summary>
     internal static readonly string[][] Methods =

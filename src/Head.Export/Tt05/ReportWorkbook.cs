@@ -24,12 +24,6 @@ public sealed class ReportWorkbook
     private const string Whole = "#,##0", Rate = "0.0%";
     private static readonly M[] AllRates = [.. Tt05RegionFigures.Goals, .. Tt05RegionFigures.Rates.Except(Tt05RegionFigures.Goals)];
     private static readonly Dictionary<M, int> Targets = new() { [M.Known] = 95, [M.OnArv] = 95, [M.LowViral] = 95, [M.LatentTb] = 90 };
-    private static readonly Dictionary<M, string> Names = new(CountNames)
-    {
-        [M.Known] = "95 thứ nhất: biết tình trạng nhiễm HIV", [M.OnArv] = "95 thứ hai: đang điều trị ARV", [M.LowViral] = "95 thứ ba: tải lượng dưới 1.000 bản sao/ml",
-        [M.ViralCoverage] = "Độ phủ xét nghiệm tải lượng", [M.LatentTb] = "Mới ARV được điều trị lao tiềm ẩn", [M.Babies] = "Trẻ được dự phòng ARV", [M.PrepKept] = "Còn dùng PrEP cuối kỳ",
-    };
-
     private readonly Tt05RegionInput input;
     private readonly Tt05RegionFigures f;
     private readonly RegionText t;
@@ -47,8 +41,6 @@ public sealed class ReportWorkbook
         everywhere = own is not null ? "Toàn tỉnh" : tw ? "Toàn quốc" : "Toàn khu vực";
         subtitle = $"{Area} · {period} · {Dates}";
     }
-
-    internal static string Short(Tt05Span now) => now.IsYear ? $"Cả năm {now.Year}" : now.Single ? $"Quý I/{now.Year}" : $"{3 * now.To} tháng/{now.Year}";
 
     private string Area => own?.Name ?? $"{char.ToUpper(h.Area[0], CultureInfo.InvariantCulture)}{h.Area[1..]}, {f.Names.Count} tỉnh";
 
@@ -91,37 +83,6 @@ public sealed class ReportWorkbook
     /// <summary>Tăng giảm có dấu; làm tròn về 0 thì không có dấu.</summary>
     private static BookCell Moved(Tt05RegionChange c) => BookCell.Of(c.Ratio, c.Percent == 0 ? "0.0%;0.0%" : "+0.0%;-0.0%");
 
-    private static string Join(params string[] notes) => string.Join("; ", notes.Where(n => n.Length > 0));
-    private static string Trim(string text) => text.Trim().TrimEnd('.');
-
-    /// <summary>Vì sao số gộp để trống hoặc có dấu.</summary>
-    private string Why(M metric, IReadOnlyList<string>? among = null)
-    {
-        if ((among ?? f.Names) is [var only]) return f.Why(only, metric);
-        var total = f.Total(metric, among);
-        if (!total.Has)
-        {
-            if (metric is M.NewCases or M.Known or M.OnArv && !f.HasHiv) return "chưa có HIV INFO";
-            if (metric == M.Known && f.WithoutEstimate(among) is { Count: > 0 } lack) return Trim(Estimates(lack));
-            // Mọi tỉnh trống vì cùng một lý do, thường là thiếu quý cuối (QĐ-T87): nêu đúng quý đó.
-            var why = (among ?? f.Names).Select(p => f.Why(p, metric)).Distinct().ToList();
-            return why.Count == 1 ? why[0] : among is null && t.Lacking(metric) is { Length: > 0 } gaps ? gaps : "chưa có số";
-        }
-
-        List<string> notes = [];
-        if (total.Partial)
-            notes.Add("cộng số các tỉnh đã có" + (among is null && t.Lacking(metric) is { Length: > 0 } names ? ": " + names : ""));
-        if (total.Den is not null && total.Ratio is null) notes.Add(total.Den > 0 ? $"mẫu số dưới {Tt05RegionFigures.MinDenominator}" : "mẫu số bằng 0");
-        if (total.Den > 0 && total.Num > total.Den) notes.Add("vượt 100%");
-        return string.Join("; ", notes);
-    }
-
-    /// <summary>Lý do của nhiều số, gom các số cùng một lý do.</summary>
-    private static string Reasons(IEnumerable<M> metrics, Func<M, string> why) =>
-        string.Join("; ", metrics.Select(m => (Metric: m, Why: why(m))).Where(x => x.Why.Length > 0).GroupBy(x => x.Why)
-            .Select(g => $"{string.Join(", ", g.Select(x => Names[x.Metric].Split(':')[0]))}: {g.Key}"));
-
-    private static string Upper(string text) => text.Length == 0 ? "" : char.ToUpper(text[0], CultureInfo.InvariantCulture) + text[1..];
     private string Group(string province) => input.Groups.First(g => g.Provinces.Contains(province)).Name;
     private string Title(string text, string extra = "") => extra.Length > 0 ? $"{text} · {extra}" : text;
     private BookSheet Sheet(string name, string title, IReadOnlyList<string> head, IEnumerable<BookCell[]> rows, IReadOnlyList<double> widths, string extra = "") =>
@@ -175,7 +136,7 @@ public sealed class ReportWorkbook
             var total = f.Total(m);
             var counted = Tt05RegionFigures.Counts.Contains(m);
             BookCell[] cells = counted ? [Count(total.Num, total.Partial), default, default, Moved(f.Change(m))] : [.. Three(total.Num, total.Den, total.Partial), default];
-            return [Names[m], .. cells, .. own is null ? [$"{total.Full}/{total.Count}"] : (BookCell[])[], Upper(Join(Target(m), Why(m), counted ? Compared(m) : ""))];
+            return [Names[m], .. cells, .. own is null ? [$"{total.Full}/{total.Count}"] : (BookCell[])[], Upper(Join(Target(m), t.Why(m), counted ? Compared(m) : ""))];
         }
 
         return Sheet("Tổng hợp", "Tổng hợp", ["Chỉ số", "Số lượng hoặc tử số", "Mẫu số", "Tỷ lệ", "So cùng kỳ", .. own is null ? ["Số tỉnh có đủ số"] : (string[])[], "Ghi chú"],
@@ -212,14 +173,8 @@ public sealed class ReportWorkbook
 
     private BookSheet Goals(ReportProvince p)
     {
-        string Note(Tt05GoalRow g) => Upper(Join(g.Target is null ? "chưa có chỉ tiêu năm" : "",
-            g.Late ? $"thiếu số {Tt05RegionFigures.Quarters([input.Now.End])}"
-                : g.Value is null ? g.Number - 1 == Tt05Goals.NewCases ? "cần HIV INFO" : g.Number - 1 == Tt05Goals.Insurance ? "cần báo cáo năm" : "chưa có số"
-                : g.ValueYear != input.Now.Year ? $"số của năm {g.ValueYear} nên không tính tiến độ"
-                : g.Missing.Count > 0 ? $"thiếu {Tt05RegionFigures.Quarters(g.Missing)} nên không tính tiến độ" : "",
-            g.Number - 1 is 8 or 9 ? "chỉ tính xét nghiệm hằng năm" : ""));
         return Sheet("Tiến độ chỉ tiêu", $"Tiến độ chỉ tiêu năm {input.Now.Year}", ["Chỉ tiêu", "Chỉ tiêu năm", $"Kết quả {period}", "Tiến độ", "Ghi chú"],
-            p.Figures.Goals().Select(g => (BookCell[])[g.Name, Count(g.Target), Count(g.Value, g.Missing.Count > 0), g.HasProgress ? BookCell.Of(g.Value / g.Target, Rate) : default, Note(g)]),
+            p.Figures.Goals().Select(g => (BookCell[])[g.Name, Count(g.Target), Count(g.Value, g.Missing.Count > 0), g.HasProgress ? BookCell.Of(g.Value / g.Target, Rate) : default, t.GoalNote(g)]),
             [42, 14, 16, 11, 56]) with { Note = p.Figures.InsuredTooHigh ? $"Cần xem lại số có thẻ BHYT năm {p.Figures.AnnualYear} vì cao hơn số đang điều trị ARV cuối năm đó." : "" };
     }
 
@@ -229,7 +184,7 @@ public sealed class ReportWorkbook
         BookCell Cell(M m, IReadOnlyList<string> among) => f.Total(m, among) is var x && Tt05RegionFigures.Counts.Contains(m) ? Count(x.Num, x.Partial) : Ratio(x.Num, x.Den, x.Partial);
         return Sheet("Theo Viện", "Kết quả theo Viện khu vực", ["Viện khu vực", "Số tỉnh", .. metrics.Select(m => Names[m]), "Ghi chú"],
             input.Groups.Append(new(everywhere, f.Names)).Select(g => (BookCell[])[g.Name, Count(g.Provinces.Count), .. metrics.Select(m => Cell(m, g.Provinces)),
-                Reasons(metrics.Where(m => !Cell(m, g.Provinces).Has), m => Why(m, g.Provinces))]),
+                Reasons(metrics.Where(m => !Cell(m, g.Provinces).Has), m => t.Why(m, g.Provinces))]),
             [28, 9, .. metrics.Select(_ => 13.0), 46]) with { Totals = 1 };
     }
 
@@ -245,7 +200,7 @@ public sealed class ReportWorkbook
 
     private BookSheet Ratios() => Sheet("Tỷ lệ theo tỉnh", "Tỷ lệ theo tỉnh", [.. Place, .. AllRates.SelectMany(m => new[] { Names[m] + " · tử số", "mẫu số", "tỷ lệ" }), "Ghi chú"],
         f.Names.Select(p => (BookCell[])[.. At(p), .. AllRates.SelectMany(m => f.At(p, m) is var c ? Three(c.Num, c.Den, c.Partial) : []), Upper(Reasons(AllRates, m => f.Why(p, m)))])
-            .Append([.. AtAll, .. AllRates.SelectMany(m => f.Total(m) is var x ? Three(x.Num, x.Den, x.Partial) : []), Upper(Reasons(AllRates.Where(m => f.Total(m).Ratio is null), m => Why(m)))]),
+            .Append([.. AtAll, .. AllRates.SelectMany(m => f.Total(m) is var x ? Three(x.Num, x.Den, x.Partial) : []), Upper(Reasons(AllRates.Where(m => f.Total(m).Ratio is null), m => t.Why(m)))]),
         [.. PlaceWidths, .. AllRates.SelectMany(_ => new double[] { 13, 10, 9 }), 60], "(*) chưa đủ quý hoặc chưa đủ tỉnh · (†) vượt 100%") with { Filter = true, Totals = 1, Fixed = Place.Length };
 
     private BookSheet Ranks()
@@ -270,10 +225,6 @@ public sealed class ReportWorkbook
             [20, 34, .. quarters.Select(_ => 12.0)], "Số của riêng từng quý, ô trống là chưa có số") with { Filter = true, Fixed = 2 };
     }
 
-    /// <summary>Ngưỡng đã lưu bị hỏng và ngưỡng đã chỉnh; mọi ngưỡng đều mặc định thì rỗng.</summary>
-    private string Limits => string.Join(" ", input.RuleProblems.Append(t.Limits() is { Count: > 0 } changed
-        ? $"Tính theo ngưỡng đã chỉnh, khác mặc định: {string.Join("; ", changed.Select(c => $"{c.Rule} {Lower(c.Limit)} (mặc định {c.Default}{(c.Note.Contains(';', StringComparison.Ordinal) ? "; đang tắt hiển thị nên không đếm" : "")})"))}. Có thể khác tệp lập trên máy dùng mức mặc định." : "")).Trim();
-
     private BookSheet IssueCounts()
     {
         string Note(string p) => Tt05RegionFigures.Quarters(input.Now.Quarters.Where(q => !f.HasQuarter(p, q))) is var missing && input.Now.Quarters.All(q => f.HasQuarter(p, q)) ? ""
@@ -283,7 +234,7 @@ public sealed class ReportWorkbook
         return Sheet("Số phát hiện", "Số phát hiện theo tỉnh", ["Tỉnh, thành phố", "Cần sửa", "Nên xem lại", "Ghi chú"],
             counts.Select(i => (BookCell[])[i.Province, Count(f.Checked(i.Province) ? i.Fix : null), Count(f.Checked(i.Province) ? i.Review : null), Note(i.Province)])
                 .Append([everywhere, Count(any ? counts.Sum(i => i.Fix) : null), Count(any ? counts.Sum(i => i.Review) : null), default]),
-            [24, 12, 14, 50], "Xếp theo Cần sửa, rồi Nên xem lại · Đếm trên số của cả tỉnh") with { Filter = true, Totals = 1, Note = Limits };
+            [24, 12, 14, 50], "Xếp theo Cần sửa, rồi Nên xem lại · Đếm trên số của cả tỉnh") with { Filter = true, Totals = 1, Note = t.LimitsLine };
     }
 
     private BookSheet Issues()
@@ -301,7 +252,7 @@ public sealed class ReportWorkbook
             rows.Select(x => Row(x.Province, x.Issue)), [20, .. tw ? [] : (double[])[30], 14, 14, 11, 11, 42, 18, 60]) with
         {
             Filter = true,
-            Note = Join(rows.Count > 0 ? "" : f.HasQuarterly ? "Bộ kiểm tra không thấy phát hiện nào trong kỳ báo cáo." : "Chưa có tệp TT05 của kỳ này nên chưa kiểm tra được.", Limits).Replace(".; ", ". ", StringComparison.Ordinal),
+            Note = Join(rows.Count > 0 ? "" : f.HasQuarterly ? "Bộ kiểm tra không thấy phát hiện nào trong kỳ báo cáo." : "Chưa có tệp TT05 của kỳ này nên chưa kiểm tra được.", t.LimitsLine).Replace(".; ", ". ", StringComparison.Ordinal),
         };
     }
 

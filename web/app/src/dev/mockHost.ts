@@ -707,7 +707,7 @@ export function mockTransport(): Transport {
     // Kết quả thật của C# trên bộ tệp giả; lưu ở đây chỉ trả lại số mẫu.
     "tt05.provinceCheck": () => wordMock().check,
     "tt05.exportCommune": () => ({ saved: true, fileName: "Xa_Gia_Dinh_quy_3_2026.docx", folder: "Thư mục giả lập" }),
-    "tt05.exportProvince": p => ({ saved: true, fileName: wordMock().check.fileName.replace(/docx$/, p?.format === "excel" ? "xlsx" : "docx"), folder: "Thư mục giả lập" }),
+    "tt05.exportProvince": p => ({ saved: true, fileName: wordMock().check.fileName.replace(/docx$/, p?.format === "excel" ? "xlsx" : p?.format === "pptx" ? "pptx" : "docx"), folder: "Thư mục giả lập" }),
     "tt05.goals": () => wordMock().goals,
     "tt05.saveGoals": () => wordMock().goals,
     // ?tep=sai: tệp Excel có ô sai.

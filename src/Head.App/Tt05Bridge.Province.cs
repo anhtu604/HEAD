@@ -126,24 +126,26 @@ internal sealed partial class Tt05Bridge
             if (format == ReportFormat.Word) return ReportFile(token, format, done.FileName, new ProvinceReport(done.Input, done.Figures).Render(created), folder);
             var figures = new Tt05RegionFigures(done.Region);
             var heading = RegionHeading.Of(null) with { HivReason = done.HivReason };
-            return ReportFile(token, format, done.FileName, new ReportWorkbook(done.Region, figures, heading, new(done.Input, done.Figures)).Render(created), folder);
+            var own = new ReportProvince(done.Input, done.Figures);
+            return ReportFile(token, format, done.FileName, format == ReportFormat.Excel ? new ReportWorkbook(done.Region, figures, heading, own).Render(created) : new ReportDeck(done.Region, figures, heading, own).Render(created), folder);
         };
     }
 
-    private enum ReportFormat { Word, Excel }
+    private enum ReportFormat { Word, Excel, PowerPoint }
 
     /// <summary>Dạng tệp của báo cáo; bỏ trống là Word.</summary>
     private static ReportFormat FormatAsked(JsonNode? p) => p?["format"] is null ? ReportFormat.Word : Field(p, "format") switch
     {
         "word" => ReportFormat.Word,
         "excel" => ReportFormat.Excel,
+        "pptx" => ReportFormat.PowerPoint,
         _ => throw new BridgeException("invalid_params", "Dạng tệp không hợp lệ."),
     };
 
     private ExportFile ReportFile(SessionToken token, ReportFormat format, string word, byte[] bytes, string? folder)
     {
         scope.EnsureValid(token);
-        return new ExportFile("tt05Province", format == ReportFormat.Word ? word : Path.ChangeExtension(word, ".xlsx"), bytes, 1, 0, folder);
+        return new ExportFile("tt05Province", Path.ChangeExtension(word, format switch { ReportFormat.Word => ".docx", ReportFormat.Excel => ".xlsx", _ => ".pptx" }), bytes, 1, 0, folder);
     }
 
     private static bool Ready(ProvinceJob j) => j.Figures.HasQuarterly || j.Figures.Epi is not null || j.Figures.HasAnnual;
@@ -161,7 +163,7 @@ internal sealed partial class Tt05Bridge
             reply["place"] = done.Input.City ? "Thành phố" : "Tỉnh";
             reply["flags"] = flag?.Count ?? 0;
             reply["flagFile"] = flag?.File;
-            reply["manual"] = (done.HivReason is not null && done.Figures.Cascade()[2].Has ? "Mục tiêu 95 thứ ba vẫn tính được từ TT05. " : "") + "Giám sát trọng điểm, nhiễm mới, dự án và kiến nghị do đơn vị bổ sung trong Word.";
+            reply["manual"] = (done.HivReason is not null && done.Figures.Cascade()[2].Has ? "Mục tiêu 95 thứ ba vẫn tính được từ TT05. " : "") + "Giám sát trọng điểm, nhiễm mới, dự án và kiến nghị do đơn vị bổ sung sau khi xuất.";
             return reply;
         };
     }

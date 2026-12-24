@@ -101,8 +101,12 @@ internal sealed partial class Tt05Bridge
         {
             var done = job();
             if (!Ready(done)) throw new BridgeException("data.missing", "Chưa có nguồn nào để lập báo cáo. Nạp tệp TT05 hoặc HIV INFO.");
-            return ReportFile(token, format, done.FileName, format == ReportFormat.Word ? new RegionReport(done.Input, done.Heading, done.Figures).Render(created)
-                : new ReportWorkbook(done.Input, done.Figures, done.Heading).Render(created), folder);
+            return ReportFile(token, format, done.FileName, format switch
+            {
+                ReportFormat.Word => new RegionReport(done.Input, done.Heading, done.Figures).Render(created),
+                ReportFormat.Excel => new ReportWorkbook(done.Input, done.Figures, done.Heading).Render(created),
+                _ => new ReportDeck(done.Input, done.Figures, done.Heading).Render(created),
+            }, folder);
         };
     }
 
@@ -119,7 +123,7 @@ internal sealed partial class Tt05Bridge
             // Đếm như bảng V của báo cáo: dòng cấp tỉnh, các quý trong kỳ.
             reply["flags"] = done.Figures.Issues.Sum(i => i.Fix);
             reply["flagFile"] = done.Flags.Count(done.Figures.Used, done.Input.Hidden)?.File;
-            reply["manual"] = "Nhận xét, kiến nghị do đơn vị bổ sung trong Word.";
+            reply["manual"] = "Nhận xét, kiến nghị do đơn vị bổ sung sau khi xuất.";
             return reply;
         };
     }

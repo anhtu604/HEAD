@@ -33,7 +33,7 @@ public sealed class ReportWorkbookTests
         if (area == "TW" || institute is not null) return (input, figures, heading, null);
         var province = new Tt05ProvinceInput
         {
-            Province = area, Key = area, Now = input.Now, Cut = input.Cut, Quarterly = input.Quarterly, Annual = new([]), Estimates = new(new([]), []), Plhiv = input.Plhiv[area],
+            Province = area, Key = area, City = area is "Huế", Now = input.Now, Cut = input.Cut, Quarterly = input.Quarterly, Annual = new([]), Estimates = new(new([]), []), Plhiv = input.Plhiv[area],
             Hiv = input.Hiv is { } h ? new(h.Aggregator, [.. h.People.Where(r => r.Province == area)], 0, "") : null,
             Targets = new Dictionary<int, double?[]> { [2026] = [.. RegionWordTests.Expected.GetProperty("targets").EnumerateArray().Select(v => v.ValueKind == JsonValueKind.Null ? (double?)null : v.GetDouble())] },
         };
