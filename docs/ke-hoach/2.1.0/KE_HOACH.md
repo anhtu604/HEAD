@@ -90,6 +90,7 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T80 | Viện và Trung ương nạp số người nhiễm ước tính bằng một tệp Excel, mỗi tỉnh một dòng, vẫn sửa tay được | Chủ dự án, 24/12/2026 |
 | QĐ-T81 | Chỉ 6 ngưỡng của QĐ-T55 được chỉnh: B4-08, B4-09, B3-06, B2-08, B8-04, K-01 | Chủ dự án, 24/12/2026 |
 | QĐ-T82 | Word và Excel ghi "đã chỉnh, khác mặc định" cạnh ngưỡng đã sửa | Chủ dự án, 24/12/2026 |
+| QĐ-T86 | Word tuyến xã: một quý, 1 đến 2 trang. Chỉ ghi tổng số lượt dương tính, không tách theo nhóm, giới hay đơn vị | Điều phối, 24/12/2026 |
 
 Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
 

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Head.Data;
 using Head.Engine.Tiers;
 using Head.Engine.Tt05;
+using Head.Export.Nd30;
 using Head.Export.Tt05;
 using Head.Session;
 
@@ -101,6 +102,29 @@ internal sealed partial class Tt05Bridge
             var bytes = Tt05CheckWorkbook.Build(source.Workbook, report.Findings, label, Tt05Catalog.Default, Tt05RuleSet.Default, report, hidden: hidden);
             scope.EnsureValid(token);
             return new ExportFile("tt05Check", Tt05CheckWorkbook.SuggestedName(source.FileName), bytes, 9, report.Findings.Count(f => !hidden.Contains(f.Code)), folder);
+        });
+    }
+
+    /// <summary><c>tt05.exportCommune</c> { period }: báo cáo Word một quý của xã, cùng số với màn hình.</summary>
+    private (SessionToken Token, Func<ExportFile> Build) BeginCommuneReport(JsonNode? p, Tier tier)
+    {
+        var token = scope.Capture();
+        var db = scope.Database(token);
+        var period = Tt05Period.Parse(Field(p, "period")) ?? throw new BridgeException("invalid_params", "Chọn một quý.");
+        var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
+        var load = LoadCommune(token, db, tier);
+        var created = (double)time.GetUtcNow().ToUnixTimeMilliseconds();
+        return (token, () =>
+        {
+            var all = load();
+            var view = all.Files.Count == 0 ? null : Tt05CommuneView.Build(all.Used, Unresolved(all), tier.Area.CommuneName!, period);
+            // Không có quý này thì màn hình lấy quý mới nhất; báo cáo thì không đổi quý thay người dùng.
+            if (view is null || view.Period != period.Label) throw new BridgeException("data.missing", $"Chưa có số của Quý {period.Quarter} năm {period.Year}.");
+            if (view.Open) throw new BridgeException("data.missing", $"Chưa chọn tệp để dùng cho {view.Label}. Chọn ở Nguồn dữ liệu rồi xuất lại.");
+            if (view.Tables.All(t => t.State == "blank")) throw new BridgeException("data.missing", $"Tệp để trống mọi bảng của {view.Label}, chưa có gì để báo cáo.");
+            var bytes = new CommuneReport(view).Render(created);
+            scope.EnsureValid(token);
+            return new ExportFile("tt05Commune", $"{Nd30Tier.FileSlug(view.Commune)}_quy_{period.Quarter}_{period.Year}.docx", bytes, 1, 0, folder);
         });
     }
 

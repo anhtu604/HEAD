@@ -163,3 +163,20 @@ it("Tệp trùng tên xã phải hỏi; chỉ nạp tệp người dùng xác nh
 it("Gộp các quý theo năm", () => {
   expect(periodsText(["Quý 2 - Năm 2026", "Quý 4 - Năm 2025", "Quý 1 - Năm 2026"])).toBe("Quý 4/2025 · Quý 1, 2/2026");
 });
+
+it("Xuất Word đúng quý đang xem, quý chưa chọn tệp thì không có nút", async () => {
+  const { call } = await screen("khong", 2);
+  await click("Xuất Word Quý 2/2026");
+  expect(call.mock.calls.filter(c => c[0] === "tt05.exportCommune").map(c => c[1])).toEqual([{ period: label(2) }]);
+  await screen("khong", 2, v => ({ ...v, open: true }));
+  expect(button("Xuất Word")).toBeUndefined();
+});
+
+it("Không xuất được Word thì ghi lý do cạnh nút", async () => {
+  const { bridge, call } = bridgeOf(cases.khong!);
+  const answer = call.getMockImplementation()!;
+  call.mockImplementation(async (m, p) => { if (m === "tt05.exportCommune") throw new Error("Tệp để trống mọi bảng."); return answer(m, p); });
+  await show(<Tt05Commune bridge={bridge} data={dataOf(cases.khong)} onDataChanged={vi.fn()} onSources={vi.fn()} />);
+  await click("Xuất Word");
+  expect(el.querySelector("[role=alert]")?.textContent).toBe("Tệp để trống mọi bảng.");
+});
