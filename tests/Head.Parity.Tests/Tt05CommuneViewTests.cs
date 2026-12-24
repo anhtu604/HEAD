@@ -118,6 +118,11 @@ public sealed class Tt05CommuneViewTests
         var harm = View(Q1, zero).Harm!;
         Assert.True(harm.Zero);
         Assert.Empty(harm.Groups);
+        // Hai số bằng 0, một số để trống: chưa đủ để nói xã ghi 0 người. Cột 21 là tổng số người nhận bơm kim tiêm.
+        var partly = zero with { Workbook = new([.. zero.Workbook.Sheets.Select(s => s.Name != "Bảng 1" ? s : s with { Blocks = [.. s.Blocks.Select(b => b with { Rows = [.. b.Rows.Select(r => r with { Numbers = [.. r.Numbers.Select((n, i) => i == 21 ? null : n)] })] })] })]) };
+        harm = View(Q1, partly).Harm!;
+        Assert.False(harm.Zero);
+        Assert.Equal([null, 0, 0], harm.Items.Select(i => i.Value));
         Assert.False(View(Q1, source).Harm!.Zero);
         Assert.Null(View(Q1, Without(source, "Bảng 1", Q1)).Harm);
         Assert.Contains("Can thiệp giảm hại", View(Q1, Without(source, "Bảng 1", Q1)).MissingCards);
