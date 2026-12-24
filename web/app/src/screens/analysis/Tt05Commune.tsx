@@ -4,6 +4,7 @@ import type { Bridge } from "../../bridge";
 import { Button, Card, Segmented } from "../../ui/controls";
 import { count, type Added, type Cell, type CommuneOverview, type CommuneView, type UnitLine } from "../../work/tt05Commune";
 import type { Chart } from "../../work/tt05View";
+import { savedMessage, type ExportResult } from "../../work/reports";
 import { formatNumber, type DataList } from "../../work/work";
 import { PlotBars, PlotXY, useWidth } from "./Tt05Charts";
 import { Tt05Check } from "./Tt05Check";
@@ -44,6 +45,7 @@ export function Tt05Commune({ bridge, data, onDataChanged, onSources }: Props) {
       {!view && !failed && <p role="status">Đang đọc số liệu…</p>}
       {view && <>
         <Pick view={view} onPick={setPeriod} />
+        {!view.open && <SaveWord key={view.period} bridge={bridge} period={view.period} label={view.label} />}
         {view.open ? <Card title={`${view.label}: chưa chọn tệp để dùng`} aside={<Button kind="compact" onClick={onSources}>Chọn tệp</Button>}>
           <p>Các tệp đã nạp ghi khác số ở quý này. Chọn tệp để dùng ở Nguồn dữ liệu, HEAD không tự chọn thay.</p>
         </Card> : tab === "overview" ? <Overview view={view} onUnits={() => setTab("units")} /> : <Units view={view} />}
@@ -65,6 +67,27 @@ function Pick({ view, onPick }: { view: CommuneView; onPick: (period: string) =>
     <div className="flex flex-col gap-1 text-footnote text-muted">Quý
       <Segmented label="Quý" value={view.period} onChange={onPick} options={inYear(now.year).map(p => ({ value: p.id, label: `Quý ${p.quarter}` }))} /></div>
     <p className="ml-auto self-center text-muted">{view.commune} · {view.label}{view.summary && ` · ${view.summary}`}</p>
+  </div>;
+}
+
+function SaveWord({ bridge, period, label }: { bridge: Bridge; period: string; label: string }) {
+  const [busy, setBusy] = useState(false);
+  const [told, setTold] = useState<{ text: string | null; error?: string }>({ text: null });
+  const save = async () => {
+    setBusy(true);
+    setTold({ text: null });
+    try {
+      setTold({ text: savedMessage(await bridge.call<ExportResult>("tt05.exportCommune", { period }, { wait: "unbounded" })) });
+    } catch (e) {
+      setTold({ text: null, error: e instanceof Error && e.message ? e.message : "Không xuất được tệp Word." });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <div className="flex flex-wrap items-center gap-3">
+    <Button kind="secondary" disabled={busy} onClick={() => void save()}>{busy ? "Đang xuất…" : `Xuất Word ${label}`}</Button>
+    {told.text && <p role="status">{told.text}</p>}
+    {told.error && <p role="alert" className="text-alarm">{told.error}</p>}
   </div>;
 }
 

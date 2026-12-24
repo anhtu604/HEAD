@@ -52,7 +52,15 @@ public sealed record Tt05CommuneReport(
     string Commune, IReadOnlyList<Tt05CommunePeriod> Periods, string Period, string Label, bool Open, IReadOnlyList<string> Files,
     IReadOnlyList<Tt05CommuneTable> Tables, string Summary, IReadOnlyList<Tt05CommuneCard> Cards, IReadOnlyList<string> MissingCards,
     Tt05CommuneHarm? Harm, IReadOnlyList<Tt05CommunePoint> Trend, string TrendNote, Tt05CommuneGroups? Groups, IReadOnlyList<string> Other,
-    IReadOnlyList<string> Units, IReadOnlyList<Tt05CommunePart> Parts, IReadOnlyList<Tt05CommuneSecond> Second);
+    IReadOnlyList<string> Units, IReadOnlyList<Tt05CommunePart> Parts, IReadOnlyList<Tt05CommuneSecond> Second)
+{
+    /// <summary>Các dòng của bảng kết quả chính trong báo cáo Word. Màn hình dùng <see cref="Cards"/>.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<Tt05CommuneRow> Rows { get; init; } = [];
+}
+
+/// <param name="Text">So với quý trước, cùng câu với màn hình; chưa có số thì rỗng.</param>
+public sealed record Tt05CommuneRow(string Title, double? Value, string Text);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(Tt05CommuneReport))]
@@ -189,7 +197,13 @@ public static class Tt05CommuneView
         return new(commune, list, period.Label, Quarter(period), false, files, [.. tables.Select(t => t.Table)], Summary(tables.Select(t => t.Table)), cards, missing, harm, trend, note,
             State(Test2) == "blank" ? null : TestByGroup(data, period),
             [.. tables.Where(t => t.Table.State == "number" && t.Name is not (Harm1 or Test2 or Media9)).Select(t => $"{t.Table.Sheet} · {t.Table.Name}")],
-            units, units.Count == 0 ? [] : parts, Second(data, period, tables.Select(t => t.Name)));
+            units, units.Count == 0 ? [] : parts, Second(data, period, tables.Select(t => t.Name)))
+        {
+            // Dương tính chỉ có tổng số của xã, không có dòng cho phụ nữ mang thai.
+            Rows = [.. new[] { ("Lượt xét nghiệm HIV", Test2, Tests, "lượt"), ("Lượt dương tính", Test2, Positive, "lượt"), ("Lượt xét nghiệm HIV cho phụ nữ mang thai", Test2, Pregnant, "lượt"),
+                    ("Lượt truyền thông", Media9, Sessions, "lượt"), ("Lượt người được truyền thông", Media9, Reached, "lượt người") }
+                .Select(r => new Tt05CommuneRow(r.Item1, data.Own(r.Item2, period, r.Item3), Change(data, open, r.Item2, period, r.Item3, r.Item4)))],
+        };
     }
 
     /// <summary>Ba trạng thái của một bảng, theo dòng xã đang dùng.</summary>

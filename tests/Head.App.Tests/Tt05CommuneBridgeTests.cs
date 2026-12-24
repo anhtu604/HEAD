@@ -188,14 +188,33 @@ public sealed class Tt05CommuneBridgeTests : IDisposable
         Import("replace", "xa/xa-2.xlsx");
         foreach (var method in new[] { "tt05.view", "tt05.compare", "tt05.merges", "tt05.sources", "tt05.annual", "tt05.goals", "tt05.estimates" })
             Assert.Equal("data.forbidden", Refused(() => Run(method)));
-        foreach (var method in Tt05Bridge.ExportMethods.Where(m => m != "tt05.exportCheck"))
+        foreach (var method in Tt05Bridge.ExportMethods.Where(m => m is not ("tt05.exportCheck" or "tt05.exportCommune")))
             Assert.Equal("data.forbidden", Refused(() => tt05.BeginExportScoped(method, null, work.CurrentTier())));
         Assert.Equal("data.forbidden", Refused(() => work.Tt05ImportKind(DatasetKinds.Tt05Annual)));
 
         work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
         Assert.Empty(Run("tt05.overview")["files"]!.AsArray());
         Assert.ThrowsAny<BridgeException>(() => Run("tt05.commune"));
+        Assert.Equal("data.forbidden", Refused(() => tt05.BeginExportScoped("tt05.exportCommune", new JsonObject { ["period"] = "Quý 2 - Năm 2026" }, work.CurrentTier())));
         Assert.Equal("data.forbidden", Refused(() => work.PrepareTt05CommuneImport(SessionScope.For(session).Capture(), [Source("xa/xa-1.xlsx")], false, [])));
+    }
+
+    [Fact]
+    public void WordReportUsesTheChosenQuarterAndRefusesWhatItCannotAnswer()
+    {
+        ExportFile Export(string? period) => tt05.BeginExportScoped("tt05.exportCommune", period is null ? null : new JsonObject { ["period"] = period }, work.CurrentTier()).Build();
+        Assert.Equal("data.missing", Refused(() => Export("Quý 2 - Năm 2026")));
+        Import("append", "xa/xa-2.xlsx");
+        var file = Export("Quý 2 - Năm 2026");
+        Assert.Equal(("tt05Commune", "Xa_Gia_Dinh_quy_2_2026.docx", false), (file.Kind, file.FileName, file.Identified));
+        Assert.Equal("PK", System.Text.Encoding.ASCII.GetString(file.Bytes, 0, 2));
+        Assert.Equal("invalid_params", Refused(() => Export(null)));
+        // Quý chưa có thì từ chối, không lấy quý khác thay vào.
+        Assert.Equal("data.missing", Refused(() => Export("Quý 4 - Năm 2026")));
+
+        // Tệp khác số chưa chọn thì không xuất.
+        Import("append", "xa/xa-1-khac-so.xlsx");
+        Assert.Contains("Chưa chọn tệp", Assert.Throws<BridgeException>(() => Export("Quý 2 - Năm 2026")).Message, StringComparison.Ordinal);
     }
 
     [Fact]
