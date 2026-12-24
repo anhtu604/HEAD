@@ -4,11 +4,12 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Bridge } from "../../bridge";
 import captured from "../../dev/mockTt05Province.json";
+import region from "../../dev/mockTt05Region.json";
 import { chosenItems, joined, type ImportItem } from "../../work/tt05Province";
 import { share, shown, type Figure } from "../../work/tt05View";
 import type { Dataset } from "../../work/work";
 import { ProvinceGoals } from "./ProvinceGoals";
-import { ProvinceWordDialog } from "./ProvinceReport";
+import { ProvinceReportCard, ProvinceWordDialog } from "./ProvinceReport";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 afterEach(() => { document.body.innerHTML = ""; });
@@ -121,6 +122,50 @@ it("cùng năm có hai số khác nhau: hiện tên đã lưu, giữ một số;
   expect(g.sent("tt05.saveGoals")).toEqual([{ items: [{ kind: "plhiv", year: 2026, key: "", value: "61.000", source: "Khảo sát giả 2026" }] }]);
   expect(g.el.textContent).toContain("Đã giữ số 61.000.");
   expect(g.el.textContent).not.toContain(conflict.text);
+});
+
+const regional = (reply: object = {}) => mount(bridge => <ProvinceGoals bridge={bridge} onBack={vi.fn()} onSaved={vi.fn()} />,
+  method => method === "tt05.goalsImport" ? reply : method === "tt05.goalsTemplate" ? { saved: true, fileName: "a.xlsx", folder: "Tệp giả" } : region.VIEN.goals);
+
+it("Viện, Trung ương: hộp thoại ghi địa bàn, chỉ ba nguồn", async () => {
+  const d = await word(region.VIEN.check);
+  expect(d.el.textContent).toContain("Báo cáo công tác phòng, chống HIV/AIDS khu vực miền Nam");
+  expect(d.el.textContent).toContain("Xuất đủ các tỉnh của khu vực miền Nam, bỏ qua bộ lọc");
+  expect(d.el.querySelectorAll("tbody tr")).toHaveLength(3);
+  const card = async (tier: "TINH" | "VIEN" | "TW") => (await mount(() => <ProvinceReportCard tier={tier} onWord={vi.fn()} onGoals={vi.fn()} />, () => ({}))).el.textContent;
+  expect(await card("TW")).toContain("HIV/AIDS toàn quốc");
+  expect(await card("VIEN")).toContain("Số ước tính theo tỉnh");
+  expect(await card("TINH")).toContain("Chỉ tiêu và số ước tính");
+});
+
+it("số ước tính theo tỉnh: mỗi tỉnh một dòng, sửa tay gửi tên tỉnh, giữ một trong hai số", async () => {
+  const g = await regional();
+  expect(g.el.querySelector("[role=tablist]")).toBeNull();
+  for (const p of region.VIEN.goals.provinces) expect(g.el.textContent).toContain(p.name);
+  expect(g.el.textContent).toContain("Đã có 6/8 tỉnh");
+  expect(g.el.textContent).toContain("Báo cáo dùng 1.850 (năm 2025)");
+  await g.click(g.button("Tải tệp mẫu"));
+  expect(g.sent("tt05.goalsTemplate")).toEqual([{ year: 2026 }]);
+  await g.click(g.button("Sửa tay"));
+  await g.set(g.el.querySelector('[role=dialog] [aria-label="Số, Cà Mau"]')!, "2000");
+  await g.click(g.button("Lưu"));
+  expect(g.sent("tt05.saveGoals")[0]).toEqual({ items: [{ kind: "plhiv", year: 2026, key: "Cà Mau", value: "2000", source: "" }] });
+  await g.click([...g.el.querySelectorAll("button")].find(b => b.getAttribute("aria-label")?.startsWith("Giữ số 1.777"))!);
+  expect(g.sent("tt05.saveGoals")[1]).toEqual({ items: [{ kind: "plhiv", year: 2026, key: "Đồng Nai", value: "1.777", source: "" }] });
+});
+
+it("nạp Excel theo tỉnh: số trùng phải chọn, tệp sai hiện từng ô", async () => {
+  const g = await regional(region.VIEN.import);
+  await g.click(g.button("Nạp Excel"));
+  expect(g.button("Xác nhận và lưu").disabled).toBe(true);
+  for (const [i, row] of [...g.el.querySelectorAll("[role=radiogroup]")].entries()) await g.click(row.querySelectorAll("input")[i]!);
+  await g.click(g.button("Xác nhận và lưu"));
+  const { items } = g.sent("tt05.saveGoals")[0] as { items: { key: string; value: string }[] };
+  expect(items.map(i => `${i.key} ${i.value}`).sort()).toEqual(["Cà Mau 3.000", "Tây Ninh 2.500"]);
+  const wrong = await regional(region.VIEN.wrong);
+  await wrong.click(wrong.button("Nạp Excel"));
+  for (const e of region.VIEN.wrong.errors) expect(wrong.el.textContent).toContain(e.cell + e.message);
+  expect(wrong.button("Xác nhận và lưu")).toBeUndefined();
 });
 
 it("chọn số để lưu và ghép tên năm", () => {

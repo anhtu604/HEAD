@@ -22,6 +22,9 @@ public static class Tt05Round
         ? now.Value is { } x && before.Value is { } y ? (decimal)(x - y) : null
         : Gap(now.Num, now.Den, before.Num, before.Den, unit == Tt05Unit.Percent ? 100 : 1);
 
+    /// <summary>So hai tỷ lệ a/b và c/d theo giá trị thật, không theo số đã làm tròn. Hai mẫu số phải dương.</summary>
+    public static int Compare(double a, double b, double c, double d) => (Exact(a) * Exact(d)).CompareTo(Exact(c) * Exact(b));
+
     private static decimal? Share(double? num, double? den, int scale) => Usable(num, den) ? Tenths(Exact(num!.Value) * scale, Exact(den!.Value)) : null;
 
     private static decimal? Gap(double? a, double? b, double? c, double? d, int scale) => Usable(a, b) && Usable(c, d)

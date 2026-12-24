@@ -83,30 +83,37 @@ internal sealed partial class Tt05Bridge
             ["year"] = s.Targets.Count > 0 ? s.Targets.Max(t => t.Year) : year,
             ["names"] = Strings(Tt05Goals.Names),
             ["targets"] = new JsonArray(s.Targets.Select(t => (JsonNode?)new JsonObject { ["year"] = t.Year, ["key"] = $"{t.Row}", ["value"] = Tt05Text.Number(t.Value) }).ToArray()),
-            ["plhiv"] = new JsonArray(s.PlhivYears.Select(y => (JsonNode?)(y.Choice.Number is { } n ? Plhiv(n) : new JsonObject
-            {
-                ["year"] = y.Year, ["value"] = "", ["source"] = "", ["date"] = "",
-                ["conflict"] = new JsonObject
-                {
-                    ["text"] = $"Có {y.Choice.CountText} số khác nhau, giữ lại một số.",
-                    ["numbers"] = new JsonArray(s.Plhiv.Where(e => e.Number.Year == y.Year).OrderBy(e => e.Key, StringComparer.Ordinal).Select(e =>
-                    {
-                        var number = Plhiv(e.Number);
-                        number["area"] = string.Join(", ", PlhivArea.Names(e.Area));
-                        return (JsonNode?)number;
-                    }).ToArray()),
-                },
-            })).ToArray()),
-            ["plhivParts"] = Strings(s.Parts.OrderBy(e => e.Key, StringComparer.Ordinal).Select(e =>
-                $"Đã có số nhập cho {string.Join(", ", PlhivArea.Names(e.Area))}{(e.Number.Year is { } y ? $", năm {y}" : "")}: {Tt05Text.Number(e.Number.Value)}. Chưa dùng vì chưa gồm cả tỉnh hiện nay.")),
+            ["plhiv"] = new JsonArray(s.PlhivYears.Select(y => (JsonNode?)PlhivYearJson(y.Year, y.Choice, s.Plhiv)).ToArray()),
+            ["plhivParts"] = PlhivParts(s.Parts),
             ["groups"] = new JsonArray(s.Groups.OrderByDescending(g => g.Year).Select(g => (JsonNode?)new JsonObject
             {
                 ["year"] = g.Year, ["key"] = g.Group, ["value"] = Tt05Text.Number(g.Value), ["source"] = g.Source, ["date"] = g.Day,
             }).ToArray()),
             ["groupNames"] = new JsonArray(Tt05Estimates.Groups.Select(g => (JsonNode?)new JsonObject { ["id"] = g.Id, ["name"] = g.Name }).ToArray()),
         };
+    }
 
+    private static JsonArray PlhivParts(IEnumerable<AnalysisBridge.StoredPlhiv> parts) => Strings(parts.OrderBy(e => e.Key, StringComparer.Ordinal).Select(e =>
+        $"Đã có số nhập cho {string.Join(", ", PlhivArea.Names(e.Area))}{(e.Number.Year is { } y ? $", năm {y}" : "")}: {Tt05Text.Number(e.Number.Value)}. Chưa dùng vì chưa gồm cả tỉnh hiện nay."));
+
+    /// <summary>Số người nhiễm của một năm: số được dùng, hoặc các số khác nhau kèm tên đã lưu.</summary>
+    private static JsonObject PlhivYearJson(int? year, PlhivChoice choice, IEnumerable<AnalysisBridge.StoredPlhiv> own)
+    {
         static JsonObject Plhiv(PlhivEstimate e) => new() { ["year"] = e.Year, ["value"] = Tt05Text.Number(e.Value), ["source"] = e.Source, ["date"] = Day(e.Date) };
+        return choice.Number is { } n ? Plhiv(n) : new JsonObject
+        {
+            ["year"] = year, ["value"] = "", ["source"] = "", ["date"] = "",
+            ["conflict"] = new JsonObject
+            {
+                ["text"] = $"Có {choice.CountText} số khác nhau, giữ lại một số.",
+                ["numbers"] = new JsonArray(own.Where(e => e.Number.Year == year).OrderBy(e => e.Key, StringComparer.Ordinal).Select(e =>
+                {
+                    var number = Plhiv(e.Number);
+                    number["area"] = string.Join(", ", PlhivArea.Names(e.Area));
+                    return (JsonNode?)number;
+                }).ToArray()),
+            },
+        };
     }
 
     private static string Day(string iso) => DateOnly.TryParseExact(iso, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : "";
@@ -128,7 +135,27 @@ internal sealed partial class Tt05Bridge
 
     private Func<JsonNode?> PrepareGoalsImport(HeadDatabase db, Tier? tier)
     {
-        var s = SavedOf(db, tier);
+        // Chụp số đã lưu trên luồng giao diện; phần đọc tệp chạy ở luồng nền.
+        Func<Head.Domain.Tables.RawWorkbook, (IReadOnlyList<Tt05GoalItem>, IReadOnlyList<Tt05GoalError>, Func<Tt05GoalItem, JsonObject?>)> read;
+        if (IsRegion(tier))
+        {
+            var region = RegionSavedOf(db, tier);
+            read = book => ReadRegionFile(book, region);
+        }
+        else
+        {
+            var own = SavedOf(db, tier);
+            read = book =>
+            {
+                var (found, wrong) = Tt05GoalFile.Read(book, own.Name);
+                return (found, wrong, i =>
+                {
+                    var (old, source) = own.At(i.Kind, i.Year, i.Key);
+                    return ImportRow(i, Tt05GoalFile.Sheets[(int)i.Kind], GoalName(i.Kind, i.Key), old, source, own.Conflict(i.Kind, i.Year));
+                });
+            };
+        }
+
         var pick = PickGoalsFile ?? throw new BridgeException("unknown_method", "Không mở được hộp thoại chọn tệp.");
         return () =>
         {
@@ -145,21 +172,13 @@ internal sealed partial class Tt05Bridge
                 throw new BridgeException("data.invalid", "Không đọc được tệp. Tệp phải là .xlsx, không đặt mật khẩu và đang không bị khóa.");
             }
 
-            var (items, errors) = Tt05GoalFile.Read(book, s.Name);
+            var (items, errors, row) = read(book);
             var same = 0;
             var rows = new JsonArray();
             foreach (var i in items)
             {
-                var (old, source) = s.At(i.Kind, i.Year, i.Key);
-                // Ô nguồn trống không xóa nguồn đã lưu khi số không đổi.
-                var clash = s.Conflict(i.Kind, i.Year);
-                if (old == i.Value && (i.Source.Length == 0 || i.Source == source)) { same++; continue; }
-                rows.Add(new JsonObject
-                {
-                    ["kind"] = Kinds[(int)i.Kind], ["sheet"] = Tt05GoalFile.Sheets[(int)i.Kind], ["cell"] = i.Cell, ["year"] = i.Year, ["key"] = i.Key, ["name"] = GoalName(i.Kind, i.Key),
-                    ["old"] = clash?.Values ?? (old is { } o ? Tt05Text.Number(o) : null), ["value"] = Tt05Text.Number(i.Value), ["source"] = i.Source, ["oldSource"] = source,
-                    ["conflict"] = clash is not null || old is { } before && before != i.Value,
-                });
+                if (row(i) is { } changed) rows.Add(changed);
+                else same++;
             }
 
             return new JsonObject
@@ -171,6 +190,29 @@ internal sealed partial class Tt05Bridge
                 ["errors"] = new JsonArray(errors.Select(e => (JsonNode?)new JsonObject { ["sheet"] = e.Sheet, ["cell"] = e.Cell, ["message"] = e.Message }).ToArray()),
             };
         };
+    }
+
+    /// <summary>Một số trong tệp để người dùng xem lại; giống số đã lưu thì null.</summary>
+    private static JsonObject? ImportRow(Tt05GoalItem i, string sheet, string name, double? old, string oldSource, PlhivChoice? clash)
+    {
+        // Ô nguồn trống không xóa nguồn đã lưu khi số không đổi.
+        if (old == i.Value && (i.Source.Length == 0 || i.Source == oldSource)) return null;
+        return new JsonObject
+        {
+            ["kind"] = Kinds[(int)i.Kind], ["sheet"] = sheet, ["cell"] = i.Cell, ["year"] = i.Year, ["key"] = i.Key, ["name"] = name,
+            ["old"] = clash?.Values ?? (old is { } o ? Tt05Text.Number(o) : null), ["value"] = Tt05Text.Number(i.Value), ["source"] = i.Source, ["oldSource"] = oldSource,
+            ["conflict"] = clash is not null || old is { } before && before != i.Value,
+        };
+    }
+
+    /// <summary>Số và nguồn của một mục gửi lên lưu, sau khi kiểm.</summary>
+    private static (double? Value, string Source) TypedNumber(JsonNode? item, string name)
+    {
+        var source = string.Join(' ', Field(item, "source").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (item?["value"] is not JsonValue cell || !cell.TryGetValue<string>(out var text) || !Tt05Estimates.TryRead(text, out var value)) throw new BridgeException("invalid_params", $"{name}: {Tt05Estimates.NotANumber}");
+        if (value is null && source.Length > 0) throw new BridgeException("invalid_params", $"{name}: {Tt05Estimates.SourceOnly}.");
+        if (source.Length > Tt05Estimates.MaxSource) throw new BridgeException("invalid_params", $"{name}: nguồn dài quá {Tt05Estimates.MaxSource} ký tự.");
+        return (value, source);
     }
 
     private const long MaxGoalsBytes = 10L * 1024 * 1024;
@@ -194,10 +236,7 @@ internal sealed partial class Tt05Bridge
             var name = GoalName(kind, key) + (year is null ? "" : $" năm {year}");
             var clash = s.Conflict(kind, year) is not null;
             if (year is null && !clash && s.At(kind, null, "").Value is null) throw new BridgeException("invalid_params", $"{name}: cần ghi năm.");
-            var source = string.Join(' ', Field(item, "source").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            if (item?["value"] is not JsonValue cell || !cell.TryGetValue<string>(out var text) || !Tt05Estimates.TryRead(text, out var value)) throw new BridgeException("invalid_params", $"{name}: {Tt05Estimates.NotANumber}");
-            if (value is null && source.Length > 0) throw new BridgeException("invalid_params", $"{name}: {Tt05Estimates.SourceOnly}.");
-            if (source.Length > Tt05Estimates.MaxSource) throw new BridgeException("invalid_params", $"{name}: nguồn dài quá {Tt05Estimates.MaxSource} ký tự.");
+            var (value, source) = TypedNumber(item, name);
             if (changes.Any(c => c.Kind == kind && c.Year == year && c.Key == key)) throw new BridgeException("invalid_params", $"{name} gửi hai lần.");
             if (!clash && s.At(kind, year, key) is var old && old.Value == value && (kind == Tt05GoalKind.Target || old.Source == source)) continue;
             changes.Add((kind, year, key, value, source));

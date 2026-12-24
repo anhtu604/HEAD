@@ -99,6 +99,7 @@ internal sealed partial class AnalysisBridge
         var dated = PlhivStore(db, EstimateByYearSetting);
 
         // Số có năm của bản thử 2.1.0 rời khóa cũ; kho mới đã có số cùng tỉnh, cùng năm thì bỏ số ở khóa cũ.
+        var before = plain.ToJsonString();
         var moving = DatedPlhiv(dated, plain).Select(e => e.Key).Where(k => !dated.ContainsKey(k)).ToList();
         foreach (var key in moving) dated[key] = plain[key]!.DeepClone();
         foreach (var e in DatedPlhiv(plain)) plain.Remove(e.Key);
@@ -118,7 +119,8 @@ internal sealed partial class AnalysisBridge
         }
 
         Save(EstimateByYearSetting, dated);
-        Save(EstimateSetting, plain);
+        // Chỉ đổi số có năm thì không đụng tới khóa cũ, để HEAD 2.0.3 vẫn đọc đúng như trước.
+        if (plain.ToJsonString() != before) Save(EstimateSetting, plain);
 
         void Save(string setting, JsonObject store)
         {

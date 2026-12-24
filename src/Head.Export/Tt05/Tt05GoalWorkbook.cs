@@ -34,4 +34,11 @@ public static class Tt05GoalWorkbook
             [10, 32, 16, 60]) { Freeze = (0, 4) };
         return XlsxWriter.Write([goals, living, people]);
     }
+
+    /// <summary>Tệp mẫu của Viện và Trung ương: mỗi tỉnh một dòng, điền sẵn số đã lưu của năm.</summary>
+    public static byte[] Region(string area, int year, IReadOnlyList<(string Province, PlhivEstimate? Number)> rows) => XlsxWriter.Write([new XlsxSheet(Tt05GoalFile.RegionSheet,
+        [["SỐ NGƯỜI NHIỄM HIV ƯỚC TÍNH THEO TỈNH"], [$"Địa bàn: {area}"], ["Dùng cho mục tiêu 95 thứ nhất. Số nguyên lớn hơn 0, của cả tỉnh hiện nay. Ô trống là chưa có số."],
+         [.. Tt05GoalFile.RegionHeaders.Select(h => (XlsxCell?)h)],
+         .. rows.Select(r => (IReadOnlyList<XlsxCell?>)[r.Province, year, r.Number is { } n ? XlsxCell.Num(n.Value, "#,##0") : (XlsxCell?)null, string.IsNullOrEmpty(r.Number?.Source) ? (XlsxCell?)null : XlsxCell.Str(r.Number.Source)])],
+        [26, 10, 16, 60]) { Freeze = (1, 4) }]);
 }

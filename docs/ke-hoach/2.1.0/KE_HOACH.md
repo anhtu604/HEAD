@@ -84,6 +84,12 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T74 | Giảm hại tuyến xã ghi "Người mới trong Quý N", bằng số cộng dồn quý này trừ quý trước cùng năm. Thiếu quý trước hoặc hiệu số âm thì ghi lý do, không hiện số | Chủ dự án, 24/12/2026 |
 | QĐ-T75 | Word tuyến xã làm sau khi giao diện đạt, 1 đến 2 trang, chỉ ghi tổng số ca dương tính, không tách theo nhóm hay giới. Dòng thứ hai trùng tên xã giữ riêng, chờ đơn vị quản lý HIV INFO trả lời | Chủ dự án, 24/12/2026 |
 | QĐ-T76 | Tuyến xã: ô Tổng của Bảng 1 trống mà cả sáu nhóm ghi 0 thì đọc là 0. Trường hợp khác vẫn là chưa có số, không tự cộng | Điều phối, 24/12/2026 |
+| QĐ-T77 | CS-01, CS-02 và CS-05 chỉ có trong Word tuyến Tỉnh, giữ QĐ-T61 | Chủ dự án, 24/12/2026 |
+| QĐ-T78 | Xếp thứ tự tỉnh theo 4 tỷ lệ: 95 thứ hai; tải lượng dưới 1.000 bản sao/ml; mới ARV được điều trị lao tiềm ẩn; còn dùng PrEP cuối kỳ | Chủ dự án, 24/12/2026 |
+| QĐ-T79 | Word Trung ương nêu 5 tỉnh cao nhất và 5 tỉnh thấp nhất. Excel có đủ 34 tỉnh | Chủ dự án, 24/12/2026 |
+| QĐ-T80 | Viện và Trung ương nạp số người nhiễm ước tính bằng một tệp Excel, mỗi tỉnh một dòng, vẫn sửa tay được | Chủ dự án, 24/12/2026 |
+| QĐ-T81 | Chỉ 6 ngưỡng của QĐ-T55 được chỉnh: B4-08, B4-09, B3-06, B2-08, B8-04, K-01 | Chủ dự án, 24/12/2026 |
+| QĐ-T82 | Word và Excel ghi "đã chỉnh, khác mặc định" cạnh ngưỡng đã sửa | Chủ dự án, 24/12/2026 |
 
 Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
 
@@ -262,7 +268,7 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 | G14 | **3A đã nghiệm thu** tại `1fffb75`. Đã thêm đường, cột kết hợp đường (trục phụ cho tỷ lệ) và tròn vào `Nd30Word` | Mở được trong Word, sửa được số trong biểu đồ |
 | G14a | **3A đã nghiệm thu** tại `1fffb75`. Biểu đồ LTA (CS-08) có đường mục tiêu 90% và nhãn "BN mới bắt đầu ARV được điều trị LTA". Số LTA cả năm là tổng 4 quý (QĐ-T58). Biểu đồ lao ở BN ARV theo QĐ-T57 | Trục tỷ lệ từ 0%. Dùng số kiểu Việt (ví dụ 12.131 và 88,8%). Ghi rõ thời gian khi năm chưa đủ 12 tháng (ví dụ "9 tháng/2026"). Ghi rõ tên tỷ lệ và cách tính dưới biểu đồ |
 | G15 | **[Bản Word 3A](3A/README.md) đã nghiệm thu tại `1fffb75`, kèm tài liệu `e508849`; hai mockup đã duyệt. [3B](3B/README.md) đã làm xong, chờ nghiệm thu, chưa gộp vào dev.** Nút “Xuất Word”. Khi thiếu HIV INFO, chỉ liệt kê phần thật sự để trống, gồm Phần I. 95 thứ nhất cần HIV INFO và số người nhiễm ước tính. 95 thứ hai cần HIV INFO. 95 thứ ba dùng TT05 và thuộc nhóm có số khi đủ dữ liệu. Không thay số biết tình trạng bằng HMED hay TT05. Báo cáo Word tuyến Tỉnh theo mẫu, Phần II (mục 3–8) và Phần III, có câu nhận xét tự động (QĐ-T09) | Chủ dự án duyệt bản xuất trên dữ liệu giả |
-| G16 | Mockup rồi dựng báo cáo Word tuyến Viện và TW: bảng tỉnh × chỉ số, xếp hạng, danh sách cần rà soát theo quyền đã xác nhận ở HL-01 | Chủ dự án duyệt mockup trước khi dựng |
+| G16 | **[Bản nộp 4a](4A/README.md) đã làm xong, chờ nghiệm thu, chưa gộp vào dev.** Mockup rồi dựng báo cáo Word tuyến Viện và TW: bảng tỉnh × chỉ số, xếp hạng, danh sách cần rà soát theo quyền đã xác nhận ở HL-01 | Chủ dự án duyệt mockup trước khi dựng |
 | G17 | Excel số liệu và PowerPoint cho cả 3 tuyến | Mở được trong Office |
 | G18 | Hướng dẫn sử dụng, README, phiên bản 2.1.0, ghi chú phát hành | CI xanh trên Windows, macOS, Ubuntu. Làm xong [danh sách trước phát hành](#4a-trước-phát-hành) |
 
@@ -277,6 +283,7 @@ Thử tay trên bản HEAD cài ở Windows. Dùng dữ liệu giả cho mọi v
 | Mở cả hai báo cáo tỉnh trong Microsoft Word trên Windows | Bố cục đúng, bấm “Sửa dữ liệu” và đổi được số trong sổ Excel nhúng của từng loại biểu đồ cột, đường, cột kết hợp đường với trục phụ và tròn. Số trên biểu đồ cập nhật sau khi sửa | Đã thử một phần tại `1fffb75`: trục hiện đủ, số kiểu Việt, "Sửa dữ liệu" mở được ở biểu đồ cột, tròn và kết hợp |
 | **Bắt buộc:** trong Microsoft Word, mở "Sửa dữ liệu" ở biểu đồ đường, rồi đổi một số ở biểu đồ đường và một số ở biểu đồ kết hợp | Sổ Excel nhúng của biểu đồ đường mở được. Hình của cả hai biểu đồ đổi theo số mới | Chưa thử |
 | Xuất Word từ HEAD trên Windows, rồi mở tám tệp mẫu 3B bằng Microsoft Word | Tệp mở được, không báo sửa lỗi. Nhãn tỷ lệ trên biểu đồ khớp bảng (23/80 là 28,8%) | Chưa thử |
+| Mở chín tệp mẫu 4a bằng Microsoft Word, bấm "Sửa dữ liệu" ở biểu đồ cột ngang và biểu đồ đường | Tệp mở được, không báo sửa lỗi. Vạch mục tiêu và nhãn nằm đúng chỗ | Chưa thử |
 | Tải tệp Excel chỉ tiêu và số ước tính, điền bằng Microsoft Excel, nạp lại | HEAD đọc đúng số, báo đúng ô sai, hỏi khi trùng số đã lưu | Chưa thử |
 | "Chép ảnh" biểu đồ rồi dán vào Word | Ảnh rõ, đủ tiêu đề, chú giải và ghi chú nhập tay | Chưa thử |
 | Máy chỉ có tệp TT05, không có HIV INFO | Vào được HEAD, nạp được tệp quý và báo cáo năm, mở được đủ 4 tab. Các mục cần HIV INFO ghi rõ lý do chưa có số | Chưa thử |

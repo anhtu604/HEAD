@@ -1,4 +1,4 @@
-// Báo cáo Word tuyến Tỉnh (G15): thẻ ở đầu màn Báo cáo và hộp thoại Xuất Word. C# kiểm quyền, xác định nguồn thiếu và dựng tệp;
+// Báo cáo Word ba tuyến (G15, 4a): thẻ ở đầu màn Báo cáo và hộp thoại Xuất Word. C# kiểm quyền, xác định nguồn thiếu và dựng tệp;
 // hộp thoại không gửi bộ lọc của màn hình. Dùng được khi máy chỉ có TT05 hoặc chỉ có HIV INFO.
 import { useEffect, useState } from "react";
 import type { Bridge } from "../../bridge";
@@ -15,12 +15,13 @@ const link = "press min-h-7 w-fit cursor-pointer text-left font-semibold text-br
 const LEVEL = { ok: "bg-ok-wash text-ok", part: "bg-warn-wash text-warn", none: "bg-warn-wash text-warn" } as const;
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Không kiểm tra được nguồn số liệu.");
 
-export function ProvinceReportCard({ onWord, onGoals }: { onWord: () => void; onGoals: () => void }) {
-  return <Card title="Báo cáo công tác phòng, chống HIV/AIDS của tỉnh" aside={<div className="flex flex-wrap gap-2.5">
-    <Button onClick={onGoals}>Chỉ tiêu và số ước tính</Button>
+export function ProvinceReportCard({ tier, onWord, onGoals }: { tier: "TINH" | "VIEN" | "TW"; onWord: () => void; onGoals: () => void }) {
+  const own = tier === "TINH";
+  return <Card title={`Báo cáo công tác phòng, chống HIV/AIDS ${own ? "của tỉnh" : tier === "TW" ? "toàn quốc" : "khu vực"}`} aside={<div className="flex flex-wrap gap-2.5">
+    <Button onClick={onGoals}>{own ? "Chỉ tiêu và số ước tính" : "Số ước tính theo tỉnh"}</Button>
     <Button kind="compact" onClick={onWord}>Xuất Word</Button>
   </div>}>
-    <p className="text-footnote text-muted">Nguồn: TT05 quý, TT05 năm, HIV INFO, chỉ tiêu và số ước tính. Thiếu nguồn nào thì mục đó để trống và ghi rõ cần tệp gì.</p>
+    <p className="text-footnote text-muted">{own ? "Nguồn: TT05 quý, TT05 năm, HIV INFO, chỉ tiêu và số ước tính." : "Gộp số của các tỉnh từ TT05 quý, HIV INFO và số người nhiễm ước tính của từng tỉnh."} Thiếu nguồn nào thì mục đó để trống và ghi rõ cần tệp gì.</p>
   </Card>;
 }
 
@@ -80,7 +81,7 @@ export function ProvinceWordDialog({ bridge, data, onDataChanged, onClose, onSou
   return <>
     <Dialog title="Xuất Word" width={920} onClose={imp.mapping ? undefined : close}>
       <div className="flex flex-col gap-4 text-body">
-        <p className="-mt-3">Báo cáo công tác phòng, chống HIV/AIDS{check ? ` · ${check.place} ${check.province}` : ""}</p>
+        <p className="-mt-3">Báo cáo công tác phòng, chống HIV/AIDS{check ? ` ${check.region ? "" : "· "}${check.place} ${check.province}`.replace(/ +/g, " ") : ""}</p>
         {!check && !error && <p role="status">Đang kiểm tra nguồn số liệu…</p>}
         {check && <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -94,7 +95,7 @@ export function ProvinceWordDialog({ bridge, data, onDataChanged, onClose, onSou
               </select></label>
             <CutField key={`${check.year}-${check.months}-${check.cut}`} check={check} disabled={busy} onBad={setBadCut} onPick={cut => set({ year: check.year, months: check.months, cut })} />
           </div>
-          <p className="rounded-ctl bg-go-wash px-4 py-3">Xuất toàn tỉnh, bỏ qua bộ lọc trên màn hình. {check.quarterEnd}</p>
+          <p className="rounded-ctl bg-go-wash px-4 py-3">{check.region ? `Xuất đủ các tỉnh của ${check.province}` : "Xuất toàn tỉnh"}, bỏ qua bộ lọc trên màn hình. {check.quarterEnd}</p>
           <div className={`flex flex-col gap-3 transition-opacity ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
             <div className="flex items-center justify-between gap-3">
               <h3 className="text-headline font-semibold">Nguồn số liệu</h3>
@@ -113,12 +114,12 @@ export function ProvinceWordDialog({ bridge, data, onDataChanged, onClose, onSou
             </table>
             {(check.flags > 0 || check.sources.some(s => s.level !== "ok")) && check.ready && <div className="flex items-start justify-between gap-4 rounded-ctl bg-warn-wash px-4 py-3 text-warn">
               <span className="flex flex-col gap-0.5">
-                {check.flags > 0 && <b>{check.flags} phát hiện “Cần sửa” trong số liệu dùng cho báo cáo</b>}
+                {check.flags > 0 && <b>{check.flags} phát hiện “Cần sửa” trong số liệu {check.region ? "các tỉnh, nêu ở mục V của báo cáo" : "dùng cho báo cáo"}</b>}
                 <span>Vẫn có thể xuất Word. Các mục thiếu số liệu sẽ có ghi chú dưới bảng.</span>
               </span>
               {check.flags > 0 && <button type="button" className={`${link} whitespace-nowrap`} disabled={busy} onClick={() => onFlags(check.flagFile ?? undefined)}>Xem chi tiết →</button>}
             </div>}
-            {!check.ready && <p role="status" className="rounded-ctl bg-warn-wash px-4 py-3 text-warn">Chưa có nguồn nào để lập báo cáo. Nạp tệp TT05, báo cáo năm hoặc HIV INFO.</p>}
+            {!check.ready && <p role="status" className="rounded-ctl bg-warn-wash px-4 py-3 text-warn">Chưa có nguồn nào để lập báo cáo. Nạp tệp TT05{check.region ? "" : ", báo cáo năm"} hoặc HIV INFO.</p>}
             <p className="text-footnote text-muted">{check.manual}</p>
           </div>
         </>}

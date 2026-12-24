@@ -208,7 +208,8 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
     }
     jumpTo(t.section);
   };
-  const goals = screen === "reports" && tier.id === "TINH" && goalsOpen;
+  const wordTier = tier.id === "TINH" || tier.id === "VIEN" || tier.id === "TW" ? tier.id : null;
+  const goals = screen === "reports" && wordTier !== null && goalsOpen;
   const analytic = !goals && (screen === "epi" || screen === "quality" || screen === "issues" || screen === "reports");
   const result = activeHiv ? analysis.result : null;
   const [dedupSaving, setDedupSaving] = useState(false);
@@ -488,9 +489,9 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
         ) : null}
         {notices}
         <SourceReport value={report}>
-        {screen === "reports" && tier.id === "TINH" && !goals ? <ProvinceReportCard onWord={() => setWordOpen(true)} onGoals={() => setGoalsOpen(true)} /> : null}
+        {screen === "reports" && wordTier && !goals ? <ProvinceReportCard tier={wordTier} onWord={() => setWordOpen(true)} onGoals={() => setGoalsOpen(true)} /> : null}
         {goals ? (
-          <ProvinceGoals bridge={bridge} onBack={() => setGoalsOpen(false)} onSaved={analysis.refresh} />
+          <ProvinceGoals key={tier.id} bridge={bridge} onBack={() => setGoalsOpen(false)} onSaved={analysis.refresh} />
         ) : screen === "settings" ? (
           <Settings
             bridge={bridge}
@@ -640,7 +641,7 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
           onClose={() => setFunnelItem(null)}
         />
       ) : null}
-      {wordOpen && tier.id === "TINH" ? (
+      {wordOpen && wordTier ? (
         <ProvinceWordDialog
           bridge={bridge}
           data={data}
