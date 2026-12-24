@@ -1,6 +1,6 @@
 # Bản nộp 4a · Word Viện và Trung ương
 
-**Chờ nghiệm thu.** Nhánh `feature/tt05-word-vien-tw`, chưa gộp vào `dev/head-2.1.0`. Mọi số đều giả, sinh từ hạt giống cố định.
+**Đã nghiệm thu và gộp vào `dev/head-2.1.0`** (`d54ea09`). Chỉ dùng số liệu giả.
 
 ## Tệp Word
 

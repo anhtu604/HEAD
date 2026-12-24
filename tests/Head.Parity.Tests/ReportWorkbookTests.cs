@@ -100,6 +100,12 @@ public sealed class ReportWorkbookTests
             var page = pages.Single(p => p.Name == sheet.Name);
             var rows = sheet.Value.EnumerateArray().ToList();
             Assert.Equal(5 + rows.Count, page.Last);
+            if (sheet.Name is "Theo cơ sở" or "Số theo tỉnh" or "Tỷ lệ theo tỉnh" or "Số phát hiện")
+            {
+                var filter = page.Xml.Element(X + "autoFilter");
+                if (rows.Count <= 1) Assert.Null(filter);
+                else Assert.Equal($"A5:{Head.Export.Xlsx.XlsxWriter.ColumnName(rows[0].GetArrayLength() - 1)}{page.Last - 1}", (string?)filter?.Attribute("ref"));
+            }
             if (sheet.Name == "Cần rà soát")
             {
                 var keys = area == "TW" ? 5 : 6;

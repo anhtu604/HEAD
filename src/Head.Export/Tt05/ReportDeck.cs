@@ -133,7 +133,11 @@ public sealed class ReportDeck
         var has = Tt05RegionFigures.Goals.Where(m => f.Total(m).Has).ToList();
         var notes = own is null ? new[] { t.Star("(*) Cộng số các tỉnh đã có: ", [.. has]), Lacks(Tt05RegionFigures.Goals.Where(m => !f.Total(m).Has)), over, t.OldEstimates() }
             : [Star(has), Lacks(Tt05RegionFigures.Goals.Where(m => f.Why(f.Names[0], m) is not "vượt 100%")), over, t.OldEstimates()];
-        return new(usable.All(u => u) ? $"{reached}/3 mục tiêu đạt 95%" : "Mục tiêu 95 – 95 – 95", $"Mục tiêu 95 – 95 – 95, {area}, {period}", [.. items, Note(5.9, notes)], Source(hiv, tt05, f.HasHiv ? "số ước tính do đơn vị nhập" : ""));
+        var rounded = goals.Select((g, i) => g.Ratio is not null && Tt05Round.Percent(g.Num, g.Den) == 95m
+            && Tt05Round.Compare(g.Num!.Value, g.Den!.Value, 95, 100) < 0
+            ? $"{GoalNames[i]}: 95,0% là số đã làm tròn, thực tế chưa đạt 95%." : "");
+        var canSummarize = usable.All(u => u) && !goals.Any(g => g.Num > g.Den);
+        return new(canSummarize ? $"{reached}/3 mục tiêu đạt 95%" : "Mục tiêu 95 – 95 – 95", $"Mục tiêu 95 – 95 – 95, {area}, {period}", [.. items, Note(5.9, [.. notes, .. rounded])], Source(hiv, tt05, f.HasHiv ? "số ước tính do đơn vị nhập" : ""));
     }
 
     private static string Word(int trend) => trend > 0 ? "tăng" : trend < 0 ? "giảm" : "không đổi";

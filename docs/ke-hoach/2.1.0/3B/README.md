@@ -1,6 +1,6 @@
 # Bản nộp 3B · Xuất Word tuyến Tỉnh trong ứng dụng
 
-**Chờ nghiệm thu.** Nhánh `feature/tt05-word-tinh-3b`, chưa gộp vào `dev/head-2.1.0`. Tất cả số liệu đều giả.
+**Đã nghiệm thu và gộp vào `dev/head-2.1.0`** (`63afa64`). Chỉ dùng số liệu giả.
 
 ## Tệp Word
 

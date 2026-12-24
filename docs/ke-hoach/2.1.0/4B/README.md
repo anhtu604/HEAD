@@ -1,6 +1,6 @@
 # Bản nộp 4b · Excel và PowerPoint ba tuyến
 
-**Chờ nghiệm thu.** Nhánh `feature/tt05-excel-pptx`, chưa gộp vào `dev/head-2.1.0`. Mọi số đều giả, sinh từ hạt giống cố định.
+**Đã nghiệm thu và gộp vào `dev/head-2.1.0`** (`60b6e86`). Chỉ dùng số liệu giả.
 
 Ở màn Báo cáo, nút "Xuất báo cáo" mở hộp thoại có ô "Dạng tệp": Word, Excel, PowerPoint. Tuyến xã chỉ có Word. Ảnh hộp thoại, dữ liệu giả lập, chưa chụp trên cửa sổ HEAD ở Windows: [sáng](anh/hop_thoai_sang.png), [tối](anh/hop_thoai_toi.png).
 
@@ -49,11 +49,11 @@ Chín tháng đầu năm 2026. Do đúng mã xuất của ứng dụng dựng. �
 | Trang rà soát của PowerPoint Tỉnh có thêm dòng "Số cả tỉnh" | Phát hiện trên dòng tỉnh không thuộc cơ sở nào |
 | Tiến độ chỉ tiêu vẫn tính khi chỉ tiêu dưới 20 | Quy tắc mẫu số 20 áp cho tỷ lệ, không áp cho chỉ tiêu. Word đang làm vậy |
 
-## Điểm tự chọn cần duyệt
+## Cách trình bày
 
 1. Trang theo cơ sở nêu tối đa 12 cơ sở có nhiều người đang điều trị ARV nhất. Trang rà soát nêu tối đa 6 cơ sở hoặc 5 tỉnh. Phần còn lại xem ở Excel.
 2. Ghi chú dài không vừa trang thì thay bằng câu chỉ sang trang Excel, không thu nhỏ chữ.
-3. "x/3 mục tiêu đạt 95%" so số chưa làm tròn: 94,99% hiện 95,0% nhưng chưa tính là đạt. Chưa đủ cả ba tỷ lệ thì không ghi câu này.
+3. "x/3 mục tiêu đạt 95%" so số chưa làm tròn: 94,99% hiện 95,0% nhưng chưa tính là đạt. Khi làm tròn thành 95,0% mà chưa đạt, ghi chú nêu rõ tên mục tiêu. Thiếu tỷ lệ hoặc có tỷ lệ trên 100% thì dùng tiêu đề “Mục tiêu 95 – 95 – 95”.
 
 ## Kiểm thử
 

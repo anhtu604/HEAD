@@ -296,7 +296,7 @@ function report({ area, hiv = true, tt05 = true, drop = [], blank = [], estimate
   // PowerPoint (4b): mỗi trang là tiêu đề, bảng (bỏ cột chữ giải thích) và biểu đồ. Tiêu đề nêu tăng, giảm tính lại ở đây.
   function slides() {
     const every = province ? "Toàn tỉnh" : Where, out = [], bar = (x, star) => (x.a === null || !x.b || x.b < 20 ? null : { v: x.a / x.b, mark: (star ? "*" : "") + (x.a > x.b ? "†" : "") });
-    const chart = (cats, bars, marks) => ({ categories: cats, values: bars.map((b) => b && b.v), marks: marks.filter(Boolean), suffixes: bars.map((b) => (b ? b.mark : "")) });
+    const chart = (cats, bars, marks, overall) => ({ positions: [0.95, overall?.v].filter((v) => v != null), categories: cats, values: bars.map((b) => b && b.v), marks: marks.filter(Boolean), suffixes: bars.map((b) => (b ? b.mark : "")) });
     out.push({ title: `Kết quả phòng, chống HIV/AIDS ${province ? (OLD.has(short(area)) && ["Hà Nội", "Huế", "Hải Phòng", "Đà Nẵng", "TP. Hồ Chí Minh", "Cần Thơ"].includes(area) ? "thành phố " : "tỉnh ") + area : tw ? "toàn quốc" : "khu vực"}` });
     const arv = gather("arv"), used = names.filter((p) => M.arv(p).a !== null).length;
     const cards = ["dx", "tests", "start", "arv", "mmt", "prep"].map((m) => {
@@ -305,7 +305,7 @@ function report({ area, hiv = true, tt05 = true, drop = [], blank = [], estimate
     });
     out.push({ title: arv.a === null ? "Số liệu chính" : `${N(arv.a)} người đang điều trị ARV${province ? "" : ` tại ${used}/${n} tỉnh`}`, cards });
     const g = GOAL.map((m) => gather(m)), good = g.map((x) => bar(x, x.full < x.of));
-    out.push({ title: good.includes(null) ? "Mục tiêu 95 – 95 – 95" : `${g.filter((x) => x.a * 100 >= x.b * 95).length}/3 mục tiêu đạt 95%`,
+    out.push({ title: good.includes(null) || g.some((x) => x.a > x.b) ? "Mục tiêu 95 – 95 – 95" : `${g.filter((x) => x.a * 100 >= x.b * 95).length}/3 mục tiêu đạt 95%`,
       table: g.map((x, k) => [GN[k], x.b ? N(x.a) : "", x.b ? N(x.b) : "", x.b ? sumText(GOAL[k]) : X, ...(province ? [] : [`${x.full}/${n}`])]),
       charts: good.some(Boolean) ? [chart(GN.map((t, k) => (good[k] ? t : `${t} (${g[k].b ? "mẫu số dưới 20" : "chưa có số"})`)), good, ["Mục tiêu 95%"])] : [] });
     const five = (first, second, name) => {
@@ -324,11 +324,11 @@ function report({ area, hiv = true, tt05 = true, drop = [], blank = [], estimate
       out.push({ title: "Tiến độ chỉ tiêu năm 2026 (1/2)", goals: T.slice(0, 6) }, { title: "Tiến độ chỉ tiêu năm 2026 (2/2)", goals: T.slice(6) });
     } else {
       if (tw) {
-        const panel = (m) => { const l = INST.map((i) => gather(m, i.provinces)), b = l.map((x) => bar(x, x.full < x.of)), all = gather(m); return b.some(Boolean) ? [chart(INST.map((i, k) => i.name + (b[k] ? "" : " (chưa có số)")), b, ["Mục tiêu 95%", bar(all) && `Cả nước ${sumText(m)}`])] : []; };
+        const panel = (m) => { const l = INST.map((i) => gather(m, i.provinces)), b = l.map((x) => bar(x, x.full < x.of)), all = gather(m); return b.some(Boolean) ? [chart(INST.map((i, k) => i.name + (b[k] ? "" : " (chưa có số)")), b, ["Mục tiêu 95%", bar(all) && `Cả nước ${sumText(m)}`], bar(all))] : []; };
         out.push({ title: "So sánh 4 Viện khu vực", charts: [...panel("k2"), ...panel("low")] });
       }
       const o = ranks.k2.order, most = tw ? 10 : 99, high = Math.min(most, Math.ceil(o.length / 2)), low = Math.min(most, Math.floor(o.length / 2)), all = gather("k2");
-      const part = (l) => (l.length ? [chart(l.map((x) => x[0]), l.map((x) => bar({ a: x[1], b: x[2] })), ["Mục tiêu 95%", bar(all) && `${tw ? "Cả nước" : "Khu vực"} ${sumText("k2")}`])] : []);
+      const part = (l) => (l.length ? [chart(l.map((x) => x[0]), l.map((x) => bar({ a: x[1], b: x[2] })), ["Mục tiêu 95%", bar(all) && `${tw ? "Cả nước" : "Khu vực"} ${sumText("k2")}`], bar(all))] : []);
       out.push({ title: "Kết quả 95 thứ hai theo tỉnh", charts: [...part(o.slice(0, high)), ...part(o.slice(o.length - low))], skipped: hiv && tt05 ? ranks.k2.out.map((x) => [x.province, x.text]) : [] });
     }
     const rank = (l) => l.filter((x) => x[1] + x[2] > 0).sort((a, b) => b[1] - a[1] || b[2] - a[2]);

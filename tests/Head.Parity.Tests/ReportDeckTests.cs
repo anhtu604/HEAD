@@ -16,7 +16,7 @@ public sealed class ReportDeckTests
 
     public static TheoryData<string> Cases => ReportWorkbookTests.Cases;
 
-    internal sealed record Chart(IReadOnlyList<string> Categories, IReadOnlyList<double?> Values, IReadOnlyList<string> Marks, IReadOnlyList<string> Suffixes, IReadOnlyList<IReadOnlyList<object?>> Sheet);
+    internal sealed record Chart(IReadOnlyList<double> Positions, IReadOnlyList<string> Categories, IReadOnlyList<double?> Values, IReadOnlyList<string> Marks, IReadOnlyList<string> Suffixes, IReadOnlyList<IReadOnlyList<object?>> Sheet);
     internal sealed record Slide(string Title, IReadOnlyList<string> Texts, IReadOnlyList<IReadOnlyList<string>> Table, IReadOnlyList<Chart> Charts)
     {
         public string All => string.Join("\n", Texts);
@@ -62,8 +62,31 @@ public sealed class ReportDeckTests
             object? Value(XElement c) => !c.HasElements ? null : c.Element(X + "is") is { } text ? text.Value
                 : (string?)c.Attribute("t") is { } kind ? kind == "s" ? shared[(int)c.Element(X + "v")!] : c.Element(X + "v")!.Value : double.Parse(c.Element(X + "v")!.Value, CultureInfo.InvariantCulture);
             var sheet = Part("xl/worksheets/sheet1.xml").Descendants(X + "row").Select(r => (IReadOnlyList<object?>)[.. r.Elements(X + "c").Select(Value)]).ToList();
-            var marks = links.Values.FirstOrDefault(l => l.Contains("drawing", StringComparison.Ordinal)) is { } d ? Xml(d).Descendants(A + "p").Select(Join).Where(t => t.Length > 0).ToList() : [];
-            return new([.. ser.Element(C + "cat")!.Descendants(C + "pt").Select(v => v.Value)], values, marks, suffixes, sheet);
+            var d = links.Values.FirstOrDefault(l => l.Contains("drawing", StringComparison.Ordinal));
+            var marks = d is not null ? Xml(d).Descendants(A + "p").Select(Join).Where(t => t.Length > 0).ToList() : [];
+            // Đổi tọa độ thật của vạch về tỷ lệ trên trục. Vạch mục tiêu nét đứt đứng trước trong đối chứng.
+            var positions = new List<double>();
+            if (d is not null)
+            {
+                var drawing = Xml(d);
+                XNamespace ns = "http://schemas.openxmlformats.org/drawingml/2006/chartDrawing";
+                var plot = xml.Descendants(C + "plotArea").Single().Element(C + "layout")!.Element(C + "manualLayout")!;
+                var left = (double)plot.Element(C + "x")!.Attribute("val")!;
+                var width = (double)plot.Element(C + "w")!.Attribute("val")!;
+                var max = (double)xml.Descendants(C + "max").Single().Attribute("val")!;
+                foreach (var line in drawing.Descendants(ns + "cxnSp").OrderBy(l => (string?)l.Descendants(A + "prstDash").Single().Attribute("val"), StringComparer.Ordinal))
+                {
+                    var anchor = line.Parent!;
+                    var from = anchor.Element(ns + "from")!;
+                    var to = anchor.Element(ns + "to")!;
+                    var x = (double)from.Element(ns + "x")!;
+                    Assert.Equal(x, (double)to.Element(ns + "x")!);
+                    Assert.Equal(0.985, (double)to.Element(ns + "y")!);
+                    Assert.True((double)from.Element(ns + "y")! < (double)plot.Element(C + "y")!.Attribute("val")!);
+                    positions.Add((x - left) * max / width);
+                }
+            }
+            return new(positions, [.. ser.Element(C + "cat")!.Descendants(C + "pt").Select(v => v.Value)], values, marks, suffixes, sheet);
         }
 
         return [.. Enumerable.Range(1, zip.Entries.Count(e => e.FullName.StartsWith("ppt/slides/slide", StringComparison.Ordinal))).Select(i =>
@@ -123,6 +146,12 @@ public sealed class ReportDeckTests
                 Assert.Equal(want.GetProperty("categories").EnumerateArray().Select(c => c.GetString()!), got.Categories);
                 Assert.Equal(want.GetProperty("values").EnumerateArray().Select(v => v.ValueKind == JsonValueKind.Null ? (double?)null : v.GetDouble()), got.Values);
                 Assert.Equal(want.GetProperty("marks").EnumerateArray().Select(m => m.GetString()!).Order(StringComparer.Ordinal), got.Marks.Order(StringComparer.Ordinal));
+                if (want.TryGetProperty("positions", out var positions))
+                {
+                    Assert.Equal(positions.GetArrayLength(), got.Positions.Count);
+                    foreach (var (value, actual) in positions.EnumerateArray().Zip(got.Positions))
+                        Assert.Equal(value.GetDouble(), actual, 0.00002);
+                }
                 if (want.TryGetProperty("suffixes", out var suffixes)) Assert.Equal(suffixes.EnumerateArray().Select(m => m.GetString()!), got.Suffixes);
                 // Sổ nhúng mở bằng "Sửa dữ liệu" phải đúng số của hình.
                 Assert.Equal(got.Categories, got.Sheet.Skip(1).Select(r => r[0]));
@@ -174,6 +203,48 @@ public sealed class ReportDeckTests
             return row with { Numbers = numbers };
         }));
         Assert.Equal((title, "95,0%"), (slides[2].Title, slides[2].Table[2][3]));
+        const string note = "Tải lượng dưới 1.000 bản sao/ml: 95,0% là số đã làm tròn, thực tế chưa đạt 95%.";
+        Assert.Equal(low < 9500, slides[2].All.Contains(note, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ExcessDoesNotCountAsSuccess()
+    {
+        var goals = Read(Deck("tinhVuot"))[2];
+        Assert.Equal("102,9%†", goals.Table[1][3]);
+        Assert.Equal("Mục tiêu 95 – 95 – 95", goals.Title);
+    }
+
+    [Fact]
+    public void ReviewPointsToAllEightFlaggedProvinces()
+    {
+        var review = Read(Deck("trungUong")).Single(s => s.Title == "Số liệu cần rà soát");
+        Assert.Equal(5, review.Table.Count);
+        Assert.Contains("Có phát hiện ở 8 tỉnh, xem đủ ở tệp Excel.", review.All, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TwelveBusiestSitesAreChosenByCurrentArv()
+    {
+        var (input, figures, heading, own) = ReportWorkbookTests.Parts("tinh");
+        var book = Tt05Fixture.Read("region/co-so.xlsx");
+        var sheet = book.Sheets.Single(s => s.Name == "Bảng 4");
+        var block = sheet.Blocks.Single(b => b.Period == input.Now.End);
+        var province = block.Rows.Single(r => r.Name.EndsWith("Nghệ An", StringComparison.Ordinal) && !r.Name.Contains("Giả", StringComparison.Ordinal));
+        var site = block.Rows.First(r => r.Name.Contains("Giả 01 Nghệ An", StringComparison.Ordinal));
+        int[] counts = [3, 12, 6, 14, 2, 4, 10, 1, 8, 9, 5, 7, 11, 13];
+        var sites = counts.Select((n, i) =>
+        {
+            var values = site.Numbers.ToArray();
+            (values[65], values[23]) = (n, 15 - n);
+            return site with { Name = $"Cơ sở giả {n}", Row = province.Row + i + 1, Numbers = values };
+        });
+        var sample = book with { Sheets = [sheet with { Blocks = [block with { Rows = [province, .. sites] }] }] };
+        var data = own!.Input with { Quarterly = new(new Tt05Series([new(1, "co-so.xlsx", sample)]), (_, _, _) => default) };
+        var deck = new ReportDeck(input, figures, heading, new(data, new(data)));
+        var page = Read(deck.Render(ReportWorkbookTests.Created)).Single(s => s.Title == "Kết quả điều trị ARV theo cơ sở");
+        Assert.Equal("Toàn tỉnh", page.Table[^1][0]);
+        Assert.Equal(Enumerable.Range(3, 12).Reverse().Select(n => $"Cơ sở giả {n}"), page.Table.SkipLast(1).Select(r => r[0]));
     }
 
     /// <summary>Chữ nào cũng nằm gọn trong trang: không ghi chú nào dài quá chỗ dành cho nó.</summary>

@@ -229,7 +229,7 @@ export function mockTransport(): Transport {
     [...s.toUpperCase()].map((c) => (c === "O" ? "0" : c === "I" || c === "L" ? "1" : c)).filter((c) => ALPHABET.includes(c)).join("");
   const emit = (event: string, payload: unknown) => setTimeout(() => handler(JSON.stringify({ event, payload })), 0);
   const updateMode = params.get("update");
-  const update = createMockUpdate(updateMode, updateMode === "done" || updateMode === "migration" ? "2.0.3" : "2.0.2", emit, (code, message) => new SessionError(code, message));
+  const update = createMockUpdate(updateMode, updateMode && ["available", "ready", "outdated", "rolledback"].includes(updateMode) ? "2.0.3" : "2.1.0", emit, (code, message) => new SessionError(code, message));
   const lock = (reason: string) => {
     if (!unlocked) return;
     unlocked = false;
@@ -269,7 +269,7 @@ export function mockTransport(): Transport {
 
   const methods: Record<string, (p: Record<string, unknown>) => unknown> = {
     "host.info": () => ({
-      appVersion: "2.0.3",
+      appVersion: "2.1.0",
       copyright: COPYRIGHT_NOTICE,
       runtime: "trình duyệt (máy chủ giả)",
       os: navigator.platform,

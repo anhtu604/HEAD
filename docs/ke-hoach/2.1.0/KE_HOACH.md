@@ -1,6 +1,6 @@
-# HEAD 2.1.0: kế hoạch module Thông tư 05 (dự thảo 2)
+# HEAD 2.1.0: kế hoạch module Thông tư 05
 
-Cập nhật ngày 21/12/2026, thay cho dự thảo 1 cùng ngày. Kế hoạch này chưa được duyệt.
+**2.1.0 là bản dùng thử, chưa phát hành.** Đã nghiệm thu và gộp 4b tại `60b6e86` ([CI 4/4](https://github.com/anhtu604/HEAD/actions/runs/51544447474)). Xem [ghi chú dùng thử](GHI_CHU.md) và mục 4a trước khi phát hành.
 
 Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mới**, không còn chép nguyên trạng từ HEAD 1.0. HEAD 1.0 và bộ rà soát EPIC chỉ là tài liệu tham khảo. Đã nhận ý kiến chuyên môn về Bộ quy tắc 0.1. Đợt 1 dùng các điểm đã rõ để soạn bản 0.2. Mục 1 ghi các quyết định của chủ dự án sau khi nhận phản hồi về [bản hỏi lại số 01](HOI_LAI_CHUYEN_TRACH_01.md).
 
@@ -255,7 +255,7 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 
 ### Đợt 3: giao diện
 
-**Cập nhật G10a.** Sau khi chọn đủ tuyến và địa bàn, có thể vào ngay hoặc nạp nhiều nguồn. Mọi tuyến có thẻ Thông tư 05. Tuyến xã có màn riêng, chờ nghiệm thu: [G10b.md](G10b.md). [Bảng điều kiện và kiểm thử](G10a.md).
+**Cập nhật G10a.** Sau khi chọn đủ tuyến và địa bàn, có thể vào ngay hoặc nạp nhiều nguồn. Mọi tuyến có thẻ Thông tư 05. Tuyến xã có [màn riêng](G10b.md) đã nghiệm thu. [Bảng điều kiện và kiểm thử](G10a.md).
 
 | Commit | Việc | Điều kiện hoàn thành |
 |---|---|---|
@@ -269,13 +269,15 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 
 | Commit | Việc | Điều kiện hoàn thành |
 |---|---|---|
-| G13 | **Đã làm trong [3B](3B/README.md), chờ nghiệm thu.** Tệp Excel mẫu nhập chỉ tiêu năm còn thiếu. Nạp, lưu theo năm và tỉnh, giữ nguồn ước tính từ G05a | Kiểm thử nạp tệp đúng, tệp sai mẫu |
+| G13 | **[3B](3B/README.md) đã nghiệm thu.** Tệp Excel mẫu để nhập chỉ tiêu năm còn thiếu. Nạp, lưu theo năm và tỉnh, giữ nguồn ước tính từ G05a | Kiểm thử nạp tệp đúng, tệp sai mẫu |
 | G14 | **3A đã nghiệm thu** tại `1fffb75`. Đã thêm đường, cột kết hợp đường (trục phụ cho tỷ lệ) và tròn vào `Nd30Word` | Mở được trong Word, sửa được số trong biểu đồ |
 | G14a | **3A đã nghiệm thu** tại `1fffb75`. Biểu đồ LTA (CS-08) có đường mục tiêu 90% và nhãn "BN mới bắt đầu ARV được điều trị LTA". Số LTA cả năm là tổng 4 quý (QĐ-T58). Biểu đồ lao ở BN ARV theo QĐ-T57 | Trục tỷ lệ từ 0%. Dùng số kiểu Việt (ví dụ 12.131 và 88,8%). Ghi rõ thời gian khi năm chưa đủ 12 tháng (ví dụ "9 tháng/2026"). Ghi rõ tên tỷ lệ và cách tính dưới biểu đồ |
-| G15 | **[Bản Word 3A](3A/README.md) đã nghiệm thu tại `1fffb75`, kèm tài liệu `e508849`; hai mockup đã duyệt. [3B](3B/README.md) đã làm xong, chờ nghiệm thu, chưa gộp vào dev.** Nút “Xuất Word”. Khi thiếu HIV INFO, chỉ liệt kê phần thật sự để trống, gồm Phần I. 95 thứ nhất cần HIV INFO và số người nhiễm ước tính. 95 thứ hai cần HIV INFO. 95 thứ ba dùng TT05 và thuộc nhóm có số khi đủ dữ liệu. Không thay số biết tình trạng bằng HMED hay TT05. Báo cáo Word tuyến Tỉnh theo mẫu, Phần II (mục 3–8) và Phần III, có câu nhận xét tự động (QĐ-T09) | Chủ dự án duyệt bản xuất trên dữ liệu giả |
-| G16 | **[Bản nộp 4a](4A/README.md) đã làm xong, chờ nghiệm thu, chưa gộp vào dev.** Mockup rồi dựng báo cáo Word tuyến Viện và TW: bảng tỉnh × chỉ số, xếp hạng, danh sách cần rà soát theo quyền đã xác nhận ở HL-01 | Chủ dự án duyệt mockup trước khi dựng |
-| G17 | **[Bản nộp 4b](4B/README.md) đã làm xong, chờ nghiệm thu, chưa gộp vào dev.** Excel số liệu và PowerPoint cho cả 3 tuyến | Mở được trong Office |
-| G18 | Hướng dẫn sử dụng, README, phiên bản 2.1.0, ghi chú phát hành | CI xanh trên Windows, macOS, Ubuntu. Làm xong [danh sách trước phát hành](#4a-trước-phát-hành) |
+| G15 | **[Bản Word 3A](3A/README.md) đã nghiệm thu tại `1fffb75`, kèm tài liệu `e508849`; hai mockup đã duyệt. [3B](3B/README.md) đã nghiệm thu và gộp vào dev (`63afa64`).** Nút “Xuất báo cáo”, chọn Word. Khi thiếu HIV INFO, chỉ liệt kê phần thật sự để trống, gồm Phần I. 95 thứ nhất cần HIV INFO và số người nhiễm ước tính. 95 thứ hai cần HIV INFO. 95 thứ ba dùng TT05 và thuộc nhóm có số khi đủ dữ liệu. Không thay số biết tình trạng bằng HMED hay TT05. Báo cáo Word tuyến Tỉnh theo mẫu, Phần II (mục 3–8) và Phần III, có câu nhận xét tự động (QĐ-T09) | Chủ dự án duyệt bản xuất trên dữ liệu giả |
+| G16 | **[Bản nộp 4a](4A/README.md) đã nghiệm thu và gộp vào dev (`d54ea09`).** Mockup rồi dựng báo cáo Word tuyến Viện và TW: bảng tỉnh × chỉ số, xếp hạng, danh sách cần rà soát theo quyền đã xác nhận ở HL-01 | Chủ dự án duyệt mockup trước khi dựng |
+| G17 | **[Bản nộp 4b](4B/README.md) đã nghiệm thu và gộp vào dev (`60b6e86`).** Excel số liệu và PowerPoint cho cả 3 tuyến | Mở được trong Office |
+| G18 | **Bản dùng thử, chờ nghiệm thu.** Hướng dẫn sử dụng, README, phiên bản 2.1.0, ghi chú phát hành | CI xanh trên Windows, macOS, Ubuntu. Làm xong [danh sách trước phát hành](#4a-trước-phát-hành) |
+
+Đã nghiệm thu Word tuyến xã (`66315eb`) và cách ghi quý cuối, ô Tổng (`681d2e0`).
 
 ### 4a. Trước phát hành
 
