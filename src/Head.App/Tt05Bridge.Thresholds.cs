@@ -33,7 +33,7 @@ internal sealed partial class Tt05Bridge
             {
                 if (!Tt05Thresholds.Codes.Contains(code)) throw new BridgeException("invalid_params", $"Ngưỡng của {code} không chỉnh được.");
                 if (node is not JsonValue v || !v.TryGetValue<decimal>(out var percent) || !Tt05Thresholds.Valid(percent))
-                    throw new BridgeException("invalid_params", $"Ngưỡng của {code} phải từ 0,1 đến 100.");
+                    throw new BridgeException("invalid_params", $"Ngưỡng của {code} phải từ 0,1 đến 100, tối đa hai chữ số lẻ.");
                 next[code] = percent;
             }
         }

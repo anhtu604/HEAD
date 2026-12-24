@@ -1,5 +1,6 @@
 import catalog from "../../../../src/Head.Engine/Data/tt05-rules.json?raw";
 import type { Rule } from "../work/tt05";
+import type { Thresholds } from "../work/thresholds";
 
 import sourceCatalog from "../../../../src/Head.Engine/Data/tt05-sources.json?raw";
 
@@ -16,6 +17,14 @@ export const mockRules: Rule[] = [...internal, ...external].map(r => {
     checks: fill(r.explain.checks), mayBeValid: fill(r.explain.mayBeValid),
     condition: fill(r.condition ?? r.title), advice: fill(r.advice ?? r.note) };
 });
+
+/** Sáu ngưỡng được chỉnh, như tt05.thresholds của C#. */
+export function mockThresholds(own: Record<string, number> = {}, problems: string[] = []): Thresholds {
+  return { problems, rows: ([["B4-08", "below"], ["B4-09", "above"], ["B3-06", "above"], ["B2-08", "above"], ["B8-04", "below"], ["K-01", "change"]] as const).map(([code, compare]) => {
+    const r = mockRules.find(x => x.code === code)!, defaultPercent = Number(((r.threshold ?? 0) * 100).toFixed(4)), percent = own[code] ?? defaultPercent;
+    return { code, name: r.name, compare, percent, defaultPercent, minimum: r.minDen, changed: percent !== defaultPercent };
+  }) };
+}
 
 export function mockSourceReport() {
   const sample = [[20,18],[20,20],[1,1],[1,2],[20,20],[19,18],[20,20],[20,20]];

@@ -43,7 +43,8 @@ public static class Tt05Thresholds
         return (kept, wrong.Count == 0 ? [] : [$"Ngưỡng đã lưu của {string.Join(", ", wrong)} không hợp lệ. HEAD đang dùng ngưỡng mặc định cho {(wrong.Count == 1 ? "quy tắc này" : "các quy tắc này")}."]);
     }
 
-    public static bool Valid(decimal percent) => percent is >= Least and <= Most;
+    /// <summary>Trong giới hạn và tối đa hai chữ số lẻ, để mức hiện trên màn hình đúng là mức đang dùng.</summary>
+    public static bool Valid(decimal percent) => percent is >= Least and <= Most && decimal.Round(percent, 2) == percent;
 
     public static string Write(IReadOnlyDictionary<string, decimal> percents) =>
         new JsonObject(Codes.Where(c => percents.TryGetValue(c, out var p) && p != Default(c))

@@ -100,6 +100,18 @@ public sealed class Tt05CommuneBridgeTests : IDisposable
         Assert.Equal(9, SpreadsheetImport.ReadWorkbook(build().Bytes).SheetNames.Count);
 
         Assert.Equal(["XA-01", "XA-02"], Run("tt05.rules").AsArray().Select(r => r!["code"]!.GetValue<string>()).Where(c => c.StartsWith("XA", StringComparison.Ordinal)));
+        // Ngưỡng của máy cũng dùng ở tuyến xã, chữ dành cho xã giữ nguyên.
+        Run("tt05.setThresholds", new JsonObject { ["values"] = new JsonObject { ["B2-08"] = 2.5m } });
+        Assert.True(Run("tt05.thresholds")["rows"]!.AsArray().Single(r => r!["code"]!.GetValue<string>() == "B2-08")!["changed"]!.GetValue<bool>());
+        Assert.Contains("2,5%", Run("tt05.rules").AsArray().Single(r => r!["code"]!.GetValue<string>() == "B2-08")!["checks"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("đã chỉnh, khác mặc định", Column(5), StringComparer.Ordinal);
+        IEnumerable<string?> Column(int c)
+        {
+            var sheet = SpreadsheetImport.ReadWorkbook(tt05.BeginExportScoped("tt05.exportCheck", new JsonObject { ["id"] = id }, work.CurrentTier()).Build().Bytes).Sheet("Kết quả kiểm tra")!;
+            return Enumerable.Range(0, sheet.Range!.Value.EndRow + 1).Select(i => sheet.Cell(i, c) as string);
+        }
+
+
         Run("tt05.setVisibility", new JsonObject { ["code"] = "XA-01", ["visible"] = false });
         Assert.False(Run("tt05.rules").AsArray().Single(r => r!["code"]!.GetValue<string>() == "XA-01")!["visible"]!.GetValue<bool>());
     }

@@ -83,6 +83,7 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T73 | Tuyến xã không hiện tỷ lệ dương tính, chỉ hiện số đếm. Mỗi bảng có ba trạng thái: có số khác 0, ghi 0, chưa có số | Chủ dự án, 24/12/2026 |
 | QĐ-T74 | Giảm hại tuyến xã ghi "Người mới trong Quý N", bằng số cộng dồn quý này trừ quý trước cùng năm. Thiếu quý trước hoặc hiệu số âm thì ghi lý do, không hiện số | Chủ dự án, 24/12/2026 |
 | QĐ-T75 | Word tuyến xã làm sau khi giao diện đạt, 1 đến 2 trang, chỉ ghi tổng số ca dương tính, không tách theo nhóm hay giới. Dòng thứ hai trùng tên xã giữ riêng, chờ đơn vị quản lý HIV INFO trả lời | Chủ dự án, 24/12/2026 |
+| QĐ-T83 | Cài đặt ngưỡng chỉ cho sửa phần trăm. Số tối thiểu giữ cố định 20, riêng K-01 giữ 30, và màn hình ghi "Đơn vị ít hơn không được cảnh báo, cần tự xem" | Chủ dự án, 24/12/2026 |
 
 Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
 
@@ -251,7 +252,7 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 | G10 | **Đã duyệt 23/12/2026, sửa thêm khi viết màn hình** ([ảnh](G05_G07_BAO_CAO.md#mockup-g10)). Mockup màn TT05 theo tuyến, 4 tab: Tổng quan, Theo chủ đề, So sánh địa bàn (Tỉnh: theo cơ sở; Viện: theo tỉnh, mở chi tiết đến cơ sở; TW: 34 tỉnh, 4 Viện), Kiểm tra số liệu | Chủ dự án duyệt |
 | G11 | **Đã nghiệm thu** ([báo cáo](G11_BAO_CAO.md)). Dựng tab Tổng quan, Theo chủ đề, So sánh địa bàn | Kiểm thử giao diện. Đổi bộ lọc dưới 300 ms |
 | G12a | **Đã nghiệm thu**. [Giải thích quy tắc, nhóm hiển thị và Excel góp ý](G12a.md). Mặc định hiện đủ 70 mã. Tắt mã theo hồ sơ, vẫn tính đầy đủ. | Thử giao diện và đối chiếu góp ý. Chưa chỉnh ngưỡng. |
-| G12 | Dựng tab Kiểm tra: lọc theo mức, biểu, đơn vị, kỳ; xem ô gốc; xuất Excel tô màu; màn ghép cơ sở. Thêm Cài đặt ngưỡng theo QĐ-T55 | Kiểm thử giao diện |
+| G12 | Dựng tab Kiểm tra: lọc theo mức, biểu, đơn vị, kỳ; xem ô gốc; xuất Excel tô màu; màn ghép cơ sở. Thêm Cài đặt ngưỡng theo QĐ-T55: [bản nộp 4c](4C/README.md), chờ nghiệm thu | Kiểm thử giao diện |
 
 ### Đợt 4: báo cáo và phát hành
 
@@ -286,7 +287,7 @@ Thử tay trên bản HEAD cài ở Windows. Dùng dữ liệu giả cho mọi v
 
 | Việc | Lý do | Trạng thái |
 |---|---|---|
-| Màn Chỉ tiêu và số ước tính: thêm câu "Số không giữ sẽ bị thay." cạnh nút "Giữ số này" | Bấm nút là ghi đè, số kia chỉ còn trong bản sao lưu ([NANG_CAP.md](NANG_CAP.md)) | Chưa làm |
+| Màn Chỉ tiêu và số ước tính: thêm câu "Số không giữ sẽ bị thay." cạnh nút "Giữ số này" | Bấm nút là ghi đè, số kia chỉ còn trong bản sao lưu ([NANG_CAP.md](NANG_CAP.md)) | Đã làm ở [4C](4C/README.md) |
 
 ## 5. Rủi ro
 

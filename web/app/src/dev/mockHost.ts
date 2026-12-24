@@ -1,7 +1,7 @@
 import communeCaptured from "./mockTt05Commune.json";
 import tt05Captured from "./mockTt05View.json";
 import provinceCaptured from "./mockTt05Province.json";
-import { mockRules, mockSourceReport } from "./mockTt05";
+import { mockRules, mockSourceReport, mockThresholds } from "./mockTt05";
 import { mockReview } from "./mockReview";
 // Máy chủ giả cho `npm run dev`: mô phỏng các phương thức host.*, session.*, prefs.* của C# trong bộ nhớ, đủ để xem và thử
 // giao diện trong trình duyệt. Không có mã hóa hay lưu trữ thật. Chỉ được nạp khi import.meta.env.DEV.
@@ -111,6 +111,9 @@ export function mockTransport(): Transport {
   const popOverrides = new Map<string, number>();
   let phcr: PhcrParams = { minExcess: 2, sdMode: "sample", evalMonth: "", minMonthlyByProvince: {} };
   let tt05Rules = mockRules;
+  // ?nguong=chinh: đã chỉnh hai ngưỡng; ?nguong=hong: ngưỡng đã lưu bị hỏng.
+  let limits: Record<string, number> = params.get("nguong") === "chinh" ? { "B4-08": 95, "K-01": 40 } : {};
+  let limitProblems = params.get("nguong") === "hong" ? ["Ngưỡng đã lưu của B4-08 không hợp lệ. HEAD đang dùng ngưỡng mặc định cho quy tắc này."] : [];
   // Tuyến xã, kết quả thật của C# trên tệp giả. ?xa=co|khong|hai|chon|donvi: đã nạp; ?xa=trung|khac: chưa nạp, tệp sắp chọn phải hỏi lại.
   type Captured = { overview: unknown; views: Record<string, unknown>; findings: Record<string, unknown>; datasets: unknown[] };
   const communeCases = communeCaptured as unknown as Record<string, Captured>;
@@ -721,6 +724,12 @@ export function mockTransport(): Transport {
     },
     "tt05.overview": () => communeCase?.overview ?? { files: [], choices: [], review: 0, latest: null },
     "tt05.chooseFile": () => { communeCase = communeCases.chon; return { saved: true }; },
+    "tt05.thresholds": () => mockThresholds(limits, limitProblems),
+    "tt05.setThresholds": p => {
+      limits = p.reset ? {} : { ...limits, ...(p.values as Record<string, number>) };
+      limitProblems = [];
+      return mockThresholds(limits);
+    },
     "tt05.rules": () => inCommune() ? communeCaptured.rules : tt05Rules,
     "tt05.setVisibility": p => {
       tt05Rules = p.reset ? mockRules : tt05Rules.map(r => r.code === p.code ? { ...r, visible: !!p.visible } : r);
