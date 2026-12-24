@@ -114,7 +114,7 @@ export function ProvinceWordDialog({ bridge, data, onDataChanged, onClose, onSou
             </table>
             {(check.flags > 0 || check.sources.some(s => s.level !== "ok")) && check.ready && <div className="flex items-start justify-between gap-4 rounded-ctl bg-warn-wash px-4 py-3 text-warn">
               <span className="flex flex-col gap-0.5">
-                {check.flags > 0 && <b>{check.flags} phát hiện “Cần sửa” trong số liệu dùng cho báo cáo</b>}
+                {check.flags > 0 && <b>{check.flags} phát hiện “Cần sửa” trong số liệu {check.region ? "các tỉnh, nêu ở mục V của báo cáo" : "dùng cho báo cáo"}</b>}
                 <span>Vẫn có thể xuất Word. Các mục thiếu số liệu sẽ có ghi chú dưới bảng.</span>
               </span>
               {check.flags > 0 && <button type="button" className={`${link} whitespace-nowrap`} disabled={busy} onClick={() => onFlags(check.flagFile ?? undefined)}>Xem chi tiết →</button>}

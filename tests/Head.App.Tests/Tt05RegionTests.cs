@@ -1,5 +1,7 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using Head.App;
+using Head.Data;
 using Head.Engine.Geo;
 using Head.Engine.Tiers;
 using Head.Engine.Tt05;
@@ -60,6 +62,12 @@ public sealed partial class Tt05BridgeTests
         UseTier("TW");
         Import(true, Copy(Nationwide));
         ImportHiv("2026-09-30", ("Hà Tĩnh", 60), ("Đà Nẵng", 40), ("Cần Thơ", 35));
+        // Ghi lặp hai ca phát hiện năm 2026 của Hà Tĩnh: báo cáo chỉ được đếm một lần.
+        var csv = Path.Combine(dir.FullName, "hiv-gia.csv");
+        var rows = File.ReadAllLines(csv);
+        File.WriteAllLines(csv, [.. rows, rows[5], rows[10]], new UTF8Encoding(true));
+        File.SetLastWriteTimeUtc(csv, new DateTime(2026, 9, 30, 3, 0, 0, DateTimeKind.Utc));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, csv));
         string[] Row(string text, string first, int cells)
         {
             var lines = text.Split('\n');
