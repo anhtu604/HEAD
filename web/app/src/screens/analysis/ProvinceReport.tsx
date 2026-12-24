@@ -1,4 +1,4 @@
-// Báo cáo Word ba tuyến (G15, 4a): thẻ ở đầu màn Báo cáo và hộp thoại Xuất Word. C# kiểm quyền, xác định nguồn thiếu và dựng tệp;
+// Báo cáo ba tuyến (G15, 4a, 4b): thẻ ở đầu màn Báo cáo và hộp thoại Xuất báo cáo, chọn được dạng tệp. C# kiểm quyền, xác định nguồn thiếu và dựng tệp;
 // hộp thoại không gửi bộ lọc của màn hình. Dùng được khi máy chỉ có TT05 hoặc chỉ có HIV INFO.
 import { useEffect, useState } from "react";
 import type { Bridge } from "../../bridge";
@@ -13,13 +13,16 @@ import type { DataList } from "../../work/work";
 const field = "min-h-11 w-full min-w-0 rounded-ctl border border-edge bg-surface px-3 text-body font-semibold text-ink";
 const link = "press min-h-7 w-fit cursor-pointer text-left font-semibold text-brand hover:text-accent disabled:cursor-default disabled:opacity-50";
 const LEVEL = { ok: "bg-ok-wash text-ok", part: "bg-warn-wash text-warn", none: "bg-warn-wash text-warn" } as const;
+/** Dạng tệp gửi cho C#, tên gọi, đuôi tệp và chỗ liệt kê phát hiện trong tệp. */
+const FORMATS = { word: ["Word", ".docx", "nêu ở mục V của báo cáo"], excel: ["Excel", ".xlsx", "nêu ở trang Cần rà soát của tệp"] } as const;
+type Format = keyof typeof FORMATS;
 const message = (e: unknown) => (e instanceof Error && e.message ? e.message : "Không kiểm tra được nguồn số liệu.");
 
 export function ProvinceReportCard({ tier, onWord, onGoals }: { tier: "TINH" | "VIEN" | "TW"; onWord: () => void; onGoals: () => void }) {
   const own = tier === "TINH";
   return <Card title={`Báo cáo công tác phòng, chống HIV/AIDS ${own ? "của tỉnh" : tier === "TW" ? "toàn quốc" : "khu vực"}`} aside={<div className="flex flex-wrap gap-2.5">
     <Button onClick={onGoals}>{own ? "Chỉ tiêu và số ước tính" : "Số ước tính theo tỉnh"}</Button>
-    <Button kind="compact" onClick={onWord}>Xuất Word</Button>
+    <Button kind="compact" onClick={onWord}>Xuất báo cáo</Button>
   </div>}>
     <p className="text-footnote text-muted">{own ? "Nguồn: TT05 quý, TT05 năm, HIV INFO, chỉ tiêu và số ước tính." : "Gộp số của các tỉnh từ TT05 quý, HIV INFO và số người nhiễm ước tính của từng tỉnh."} Thiếu nguồn nào thì mục đó để trống và ghi rõ cần tệp gì.</p>
   </Card>;
@@ -33,6 +36,8 @@ type Props = {
 export function ProvinceWordDialog({ bridge, data, onDataChanged, onClose, onSources, onGoals, onFlags }: Props) {
   const [query, setQuery] = useState<ProvinceQuery>({});
   const [state, setState] = useState<{ key: string; check?: ProvinceCheck; error?: string }>({ key: "" });
+  const [format, setFormat] = useState<Format>("word");
+  const [formatName, ending, flagsAt] = FORMATS[format];
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<{ text: string | null; error?: string }>({ text: null });
   const [badCut, setBadCut] = useState(false);
@@ -70,7 +75,7 @@ export function ProvinceWordDialog({ bridge, data, onDataChanged, onClose, onSou
     setSaved({ text: null });
     try {
       const { year, months, cut } = check;
-      setSaved({ text: savedMessage(await bridge.call<ExportResult>("tt05.exportProvince", { year, months, cut }, { wait: "unbounded" })) });
+      setSaved({ text: savedMessage(await bridge.call<ExportResult>("tt05.exportProvince", { year, months, cut, format }, { wait: "unbounded" })) });
     } catch (e) {
       setSaved({ text: null, error: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -79,12 +84,12 @@ export function ProvinceWordDialog({ bridge, data, onDataChanged, onClose, onSou
   };
 
   return <>
-    <Dialog title="Xuất Word" width={920} onClose={imp.mapping ? undefined : close}>
+    <Dialog title="Xuất báo cáo" width={920} onClose={imp.mapping ? undefined : close}>
       <div className="flex flex-col gap-4 text-body">
         <p className="-mt-3">Báo cáo công tác phòng, chống HIV/AIDS{check ? ` ${check.region ? "" : "· "}${check.place} ${check.province}`.replace(/ +/g, " ") : ""}</p>
         {!check && !error && <p role="status">Đang kiểm tra nguồn số liệu…</p>}
         {check && <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label className="flex flex-col gap-1 text-footnote text-muted">Năm
               <select className={field} disabled={busy} value={query.year ?? check.year} onChange={e => set({ year: Number(e.target.value), months: query.months ?? check.months })}>
                 {check.years.map(y => <option key={y}>{y}</option>)}
@@ -92,6 +97,10 @@ export function ProvinceWordDialog({ bridge, data, onDataChanged, onClose, onSou
             <label className="flex flex-col gap-1 text-footnote text-muted">Kỳ báo cáo
               <select className={field} disabled={busy} value={query.months ?? check.months} onChange={e => set({ year: query.year ?? check.year, months: Number(e.target.value) })}>
                 {REPORT_PERIODS.map(([months, name]) => <option key={months} value={months}>{name}</option>)}
+              </select></label>
+            <label className="flex flex-col gap-1 text-footnote text-muted lg:order-last">Dạng tệp
+              <select className={field} disabled={busy} value={format} onChange={e => { setSaved({ text: null }); setFormat(e.target.value as Format); }}>
+                {Object.entries(FORMATS).map(([id, [name]]) => <option key={id} value={id}>{name}</option>)}
               </select></label>
             <CutField key={`${check.year}-${check.months}-${check.cut}`} check={check} disabled={busy} onBad={setBadCut} onPick={cut => set({ year: check.year, months: check.months, cut })} />
           </div>
@@ -114,8 +123,8 @@ export function ProvinceWordDialog({ bridge, data, onDataChanged, onClose, onSou
             </table>
             {(check.flags > 0 || check.sources.some(s => s.level !== "ok")) && check.ready && <div className="flex items-start justify-between gap-4 rounded-ctl bg-warn-wash px-4 py-3 text-warn">
               <span className="flex flex-col gap-0.5">
-                {check.flags > 0 && <b>{check.flags} phát hiện “Cần sửa” trong số liệu {check.region ? "các tỉnh, nêu ở mục V của báo cáo" : "dùng cho báo cáo"}</b>}
-                <span>Vẫn có thể xuất Word. Các mục thiếu số liệu sẽ có ghi chú dưới bảng.</span>
+                {check.flags > 0 && <b>{check.flags} phát hiện “Cần sửa” trong số liệu {check.region ? `các tỉnh, ${flagsAt}` : "dùng cho báo cáo"}</b>}
+                <span>Vẫn có thể xuất {formatName}. {format === "word" ? "Các mục thiếu số liệu sẽ có ghi chú dưới bảng." : "Ô thiếu số để trống và có ghi chú."}</span>
               </span>
               {check.flags > 0 && <button type="button" className={`${link} whitespace-nowrap`} disabled={busy} onClick={() => onFlags(check.flagFile ?? undefined)}>Xem chi tiết →</button>}
             </div>}
@@ -127,10 +136,10 @@ export function ProvinceWordDialog({ bridge, data, onDataChanged, onClose, onSou
         <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} showMapping />
         <div className="flex flex-wrap items-center gap-2.5 border-t border-divider pt-4">
           <span role="status" className="min-w-0 flex-1 text-footnote text-muted [overflow-wrap:anywhere]">
-            {saved.error ? <span className="text-alarm">Không lưu được tệp: {saved.error}</span> : saved.text ? <span className="text-ok">{saved.text}</span> : imp.busy ? "Đang đọc tệp…" : check?.fileName}
+            {saved.error ? <span className="text-alarm">Không lưu được tệp: {saved.error}</span> : saved.text ? <span className="text-ok">{saved.text}</span> : imp.busy ? "Đang đọc tệp…" : check?.fileName.replace(/\.docx$/, ending)}
           </span>
           <Button className="min-h-10" onClick={onClose} disabled={busy}>{saved.text ? "Đóng" : "Hủy"}</Button>
-          <Button kind="compact" className="min-h-10 px-5" busy={saving} disabled={!check?.ready || loading || !!error || badCut || imp.busy} onClick={() => void save()}>{saving ? "Đang lập tệp" : "Xuất Word"}</Button>
+          <Button kind="compact" className="min-h-10 px-5" busy={saving} disabled={!check?.ready || loading || !!error || badCut || imp.busy} onClick={() => void save()}>{saving ? "Đang lập tệp" : `Xuất ${formatName}`}</Button>
         </div>
       </div>
     </Dialog>

@@ -84,6 +84,14 @@ public sealed record Tt05Goal95(double? Num, double? Den)
     public double? Lacking => Need is { } n ? Math.Max(0, n - Num!.Value) : null;
 }
 
+/// <summary>Kết quả điều trị ARV của một cơ sở trong kỳ.</summary>
+/// <param name="Facility">Tên cơ sở; dòng của cả tỉnh thì null.</param>
+/// <param name="LowViral">Tải lượng dưới 1.000 bản sao/ml (CS-06).</param>
+public sealed record Tt05SiteRow(string? Facility, Tt05Result Arv, Tt05Result Started, Tt05Result LowViral)
+{
+    public bool Has => Arv.Value is not null || Started.Value is not null || LowViral.Num is not null;
+}
+
 /// <summary>Số ước tính của một nhóm nguy cơ, năm gần nhất không sau năm báo cáo.</summary>
 public sealed record Tt05GroupEstimate(string Name, double? Value, int? Year, string Source);
 
@@ -191,6 +199,13 @@ public sealed class Tt05ProvinceFigures
     }
 
     public IReadOnlyList<Tt05UnitKey> Facilities => input.Quarterly.Series.Facilities(input.Key);
+
+    /// <summary>Các cơ sở có số trong kỳ. Dòng cả tỉnh lấy từ dòng tỉnh của tệp, không cộng lại các cơ sở.</summary>
+    public (IReadOnlyList<Tt05SiteRow> Rows, Tt05SiteRow Whole) Sites()
+    {
+        Tt05SiteRow Row(Tt05UnitKey? u) => new(u?.Facility, Count("4.65", Last(1)[0], u), Count("4.23", input.Now, u), Rate("CS-06", input.Now, at: u));
+        return ([.. Facilities.Select(u => Row(u)).Where(r => r.Has)], Row(null));
+    }
 
     /// <summary>Quý có ít nhất một biểu của tỉnh.</summary>
     public bool HasQuarter(Tt05Period p) => Enumerable.Range(1, 9).Any(t => input.Quarterly.Series.Has(unit, p, $"Bảng {t}"));

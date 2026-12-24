@@ -2,6 +2,7 @@ using System.Globalization;
 using Head.Engine.Tiers;
 using Head.Engine.Tt05;
 using Head.Export.Nd30;
+using static Head.Export.Tt05.RegionText;
 
 namespace Head.Export.Tt05;
 
@@ -36,24 +37,9 @@ public sealed class RegionReport
     private const int FacilityRows = 10;
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
 
-    private static readonly Dictionary<Tt05RegionMetric, string> CountNames = new()
-    {
-        [Tt05RegionMetric.NewCases] = "Người mới phát hiện HIV", [Tt05RegionMetric.Tests] = "Lượt xét nghiệm HIV",
-        [Tt05RegionMetric.Methadone] = "Người đang điều trị Methadone", [Tt05RegionMetric.PrepEver] = "Người dùng PrEP ít nhất một lần",
-        [Tt05RegionMetric.ArvStart] = "Người bắt đầu điều trị ARV", [Tt05RegionMetric.Arv] = "Người đang điều trị ARV",
-    };
-
-    private static readonly string[] GoalNames = ["Biết tình trạng nhiễm HIV", "Đang điều trị ARV", "Tải lượng dưới 1.000 bản sao/ml"];
-    private static readonly string[] RateNames = ["95 thứ hai", "Tải lượng < 1.000", "Độ phủ tải lượng", "Mới ARV điều trị lao tiềm ẩn", "Trẻ được dự phòng ARV", "Còn dùng PrEP cuối kỳ"];
-
-    private static readonly Dictionary<Tt05RegionMetric, string> RankNames = new()
-    {
-        [Tt05RegionMetric.OnArv] = "95 thứ hai: đang điều trị ARV trên số còn sống", [Tt05RegionMetric.LowViral] = "Tải lượng dưới 1.000 bản sao/ml",
-        [Tt05RegionMetric.LatentTb] = "Mới ARV được điều trị lao tiềm ẩn", [Tt05RegionMetric.PrepKept] = "Còn dùng PrEP cuối kỳ",
-    };
-
     private readonly Tt05RegionInput input;
     private readonly Tt05RegionFigures f;
+    private readonly RegionText t;
     private readonly RegionHeading h;
     private readonly ProvinceWord d = new();
     private readonly string Period, LastQuarter, Where, Source, HivNeed;
@@ -64,7 +50,7 @@ public sealed class RegionReport
 
     public RegionReport(Tt05RegionInput input, RegionHeading heading, Tt05RegionFigures figures)
     {
-        (this.input, h, f) = (input, heading, figures);
+        (this.input, h, f, t) = (input, heading, figures, new(input, figures));
         (tw, All) = (h.Central, f.Names.Count);
         Period = ProvinceReport.PeriodName(input.Now);
         LastQuarter = $"quý {Tt05RegionFigures.Roman(input.Now.To)}";
@@ -75,75 +61,10 @@ public sealed class RegionReport
 
     private string Everywhere => tw ? "Toàn quốc" : "Toàn khu vực";
     private string QuarterEnd => $"14/{3 * input.Now.To:00}/{input.Now.Year}";
-    private static string N(double? n) => n?.ToString("N0", Vi) ?? "";
 
-    /// <summary>Dấu ghi sau số: (*) khi chưa cộng đủ, (†) khi tỷ lệ vượt 100%.</summary>
-    private static string Mark(double? num, double? den, bool partial) => (partial ? "*" : "") + (den is not null && num > den ? "†" : "");
-
-    /// <summary>Số lượng; tỷ lệ; hoặc tử số/mẫu số khi mẫu số nhỏ.</summary>
-    private static string Show(double? num, double? den, bool rate, bool partial)
-    {
-        if (num is null) return "";
-        if (!rate) return N(num) + (partial ? "*" : "");
-        if (den is not > 0) return "";
-        return (den < Tt05RegionFigures.MinDenominator ? $"{N(num)}/{N(den)}" : ProvinceWord.Percent(num, den)) + Mark(num, den, partial);
-    }
-
-    private static string Show(Tt05RegionCell c) => Show(c.Num, c.Den, c.Den is not null, c.Partial);
-    private static string Show(Tt05RegionTotal t) => Show(t.Num, t.Den, t.Den is not null, t.Partial);
     private string Origin => !f.HasQuarterly ? "Nguồn: HIV INFO." : f.HasHiv ? "Nguồn: TT05 quý; HIV INFO cho số mới phát hiện." : "Nguồn: TT05 quý.";
     private string Full(Tt05RegionTotal t) => $"{t.Full}/{t.Count}";
     private static ChartSeries S(string name, IEnumerable<double> values) => new(name, null, [.. values]);
-
-    // ---- Câu ghi chú
-
-    /// <summary>"thiếu Cao Bằng (quý II/2026); …". Nhiều tỉnh thì gom theo cùng quý thiếu, vẫn nêu đủ tên.</summary>
-    private string Lacking(params Tt05RegionMetric[] metrics)
-    {
-        var gaps = f.Gaps(metrics);
-        var parts = new List<string>();
-        void Add(Func<Tt05RegionGap, IReadOnlyList<Tt05Period>> which, string single, string many)
-        {
-            var some = gaps.Where(g => which(g).Count > 0).ToList();
-            if (some.Count is > 0 and <= 6) parts.Add(single + string.Join("; ", some.Select(g => $"{g.Province} ({Tt05RegionFigures.Quarters(which(g))})")));
-            else if (some.Count > 0)
-                parts.Add(many + string.Join("; ", some.GroupBy(g => Tt05RegionFigures.Quarters(which(g))).Select(g => $"{g.Key} của {(g.Count() == All ? $"cả {All} tỉnh" : string.Join(", ", g.Select(x => x.Province)))}")));
-        }
-
-        Add(g => g.Quarters, "thiếu ", "thiếu ");
-        Add(g => g.Cells, "có ô trống trong tệp của ", "có ô trống ở ");
-        if (f.HasHiv && f.WithoutHiv.Count > 0 && metrics.Any(m => m is Tt05RegionMetric.NewCases or Tt05RegionMetric.OnArv or Tt05RegionMetric.Known))
-            parts.Add("HIV INFO chưa có ca của " + string.Join(", ", f.WithoutHiv));
-        return string.Join("; ", parts);
-    }
-
-    private string Star(string text, params Tt05RegionMetric[] metrics) =>
-        metrics.Any(m => f.Total(m).Partial) && Lacking(metrics) is { Length: > 0 } names ? $" {text}{names}." : "";
-
-    private string Compared()
-    {
-        var changes = Tt05RegionFigures.Counts.Select(m => (Name: CountNames[m], f.Change(m).Provinces)).Where(c => c.Provinces > 0).ToList();
-        if (changes.Count == 0) return " Cột \"So cùng kỳ\" để trống vì chưa có tỉnh nào đủ số ở cả hai kỳ.";
-        if (changes.Select(c => c.Provinces).Distinct().Count() == 1) return $" Cột \"So cùng kỳ\" chỉ tính trên {changes[0].Provinces} tỉnh đủ số ở cả hai kỳ.";
-        return " Cột \"So cùng kỳ\" chỉ tính trên các tỉnh đủ số ở cả hai kỳ: "
-            + string.Join("; ", changes.GroupBy(c => c.Provinces).Select(g => $"{g.Key} tỉnh với {string.Join(", ", g.Select(c => Lower(c.Name)))}")) + ".";
-    }
-
-    private static string Lower(string text) => char.ToLower(text[0], Vi) + text[1..];
-
-    /// <summary>Tỉnh không được xếp, kèm kết quả nếu tính được và lý do.</summary>
-    private static string Skipped(Tt05RegionRanking r)
-    {
-        static string Name(Tt05RankSkip s) => Show(s.Cell) is { Length: > 0 } v ? $"{s.Province} {v}" : s.Province;
-        return r.Skipped.Count <= 6 ? string.Join("; ", r.Skipped.Select(s => $"{Name(s)} ({s.Reason})"))
-            : string.Join("; ", r.Skipped.GroupBy(s => s.Reason).Select(g => $"{string.Join(", ", g.Select(Name))} ({g.Key})"));
-    }
-
-    private const string OverNote = " TT05 đếm người theo nơi điều trị, HIV INFO đếm theo nơi cư trú. Tỉnh điều trị cho nhiều người cư trú nơi khác thì tỷ lệ có thể vượt 100%.";
-    private static bool Over(Tt05RegionRanking r) => r.Metric == Tt05RegionMetric.OnArv && r.Skipped.Any(s => s.Cell.Num > s.Cell.Den);
-
-    private static string Ties(Tt05RegionRanking r) => string.Concat(r.TiesAtCut.Select(t =>
-        $" {string.Join(" và ", t.Select(x => x.Province))} có tỷ lệ bằng nhau, xếp theo thứ tự tỉnh ở mục III."));
 
     // ---- Các mục
 
@@ -173,7 +94,7 @@ public sealed class RegionReport
         if (!f.HasQuarterly)
             d.Text($"Chưa có tệp TT05 quý nào trong {Period}. Báo cáo để trống xét nghiệm, Methadone, PrEP, điều trị ARV, mục tiêu 95 thứ hai, thứ ba và phần xếp thứ tự.");
 
-        d.Grid($"Số liệu chính {Where}", $"{Origin}{Star("(*) Chưa gồm đủ các tỉnh: ", [.. Tt05RegionFigures.Counts])}{Compared()}",
+        d.Grid($"Số liệu chính {Where}", $"{Origin}{t.Star("(*) Chưa gồm đủ các tỉnh: ", [.. Tt05RegionFigures.Counts])}{t.Compared()}",
             [42, 20, 20, 18], ["Chỉ số", char.ToUpper(Period[0], Vi) + Period[1..], $"So cùng kỳ {input.Now.Year - 1}", "Số tỉnh có đủ số"], Tt05RegionFigures.Counts.Select(m =>
             {
                 var t = f.Total(m);
@@ -202,7 +123,6 @@ public sealed class RegionReport
     /// <summary>Các Viện rồi đến dòng cả nước.</summary>
     private IEnumerable<Tt05RegionGroup> Groups() => input.Groups.Append(new(Everywhere, f.Names));
 
-    private static string Signed(decimal? x, string unit) => x is not { } v ? "" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.Abs(v).ToString("N1", Vi) + unit;
     private static string Label(Tt05Period q) => $"Q{q.Quarter}/{q.Year}";
 
     private void ArvLine() => Lines($"Người đang điều trị ARV qua các quý, {Where}", tw ? 3.9 : 5.1, ("Đang điều trị ARV", "4.65"));
@@ -229,9 +149,9 @@ public sealed class RegionReport
         var lack = f.HasHiv ? f.WithoutEstimate() : [];
         var note = "Mẫu số lần lượt là số người nhiễm ước tính, số người còn sống (HIV INFO), số xét nghiệm tải lượng có kết quả. Thiếu số ước tính của một tỉnh thì để trống mục tiêu thứ nhất.";
         if (lack.Count > 0) note += " " + Estimates(lack);
-        note += Star("(*) Cộng số các tỉnh đã có: ", [.. Tt05RegionFigures.Goals.Where((_, i) => goals[i].Has)]);
+        note += t.Star("(*) Cộng số các tỉnh đã có: ", [.. Tt05RegionFigures.Goals.Where((_, i) => goals[i].Has)]);
         if (!f.HasHiv) note += " Hai mục tiêu đầu cần tệp HIV INFO.";
-        if (OldEstimates() is { Length: > 0 } old) note += old;
+        if (t.OldEstimates() is { Length: > 0 } old) note += old;
         d.Grid($"Kết quả thực hiện mục tiêu 95 – 95 – 95 {Where}", note, [33, 13, 13, 12, 17, 12],
             ["Mục tiêu", "Tử số", "Mẫu số", "Kết quả", "So với 95% (điểm %)", "Số tỉnh có đủ số"], goals.Select((g, i) => (string[])
                 [GoalNames[i], g.Den > 0 ? N(g.Num) : "", g.Den > 0 ? N(g.Den) : "", g.Den > 0 ? Show(g) : None, Signed(Tt05Round.Points(g.Num, g.Den, 95, 100), ""), Full(g)]), look: new(Pad: 40));
@@ -257,25 +177,6 @@ public sealed class RegionReport
                 : $"Kết quả mục tiêu {string.Join(", ", has.Select(g => $"{g.Order} là {g.Text}"))}.");
     }
 
-    private static string Estimates(IReadOnlyList<(string Province, bool Conflict)> lack)
-    {
-        string Names(bool conflict) => string.Join(", ", lack.Where(p => p.Conflict == conflict).Select(p => p.Province));
-        return string.Join(" ", new[]
-        {
-            Names(false) is { Length: > 0 } none ? $"Chưa có số ước tính của {none}." : "",
-            Names(true) is { Length: > 0 } two ? $"Số ước tính của {two} đang có hai số khác nhau, cần chọn một số." : "",
-        }.Where(t => t.Length > 0));
-    }
-
-    /// <summary>Tỉnh chưa có số ước tính của năm báo cáo, đang dùng số năm khác.</summary>
-    private string OldEstimates()
-    {
-        if (!f.Total(Tt05RegionMetric.Known).Has) return "";
-        var other = f.Names.Select(p => (Province: p, f.Estimates[p].Number!.Year)).Where(e => e.Year != input.Now.Year).GroupBy(e => e.Year).OrderByDescending(g => g.Key ?? 0).ToList();
-        return other.Count == 0 ? "" : $" Số ước tính không phải của năm {input.Now.Year}: "
-            + string.Join("; ", other.Select(g => $"{(g.Count() == All ? $"cả {All} tỉnh" : string.Join(", ", g.Select(e => e.Province)))} {(g.Key is { } y ? $"dùng số năm {y}" : "chưa ghi năm")}")) + ".";
-    }
-
     private void ByProvince()
     {
         d.Part("III. Kết quả theo tỉnh");
@@ -287,7 +188,7 @@ public sealed class RegionReport
             return rows.Append([Everywhere, .. metrics.Select(m => Show(f.Total(m)))]);
         }
 
-        d.Grid($"Số người và số lượt theo tỉnh, {Period}", $"{Origin}{Star("(*) Chưa đủ số: ", [.. Tt05RegionFigures.Counts])} "
+        d.Grid($"Số người và số lượt theo tỉnh, {Period}", $"{Origin}{t.Star("(*) Chưa đủ số: ", [.. Tt05RegionFigures.Counts])} "
             + "Ô trống: chưa có số, cần tệp TT05 của quý đó." + (f.HasHiv ? "" : " Cột Mới phát hiện HIV cần tệp HIV INFO."), [22, 13, 13, 13, 13, 13, 13],
             ["Tỉnh, thành phố", "Mới phát hiện HIV", "Lượt xét nghiệm HIV", "Đang Methadone", "Dùng PrEP ít nhất một lần", "Bắt đầu ARV", "Đang ARV"], Rows(Tt05RegionFigures.Counts), look: look);
         d.Break();
@@ -375,16 +276,11 @@ public sealed class RegionReport
     private void Limits()
     {
         foreach (var problem in input.RuleProblems) d.Text(problem);
-        var changed = input.Rules.ChangedThresholds.OrderBy(r => Tt05Thresholds.Codes.ToList().IndexOf(r.Code)).ToList();
+        var changed = t.Limits();
         if (changed.Count == 0) return;
-        static string When(Tt05Comparison c) => c.Op == Tt05Op.Change ? "thay đổi trên" : c.Above ? "cao hơn" : "thấp hơn";
         d.Grid("Ngưỡng kiểm tra đã chỉnh trên máy này", "Số phát hiện Nên xem lại trong báo cáo này tính theo mức đang dùng, nên có thể khác báo cáo lập trên máy dùng mức mặc định.",
-            [38, 24, 12, 26], ["Quy tắc", "Mức đang dùng", "Mặc định", "Ghi chú"], changed.Select(r => (string[])
-                [$"{r.Explanation.Name} ({r.Code})", $"Báo khi {When(r.Comparisons[0])} {r.Limit}", r.DefaultLimit,
-                    "đã chỉnh, khác mặc định" + (input.Hidden.Contains(r.Code) ? "; quy tắc đang tắt hiển thị nên không đếm" : "")]), look: new(20, 26, 19));
+            [38, 24, 12, 26], ["Quy tắc", "Mức đang dùng", "Mặc định", "Ghi chú"], changed.Select(r => (string[])[r.Rule, r.Limit, r.Default, r.Note]), look: new(20, 26, 19));
     }
-
-    private static string Plain(Tt05Issue i) => i.Name.EndsWith(')') && i.Name.LastIndexOf(" (Bảng", StringComparison.Ordinal) is > 0 and var at ? i.Name[..at] : i.Name;
 
     private void Facilities()
     {
@@ -406,14 +302,6 @@ public sealed class RegionReport
     {
         d.Page("Phụ lục. Cách tính");
         d.Grid("Cách tính từng tỷ lệ", $"Tỷ lệ làm tròn một chữ số thập phân, đúng nửa thì tròn lên. Tỷ lệ của {Where} lấy tổng tử số chia tổng mẫu số.", [24, 50, 26], ["Tỷ lệ", "Cách tính", "Nguồn"],
-        [
-            ["95 thứ nhất", "Số người còn sống chia số người nhiễm ước tính", "HIV INFO; số ước tính nhập tay hoặc nạp Excel"],
-            ["95 thứ hai", "Số người đang điều trị ARV cuối kỳ chia số người còn sống. TT05 đếm theo nơi điều trị, HIV INFO đếm theo nơi cư trú", "TT05 Bảng 4; HIV INFO"],
-            ["95 thứ ba, tải lượng < 1.000", "Số kết quả dưới 1.000 bản sao/ml chia số xét nghiệm có kết quả, gộp mốc 6 tháng và hằng năm, cộng từ đầu năm", "TT05 Bảng 4"],
-            ["Độ phủ tải lượng", "Số xét nghiệm tải lượng hằng năm trong 4 quý gần nhất chia số người đang điều trị ARV", "TT05 Bảng 4"],
-            ["Mới ARV điều trị lao tiềm ẩn", "Số người mới bắt đầu ARV được điều trị lao tiềm ẩn chia số người mới bắt đầu ARV", "TT05 Bảng 4, 5"],
-            ["Trẻ được dự phòng ARV", "Số trẻ được dự phòng ARV chia số trẻ đẻ sống từ mẹ nhiễm HIV", "TT05 Bảng 6"],
-            ["Còn dùng PrEP cuối kỳ", "Số người đang dùng PrEP cuối kỳ chia số người dùng ít nhất một lần trong kỳ", "TT05 Bảng 8"],
-        ]);
+            Methods);
     }
 }

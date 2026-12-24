@@ -95,6 +95,9 @@ for (const { sheets } of books) for (const [sheet, { blocks: list }] of Object.e
   for (const r of b.rows) if (known.has(r.name)) raw[`${r.name}|${sheet.slice(5)}|${at(Number(y), Number(q))}`] = r.values;
 }
 
+const SITE = {}; // `${tên cơ sở}|${biểu}` ở quý cuối
+for (const [sheet, { blocks: list }] of Object.entries(books[1].sheets)) for (const b of list) for (const r of b.rows) if (!known.has(r.name)) SITE[`${r.name}|${sheet.slice(5)}`] = r.values;
+
 // ---- Phát hiện của bộ kiểm tra JS --------------------------------------------------------------------------------------------------
 const GROUP = {}, TITLE = {};
 for (const r of JSON.parse(fs.readFileSync(path.join(DATA, "tt05-rules.json"), "utf8")).rules) (GROUP[r.code] = r.explain?.group), (TITLE[r.code] = r.explain?.name);
@@ -120,7 +123,8 @@ const quarter = (i) => `quý ${ROMAN[((i - 1) % 4) + 1]}/${2024 + Math.floor((i 
 
 // ---- Một báo cáo ----------------------------------------------------------------------------------------------------------------
 function report({ area, hiv = true, tt05 = true, drop = [], blank = [], estimate = {}, noHiv = [] }) {
-  const tw = area === "TW", names = tw ? NATION : INST.find((i) => i.id === area).provinces, n = names.length;
+  // Khu vực là mã Viện, "TW", hoặc tên một tỉnh: Excel và PowerPoint tuyến Tỉnh.
+  const tw = area === "TW", province = NATION.includes(area), names = tw ? NATION : province ? [area] : INST.find((i) => i.id === area).provinces, n = names.length;
   const gone = (p, i) => !tt05 || drop.some(([d, k]) => k === i && (d === "*" || d === p));
   const parts = (p, i) => (i <= 6 ? [...OLD.get(short(p))] : [short(p)]);
   const one = (p, i, t, c) => {
@@ -229,15 +233,71 @@ function report({ area, hiv = true, tt05 = true, drop = [], blank = [], estimate
   }
 
   // V. Đếm trên số của cả tỉnh trong ba quý của kỳ, bỏ quý không có tệp.
+  // Excel (4b). Ô số là [giá trị chưa làm tròn, dạng]: N số lượng, P tỷ lệ, C tăng giảm, G mục tiêu; kèm * và † nếu có dấu. Chữ thường là
+  // chữ phải có, "~" là phải có lý do, "?" là không so, null là ô trống.
+  function sheets() {
+    const ratio = (a, b) => (b !== null && b >= 20 ? a / b : null), num = (v, star) => (v === null ? null : [v, star ? "N*" : "N"]);
+    const three = ({ a, b }, star) => { const r = a === null ? null : ratio(a, b); return [num(a, star && r === null), num(b), r === null ? null : [r, "P" + (star ? "*" : "") + (a > b ? "†" : "")]]; };
+    const lone = (p, m) => { const x = M[m](p); return COUNT.includes(m) ? [num(x.a, x.miss.length)] : three(x, x.miss.length); };
+    const whole = (m, l) => { const t = gather(m, l), star = t.full < t.of; return COUNT.includes(m) ? [num(t.a, star)] : three(t, star); };
+    const LONG = { ...Object.fromEntries(COUNT.map((m, k) => [m, TITLES[k]])), k1: "95 thứ nhất: biết tình trạng nhiễm HIV", k2: "95 thứ hai: đang điều trị ARV", low: "95 thứ ba: tải lượng dưới 1.000 bản sao/ml",
+      cover: "Độ phủ xét nghiệm tải lượng", tb: "Mới ARV được điều trị lao tiềm ẩn", baby: "Trẻ được dự phòng ARV", kept: "Còn dùng PrEP cuối kỳ" };
+    const SEVEN = ["k1", ...RATE], every = province ? "Toàn tỉnh" : Where, out = {};
+    out["Tổng hợp"] = [...COUNT, ...SEVEN].map((m) => {
+      const cells = whole(m), value = cells.at(-1);
+      let change = null;
+      if (COUNT.includes(m)) {
+        const now = sumOf(both[m].map((p) => M[m](p, Y).a)), was = sumOf(both[m].map((p) => M[m](p, Y - 1).a));
+        if (both[m].length && was) change = [(now - was) / was, "C"];
+      }
+      return [LONG[m], ...(COUNT.includes(m) ? [...cells, null, null, change] : [...cells, null]), ...(province ? [] : [`${gather(m).full}/${n}`]), value === null || (COUNT.includes(m) && !change) ? "~" : "?"];
+    });
+    if (tw) out["Theo Viện"] = [...INST.map((i) => [i.name, i.provinces]), [every, names]].map(([g, l]) => { const v = [...COUNT, ...SEVEN].map((m) => whole(m, l).at(-1)); return [g, [l.length, "N"], ...v, v.includes(null) ? "~" : null]; });
+    if (!province) {
+      const head = (p) => (tw ? [p, INST.find((i) => i.provinces.includes(p)).name] : [p]), last = tw ? [every, null] : [every];
+      const flawed = (p, m) => { const x = M[m](p); return x.a === null || x.miss.length || (!COUNT.includes(m) && (ratio(x.a, x.b) === null || x.a > x.b)); };
+      const grid = (list, tail) => [...names.map((p) => [...head(p), ...list.flatMap((m) => lone(p, m)), list.some((m) => flawed(p, m)) ? "~" : null]), [...last, ...list.flatMap((m) => whole(m)), tail]];
+      out["Số theo tỉnh"] = grid(COUNT, null);
+      out["Tỷ lệ theo tỉnh"] = grid(SEVEN, SEVEN.some((m) => whole(m)[2] === null) ? "~" : null);
+      out["Xếp thứ tự"] = [["k2", 95], ["low", 95], ["tb", 90], ["kept", null]].flatMap(([m, goal]) => {
+        const tail = [whole(m)[2], goal && [goal / 100, "G"]];
+        return [...ranks[m].order.map(([p, a, b], k) => [LONG[m], [k + 1, "N"], p, [a, "N"], [b, "N"], [a / b, "P"], ...tail, null]), ...ranks[m].out.map((o) => [LONG[m], null, o.province, ...lone(o.province, m), ...tail, "~"])];
+      });
+      const seen = (p) => [9, 10, 11].some((i) => has(p, i)), list = names.filter(seen).map((p) => [p, ...issues[p]]).sort((a, b) => b[1] - a[1] || b[2] - a[2]);
+      out["Số phát hiện"] = [...list.map(([p, a, b]) => [p, [a, "N"], [b, "N"], [9, 10, 11].every((i) => has(p, i)) ? null : "~"]), ...names.filter((p) => !seen(p)).map((p) => [p, null, null, "~"]),
+        [every, list.length ? [sumOf(list.map((x) => x[1])), "N"] : null, list.length ? [sumOf(list.map((x) => x[2])), "N"] : null, null]];
+    } else {
+      const sites = [...OLD.get(area)].flatMap((o) => model.get(o).facilities.map((x) => `${x.name} ${o}`));
+      const at9 = (u, t, c) => (gone(area, 11) ? null : SITE[`${u}|${t}`]?.[c] ?? null), add = (...v) => (v.includes(null) ? null : sumOf(v));
+      const row = (name, arv, start, low) => { const c = three(low, low.miss.length); return [name, num(arv), num(start.a, start.miss.length), ...c, arv === null || start.a === null || start.miss.length || low.miss.length || c[2] === null ? "~" : null]; };
+      const listedOnly = [9, 10]; // tệp liệt kê chỉ có quý cuối
+      out["Theo cơ sở"] = [...sites.map((u) => {
+        const s = at9(u, 4, 23), a = add(at9(u, 4, 79), at9(u, 4, 93)), b = add(at9(u, 4, 72), at9(u, 4, 86));
+        return row(u, at9(u, 4, 65), { a: s, miss: listedOnly }, { a: b === null ? null : a, b, miss: listedOnly });
+      }).filter((r) => r.slice(1, 6).some(Boolean)), row(every, M.arv(area).a, M.start(area), M.low(area))];
+      const E = (t, c) => end(area, Y, [t, [c]]), SP = (t, c) => span(area, Y, [t, [c]]);
+      out["Tiến độ chỉ tiêu"] = [E(1, 3), E(1, 7), E(1, 10), E(3, 3), E(8, 9), M.dx(area), SP(2, 171), E(4, 65), SP(4, 86), SP(4, 93), { a: null, miss: [] }].map((x, k) => {
+        const goal = TARGETS[k], done = x.a !== null && !x.miss.length;
+        return ["?", num(goal), num(x.a, x.miss.length), done && goal ? [x.a / goal, "P"] : null, done && goal ? "?" : "~"];
+      });
+    }
+    const SERIES = [["Lượt xét nghiệm HIV", 2, [171]], ["Đang điều trị Methadone", 3, [3]], ["Đang dùng PrEP", 8, [15]], ["Bắt đầu điều trị ARV", 4, [23]], ["Đang điều trị ARV", 4, [65]], ["Tải lượng: có kết quả", 4, [72, 86]], ["Tải lượng: dưới 1.000 bản sao/ml", 4, [79, 93]]];
+    out["Theo quý"] = names.flatMap((p) => SERIES.map(([name, t, cols]) => [p, name, ...QS.map((i) => num(many(p, i, t, cols)))]));
+    out["Cần rà soát"] = !tt05 ? [] : names.flatMap((p) => found[tw ? "tw" : "vien"].filter((x) => x.i >= 9 && !gone(p, x.i) && (x.top ? x.unit === short(p) : !tw && [...OLD.get(short(p))].some((o) => x.unit.endsWith(` (${o})`))))
+      .map((x) => [p, ...(tw ? [] : [x.top ? "Số cả tỉnh" : x.unit.replace(/ \([^()]+\)$/, "")]), GROUP[x.code] === "fix" ? "Cần sửa" : "Nên xem lại", quarter(x.i).replace("quý", "Quý"), x.sheet === "*" ? "Mọi bảng" : x.sheet, x.code].join("|"))).sort();
+    return out;
+  }
   const issues = Object.fromEntries(names.map((p) => {
     const mine = found[tw ? "tw" : "vien"].filter((f) => f.top && f.unit === short(p) && f.i >= 9 && !gone(p, f.i));
     return [p, [mine.filter((f) => GROUP[f.code] === "fix").length, mine.filter((f) => GROUP[f.code] === "review").length]];
   }));
   const lacking = names.filter((p) => [9, 10, 11].some((i) => !has(p, i)));
   if (tt05 && lacking.length) tables["Tỉnh chưa đủ báo cáo quý trong kỳ"] = lacking.map((p) => [p, ...[9, 10, 11].map((i) => (has(p, i) ? "Có" : "Chưa có"))]);
-  return { area, hiv, tt05, drop, blank, noHiv, estimates: Object.fromEntries(names.map((p) => [p, est(p) ?? null])), tables, charts, notes, ranks, issues };
+  const excel = sheets();
+  return { excel, area, hiv, tt05, drop, blank, noHiv, estimates: Object.fromEntries(names.map((p) => [p, est(p) ?? null])), tables, charts, notes, ranks, issues };
 }
 
+const TARGETS = [900, 700, 800, 400, 400, 120, 10000, 1080, null, 600, 1000];
 const gaps = { drop: [["Cao Bằng", 10], ["Lai Châu", 11], ["Gia Lai", 8]], blank: [["Điện Biên", 9, "4.86"], ["An Giang", 10, "2.171"]] };
 const cases = Object.fromEntries(Object.entries({
   vien: { area: "NIHE", ...gaps }, vienChuaCoHiv: { area: "NIHE", hiv: false, ...gaps }, trungUong: { area: "TW", ...gaps }, trungUongChuaCoHiv: { area: "TW", hiv: false, ...gaps },
@@ -248,6 +308,11 @@ const cases = Object.fromEntries(Object.entries({
   // So cùng kỳ: Lào Cai thiếu quý II năm trước, Sơn La để trống lượt xét nghiệm quý I năm trước. Kỳ này cả hai đều đủ.
   thieuCungKy: { area: "NIHE", drop: [["Lào Cai", 6]], blank: [["Sơn La", 7, "2.171"]] },
   // Chỉ còn 7 tỉnh có số quý III: hai bảng cao nhất, thấp nhất không trùng tỉnh.
+  tinh: { area: "Nghệ An" }, tinhThieuCuoi: { area: "Nghệ An", drop: [["Nghệ An", 11]] }, tinhThieuGiua: { area: "Nghệ An", drop: [["Nghệ An", 10]] }, tinhChuaCoHiv: { area: "Nghệ An", hiv: false },
+  tinhChiCoHiv: { area: "Nghệ An", tt05: false }, tinhThieuUocTinh: { area: "Nghệ An", estimate: { "Nghệ An": null } }, tinhHaiSo: { area: "Nghệ An", estimate: { "Nghệ An": [9000, 9400] } },
+  // Mẫu số nhỏ ở cả tỉnh; tỉnh chưa có tệp liệt kê cơ sở.
+  tinhMauNho: { area: "Huế" }, tinhVuot: { area: "Thái Nguyên" },
+  thieuCuoi: { area: "NIHE", drop: [["*", 11]] }, trungUongThieuCuoi: { area: "TW", drop: [["*", 11]] }, trungUongThieuQuy: { area: "TW", drop: [["*", 10]] }, trungUongHaiSo: { area: "TW", estimate: { "Hà Tĩnh": [5000, 5200] } },
   itTinh: { area: "TW", drop: NATION.slice(7).map((p) => [p, 11]) },
 }).map(([id, c]) => [id, report(c)]));
 
@@ -268,5 +333,5 @@ const cases = Object.fromEntries(Object.entries({
   assert.ok(Object.values(cases.trungUong.issues).filter(([fix, review]) => fix + review > 0).length > 3);
   assert.equal(cases.thieuUocTinh.tables["Kết quả thực hiện mục tiêu 95 – 95 – 95 khu vực"][0][3], "Chưa có số");
 }
-fs.writeFileSync(path.join(OUT, "expected.json"), JSON.stringify({ files: FILES, people, names: TITLE, cases }));
+fs.writeFileSync(path.join(OUT, "expected.json"), JSON.stringify({ files: FILES, targets: TARGETS, people, names: TITLE, cases }));
 console.log("tt05-region: " + Object.entries(cases).map(([id, c]) => `${id} ${Object.keys(c.tables).length} bảng, ${c.charts.length} biểu đồ`).join("; "));

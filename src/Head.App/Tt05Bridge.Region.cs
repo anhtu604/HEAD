@@ -94,15 +94,15 @@ internal sealed partial class Tt05Bridge
 
     private Func<ExportFile> PrepareRegionExport(SessionToken token, HeadDatabase db, JsonNode? p, Tier? tier, string? folder)
     {
+        var format = FormatAsked(p);
         var job = PrepareRegion(token, db, p, tier);
         var created = (double)time.GetUtcNow().ToUnixTimeMilliseconds();
         return () =>
         {
             var done = job();
             if (!Ready(done)) throw new BridgeException("data.missing", "Chưa có nguồn nào để lập báo cáo. Nạp tệp TT05 hoặc HIV INFO.");
-            var bytes = new RegionReport(done.Input, done.Heading, done.Figures).Render(created);
-            scope.EnsureValid(token);
-            return new ExportFile("tt05Province", done.FileName, bytes, 1, 0, folder);
+            return ReportFile(token, format, done.FileName, format == ReportFormat.Word ? new RegionReport(done.Input, done.Heading, done.Figures).Render(created)
+                : new ReportWorkbook(done.Input, done.Figures, done.Heading).Render(created), folder);
         };
     }
 

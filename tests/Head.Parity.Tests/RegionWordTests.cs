@@ -16,7 +16,7 @@ namespace Head.Parity.Tests;
 // Báo cáo Word Viện và Trung ương (4a) trên dữ liệu giả 34 tỉnh, so với cách tính thứ hai viết riêng ở oracle/tt05-region.cjs.
 public sealed class RegionWordTests
 {
-    private static readonly JsonElement Expected = JsonDocument.Parse(Tt05Fixture.Bytes("region/expected.json")).RootElement;
+    internal static readonly JsonElement Expected = JsonDocument.Parse(Tt05Fixture.Bytes("region/expected.json")).RootElement;
     private static readonly XNamespace W = Nd30Word.NsW, C = Nd30Word.NsC;
     private static readonly string[] Columns = ["Tỉnh HT", "Ngày XNKĐ", "Ngày tử vong", "Trạng thái người nhiễm"];
     private static readonly ColumnMap Map = ColumnMap.Detect(Columns);
@@ -34,15 +34,21 @@ public sealed class RegionWordTests
             normalizer.Normalize(new([p[0].GetString(), Day(p[1]), Day(p[2]), p[2].GetString() is null ? "Còn sống" : "Tử vong"], null), i), p[3].GetInt32()))];
     });
 
-    public static TheoryData<string> Cases => new(Expected.GetProperty("cases").EnumerateObject().Select(c => c.Name));
+    /// <summary>Các tình huống của Viện và Trung ương. Tình huống tuyến Tỉnh dùng cho Excel và PowerPoint.</summary>
+    public static TheoryData<string> Cases => new(Expected.GetProperty("cases").EnumerateObject().Where(c => OneProvince(c.Value) is null).Select(c => c.Name));
 
-    private static Institute? InstituteOf(JsonElement want) => want.GetProperty("area").GetString() is { } id and not "TW" ? TierRegistry.FindInstitute(id) : null;
+    private static (Institute Institute, InstituteProvince Province)? OneProvince(JsonElement want) =>
+        TierRegistry.Institutes.SelectMany(i => i.Provinces, (i, p) => ((Institute, InstituteProvince)?)(i, p)).FirstOrDefault(x => x!.Value.Item2.Name == want.GetProperty("area").GetString());
 
-    internal static Tt05RegionInput Input(string id)
+    private static Institute? InstituteOf(JsonElement want) => want.GetProperty("area").GetString() is { } id and not "TW" ? TierRegistry.Institutes.FirstOrDefault(i => i.Id == id) : null;
+
+    /// <param name="edit">Sửa từng dòng của tệp trước khi tính: (biểu, kỳ, tỉnh, dòng).</param>
+    internal static Tt05RegionInput Input(string id, Func<string, Tt05Period?, string?, Tt05Row, Tt05Row>? edit = null)
     {
         var want = Expected.GetProperty("cases").GetProperty(id);
         var institute = InstituteOf(want);
-        IReadOnlyList<Institute> parts = institute is null ? TierRegistry.Institutes : [institute];
+        var one = OneProvince(want);
+        IReadOnlyList<Institute> parts = one is { } home ? [home.Institute with { Provinces = [home.Province] }] : institute is null ? TierRegistry.Institutes : [institute];
         var drop = want.GetProperty("drop").EnumerateArray().Select(d => (Province: d[0].GetString()!, At: At(d[1].GetInt32()))).ToHashSet();
         var blank = want.GetProperty("blank").EnumerateArray().Select(d => (Province: Tt05Units.CurrentProvince(d[0].GetString()!)!.Code, At: At(d[1].GetInt32()), Column: Tt05Catalog.Default.Column(d[2].GetString()!))).ToList();
         IReadOnlyList<Tt05Source> sources = !want.GetProperty("tt05").GetBoolean() ? [] : [.. Files.Value.Select(s => s with
@@ -58,14 +64,15 @@ public sealed class RegionWordTests
             var skip = false;
             foreach (var row in b.Rows)
             {
-                if (Tt05Units.CurrentProvince(row.Name) is { } home) skip = drop.Any(d => d.At == b.Period && (d.Province == "*" || Tt05Units.CurrentProvince(d.Province)!.Code == home.Code));
+                if (Tt05Units.CurrentProvince(row.Name) is { } place) skip = drop.Any(d => d.At == b.Period && (d.Province == "*" || Tt05Units.CurrentProvince(d.Province)!.Code == place.Code));
                 if (skip) continue;
                 var own = Tt05Units.CurrentProvince(row.Name)?.Code;
                 var gone = blank.Where(x => x.At == b.Period && x.Column.Sheet == sheet && x.Province == own).Select(x => x.Column.Col).ToList();
                 rows.Add(gone.Count == 0 ? row : Blank(row, gone));
             }
 
-            return b with { Rows = rows };
+            string? home = null;
+            return b with { Rows = edit is null ? rows : [.. rows.Select(r => { home = Tt05Units.CurrentProvince(r.Name)?.Name ?? home; return edit(sheet, b.Period, home, r); })] };
         }
 
         var series = new Tt05Series(sources);
@@ -80,12 +87,12 @@ public sealed class RegionWordTests
         return new()
         {
             Provinces = [.. parts.SelectMany(i => i.Provinces).Select(p => new Tt05RegionProvince(p.Name, p.Name, p.Code))],
-            Groups = institute is null ? [.. parts.Select(i => new Tt05RegionGroup(i.ShortName, [.. i.Provinces.Select(p => p.Name)]))] : [],
+            Groups = institute is null && one is null ? [.. parts.Select(i => new Tt05RegionGroup(i.ShortName, [.. i.Provinces.Select(p => p.Name)]))] : [],
             Now = new(2026, 1, 3), Cut = RegionWordTests.Cut,
             Quarterly = new(series, (_, _, _) => default),
             Hiv = want.GetProperty("hiv").GetBoolean() ? (new EpiAggregator(Columns, Map, false), [.. People.Value.Where(r => !absent.Contains(r.Province))]) : null,
             Plhiv = estimates,
-            Flags = sources.Count == 0 ? null : new(sources, series, Files.Value.Select(s => (s.Id, checks.Run(s.Id, institute is null).Findings))),
+            Flags = sources.Count == 0 ? null : new(sources, series, Files.Value.Select(s => (s.Id, checks.Run(s.Id, institute is null && one is null).Findings))),
         };
     }
 

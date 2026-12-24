@@ -17,7 +17,7 @@ namespace Head.App;
 /// </summary>
 internal sealed partial class Tt05Bridge
 {
-    private sealed record ProvinceJob(Tt05ProvinceInput Input, Tt05ProvinceFigures Figures, byte[] Bytes, Model Model, string FileName,
+    private sealed record ProvinceJob(Tt05ProvinceInput Input, Tt05ProvinceFigures Figures, Tt05RegionInput Region, Model Model, string FileName,
         IReadOnlyList<int> Years, DateOnly? Data, string? HivReason);
 
     private static CatalogProvince ReportProvince(Tier? tier)
@@ -38,7 +38,9 @@ internal sealed partial class Tt05Bridge
         var populations = AnalysisBridge.ReadPopulationOverrides(db);
         var plhiv = AnalysisBridge.PlhivOf(AnalysisBridge.ReadPlhiv(db), name).Select(e => e.Number).ToList();
         var targets = ReadTargets(db).Where(t => t.Province == own.Code).ToList();
-        var created = (double)time.GetUtcNow().ToUnixTimeMilliseconds();
+        var hidden = Hidden(db);
+        // Đọc cùng lúc với PrepareModel nên đúng là ngưỡng đã dùng để kiểm tra.
+        var limits = ReadLimits(db);
         return () =>
         {
             var model = load();
@@ -60,10 +62,11 @@ internal sealed partial class Tt05Bridge
                 Plhiv = plhiv, Regions = former,
             };
             var figures = new Tt05ProvinceFigures(input);
-            var bytes = new ProvinceReport(input, figures).Render(created);
+            // Excel dùng phép tính của Viện và Trung ương trên một tỉnh cho so cùng kỳ, theo quý và phát hiện.
+            var region = Tt05RegionInput.Of(input, own.Name, own.Code) with { Flags = model.Flags, Hidden = hidden, Rules = limits.Rules, RuleProblems = limits.Problems };
             scope.EnsureValid(token);
             var file = $"{Nd30Tier.FileSlug(name)}_{(plan.Now.IsYear ? "nam" : $"{3 * plan.Now.To}_thang")}_{plan.Now.Year}.docx";
-            return new(input, figures, bytes, model, file, plan.Years, plan.Data, plan.HivReason);
+            return new(input, figures, region, model, file, plan.Years, plan.Data, plan.HivReason);
         };
     }
 
@@ -113,13 +116,34 @@ internal sealed partial class Tt05Bridge
 
     private Func<ExportFile> PrepareProvinceExport(SessionToken token, HeadDatabase db, JsonNode? p, Tier? tier, string? folder)
     {
+        var format = FormatAsked(p);
         var job = PrepareProvince(token, db, p, tier);
+        var created = (double)time.GetUtcNow().ToUnixTimeMilliseconds();
         return () =>
         {
             var done = job();
             if (!Ready(done)) throw new BridgeException("data.missing", "Chưa có nguồn nào để lập báo cáo. Nạp tệp TT05, báo cáo năm hoặc HIV INFO.");
-            return new ExportFile("tt05Province", done.FileName, done.Bytes, 1, 0, folder);
+            if (format == ReportFormat.Word) return ReportFile(token, format, done.FileName, new ProvinceReport(done.Input, done.Figures).Render(created), folder);
+            var figures = new Tt05RegionFigures(done.Region);
+            var heading = RegionHeading.Of(null) with { HivReason = done.HivReason };
+            return ReportFile(token, format, done.FileName, new ReportWorkbook(done.Region, figures, heading, new(done.Input, done.Figures)).Render(created), folder);
         };
+    }
+
+    private enum ReportFormat { Word, Excel }
+
+    /// <summary>Dạng tệp của báo cáo; bỏ trống là Word.</summary>
+    private static ReportFormat FormatAsked(JsonNode? p) => p?["format"] is null ? ReportFormat.Word : Field(p, "format") switch
+    {
+        "word" => ReportFormat.Word,
+        "excel" => ReportFormat.Excel,
+        _ => throw new BridgeException("invalid_params", "Dạng tệp không hợp lệ."),
+    };
+
+    private ExportFile ReportFile(SessionToken token, ReportFormat format, string word, byte[] bytes, string? folder)
+    {
+        scope.EnsureValid(token);
+        return new ExportFile("tt05Province", format == ReportFormat.Word ? word : Path.ChangeExtension(word, ".xlsx"), bytes, 1, 0, folder);
     }
 
     private static bool Ready(ProvinceJob j) => j.Figures.HasQuarterly || j.Figures.Epi is not null || j.Figures.HasAnnual;

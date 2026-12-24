@@ -171,7 +171,10 @@ public sealed class Tt05DashboardTests(ITestOutputHelper output)
     }
 
     /// <summary>Nhận xét theo chủ đề của tỉnh giả khi chỉ giữ một phần số của năm 2026. <paramref name="blank"/>: ô xóa trắng, dạng "3.3" ở một quý.</summary>
-    private static Dictionary<string, string> Comments(Tt05Span span, Func<string, int, bool> keep, params (string Column, int Quarter)[] blank)
+    private static Dictionary<string, string> Comments(Tt05Span span, Func<string, int, bool> keep, params (string Column, int Quarter)[] blank) =>
+        Topics(span, keep, blank).ToDictionary(t => t.Id, t => t.Comment);
+
+    private static IReadOnlyList<Tt05Topic> Topics(Tt05Span span, Func<string, int, bool> keep, params (string Column, int Quarter)[] blank)
     {
         Tt05Row Blank(Tt05Row row, string sheet, int quarter)
         {
@@ -192,7 +195,22 @@ public sealed class Tt05DashboardTests(ITestOutputHelper output)
                 })],
             },
         }).ToList();
-        return new Tt05Dashboard(new(new(sources))).View(span, new("Tỉnh giả", [new("Hà Tĩnh", null)])).Topics.ToDictionary(t => t.Id, t => t.Comment);
+        return new Tt05Dashboard(new(new(sources))).View(span, new("Tỉnh giả", [new("Hà Tĩnh", null)])).Topics;
+    }
+
+    /// <summary>Tiêu đề bảng theo nhóm đối tượng cũng phải ghi đúng quý của số, không ghi cả kỳ khi thiếu quý cuối.</summary>
+    [Theory]
+    [InlineData(3, "9 tháng năm 2026")]
+    [InlineData(4, "Cả năm 2026")]
+    public void GroupTableTitlesNameTheQuartersTheNumbersBelongTo(int to, string whole)
+    {
+        var span = Tt05Span.FromStart(2026, to);
+        string Title(Func<string, int, bool> keep, string topic) => Topics(span, keep).Single(t => t.Id == topic).Tables.Single(t => t.Id == topic + ".groups").Title;
+        Assert.Equal("Theo nhóm đối tượng, Quý 1, Quý 2 năm 2026", Title((_, q) => q <= 2, "test"));
+        Assert.Equal("Theo nhóm đối tượng, đến hết Quý 2/2026", Title((_, q) => q <= 2, "prep"));
+        Assert.Equal(whole, Tt05Text.Period(span));
+        if (to == 4) return;
+        foreach (var topic in new[] { "test", "prep" }) Assert.Equal("Theo nhóm đối tượng, " + whole, Title((_, _) => true, topic));
     }
 
     /// <summary>QĐ-T18: thiếu quý cuối thì vẫn dùng quý mới nhất có số, và câu nhận xét ghi đúng quý đó.</summary>

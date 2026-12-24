@@ -120,6 +120,7 @@ internal sealed partial class Tt05Bridge
     /// <summary><c>tt05.exportCommune</c> { period }: báo cáo Word một quý của xã, cùng số với màn hình.</summary>
     private (SessionToken Token, Func<ExportFile> Build) BeginCommuneReport(JsonNode? p, Tier tier)
     {
+        if (FormatAsked(p) != ReportFormat.Word) throw new BridgeException("data.forbidden", "Báo cáo của xã chỉ có bản Word.");
         var token = scope.Capture();
         var db = scope.Database(token);
         var period = Tt05Period.Parse(Field(p, "period")) ?? throw new BridgeException("invalid_params", "Chọn một quý.");

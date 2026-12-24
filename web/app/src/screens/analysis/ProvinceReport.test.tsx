@@ -40,8 +40,22 @@ it("hộp thoại liệt kê nguồn thiếu, vẫn cho xuất và gửi đúng 
   expect(d.el.textContent).toContain("bỏ qua bộ lọc trên màn hình");
   expect(d.el.textContent).toContain("Vẫn có thể xuất Word");
   await d.click(d.button("Xuất Word"));
-  expect(d.sent("tt05.exportProvince")).toEqual([{ year: 2026, months: 9, cut: "2026-09-30" }]);
+  expect(d.sent("tt05.exportProvince")).toEqual([{ year: 2026, months: 9, cut: "2026-09-30", format: "word" }]);
   expect(d.el.textContent).toContain("Đã lưu Ha_Tinh_9_thang_2026.docx");
+});
+
+it("chọn Excel thì gửi đúng dạng tệp, tên tệp và chỗ xem phát hiện theo dạng đó; đổi dạng không kiểm tra lại nguồn", async () => {
+  const d = await word({ flags: 2, region: true });
+  const pick = [...d.el.querySelectorAll("select")].at(-1)!;
+  expect([...pick.options].map(o => o.textContent)).toEqual(["Word", "Excel"]);
+  expect(d.el.textContent).toContain("nêu ở mục V của báo cáo");
+  await d.set(pick, "excel");
+  expect(d.el.textContent).toContain(captured.check.fileName.replace(".docx", ".xlsx"));
+  expect(d.el.textContent).toContain("nêu ở trang Cần rà soát của tệp");
+  expect(d.button("Xuất Word")).toBeUndefined();
+  await d.click(d.button("Xuất Excel"));
+  expect(d.sent("tt05.exportProvince")).toEqual([{ year: 2026, months: 9, cut: "2026-09-30", format: "excel" }]);
+  expect(d.sent("tt05.provinceCheck")).toHaveLength(1);
 });
 
 it("đổi kỳ thì bỏ ngày chốt cũ; ngày ngoài khoảng thì không xuất được", async () => {

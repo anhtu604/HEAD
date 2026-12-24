@@ -48,6 +48,15 @@ public sealed record Tt05RegionInput
 
     /// <summary>Ngưỡng đã lưu trên máy bị hỏng nên đang dùng mặc định; không có thì rỗng.</summary>
     public IReadOnlyList<string> RuleProblems { get; init; } = [];
+
+    /// <summary>
+    /// Đầu vào của báo cáo một tỉnh, để Excel và PowerPoint tuyến Tỉnh dùng đúng phép tính của Viện và Trung ương trên một tỉnh.
+    /// </summary>
+    public static Tt05RegionInput Of(Tt05ProvinceInput p, string official, string code) => new()
+    {
+        Provinces = [new(p.Key, official, code)], Now = p.Now, Cut = p.Cut, Quarterly = p.Quarterly, Hiv = p.Hiv is { } h ? (h.Aggregator, h.People) : null,
+        Plhiv = new Dictionary<string, IReadOnlyList<PlhivEstimate>>(StringComparer.Ordinal) { [p.Key] = p.Plhiv },
+    };
 }
 
 /// <summary>Các số của báo cáo Viện và Trung ương.</summary>
@@ -95,6 +104,8 @@ public sealed record Tt05RegionCell(double? Num, double? Den, IReadOnlyList<Tt05
 
     /// <summary>Đủ số theo cách tính của chỉ số này.</summary>
     public bool Full => Has && Missing.Count == 0;
+
+    public double? Ratio => Tt05RegionFigures.Ratio(Num, Den);
 }
 
 /// <summary>Số gộp của nhiều tỉnh: tổng tử số và tổng mẫu số của các tỉnh đã có.</summary>
@@ -105,13 +116,24 @@ public sealed record Tt05RegionTotal(double? Num, double? Den, int Used, int Ful
 {
     public bool Has => Num is not null;
     public bool Partial => Has && Full < Count;
+    public double? Ratio => Tt05RegionFigures.Ratio(Num, Den);
 }
 
 /// <summary>So cùng kỳ năm trước, chỉ trên các tỉnh đủ số ở cả hai kỳ.</summary>
 /// <param name="Percent">Tăng (dương) hoặc giảm (âm) bao nhiêu phần trăm; kỳ trước bằng 0 hoặc không có tỉnh nào thì null.</param>
-public sealed record Tt05RegionChange(double? Now, double? Before, int Provinces, decimal? Percent);
+public sealed record Tt05RegionChange(double? Now, double? Before, int Provinces, decimal? Percent)
+{
+    /// <summary>Phần tăng giảm chưa làm tròn, để ghi vào Excel.</summary>
+    public double? Ratio => Percent is null ? null : (Now - Before) / Before;
+}
 
-public sealed record Tt05RankRow(int Order, string Province, double Num, double Den);
+public sealed record Tt05RankRow(int Order, string Province, double Num, double Den)
+{
+    public double Ratio => Num / Den;
+}
+
+/// <summary>Một dòng số theo quý: một số đếm của biểu, hoặc tổng vài cột.</summary>
+public sealed record Tt05QuarterSeries(string Name, IReadOnlyList<string> Columns);
 
 /// <param name="Reason">Vì sao không xếp, ví dụ "thiếu quý II/2026".</param>
 public sealed record Tt05RankSkip(string Province, Tt05RegionCell Cell, string Reason);
@@ -173,8 +195,25 @@ public sealed class Tt05RegionFigures
     public static IReadOnlyList<(Tt05RegionMetric Metric, int? Goal)> Ranked { get; } =
         [(Tt05RegionMetric.OnArv, 95), (Tt05RegionMetric.LowViral, 95), (Tt05RegionMetric.LatentTb, 90), (Tt05RegionMetric.PrepKept, null)];
 
+    /// <summary>Bảy số ghi theo từng quý. Hai số tải lượng dùng đúng cột tử số, mẫu số của CS-06.</summary>
+    public static IReadOnlyList<Tt05QuarterSeries> QuarterSeries { get; } = Quarterly();
+
+    private static IReadOnlyList<Tt05QuarterSeries> Quarterly()
+    {
+        var viral = Tt05IndicatorSet.Default["CS-06"].Variant(null);
+        return
+        [
+            new("Lượt xét nghiệm HIV", ["2.171"]), new("Đang điều trị Methadone", ["3.3"]), new("Đang dùng PrEP", ["8.15"]), new("Bắt đầu điều trị ARV", ["4.23"]),
+            new("Đang điều trị ARV", ["4.65"]), new("Tải lượng: có kết quả", viral.Den), new("Tải lượng: dưới 1.000 bản sao/ml", viral.Num),
+        ];
+    }
+
+    /// <summary>Tử số chia mẫu số, chưa làm tròn. Mẫu số dưới <see cref="MinDenominator"/> thì null: chỉ ghi tử số và mẫu số.</summary>
+    public static double? Ratio(double? num, double? den) => den >= MinDenominator ? num / den : null;
+
     private readonly Tt05RegionInput input;
     private readonly List<(string Column, Tt05Period Period, Tt05UnitKey Unit)> used = [];
+    private readonly Dictionary<string, int> places;
     private readonly Dictionary<string, (int Alive, int Now, int Before)> living = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Province, Tt05RegionMetric Metric), Tt05RegionCell> now = [], before = [];
 
@@ -183,6 +222,7 @@ public sealed class Tt05RegionFigures
         if (input.Now.From != 1) throw new ArgumentException("Kỳ báo cáo phải tính từ đầu năm.", nameof(input));
         this.input = input;
         Names = [.. input.Provinces.Select(p => p.Name)];
+        places = Names.Select((p, i) => (p, i)).ToDictionary(x => x.p, x => x.i, StringComparer.Ordinal);
         if (input.Hiv is { } hiv) Living(hiv.Aggregator, hiv.People);
         Estimates = input.Provinces.ToDictionary(p => p.Name, p => PlhivEstimate.For(input.Plhiv.GetValueOrDefault(p.Name) ?? [], input.Now.Year), StringComparer.Ordinal);
         foreach (var p in Names)
@@ -285,6 +325,13 @@ public sealed class Tt05RegionFigures
     /// <summary>Số của một tỉnh trong kỳ báo cáo.</summary>
     public Tt05RegionCell At(string province, Tt05RegionMetric metric) => now[(province, metric)];
 
+    /// <summary>Các quý từ đầu năm trước đến quý cuối của kỳ báo cáo.</summary>
+    public IReadOnlyList<Tt05Period> SinceLastYear => [.. Enumerable.Range(0, 4 + input.Now.To).Reverse().Select(input.Now.End.Back)];
+
+    /// <summary>Số của một quý; thiếu một trong các cột thì chưa có số.</summary>
+    public double? InQuarter(string province, Tt05QuarterSeries series, Tt05Period quarter) =>
+        series.Columns.Aggregate((double?)0, (sum, c) => sum + input.Quarterly.Measure(c, Tt05Span.OfQuarter(quarter.Year, quarter.Quarter), [new(province, null)]).Value);
+
     public bool HasQuarter(string province, Tt05Period quarter) =>
         Enumerable.Range(1, 9).Any(t => input.Quarterly.Series.Has(new(province, null), quarter, $"Bảng {t}"));
 
@@ -339,6 +386,21 @@ public sealed class Tt05RegionFigures
         // So bằng tử số và mẫu số, không so số đã làm tròn. OrderBy giữ thứ tự danh mục khi hai tỷ lệ bằng nhau.
         var ordered = rows.OrderBy(r => r, Comparer<(string, double Num, double Den)>.Create((a, b) => Tt05Round.Compare(b.Num, b.Den, a.Num, a.Den)));
         return new(metric, goal, [.. ordered.Select((r, i) => new Tt05RankRow(i + 1, r.Province, r.Num, r.Den))], skipped);
+    }
+
+    /// <summary>
+    /// Vì sao số này thiếu quý, để trống, không tính tỷ lệ hoặc không xếp thứ tự; số dùng được bình thường thì rỗng. Ví dụ "thiếu quý
+    /// II/2026", "mẫu số dưới 20", "vượt 100%".
+    /// </summary>
+    public string Why(string province, Tt05RegionMetric metric)
+    {
+        var cell = At(province, metric);
+        if (metric is Tt05RegionMetric.NewCases or Tt05RegionMetric.Known && !living.ContainsKey(province))
+            return HasHiv ? "HIV INFO chưa có ca của tỉnh" : "chưa có HIV INFO";
+        if (metric == Tt05RegionMetric.Known && !cell.Has)
+            return Estimates[province].Conflict.Count > 0 ? "có hai số ước tính khác nhau, chưa chọn" : "chưa có số người nhiễm ước tính";
+        if (metric == Tt05RegionMetric.OnArv && !HasHiv) return "chưa có HIV INFO";
+        return Counts.Contains(metric) && cell.Full ? "" : Reason(province, metric, cell);
     }
 
     private string Reason(string province, Tt05RegionMetric metric, Tt05RegionCell cell)
@@ -397,6 +459,17 @@ public sealed class Tt05RegionFigures
     /// <summary>Phát hiện ở từng cơ sở, Cần sửa trước, rồi theo thứ tự tỉnh.</summary>
     public IReadOnlyList<(string Province, Tt05Issue Issue)> FacilityIssues =>
         [.. Names.SelectMany(p => (input.Flags?.Issues(p, facilities: true, input.Now.Quarters, input.Hidden) ?? []).Select(i => (p, i))).OrderBy(x => x.i.Fix ? 0 : 1)];
+
+    /// <summary>Mọi phát hiện trong kỳ: Cần sửa trước, rồi theo thứ tự tỉnh, số cả tỉnh trước số cơ sở, quý gần nhất trước.</summary>
+    /// <param name="facilities">Kèm phát hiện ở từng cơ sở; Trung ương chỉ xem đến tỉnh nên không kèm.</param>
+    public IReadOnlyList<(string Province, Tt05Issue Issue)> AllIssues(bool facilities) =>
+        [.. Names.SelectMany(p => new[] { false, true }.Where(at => facilities || !at)
+                .SelectMany(at => input.Flags?.Issues(p, at, input.Now.Quarters, input.Hidden) ?? []).Select(i => (Province: p, Issue: i)))
+            .OrderBy(x => x.Issue.Fix ? 0 : 1).ThenBy(x => places[x.Province]).ThenBy(x => x.Issue.Unit, StringComparer.Ordinal)
+            .ThenByDescending(x => x.Issue.Period).ThenBy(x => x.Issue.Code, StringComparer.Ordinal).ThenBy(x => x.Issue.Sheet, StringComparer.Ordinal)];
+
+    /// <summary>Tỉnh có ít nhất một quý trong kỳ đã được kiểm tra; tỉnh khác thì chưa có số phát hiện, không phải 0.</summary>
+    public bool Checked(string province) => input.Flags is not null && input.Now.Quarters.Any(q => HasQuarter(province, q));
 
     /// <summary>Tỉnh còn thiếu báo cáo quý trong kỳ.</summary>
     public IReadOnlyList<string> Incomplete => [.. Names.Where(p => input.Now.Quarters.Any(q => !HasQuarter(p, q)))];
