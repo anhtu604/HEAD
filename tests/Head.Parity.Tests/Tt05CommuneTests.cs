@@ -121,7 +121,7 @@ public sealed class Tt05CommuneTests
         Assert.DoesNotContain(Tt05Units.Entries(block), e => e.Row.Row == second.Row);
         var found = Assert.Single(Tt05Checker.Check(wb), f => f.Code == "XA-02");
         Assert.Equal((Tt05Level.R, Commune, "Bảng 2", Q2.Label), (found.Level, found.Unit, found.Shown, found.Period));
-        Assert.Equal($"FO{second.Row} · Dòng thứ hai trùng tên xã ghi {second.Numbers[171]}. HEAD chưa dùng số này", found.Details.Single(d => d.StartsWith("FO", StringComparison.Ordinal)));
+        Assert.Equal($"FO{second.Row} · Tổng · Số lượt người được xét nghiệm HIV · Tổng số: Dòng thứ hai trùng tên xã ghi {second.Numbers[171]}. HEAD chưa dùng số này", found.Details.Single(d => d.StartsWith("FO", StringComparison.Ordinal)));
         Assert.DoesNotContain(Tt05Checker.Check(wb), f => f.Code == "S-03");
         // Ba dòng: báo S-03, dòng đầu vẫn là số của xã.
         Assert.Contains(Tt05Checker.Check(Read("xa-ba-dong.xlsx")), f => f.Code == "S-03" && f.Unit == Commune && f.Details[0] == "Bảng 2 · tên xã có 3 dòng");

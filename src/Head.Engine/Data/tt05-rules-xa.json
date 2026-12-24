@@ -62,8 +62,8 @@
         "group": "review", "name": "Dòng thứ hai trùng tên xã có số",
         "checks": "Tệp có thể có hai dòng cùng tên xã trong một quý. HEAD dùng dòng đầu tiên. Dòng thứ hai có số thì HEAD báo để xem lại.",
         "example": "Dòng thứ nhất ghi 12, dòng thứ hai ghi 5.",
-        "mayBeValid": "Chưa rõ ý nghĩa của dòng này trong HIV-INFO.",
-        "action": "Hỏi đơn vị quản lý HIV-INFO dòng này là số của nơi nào."
+        "mayBeValid": "Chưa rõ ý nghĩa của dòng này trong HIV INFO.",
+        "action": "Hỏi đơn vị quản lý HIV INFO dòng này là số của nơi nào."
       }
     }
   ]

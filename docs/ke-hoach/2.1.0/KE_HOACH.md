@@ -236,7 +236,7 @@ Có 30 quy tắc mức L, 26 mức R và 6 mức T. Trang “Kết quả kiểm 
 
 ### Đợt 3: giao diện
 
-**Cập nhật G10a.** Sau khi chọn đủ tuyến và địa bàn, có thể vào ngay hoặc nạp nhiều nguồn. Tỉnh, Viện và Trung ương có thẻ Thông tư 05. Xã chưa có thẻ này cho đến khi G10b hoàn tất. [Bảng điều kiện và kiểm thử](G10a.md).
+**Cập nhật G10a.** Sau khi chọn đủ tuyến và địa bàn, có thể vào ngay hoặc nạp nhiều nguồn. Tỉnh, Viện và Trung ương có thẻ Thông tư 05. Xã chưa có thẻ này cho đến khi G10b hoàn tất. Bộ đọc và mockup của G10b ở [G10b.md](G10b.md), chờ duyệt mockup. [Bảng điều kiện và kiểm thử](G10a.md).
 
 | Commit | Việc | Điều kiện hoàn thành |
 |---|---|---|

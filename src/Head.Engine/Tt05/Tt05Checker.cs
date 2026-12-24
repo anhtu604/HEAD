@@ -351,6 +351,8 @@ public static class Tt05Checker
     private static void Commune(Tt05Sheet sheet, Tt05Block block, Collector output)
     {
         const string sum = "XA-01", second = "XA-02";
+        // Bảng 2 của xã lệch thường ra nhiều ô, nên ghi tên cột để đọc được mà không phải mở tệp.
+        string Column(int c) => Tt05Catalog.Default.Column($"{sheet.Name.Split(' ')[^1]}.{c}").Path.Replace(" > ", " · ", StringComparison.Ordinal);
         if (block.Rows.Count == 0) return;
         var label = block.Period?.Label ?? block.Label;
         var unit = new Tt05UnitKey(block.Commune!, null);
@@ -362,7 +364,7 @@ public static class Tt05Checker
         for (var c = Tt05Catalog.FirstValueCol; c < row.Numbers.Length; c++)
         {
             var value = row.Text(c) is { } text ? $"\"{text}\"" : row.Numbers[c] is { } n && n != 0 ? N(n) : null;
-            if (value is not null) output.Add(second, sheet.Name, label, unit, sheet.Address(c, row.Row), $"Dòng thứ {(at == 0 ? "hai" : at + 2)} trùng tên xã ghi {value}. HEAD chưa dùng số này");
+            if (value is not null) output.Add(second, sheet.Name, label, unit, sheet.Address(c, row.Row), $"{Column(c)}: Dòng thứ {(at == 0 ? "hai" : at + 2)} trùng tên xã ghi {value}. HEAD chưa dùng số này");
         }
 
         var group = Tt05Communes.Group(block)[0];
@@ -381,7 +383,7 @@ public static class Tt05Checker
             var detail = (own is { } x ? $"Xã {N(x)}" : "Xã chưa có số") +
                 (units is { } y ? $", các đơn vị cộng {N(y)}" : ", đơn vị chưa có số") + $" ({parts})" +
                 (own is { } a && units is { } b ? $", chênh {N(Math.Abs(a - b))}" : "") + ". HEAD dùng số của dòng xã";
-            output.Add(sum, sheet.Name, label, unit, sheet.Address(c, group.Province.Row), detail);
+            output.Add(sum, sheet.Name, label, unit, sheet.Address(c, group.Province.Row), $"{Column(c)}: {detail}");
         }
     }
 
