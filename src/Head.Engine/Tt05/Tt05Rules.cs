@@ -73,7 +73,10 @@ public sealed record Tt05Rule(
     public Tt05Explanation Explanation => Template.Format(Threshold, MinDenominator);
     public string Condition => Format(ConditionTemplate);
     public string Advice => Format(AdviceTemplate);
-    public string Limit => (Threshold * 100)?.ToString("0.####", CultureInfo.InvariantCulture) + "%";
+    public string Limit => Percent(Threshold);
+    public string DefaultLimit => Percent(DefaultThreshold);
+    internal static string Percent(double? value) => (value * 100)?.ToString("0.####", Vietnamese) + "%";
+    private static readonly CultureInfo Vietnamese = new("vi-VN");
     private string Format(string text) => text.Replace("{threshold}", Limit, StringComparison.Ordinal)
         .Replace("{minimum}", MinDenominator.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 

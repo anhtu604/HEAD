@@ -15,7 +15,7 @@ internal sealed partial class Tt05Bridge
     internal const string CommuneChoicesKey = "tt05.communeFiles";
 
     private static readonly HashSet<string> CommuneMethods =
-        ["tt05.overview", "tt05.findings", "tt05.rules", "tt05.setVisibility", "tt05.chooseFile", "tt05.commune"];
+        ["tt05.overview", "tt05.findings", "tt05.rules", "tt05.setVisibility", "tt05.thresholds", "tt05.setThresholds", "tt05.chooseFile", "tt05.commune"];
 
     /// <param name="Files">Mọi tệp của xã, đúng như đã nạp.</param>
     /// <param name="Used">Các tệp sau khi bỏ quý của tệp không được chọn.</param>
@@ -35,21 +35,31 @@ internal sealed partial class Tt05Bridge
         });
         switch (method)
         {
+            case "tt05.thresholds":
+            case "tt05.setThresholds":
+            {
+                if (method == "tt05.setThresholds") SaveThresholds(db, p);
+                var reply = ThresholdsJson(db);
+                return Guard(() => reply);
+            }
+
             case "tt05.rules":
             case "tt05.setVisibility":
             {
                 var hidden = Hidden(db);
                 if (method == "tt05.setVisibility") SetVisibility(db, p, hidden);
-                return Guard(() => Guide(hidden, commune: true));
+                var limits = ReadLimits(db);
+                return Guard(() => Guide(hidden, limits.Rules, commune: true));
             }
 
             case "tt05.findings":
             {
                 var check = PrepareCommuneCheck(token, db, p, tier);
+                var limits = ReadLimits(db);
                 return Guard(() =>
                 {
                     var (source, _, report) = check();
-                    return Findings(source, report);
+                    return Findings(source, report, limits.Rules);
                 });
             }
 
@@ -82,7 +92,8 @@ internal sealed partial class Tt05Bridge
             {
                 var load = LoadCommune(token, db, tier);
                 var hidden = Hidden(db);
-                return Guard(() => CommuneOverview(load(), tier, hidden));
+                var limits = ReadLimits(db);
+                return Guard(() => CommuneOverview(load(), tier, hidden, limits.Rules));
             }
         }
     }
@@ -94,11 +105,12 @@ internal sealed partial class Tt05Bridge
         var folder = AnalysisBridge.ReadFolder(db.Settings.Get(AnalysisBridge.ExportFolderKey));
         var check = PrepareCommuneCheck(token, db, p, tier);
         var hidden = Hidden(db);
+        var limits = ReadLimits(db);
         return (token, () =>
         {
             var (source, other, report) = check();
             var label = other is null ? source.FileName : $"{source.FileName} · Đối chiếu C-01 với {other}";
-            var bytes = Tt05CheckWorkbook.Build(source.Workbook, report.Findings, label, Tt05Catalog.Default, Tt05RuleSet.Default, report, hidden: hidden);
+            var bytes = Tt05CheckWorkbook.Build(source.Workbook, report.Findings, label, Tt05Catalog.Default, limits.Rules, report, hidden: hidden);
             scope.EnsureValid(token);
             return new ExportFile("tt05Check", Tt05CheckWorkbook.SuggestedName(source.FileName), bytes, 9, report.Findings.Count(f => !hidden.Contains(f.Code)), folder);
         });
@@ -115,11 +127,12 @@ internal sealed partial class Tt05Bridge
         if (!infos.Any(i => i.Id == id) || other.HasValue && !infos.Any(i => i.Id == other))
             throw new BridgeException("data.missing", "Không có tệp TT05 này.");
         var load = LoadCommune(token, db, tier);
+        var limits = ReadLimits(db);
         return () =>
         {
             var all = load();
             var sources = all.Used.Select(s => s.Id == id || s.Id == other ? all.Files.Single(f => f.Id == s.Id) : s).ToList();
-            var report = new Tt05Checks(sources).Run(id, compareId: other);
+            var report = limits.Told(new Tt05Checks(sources).Run(id, compareId: other, rules: limits.Rules));
             var open = all.Choices.Where(c => c.Chosen is null).Select(c => $"{c.Period.Label} · Các tệp khác số, chưa chọn tệp để dùng").ToList();
             scope.EnsureValid(token);
             return (sources.Single(s => s.Id == id), sources.SingleOrDefault(s => s.Id == other)?.FileName, report with { Notices = [.. report.Notices, .. open] });
@@ -159,10 +172,10 @@ internal sealed partial class Tt05Bridge
 
     private const int ShownDifferences = 8;
 
-    private static JsonObject CommuneOverview(CommuneFiles all, Tier tier, IReadOnlySet<string> hidden)
+    private static JsonObject CommuneOverview(CommuneFiles all, Tier tier, IReadOnlySet<string> hidden, Tt05RuleSet rules)
     {
         var checks = new Tt05Checks(all.Files);
-        var reports = all.Files.ToDictionary(f => f.Id, f => checks.Run(f.Id).Findings.Where(x => !hidden.Contains(x.Code)).ToList());
+        var reports = all.Files.ToDictionary(f => f.Id, f => checks.Run(f.Id, rules: rules).Findings.Where(x => !hidden.Contains(x.Code)).ToList());
         var latest = all.Files.Count == 0 ? null : Tt05CommuneView.Build(all.Used, Unresolved(all), tier.Area.CommuneName!);
         var stamps = all.Stored.ToDictionary(s => s.Info.Id, s => s.Info.ImportedAt);
         return new JsonObject
