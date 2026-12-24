@@ -345,6 +345,7 @@ public sealed class RegionReport
         else
         {
             d.Text("Kết quả lấy từ bộ kiểm tra TT05 của HEAD, dùng ngưỡng đang đặt trên máy này. \"Cần sửa\" là số sai phép tính. \"Nên xem lại\" là số khác thường, có thể vẫn đúng.");
+            Limits();
             var top = f.MostIssues(tw ? 10 : 7);
             var rest = f.Issues.Count(i => i.Fix + i.Review > 0) - top.Count;
             if (top.Count == 0) d.Text("Bộ kiểm tra không thấy phát hiện nào trên số của cả tỉnh trong kỳ báo cáo.");
@@ -368,6 +369,19 @@ public sealed class RegionReport
         d.H("VI. Nhận xét, kiến nghị");
         d.Space(5);
         d.Signature(h.Signer);
+    }
+
+    /// <summary>Ngưỡng khác mặc định và ngưỡng đã lưu bị hỏng. Mọi ngưỡng đều mặc định thì không ghi gì thêm.</summary>
+    private void Limits()
+    {
+        foreach (var problem in input.RuleProblems) d.Text(problem);
+        var changed = input.Rules.ChangedThresholds.OrderBy(r => Tt05Thresholds.Codes.ToList().IndexOf(r.Code)).ToList();
+        if (changed.Count == 0) return;
+        static string When(Tt05Comparison c) => c.Op == Tt05Op.Change ? "thay đổi trên" : c.Above ? "cao hơn" : "thấp hơn";
+        d.Grid("Ngưỡng kiểm tra đã chỉnh trên máy này", "Số phát hiện Nên xem lại trong báo cáo này tính theo mức đang dùng, nên có thể khác báo cáo lập trên máy dùng mức mặc định.",
+            [38, 24, 12, 26], ["Quy tắc", "Mức đang dùng", "Mặc định", "Ghi chú"], changed.Select(r => (string[])
+                [$"{r.Explanation.Name} ({r.Code})", $"Báo khi {When(r.Comparisons[0])} {r.Limit}", r.DefaultLimit,
+                    "đã chỉnh, khác mặc định" + (input.Hidden.Contains(r.Code) ? "; quy tắc đang tắt hiển thị nên không đếm" : "")]), look: new(20, 26, 19));
     }
 
     private static string Plain(Tt05Issue i) => i.Name.EndsWith(')') && i.Name.LastIndexOf(" (Bảng", StringComparison.Ordinal) is > 0 and var at ? i.Name[..at] : i.Name;

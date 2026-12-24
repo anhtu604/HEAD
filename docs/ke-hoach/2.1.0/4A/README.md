@@ -103,4 +103,3 @@ Chưa đo trên Windows và bản Release.
 - Chưa mở bằng Microsoft Word. Phần "Sửa dữ liệu" của biểu đồ và vị trí nhãn vạch mục tiêu: **chưa xác minh**.
 - Vạch mục tiêu và vạch khu vực là hình vẽ đặt trên biểu đồ. Sửa dữ liệu trong Word thì vạch không tự dời.
 - Word Trung ương nhắc "xem trong tệp Excel". Tệp này có ở 4b.
-- Dòng "đã chỉnh, khác mặc định" cạnh ngưỡng làm ở bước Cài đặt ngưỡng.

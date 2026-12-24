@@ -122,4 +122,56 @@ public sealed partial class Tt05BridgeTests
         Assert.All(rows, r => Assert.Equal((42.5m, true), (r!["percent"]!.GetValue<decimal>(), r["changed"]!.GetValue<bool>())));
         Assert.Equal([20, 20, 20, 20, 20, 30], rows.Select(r => r!["minimum"]!.GetValue<double>()));
     }
+
+    /// <summary>Đổi ngưỡng giữa hai lần mở báo cáo trong cùng phiên: lần sau phải kiểm lại, không dùng số đã nhớ.</summary>
+    [Theory]
+    [InlineData("VIEN", "NIHE")]
+    [InlineData("TW", null)]
+    public void RegionWordUsesTheThresholdOfNowAndNamesEachChangedOne(string tier, string? institute)
+    {
+        UseTier("TW");
+        Import(true, Copy(Nationwide));
+        if (institute is not null) UseTier(tier, institute);
+        // Đếm qua lần mở mới hoàn toàn, không có bộ nhớ đệm.
+        byte[] Bytes(Tt05Bridge bridge) => bridge.BeginExportScoped("tt05.exportProvince", NineMonths.DeepClone(), work.CurrentTier()).Build().Bytes;
+        Tt05Bridge Fresh() => new(session, new FixedClock(Now));
+        string[] Table(string word) => [.. word.Split('\n').SkipWhile(l => !l.Contains("tỉnh có nhiều phát hiện nhất", StringComparison.Ordinal)).TakeWhile(l => !l.StartsWith("VI. ", StringComparison.Ordinal)).Skip(1)];
+
+        var before = Bytes(tt05);
+        var plain = WordText(before);
+        Assert.DoesNotContain("đã chỉnh", plain, StringComparison.Ordinal);
+        Set("B4-08", 99.5m);
+        Set("K-01", 0.5m);
+        var after = Bytes(tt05);
+        if (Environment.GetEnvironmentVariable("HEAD_PREVIEW_DIR") is { } preview) File.WriteAllBytes(Path.Combine(preview, $"nguong-{tier}.docx"), after);
+        var word = WordText(after);
+        Assert.NotEqual(Table(plain), Table(word));
+        Assert.Equal(Bytes(Fresh()), after);
+        var lines = word.Split('\n').ToList();
+        void Row(string name, string now, string usual)
+        {
+            var at = lines.IndexOf(name);
+            Assert.True(at > 0, name);
+            Assert.Equal([now, usual, "đã chỉnh, khác mặc định"], lines.Skip(at + 1).Take(3));
+        }
+
+        Row("Tỷ lệ ức chế tải lượng thấp (B4-08)", "Báo khi thấp hơn 99,5%", "90%");
+        Row("Số tăng hoặc giảm mạnh so với quý trước (K-01)", "Báo khi thay đổi trên 0,5%", "50%");
+        Assert.Equal(2, lines.Count(l => l == "đã chỉnh, khác mặc định"));
+        Assert.True(lines.FindIndex(l => l.StartsWith("V. ", StringComparison.Ordinal)) < lines.IndexOf("đã chỉnh, khác mặc định"));
+
+        // Quy tắc đã tắt hiển thị thì nói rõ là không đếm.
+        Run("tt05.setVisibility", new JsonObject { ["code"] = "K-01", ["visible"] = false });
+        Assert.Contains("đã chỉnh, khác mặc định; quy tắc đang tắt hiển thị nên không đếm", WordText(Bytes(tt05)), StringComparison.Ordinal);
+        Run("tt05.setVisibility", new JsonObject { ["reset"] = true });
+
+        // Khôi phục mặc định: giống từng byte. Cài đặt hỏng: số như mặc định và nói rõ.
+        Run("tt05.setThresholds", new JsonObject { ["reset"] = true });
+        Assert.Equal(before, Bytes(tt05));
+        session.Database.Settings.Set(Tt05Bridge.ThresholdsKey, """{"B4-08":{"percent":0},"K-01":{"percent":50,"minimum":1}}""", Now);
+        var damaged = WordText(Bytes(tt05));
+        Assert.Equal(Table(plain), Table(damaged));
+        Assert.Contains("Ngưỡng đã lưu của B4-08 không hợp lệ. HEAD đang dùng ngưỡng mặc định cho quy tắc này.", damaged, StringComparison.Ordinal);
+        Assert.DoesNotContain("đã chỉnh", damaged, StringComparison.Ordinal);
+    }
 }

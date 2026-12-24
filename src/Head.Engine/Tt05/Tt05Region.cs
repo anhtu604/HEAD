@@ -42,6 +42,12 @@ public sealed record Tt05RegionInput
 
     /// <summary>Quy tắc người dùng đã tắt hiển thị: không đếm.</summary>
     public IReadOnlySet<string> Hidden { get; init; } = new HashSet<string>();
+
+    /// <summary>Bộ quy tắc đã dùng để có <see cref="Flags"/>; báo cáo nêu các ngưỡng khác mặc định (QĐ-T82).</summary>
+    public Tt05RuleSet Rules { get; init; } = Tt05RuleSet.Default;
+
+    /// <summary>Ngưỡng đã lưu trên máy bị hỏng nên đang dùng mặc định; không có thì rỗng.</summary>
+    public IReadOnlyList<string> RuleProblems { get; init; } = [];
 }
 
 /// <summary>Các số của báo cáo Viện và Trung ương.</summary>
