@@ -3,8 +3,8 @@
   Quay về bản HEAD cũ từ bản sao lưu do cai-dat-thu.ps1 tạo.
 
 .DESCRIPTION
-  Kiểm bản sao lưu; dừng nếu HEAD đang mở; chép bản sao ra cạnh thư mục dữ liệu và so từng tệp; đổi tên thư mục dữ liệu hiện tại
-  để giữ lại; đặt dữ liệu cũ, tệp HEAD cũ và lối tắt cũ về chỗ. Không xóa dữ liệu nào. Lỗi thì mọi thứ trở lại như trước khi chạy.
+  Kiểm bản sao lưu; dừng nếu HEAD đang mở; chép bản sao ra cạnh thư mục dữ liệu và so từng tệp; chuyển dữ liệu hiện tại sang
+  thư mục khác để giữ lại; đặt dữ liệu cũ, tệp HEAD cũ và lối tắt cũ về chỗ. Không xóa dữ liệu nào. Lỗi thì mọi thứ trở lại như trước khi chạy.
 
   Chạy được bằng Windows PowerShell 5.1 và PowerShell 7.
 
@@ -27,6 +27,7 @@ Set-StrictMode -Version Latest
 $PhienBanSaoLuu = 1
 $TepMoTa = "sao-luu.json"
 $TepKhoa = "head.lock"
+$ThuMucWebview = "webview-tmp"
 
 # Lý do dừng do tập lệnh tự nêu thì in nguyên; lỗi của Windows thì nói thêm đang ở bước nào.
 $dungRo = $false
@@ -61,21 +62,36 @@ function Get-Bam([string] $Tep) {
     finally { if ($luong) { $luong.Dispose() }; $sha.Dispose() }
 }
 
-# Mọi tệp trong thư mục: đường dẫn tương đối, kích thước, SHA256. Bỏ head.lock: tệp khóa rỗng, HEAD tự tạo lại.
+# Các mục nằm ngay ở gốc, trừ tệp head.lock và thư mục webview-tmp. HEAD tự tạo lại cả hai; webview-tmp có thể còn tệp bị giữ và
+# đường dẫn quá dài nên không mở vào. Mục trùng tên nằm sâu hơn vẫn được tính.
+function Get-MucGoc([string] $ThuMuc) {
+    foreach ($m in @(Get-ChildItem -LiteralPath $ThuMuc -Force)) {
+        if ($m.PSIsContainer) { if ($m.Name -eq $ThuMucWebview) { continue } } elseif ($m.Name -eq $TepKhoa) { continue }
+        $m
+    }
+}
+
+function Get-MoiMuc([string] $ThuMuc) {
+    foreach ($m in @(Get-MucGoc $ThuMuc)) {
+        $m
+        if ($m.PSIsContainer -and -not ($m.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Get-ChildItem -LiteralPath $m.FullName -Recurse -Force }
+    }
+}
+
+# Mọi tệp trong thư mục: đường dẫn tương đối, kích thước, SHA256.
 function Get-DanhSachTep([string] $ThuMuc) {
     $ds = @()
-    foreach ($m in @(Get-ChildItem -LiteralPath $ThuMuc -Recurse -Force)) {
+    foreach ($m in @(Get-MoiMuc $ThuMuc)) {
         if ($m.Attributes -band [IO.FileAttributes]::ReparsePoint) { Dung "Có liên kết trong thư mục, không sao lưu được: $($m.FullName)" }
         if ($m.PSIsContainer) { continue }
         $ten = $m.FullName.Substring($ThuMuc.Length + 1).Replace('\', '/')
-        if ($ten -eq $TepKhoa) { continue }
         $ds += [pscustomobject]@{ ten = $ten; kichThuoc = [long]$m.Length; sha256 = (Get-Bam $m.FullName) }
     }
     return , @($ds | Sort-Object -Property ten)
 }
 
 function Get-DanhSachThuMuc([string] $ThuMuc) {
-    return , @(Get-ChildItem -LiteralPath $ThuMuc -Recurse -Force -Directory | ForEach-Object { $_.FullName.Substring($ThuMuc.Length + 1).Replace('\', '/') } | Sort-Object)
+    return , @(Get-MoiMuc $ThuMuc | Where-Object { $_.PSIsContainer } | ForEach-Object { $_.FullName.Substring($ThuMuc.Length + 1).Replace('\', '/') } | Sort-Object)
 }
 
 # So hai danh sách: số tệp, tên, kích thước, SHA256 từng tệp. Trả về chỗ khác đầu tiên, giống nhau thì chuỗi rỗng.
@@ -131,6 +147,30 @@ function Assert-KhongChay([string[]] $Tep) {
         }
     }
 }
+
+# Bản sao lưu đúng do cai-dat-thu.ps1 tạo và còn nguyên từng tệp thì trả về phần mô tả, không thì dừng.
+function Assert-BanSaoLuu([string] $ThuMuc) {
+    $tepMoTaDu = Join-Path $ThuMuc $TepMoTa
+    if (-not (Test-Path -LiteralPath $tepMoTaDu -PathType Leaf)) { Dung "$ThuMuc không phải bản sao lưu do cai-dat-thu.ps1 tạo." }
+    try { $m = ConvertFrom-Json ([IO.File]::ReadAllText($tepMoTaDu)) } catch { Dung "Không đọc được $tepMoTaDu." }
+    $co = @($m.PSObject.Properties | ForEach-Object { $_.Name })
+    foreach ($x in @("taoBoi", "phienBan", "luc", "thuMucDuLieu", "coDuLieu", "tep", "thuMucCon", "tepHeadCu", "tepHeadMoi", "loiTat", "coLoiTat")) {
+        if ($co -notcontains $x) { Dung "Bản sao lưu thiếu thông tin: $x." }
+    }
+    if ($m.taoBoi -ne "HEAD cai-dat-thu.ps1" -or $m.phienBan -ne $PhienBanSaoLuu) { Dung "$ThuMuc không phải bản sao lưu do cai-dat-thu.ps1 tạo." }
+    if ($m.coDuLieu) {
+        $nguon = Join-Path $ThuMuc "du-lieu"
+        if (-not (Test-Path -LiteralPath $nguon -PathType Container)) { Dung "Bản sao lưu thiếu thư mục du-lieu." }
+        $khac = Compare-DanhSach $m.tep (Get-DanhSachTep $nguon)
+        if ($khac) { Dung "Bản sao lưu bị hỏng: $khac." }
+    }
+    if ($m.tepHeadCu) {
+        $exe = Join-Path $ThuMuc "HEAD-cu.exe"
+        if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -or (Get-Bam $exe) -ne $m.tepHeadCu.sha256) { Dung "Tệp HEAD cũ trong bản sao lưu bị thiếu hoặc hỏng." }
+    }
+    if ($m.coLoiTat -and -not (Test-Path -LiteralPath (Join-Path $ThuMuc "HEAD-cu.lnk") -PathType Leaf)) { Dung "Bản sao lưu thiếu lối tắt cũ." }
+    return $m
+}
 #endregion
 
 # Mỗi lần đổi tên hoặc đặt tệp được ghi lại, để lỗi giữa chừng thì làm ngược.
@@ -141,6 +181,13 @@ function Move-Muc([string] $Tu, [string] $Den) {
     [void]$daLam.Add(@($Tu, $Den))
 }
 
+# Thư mục mới tạo ghi với nơi đi rỗng: làm ngược là xóa thư mục, lúc đó đã trống.
+function New-ThuMuc([string] $ThuMuc) {
+    if (Test-Path -LiteralPath $ThuMuc) { Dung "Đã có $ThuMuc." }
+    [IO.Directory]::CreateDirectory($ThuMuc) | Out-Null
+    [void]$daLam.Add(@("", $ThuMuc))
+}
+
 $khoa = $null
 $tam = $null
 $tepTam = @()
@@ -149,28 +196,12 @@ try {
     # Không đặt mặc định ở param: PowerShell 5.1 chạy bằng -File thì $PSScriptRoot ở đó còn trống.
     if (-not $BanSaoLuu) { $BanSaoLuu = $PSScriptRoot }
     $BanSaoLuu = Get-DuongDanDu $BanSaoLuu
-    $tepMoTaDu = Join-Path $BanSaoLuu $TepMoTa
-    if (-not (Test-Path -LiteralPath $tepMoTaDu -PathType Leaf)) { Dung "$BanSaoLuu không phải bản sao lưu do cai-dat-thu.ps1 tạo." }
-    try { $m = ConvertFrom-Json ([IO.File]::ReadAllText($tepMoTaDu)) } catch { Dung "Không đọc được $tepMoTaDu." }
-    $co = @($m.PSObject.Properties | ForEach-Object { $_.Name })
-    foreach ($can in @("taoBoi", "phienBan", "luc", "thuMucDuLieu", "coDuLieu", "tep", "thuMucCon", "tepHeadCu", "tepHeadMoi", "loiTat", "coLoiTat")) {
-        if ($co -notcontains $can) { Dung "Bản sao lưu thiếu thông tin: $can." }
-    }
-    if ($m.taoBoi -ne "HEAD cai-dat-thu.ps1" -or $m.phienBan -ne $PhienBanSaoLuu) { Dung "$BanSaoLuu không phải bản sao lưu do cai-dat-thu.ps1 tạo." }
+    $m = Assert-BanSaoLuu $BanSaoLuu
     $duLieu = $m.thuMucDuLieu
     $nguon = Join-Path $BanSaoLuu "du-lieu"
-    $can = [long]0
-    if ($m.coDuLieu) {
-        if (-not (Test-Path -LiteralPath $nguon -PathType Container)) { Dung "Bản sao lưu thiếu thư mục du-lieu." }
-        $khac = Compare-DanhSach $m.tep (Get-DanhSachTep $nguon)
-        if ($khac) { Dung "Bản sao lưu bị hỏng: $khac." }
-        foreach ($t in @($m.tep)) { $can += $t.kichThuoc }
-    }
     $exeLuu = Join-Path $BanSaoLuu "HEAD-cu.exe"
-    if ($m.tepHeadCu) {
-        if (-not (Test-Path -LiteralPath $exeLuu -PathType Leaf) -or (Get-Bam $exeLuu) -ne $m.tepHeadCu.sha256) { Dung "Tệp HEAD cũ trong bản sao lưu bị thiếu hoặc hỏng." }
-    }
-    if ($m.coLoiTat -and -not (Test-Path -LiteralPath (Join-Path $BanSaoLuu "HEAD-cu.lnk") -PathType Leaf)) { Dung "Bản sao lưu thiếu lối tắt cũ." }
+    $can = [long]0
+    if ($m.coDuLieu) { foreach ($t in @($m.tep)) { $can += $t.kichThuoc } }
     Write-Host "1. Bản sao lưu lúc $($m.luc) còn nguyên."
 
     # 2. HEAD đang đóng.
@@ -209,15 +240,22 @@ try {
     }
 
     $buoc = "đặt bản cũ về chỗ"
-    # 4. Đổi tên để giữ lại những gì đang có, rồi đặt bản cũ vào. Nhả khóa vì Windows không đổi tên thư mục còn tệp đang mở.
-    Exit-Khoa $khoa; $khoa = $null
+    # 4. Chuyển những gì đang có sang thư mục giữ lại, rồi đặt bản cũ vào. Chuyển từng mục ở gốc chứ không đổi tên cả thư mục:
+    # webview-tmp có thể còn tệp bị giữ, và head.lock được giữ suốt lúc chuyển để HEAD không mở lên giữa chừng.
     $giuDuLieu = ""
     if (Test-Path -LiteralPath $duLieu -PathType Container) {
-        $giuDuLieu = "$duLieu.$duoi"
-        try { Move-Muc $duLieu $giuDuLieu }
-        catch [IO.IOException] { Dung "Không đổi tên được thư mục dữ liệu vì có chương trình đang mở tệp bên trong. Đóng chương trình đó rồi chạy lại." }
+        $muc = @(Get-MucGoc $duLieu)
+        if ($muc.Count -gt 0) {
+            $giuDuLieu = "$duLieu.$duoi"
+            New-ThuMuc $giuDuLieu
+            foreach ($x in $muc) {
+                try { Move-Muc $x.FullName (Join-Path $giuDuLieu $x.Name) }
+                catch [IO.IOException] { Dung "Không đổi tên được $($x.FullName) vì có chương trình đang mở tệp này hoặc tệp bên trong. Đóng chương trình đó rồi chạy lại." }
+            }
+        }
     }
-    if ($m.coDuLieu) { Move-Muc $tam $duLieu }
+    elseif ($m.coDuLieu) { New-ThuMuc $duLieu }
+    if ($m.coDuLieu) { foreach ($x in @(Get-MucGoc $tam)) { Move-Muc $x.FullName (Join-Path $duLieu $x.Name) } }
     if ((Test-Path -LiteralPath $exeMoi -PathType Leaf) -and ($datExe -or -not $exeMoi.Equals($exeCu, [StringComparison]::OrdinalIgnoreCase))) { Move-Muc $exeMoi "$exeMoi.$duoi" }
     if ($datExe) {
         if (Test-Path -LiteralPath $exeCu) { Move-Muc $exeCu "$exeCu.$duoi" }
@@ -240,6 +278,16 @@ try {
     # Lối tắt trỏ tới bản mới không còn dùng được; bản cũ của nó (nếu có) đã đặt về ở trên.
     $loiTatMoi = "$($m.loiTat).$duoi"
     if (Test-Path -LiteralPath $loiTatMoi -PathType Leaf) { [IO.File]::Delete($loiTatMoi) }
+    # Từ đây đã quay về xong. Dọn không được thì chỉ cảnh báo.
+    try {
+        if ($tam) { [IO.Directory]::Delete($tam) }
+        Exit-Khoa $khoa
+        if (-not $m.coDuLieu -and (Test-Path -LiteralPath $duLieu -PathType Container)) {
+            [IO.File]::Delete((Join-Path $duLieu $TepKhoa))
+            if (@(Get-ChildItem -LiteralPath $duLieu -Force).Count -eq 0) { [IO.Directory]::Delete($duLieu) }
+        }
+    }
+    catch { Write-Host "CẢNH BÁO: đã quay về xong, nhưng chưa dọn hết: $($_.Exception.Message)" }
     exit 0
 }
 catch {
@@ -247,7 +295,7 @@ catch {
     $sach = $true
     for ($i = $daLam.Count - 1; $i -ge 0; $i--) {
         $tu, $den = $daLam[$i]
-        try { if (Test-Path -LiteralPath $den -PathType Container) { [IO.Directory]::Move($den, $tu) } else { [IO.File]::Move($den, $tu) } }
+        try { if (-not $tu) { [IO.Directory]::Delete($den) } elseif (Test-Path -LiteralPath $den -PathType Container) { [IO.Directory]::Move($den, $tu) } else { [IO.File]::Move($den, $tu) } }
         catch { $sach = $false; Write-Host "Chưa trả được $den về $tu`: $($_.Exception.Message)" }
     }
     try {

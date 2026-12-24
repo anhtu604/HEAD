@@ -59,6 +59,7 @@ Set-StrictMode -Version Latest
 $PhienBanSaoLuu = 1
 $TepMoTa = "sao-luu.json"
 $TepKhoa = "head.lock"
+$ThuMucWebview = "webview-tmp"
 
 # Lý do dừng do tập lệnh tự nêu thì in nguyên; lỗi của Windows thì nói thêm đang ở bước nào.
 $dungRo = $false
@@ -93,21 +94,36 @@ function Get-Bam([string] $Tep) {
     finally { if ($luong) { $luong.Dispose() }; $sha.Dispose() }
 }
 
-# Mọi tệp trong thư mục: đường dẫn tương đối, kích thước, SHA256. Bỏ head.lock: tệp khóa rỗng, HEAD tự tạo lại.
+# Các mục nằm ngay ở gốc, trừ tệp head.lock và thư mục webview-tmp. HEAD tự tạo lại cả hai; webview-tmp có thể còn tệp bị giữ và
+# đường dẫn quá dài nên không mở vào. Mục trùng tên nằm sâu hơn vẫn được tính.
+function Get-MucGoc([string] $ThuMuc) {
+    foreach ($m in @(Get-ChildItem -LiteralPath $ThuMuc -Force)) {
+        if ($m.PSIsContainer) { if ($m.Name -eq $ThuMucWebview) { continue } } elseif ($m.Name -eq $TepKhoa) { continue }
+        $m
+    }
+}
+
+function Get-MoiMuc([string] $ThuMuc) {
+    foreach ($m in @(Get-MucGoc $ThuMuc)) {
+        $m
+        if ($m.PSIsContainer -and -not ($m.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Get-ChildItem -LiteralPath $m.FullName -Recurse -Force }
+    }
+}
+
+# Mọi tệp trong thư mục: đường dẫn tương đối, kích thước, SHA256.
 function Get-DanhSachTep([string] $ThuMuc) {
     $ds = @()
-    foreach ($m in @(Get-ChildItem -LiteralPath $ThuMuc -Recurse -Force)) {
+    foreach ($m in @(Get-MoiMuc $ThuMuc)) {
         if ($m.Attributes -band [IO.FileAttributes]::ReparsePoint) { Dung "Có liên kết trong thư mục, không sao lưu được: $($m.FullName)" }
         if ($m.PSIsContainer) { continue }
         $ten = $m.FullName.Substring($ThuMuc.Length + 1).Replace('\', '/')
-        if ($ten -eq $TepKhoa) { continue }
         $ds += [pscustomobject]@{ ten = $ten; kichThuoc = [long]$m.Length; sha256 = (Get-Bam $m.FullName) }
     }
     return , @($ds | Sort-Object -Property ten)
 }
 
 function Get-DanhSachThuMuc([string] $ThuMuc) {
-    return , @(Get-ChildItem -LiteralPath $ThuMuc -Recurse -Force -Directory | ForEach-Object { $_.FullName.Substring($ThuMuc.Length + 1).Replace('\', '/') } | Sort-Object)
+    return , @(Get-MoiMuc $ThuMuc | Where-Object { $_.PSIsContainer } | ForEach-Object { $_.FullName.Substring($ThuMuc.Length + 1).Replace('\', '/') } | Sort-Object)
 }
 
 # So hai danh sách: số tệp, tên, kích thước, SHA256 từng tệp. Trả về chỗ khác đầu tiên, giống nhau thì chuỗi rỗng.
@@ -163,6 +179,30 @@ function Assert-KhongChay([string[]] $Tep) {
         }
     }
 }
+
+# Bản sao lưu đúng do cai-dat-thu.ps1 tạo và còn nguyên từng tệp thì trả về phần mô tả, không thì dừng.
+function Assert-BanSaoLuu([string] $ThuMuc) {
+    $tepMoTaDu = Join-Path $ThuMuc $TepMoTa
+    if (-not (Test-Path -LiteralPath $tepMoTaDu -PathType Leaf)) { Dung "$ThuMuc không phải bản sao lưu do cai-dat-thu.ps1 tạo." }
+    try { $m = ConvertFrom-Json ([IO.File]::ReadAllText($tepMoTaDu)) } catch { Dung "Không đọc được $tepMoTaDu." }
+    $co = @($m.PSObject.Properties | ForEach-Object { $_.Name })
+    foreach ($x in @("taoBoi", "phienBan", "luc", "thuMucDuLieu", "coDuLieu", "tep", "thuMucCon", "tepHeadCu", "tepHeadMoi", "loiTat", "coLoiTat")) {
+        if ($co -notcontains $x) { Dung "Bản sao lưu thiếu thông tin: $x." }
+    }
+    if ($m.taoBoi -ne "HEAD cai-dat-thu.ps1" -or $m.phienBan -ne $PhienBanSaoLuu) { Dung "$ThuMuc không phải bản sao lưu do cai-dat-thu.ps1 tạo." }
+    if ($m.coDuLieu) {
+        $nguon = Join-Path $ThuMuc "du-lieu"
+        if (-not (Test-Path -LiteralPath $nguon -PathType Container)) { Dung "Bản sao lưu thiếu thư mục du-lieu." }
+        $khac = Compare-DanhSach $m.tep (Get-DanhSachTep $nguon)
+        if ($khac) { Dung "Bản sao lưu bị hỏng: $khac." }
+    }
+    if ($m.tepHeadCu) {
+        $exe = Join-Path $ThuMuc "HEAD-cu.exe"
+        if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -or (Get-Bam $exe) -ne $m.tepHeadCu.sha256) { Dung "Tệp HEAD cũ trong bản sao lưu bị thiếu hoặc hỏng." }
+    }
+    if ($m.coLoiTat -and -not (Test-Path -LiteralPath (Join-Path $ThuMuc "HEAD-cu.lnk") -PathType Leaf)) { Dung "Bản sao lưu thiếu lối tắt cũ." }
+    return $m
+}
 #endregion
 
 # WScript.Shell làm hỏng tên có dấu tiếng Việt, nên tạo lối tắt bằng IShellLinkW.
@@ -208,6 +248,20 @@ namespace HeadCaiDat {
 "@
     }
     [HeadCaiDat.LoiTat]::Tao($Tep, $Dich, (Split-Path -Parent $Dich))
+}
+
+# Tệp HEAD còn sót của lần cài trước chỉ được xóa khi một bản sao lưu còn nguyên đang giữ đúng tệp đó.
+function Test-CoTrongSaoLuu([string] $Tep) {
+    $bam = Get-Bam $Tep
+    foreach ($d in @(Get-ChildItem -LiteralPath $ThuMucSaoLuu -Directory | Where-Object { $_.Name -notlike "*.dang-lam" })) {
+        try {
+            $exe = Join-Path $d.FullName "HEAD-cu.exe"
+            if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -or (Get-Bam $exe) -ne $bam) { continue }
+            if ((Assert-BanSaoLuu $d.FullName).tepHeadCu) { return $true }
+        }
+        catch { $script:dungRo = $false }
+    }
+    return $false
 }
 
 $khoa = $null
@@ -299,7 +353,14 @@ try {
     # 4. Đặt bản mới, tạo lối tắt. Bản cũ ở cùng chỗ được giữ tên khác cho tới khi xong mọi bước.
     [IO.Directory]::CreateDirectory($ThuMucCai) | Out-Null
     $dichMoi = "$dich.moi"; $dichCu = "$dich.cu"
-    foreach ($t in @($dichMoi, $dichCu)) { if (Test-Path -LiteralPath $t) { Dung "Còn tệp của lần cài trước: $t. Kiểm tra rồi chuyển đi nơi khác." } }
+    foreach ($t in @($dichMoi, $dichCu)) {
+        if (-not (Test-Path -LiteralPath $t)) { continue }
+        if ($t -ne $dichCu -or -not (Test-Path -LiteralPath $t -PathType Leaf) -or -not (Test-CoTrongSaoLuu $t)) { Dung "Còn tệp của lần cài trước: $t. Kiểm tra rồi chuyển đi nơi khác." }
+        $buoc = "dọn tệp HEAD cũ của lần cài trước ($t)"
+        [IO.File]::Delete($t)
+        Write-Host "   Đã dọn tệp HEAD cũ của lần cài trước, bản sao lưu đang giữ tệp này: $t"
+        $buoc = "đặt bản mới"
+    }
     [IO.File]::Copy($TepMoi, $dichMoi, $false)
     if ((Get-Bam $dichMoi) -ne $SHA256) { Dung "Tệp HEAD mới chép sang nơi cài không khớp SHA256." }
     if (Test-Path -LiteralPath $dich) { [IO.File]::Move($dich, $dichCu) }
@@ -310,14 +371,19 @@ try {
     $buoc = "tạo lối tắt"
     New-LoiTat $loiTat $dich
     $trangThai.daDoi = $false; $trangThai.daTaoLoiTat = $false
-    if (Test-Path -LiteralPath $dichCu) { [IO.File]::Delete($dichCu) }
-    Exit-Khoa $khoa; $khoa = $null
+    # Từ đây bản mới đã cài xong. Dọn không được thì chỉ cảnh báo.
+    $canhBao = @()
+    try { if (Test-Path -LiteralPath $dichCu) { [IO.File]::Delete($dichCu) } }
+    catch { $canhBao += "chưa xóa được tệp HEAD cũ: $dichCu. Bản sao lưu đã giữ tệp này; lần cài sau sẽ tự dọn." }
+    try { Exit-Khoa $khoa } catch { $canhBao += "chưa xóa được tệp khóa: $($khoa.tep)." }
+    $khoa = $null
 
     Write-Host "4. Đã đặt bản mới: $dich"
     Write-Host "   Lối tắt: $loiTat"
     if ($TepHeadCu -and -not $TepHeadCu.Equals($dich, [StringComparison]::OrdinalIgnoreCase)) {
         Write-Host "   Bản cũ vẫn ở $TepHeadCu. Đừng mở bản cũ trên dữ liệu đã dùng với bản mới; muốn dùng lại thì chạy lệnh quay về."
     }
+    foreach ($x in $canhBao) { Write-Host "CẢNH BÁO: bản mới đã cài xong, nhưng $x" }
     if ($coDuLieu) {
         Write-Host ""
         Write-Host "Việc cần làm sau khi cài: nếu HEAD báo có hai số người nhiễm ước tính khác nhau, mở Báo cáo, vào Chỉ tiêu và số ước tính,"

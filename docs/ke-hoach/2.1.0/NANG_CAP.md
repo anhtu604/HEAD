@@ -136,13 +136,15 @@ powershell -ExecutionPolicy Bypass -File cai-dat-thu.ps1 -TepMoi "D:\Tải về\
 - **Tệp HEAD cũ:** 2.0.3 là một tệp để ở đâu cũng được, nên cần chỉ bằng `-TepHeadCu`. Máy có dữ liệu mà không chỉ tệp cũ thì lệnh dừng.
 - **Bản mới** nằm ở `%LOCALAPPDATA%\Programs\HEAD\HEAD.exe`. Tệp cũ ở nơi khác được sao lưu và để nguyên tại chỗ.
 - **Bản sao lưu** nằm ở `%LOCALAPPDATA%\HEAD-sao-luu\<ngày giờ>`, có sẵn `quay-ve.ps1` bên trong. Dữ liệu trong đó vẫn mã hóa, mở bằng mật khẩu cũ. Tệp khóa rỗng `head.lock` không được sao lưu, HEAD tự tạo lại.
+- **Thư mục tạm `webview-tmp`** ngay ở gốc thư mục dữ liệu cũng không được sao lưu hay so khớp. Nó có thể còn tệp bị giữ sau khi đóng HEAD và có đường dẫn dài hơn 260 ký tự. Hai lệnh để nguyên thư mục này tại chỗ, không xóa. Thư mục trùng tên nằm sâu hơn vẫn được sao lưu.
+- **Không xóa được tệp HEAD cũ sau khi cài xong** (`HEAD.exe.cu`): lệnh báo thành công kèm cảnh báo và đường dẫn. Lần cài sau tự dọn tệp này nếu một bản sao lưu còn nguyên từng tệp có `HEAD-cu.exe` trùng SHA256. Không trùng thì dừng, không xóa.
 - **Trong lúc cài**, lệnh giữ `head.lock` nên HEAD không mở lên được giữa chừng.
-- **Khi quay về**, bản sao được chép ra cạnh thư mục dữ liệu và so từng tệp trước, rồi mới đổi tên dữ liệu hiện tại thành `HEAD.truoc-quay-ve-<ngày giờ>`. Tệp HEAD mới cũng được giữ lại với tên tương tự.
+- **Khi quay về**, bản sao được chép ra cạnh thư mục dữ liệu và so từng tệp trước. Sau đó từng mục ở gốc thư mục dữ liệu được chuyển sang `HEAD.truoc-quay-ve-<ngày giờ>`, rồi bản cũ được đặt vào. Lệnh giữ `head.lock` suốt lúc chuyển nên HEAD không mở lên giữa chừng. Tệp HEAD mới cũng được giữ lại với tên tương tự.
 - **Dữ liệu nhập sau khi cài** không có trong bản quay về, chỉ còn trong thư mục được giữ lại.
 
 ### Kết quả thử trên Windows
 
-`tools/ci/thu-cai-dat.ps1` chạy trong mỗi lượt CI trên Windows, một lần bằng Windows PowerShell 5.1 và một lần bằng PowerShell 7. Mỗi lần 31 ca, đạt cả 31. Dữ liệu là hồ sơ giả ở trên, đường dẫn có dấu cách, dấu `[ ]` và tiếng Việt. Sau mỗi ca lỗi, mọi tệp ở nơi để dữ liệu, bản cài và lối tắt được so SHA256 với lúc trước khi chạy.
+`tools/ci/thu-cai-dat.ps1` chạy trong mỗi lượt CI trên Windows, một lần bằng Windows PowerShell 5.1 và một lần bằng PowerShell 7. Mỗi lần 37 ca. Dữ liệu là hồ sơ giả ở trên, đường dẫn có dấu cách, dấu `[ ]` và tiếng Việt. Sau mỗi ca lỗi, mọi tệp ở nơi để dữ liệu, bản cài và lối tắt được so SHA256 với lúc trước khi chạy.
 
 | Nhóm | Ca thử | Kết quả |
 |---|---|---|
@@ -150,12 +152,14 @@ powershell -ExecutionPolicy Bypass -File cai-dat-thu.ps1 -TepMoi "D:\Tải về\
 | HEAD đang mở | `head.lock` bị giữ; tệp HEAD cũ đang chạy; HEAD thật mở trên thư mục dữ liệu | Dừng, không tắt HEAD |
 | Lỗi giữa chừng khi cài | Tệp dữ liệu bị giữ; ổ đĩa đầy khi đang chép (ổ ảo 16 MB); không thay được tệp HEAD; không ghi được lối tắt | Trả lại như trước, không để bản sao lưu dở |
 | Cài được | Thay tệp cũ tại chỗ; tệp cũ ở nơi khác; máy chưa từng cài | Bản mới đúng SHA256, dữ liệu không đổi |
+| `webview-tmp` còn tệp bị giữ và đường dẫn hơn 260 ký tự | Cài; quay về, trong lúc tệp vẫn bị giữ | Đều xong. `webview-tmp` nguyên tại chỗ, các tệp khác giống ban đầu |
+| Không xóa được `HEAD.exe.cu` | Cài khi tệp cũ đang được nạp vào bộ nhớ; cài lần sau; tệp sót không trùng bản sao lưu nào; bản sao lưu giữ tệp đó đã hỏng | Lần đầu mã 0 kèm cảnh báo; lần sau tự dọn rồi cài được; hai ca cuối dừng, giữ nguyên mọi tệp |
 | Quay về bị dừng | HEAD đang mở; tệp dữ liệu bị giữ; lỗi sau khi đã đổi tên dữ liệu; thiếu chỗ trống; bản sao lưu hỏng; không phải bản sao lưu | Giữ nguyên mọi tệp |
 | Quay về được | Chạy đúng câu lệnh đã in ra | Từng tệp giống ban đầu, dữ liệu của bản mới được giữ lại |
 
 Hai lỗi lộ ra khi thử trên Windows, đã sửa: câu lệnh quay về in ra không chạy được bằng PowerShell 5.1; tệp dữ liệu bị chương trình khác giữ thì lời báo không nói đúng lý do. Bộ thử nay kiểm cả lời báo của từng ca lỗi.
 
-Nhật ký từng ca nằm ở bước "Thử lệnh cài và lệnh quay về (Windows)" của mỗi lượt CI, PowerShell 5.1 trước, PowerShell 7 sau. Nhật ký tại `efd2a4f`: [phần Windows của run 51468552957](https://github.com/anhtu604/head/actions/runs/51468552957/job/159051613431), mỗi bản bắt đầu ở dòng "Chạy bằng powershell 5.1" và "Chạy bằng pwsh 7". Lỗi do Windows báo thì phần sau tên bước là lời của Windows, theo ngôn ngữ của máy.
+Nhật ký từng ca nằm ở bước "Thử lệnh cài và lệnh quay về (Windows)" của mỗi lượt CI, PowerShell 5.1 trước, PowerShell 7 sau. Nhật ký 31 ca trước khi có các ca `webview-tmp` và `HEAD.exe.cu`, tại `efd2a4f`: [phần Windows của run 51468552957](https://github.com/anhtu604/head/actions/runs/51468552957/job/159051613431), mỗi bản bắt đầu ở dòng "Chạy bằng powershell 5.1" và "Chạy bằng pwsh 7". Lỗi do Windows báo thì phần sau tên bước là lời của Windows, theo ngôn ngữ của máy.
 
 ## Chưa thử
 
@@ -171,5 +175,5 @@ Các mục khác:
 - Mở và dùng bằng cửa sổ của bản 2.0.3 đã phát hành trên Windows. Phần 2.0.3 ở trên thử bằng mã nguồn: phần xử lý dữ liệu chạy trên Linux, màn Nguồn dữ liệu dựng riêng với dữ liệu đó.
 - Cài bằng tệp HEAD 2.1.0 đóng gói thật và mở bằng cách bấm lối tắt. Bộ thử dùng tệp giả làm tệp HEAD.
 - Các đường dẫn mặc định trong `%LOCALAPPDATA%` và màn hình nền, vì bộ thử không được đụng tới thư mục thật.
-- Máy mất điện hoặc cửa sổ lệnh bị đóng giữa chừng. Khi đó tập lệnh không tự dọn; bản sao lưu đã xong thì vẫn dùng được.
+- Máy mất điện hoặc cửa sổ lệnh bị đóng giữa chừng. Khi đó tập lệnh không tự dọn; bản sao lưu đã xong thì vẫn dùng được. Nếu xảy ra khi đang quay về, dữ liệu hiện tại có thể nằm một phần ở thư mục `HEAD.truoc-quay-ve-<ngày giờ>`.
 - Phần mềm diệt virus hoặc chính sách của cơ quan chặn chạy tập lệnh.

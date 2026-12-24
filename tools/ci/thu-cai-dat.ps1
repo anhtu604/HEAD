@@ -64,6 +64,9 @@ function New-Canh([switch] $ChuaCai, [switch] $CuNoiKhac) {
         [IO.File]::Copy((Join-Path $ho "keystore.json"), (Join-Path $c.duLieu "keystore.json"))
         [IO.File]::WriteAllText((Join-Path $c.duLieu "backup/Bản cũ [1].db"), "sao lưu giả")
         [IO.File]::WriteAllText((Join-Path $c.duLieu "rỗng.txt"), "")
+        # Chỉ webview-tmp ở gốc bị bỏ qua; thư mục cùng tên nằm sâu hơn vẫn phải được sao lưu.
+        [IO.Directory]::CreateDirectory((Join-Path $c.duLieu "backup/webview-tmp")) | Out-Null
+        [IO.File]::WriteAllText((Join-Path $c.duLieu "backup/webview-tmp/giữ.txt"), "phải sao lưu")
         [IO.File]::WriteAllText((Join-Path $c.loiTat "HEAD.lnk"), "lối tắt cũ giả")
         $c.cu = Join-Path $c.cai "HEAD.exe"
         if ($CuNoiKhac) { $c.cu = Join-Path $r "Tải về/HEAD_2.0.3.exe" }
@@ -135,6 +138,34 @@ function Test-CaiLoi([string] $Ten, $c, [string] $Chu, [hashtable] $Them = @{}, 
     Write-Ca $Ten $loi $k
 }
 
+# webview-tmp ở gốc dữ liệu, có một tệp để giữ và một tệp mà đường dẫn dài hơn 260 ký tự. PowerShell 5.1 không tạo thẳng được đường dẫn
+# dài, nên tạo nhánh ở chỗ ngắn rồi chuyển vào.
+function New-Webview($c) {
+    $w = [pscustomobject]@{ goc = (Join-Path $c.duLieu "webview-tmp"); giu = ""; ngan = (Join-Path ([IO.Path]::GetTempPath()) ("w" + [Guid]::NewGuid().ToString("N").Substring(0, 6))); nhanh = ""; dai = 0 }
+    $duoi = ("n" * 60), ("m" * 60) -join [IO.Path]::DirectorySeparatorChar
+    [IO.Directory]::CreateDirectory((Join-Path $w.ngan $duoi)) | Out-Null
+    [IO.File]::WriteAllText((Join-Path (Join-Path $w.ngan $duoi) "tệp dài.txt"), "nội dung dài")
+    $cha = Join-Path $w.goc "phiên"
+    while ($cha.Length -lt 200) { $cha = Join-Path $cha ("k" * [Math]::Max(1, [Math]::Min(40, 200 - $cha.Length))) }
+    [IO.Directory]::CreateDirectory($cha) | Out-Null
+    $w.giu = Join-Path $w.goc "phiên/Cookies"
+    [IO.File]::WriteAllText($w.giu, "đang giữ")
+    $w.nhanh = Join-Path $cha "x"
+    [IO.Directory]::Move($w.ngan, $w.nhanh)
+    $w.dai = ($w.nhanh + "/" + $duoi + "/tệp dài.txt").Length
+    return $w
+}
+
+# Lấy nhánh dài ra, kiểm hai tệp còn nguyên rồi dọn webview-tmp của ca thử.
+function Remove-Webview($w) {
+    if (-not (Test-Path -LiteralPath $w.nhanh)) { return "webview-tmp bị mất hoặc bị chuyển đi" }
+    [IO.Directory]::Move($w.nhanh, $w.ngan)
+    $tep = Join-Path (Join-Path (Join-Path $w.ngan ("n" * 60)) ("m" * 60)) "tệp dài.txt"
+    if (-not (Test-Path -LiteralPath $tep) -or [IO.File]::ReadAllText($tep) -ne "nội dung dài") { "tệp đường dẫn dài bị đổi" }
+    if ([IO.File]::ReadAllText($w.giu) -ne "đang giữ") { "tệp đang giữ bị đổi" }
+    [IO.Directory]::Delete($w.ngan, $true); [IO.Directory]::Delete($w.goc, $true)
+}
+
 function Open-Giu([string] $Tep, [IO.FileShare] $Chung) { return [IO.File]::Open($Tep, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, $Chung) }
 
 [IO.Directory]::CreateDirectory($tamGoc) | Out-Null
@@ -156,6 +187,10 @@ try {
     $c = New-Canh; Test-CaiLoi "Thiếu chỗ trống" $c "thiếu chỗ trống" @{ ChoTrongThu = 1000 }
     $c = New-Canh; Test-CaiLoi "Nơi sao lưu nằm trong thư mục dữ liệu" $c "không được nằm trong" @{ ThuMucSaoLuu = (Join-Path $c.duLieu "sao lưu") }
     $c = New-Canh; Test-CaiLoi "Có chương trình khác đang giữ head.db" $c "Lỗi khi sao lưu" @{} { Open-Giu (Join-Path $c.duLieu "head.db") ([IO.FileShare]::None) }.GetNewClosure()
+
+    # Tệp sót HEAD.exe.cu không có trong bản sao lưu nào còn nguyên: dừng, không xóa.
+    $c = New-Canh; [IO.File]::WriteAllText("$($c.cu).cu", "tệp lạ")
+    Test-CaiLoi "Còn HEAD.exe.cu không trùng bản sao lưu nào" $c "Còn tệp của lần cài trước"
 
     if (-not $DiaNho -and $onWindows) {
         $tepDia = Join-Path ([IO.Path]::GetTempPath()) "head-thu-$PID.vhd"
@@ -268,6 +303,69 @@ try {
             if ($sau -ne $truoc) { $loi += "không giống ban đầu: " + ((Compare-Object $truoc.Split("`n") $sau.Split("`n") | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }) -join "; ") }
             Write-Ca "Quay về bằng câu lệnh đã in, $ten`: từng tệp giống ban đầu" $loi $k
         }
+
+        # --- webview-tmp còn tệp bị giữ và đường dẫn dài: cài và quay về đều phải xong khi tệp vẫn bị giữ ---
+        $c = New-Canh
+        $noi = @($c.duLieu, $c.cai, $c.loiTat)
+        $truoc = Get-Anh $noi
+        $w = New-Webview $c
+        $loiW = @(); $giu = Open-Giu $w.giu ([IO.FileShare]::None)
+        try {
+            $k = Invoke-Cai $c
+            $loi = @(Test-Ma $k 0 "Đã sao lưu 5 tệp")
+            if ($w.dai -le 260) { $loi += "đường dẫn thử chỉ dài $($w.dai)" }
+            if ((Get-FileHash -LiteralPath $c.cu).Hash -ne $c.sha) { $loi += "bản mới không đúng" }
+            $luu = Get-BanSao $c
+            if (Test-Path -LiteralPath (Join-Path $luu "du-lieu/webview-tmp")) { $loi += "đã sao lưu webview-tmp" }
+            if (-not (Test-Path -LiteralPath (Join-Path $luu "du-lieu/backup/webview-tmp/giữ.txt"))) { $loi += "thiếu webview-tmp không ở gốc" }
+            Write-Ca "Cài khi webview-tmp có tệp bị giữ và đường dẫn $($w.dai) ký tự" $loi $k
+
+            [IO.File]::AppendAllText((Join-Path $c.duLieu "head.db"), "bản mới đã ghi")
+            $k = Invoke-Lenh (Join-Path $luu "quay-ve.ps1") @{}
+            $loi = @(Test-Ma $k 0 "Dữ liệu đã trở lại")
+        }
+        finally { $giu.Dispose(); $loiW = @(Remove-Webview $w) }
+        $loi += $loiW
+        $giuLai = @(Get-ChildItem -LiteralPath (Split-Path -Parent $c.duLieu) -Directory | Where-Object { $_.Name -like "HEAD.truoc-quay-ve-*" })
+        if ($giuLai.Count -ne 1 -or (Get-Item -LiteralPath (Join-Path $giuLai[0].FullName "head.db")).Length -le (Get-Item -LiteralPath (Join-Path $c.duLieu "head.db")).Length) { $loi += "không giữ lại dữ liệu của bản mới" }
+        foreach ($t in @(Get-ChildItem -LiteralPath $c.cai | Where-Object { $_.Name -like "HEAD.exe.truoc-quay-ve-*" })) { [IO.File]::Delete($t.FullName) }
+        if ((Get-Anh $noi) -ne $truoc) { $loi += "không giống ban đầu" }
+        Write-Ca "Quay về khi webview-tmp có tệp bị giữ và đường dẫn $($w.dai) ký tự" $loi $k
+
+        # --- Không xóa được HEAD.exe.cu: tệp đang được nạp vào bộ nhớ thì Windows cho đổi tên nhưng không cho xóa ---
+        Add-Type -Namespace HeadThu -Name Nap -MemberDefinition '[DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr LoadLibraryExW(string f, IntPtr z, uint c); [DllImport("kernel32")] public static extern bool FreeLibrary(IntPtr h);'
+        $c = New-Canh; [IO.File]::Copy((Join-Path $env:SystemRoot "System32\PING.EXE"), $c.cu, $true)
+        $sot = "$($c.cu).cu"; $bamCu = (Get-FileHash -LiteralPath $c.cu).Hash; $duLieuTruoc = Get-Anh @($c.duLieu)
+        $nap = [HeadThu.Nap]::LoadLibraryExW($c.cu, [IntPtr]::Zero, 0x20)
+        try {
+            $k = Invoke-Cai $c
+            $loi = @(Test-Ma $k 0 "Quay về bản cũ")
+            if ($nap -eq [IntPtr]::Zero) { $loi += "ca thử không nạp được tệp" }
+            if (-not $k.chu.Replace("`r", "").Replace("`n", "").Contains("CẢNH BÁO: bản mới đã cài xong, nhưng chưa xóa được tệp HEAD cũ: $sot")) { $loi += "không cảnh báo kèm đường dẫn" }
+            if (-not (Test-Path -LiteralPath $sot)) { $loi += "ca thử không giữ được HEAD.exe.cu" }
+            if ((Get-FileHash -LiteralPath $c.cu).Hash -ne $c.sha) { $loi += "bản mới không đúng" }
+            if (-not (Test-Path -LiteralPath (Join-Path $c.loiTat "HEAD.lnk"))) { $loi += "thiếu lối tắt" }
+            if ((Get-Anh @($c.duLieu)) -ne $duLieuTruoc) { $loi += "dữ liệu bị đổi" }
+            Write-Ca "Cài xong nhưng không xóa được HEAD.exe.cu: thành công kèm cảnh báo" $loi $k
+        }
+        finally { if ($nap -ne [IntPtr]::Zero) { [void][HeadThu.Nap]::FreeLibrary($nap) } }
+
+        # Bản sao lưu giữ tệp đó mà hỏng thì không được dọn; còn nguyên thì dọn và cài tiếp.
+        $luu = Get-BanSao $c; $anhLuu = Get-Anh @($luu)
+        [IO.File]::WriteAllText($c.moi, "HEAD giả bản mới hơn"); $c.sha = (Get-FileHash -LiteralPath $c.moi).Hash
+        $hongTep = Join-Path $luu "du-lieu/keystore.json"; $goc1 = [IO.File]::ReadAllBytes($hongTep)
+        [IO.File]::WriteAllText($hongTep, "hỏng")
+        Start-Sleep -Seconds 1
+        Test-CaiLoi "Còn HEAD.exe.cu, bản sao lưu giữ tệp đó đã hỏng" $c "Còn tệp của lần cài trước"
+        [IO.File]::WriteAllBytes($hongTep, $goc1)
+        Start-Sleep -Seconds 1
+        $k = Invoke-Cai $c
+        $loi = @(Test-Ma $k 0 "Đã dọn tệp HEAD cũ của lần cài trước")
+        if (Test-Path -LiteralPath $sot) { $loi += "còn HEAD.exe.cu" }
+        if ((Get-FileHash -LiteralPath $c.cu).Hash -ne $c.sha) { $loi += "bản mới không đúng" }
+        if ((Get-Anh @($luu)) -ne $anhLuu -or (Get-FileHash -LiteralPath (Join-Path $luu "HEAD-cu.exe")).Hash -ne $bamCu) { $loi += "bản sao lưu cũ bị đổi" }
+        if ((Get-Anh @($c.duLieu)) -ne $duLieuTruoc) { $loi += "dữ liệu bị đổi" }
+        Write-Ca "Lần cài sau: dọn HEAD.exe.cu trùng bản sao lưu rồi cài được" $loi $k
 
         # --- Máy chưa từng cài ---
         $c = New-Canh -ChuaCai
