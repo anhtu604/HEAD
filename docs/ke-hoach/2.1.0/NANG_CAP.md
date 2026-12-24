@@ -17,6 +17,8 @@ Báo trước cho người dùng: sau khi nâng cấp, 95 thứ nhất có thể
 2. Nếu thấy, mở **Báo cáo**, vào **Chỉ tiêu và số ước tính**, chọn thẻ **Số người nhiễm ước tính**.
 3. Bấm **"Giữ số này"** ở số đúng. 95 thứ nhất có số trở lại ngay ở mọi màn và báo cáo.
 
+Số được giữ ghi đè lên số kia. Sau khi bấm, số không chọn chỉ còn trong bản sao lưu, nên hãy chép lại trước nếu cần tra về sau.
+
 `cai-dat-thu.ps1` in lại câu nhắc này khi cài xong trên máy đã có dữ liệu.
 
 ## Hồ sơ thử
@@ -50,6 +52,50 @@ Hai mục trong yêu cầu không có gì để thử, vì **2.0.3 không lưu**
 | 8. Bản mới nạp lại 2 tệp HMED (có thêm ngày điều trị lao, G07e), rồi mở bằng 2.0.3 | Mọi số như bước 1 |
 
 Bước 2 so toàn bộ kết quả các màn Tình hình dịch, Gộp trùng, Cảnh báo, Phụ lục 4 Thông tư 07, Phân tích HMED, Ghép nối và chuỗi 95-95-95, ở tuyến Tỉnh và Trung ương.
+
+### Từng trường khác nhau, giá trị cũ và mới
+
+Mỗi bản chụp 2.0.3 có 158.925 giá trị. Các bảng dưới liệt kê **mọi** chỗ khác với bản mới. Tên trường ở tuyến Tỉnh và Trung ương nằm trong thẻ chuỗi 95-95-95 (`analysis.run/epi/cascade`).
+
+**Hồ sơ hai số khác nhau (60.500 và 61.000)**
+
+| Tuyến, trường | 2.0.3 | Bản mới, vừa nâng cấp | Sau khi giữ 61.000 |
+|---|---|---|---|
+| Tỉnh, `estimate` (số ước tính) | 61000 | trống | 61000, bằng 2.0.3 |
+| Tỉnh, `rates[0]` (95 thứ nhất) | 0.002377049180327869 | trống | 0.002377049180327869, bằng 2.0.3 |
+| Tỉnh, `estimateYear` (năm) | chưa có trường | trống | trống |
+| Tỉnh, `estimateSource` (nguồn) | chưa có trường | trống | chuỗi rỗng |
+| Tỉnh, `estimateConflict` (lý do) | chưa có trường | "Số người nhiễm ước tính chưa ghi năm có hai số khác nhau (60.500 và 61.000), cần giữ lại một số." | trống |
+| Trung ương, `estimateYear` | chưa có trường | trống | trống |
+| Trung ương, `estimateSource` | chưa có trường | chuỗi rỗng | chuỗi rỗng |
+| Trung ương, `estimateConflict` | chưa có trường | trống | trống |
+| Cài đặt, `plhiv.estimates`, khóa "Thành phố Hồ Chí Minh" | 60500 | 60500 | 61000, do số được giữ ghi đè |
+
+Các trường còn lại của thẻ 95-95-95 không đổi ở cả ba lần chụp:
+
+| Trường | Tỉnh | Trung ương |
+|---|---|---|
+| `estimate` | xem bảng trên | 250000 |
+| `alive` | 145 | 971 |
+| `treated` | 94 | 615 |
+| `suppressed` | 17 | 94 |
+| `rates[0]` | xem bảng trên | 0.003884 |
+| `rates[1]` | 0.6482758620689655 | 0.6333676622039135 |
+| `rates[2]` | 0.18085106382978725 | 0.15284552845528454 |
+
+**Hồ sơ thông thường (mỗi tỉnh một số):** không giá trị nào đổi hoặc mất. Tuyến Tỉnh vẫn là `estimate` 61000 và `rates[0]` 0.002377049180327869. Chỉ thêm ba trường mới ở mỗi tuyến: `estimateYear` trống, `estimateSource` chuỗi rỗng, `estimateConflict` trống.
+
+**Các cặp bước còn lại**
+
+| Cặp bước | Mọi chỗ khác |
+|---|---|
+| 3 và 4: bản mới đóng rồi mở lại | Không có |
+| 1 và 5: 2.0.3 mở hồ sơ đã qua bản mới | Thêm ba khóa cài đặt `plhiv.estimatesByYear`, `tt05.targets`, `tt05.estimates`. Danh sách tệp có thêm 3 tệp TT05; 4 tệp cũ giống hệt |
+| 4 và 6: 2.0.3 chỉ mở xem | Không có |
+| 6 và 7: 2.0.3 sửa một số ước tính | `plhiv.estimates`, khóa "Hồ Chí Minh\|Thành phố Hồ Chí Minh": 61000 thành 62000. Số có năm 2025 (64000) và 2026 (65000) còn nguyên |
+| 1 và 8: 2.0.3 mở tệp HMED do bản mới lưu | Danh sách tệp có thêm 2 lần nạp HMED mới (mã 5, 6); 2 lần nạp cũ (mã 2, 3) chuyển sang không dùng. Vì vậy thứ tự tệp khi đếm dòng nguồn cũng đổi. Cài đặt và mọi kết quả hai tuyến giống hệt |
+
+Ở hai cặp 1–5 và 1–8, lệnh chạy tay chỉ đối chiếu tự động đường dẫn của danh sách tệp, không đối chiếu giá trị. Phần mô tả danh sách tệp ở hai dòng đó được so riêng trên bản chụp.
 
 ### Dùng 2.0.3 trên dữ liệu đã qua bản mới
 
@@ -109,7 +155,7 @@ powershell -ExecutionPolicy Bypass -File cai-dat-thu.ps1 -TepMoi "D:\Tải về\
 
 Hai lỗi lộ ra khi thử trên Windows, đã sửa: câu lệnh quay về in ra không chạy được bằng PowerShell 5.1; tệp dữ liệu bị chương trình khác giữ thì lời báo không nói đúng lý do. Bộ thử nay kiểm cả lời báo của từng ca lỗi.
 
-Nhật ký từng ca nằm ở bước "Thử lệnh cài và lệnh quay về (Windows)" của mỗi lượt CI. Lỗi do Windows báo thì phần sau tên bước là lời của Windows, theo ngôn ngữ của máy.
+Nhật ký từng ca nằm ở bước "Thử lệnh cài và lệnh quay về (Windows)" của mỗi lượt CI, PowerShell 5.1 trước, PowerShell 7 sau. Nhật ký tại `efd2a4f`: [phần Windows của run 51468552957](https://github.com/anhtu604/head/actions/runs/51468552957/job/159051613431), mỗi bản bắt đầu ở dòng "Chạy bằng powershell 5.1" và "Chạy bằng pwsh 7". Lỗi do Windows báo thì phần sau tên bước là lời của Windows, theo ngôn ngữ của máy.
 
 ## Chưa thử
 
@@ -117,6 +163,8 @@ Nhật ký từng ca nằm ở bước "Thử lệnh cài và lệnh quay về (
 
 - Mở tệp Word có câu lý do hai số khác nhau bằng Microsoft Word.
 - Xem màn Chỉ tiêu và số ước tính, màn Tình hình dịch trên Windows.
+- Đọc chữ tiếng Việt do hai lệnh in ra trong cửa sổ Windows PowerShell 5.1 thật. CI chỉ đọc lời in bằng UTF-8 qua chương trình, không nhìn cửa sổ.
+- Chép câu lệnh quay về có đường dẫn tiếng Việt từ cửa sổ đó, dán vào cửa sổ mới rồi chạy lại. CI chạy đúng câu lệnh đã in nhưng không qua bước chép và dán.
 
 Các mục khác:
 
