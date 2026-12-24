@@ -275,6 +275,12 @@ Thử tay trên bản HEAD cài ở Windows. Dùng dữ liệu giả cho mọi v
 | Cài 2.1.0 đè lên bản 2.0.3 đang có dữ liệu | Mở được HEAD 2.1.0, dữ liệu và cài đặt cũ còn nguyên | Chưa thử |
 | Đối chiếu nguồn TT05 với HMED và HIV INFO thật của một tỉnh | Chủ dự án tự đối chiếu được cả hai nguồn trên máy của mình, không đưa dữ liệu hay số thật vào repo | Chưa thử |
 
+### 4b. Việc của đợt hoàn tất 2.1.0
+
+| Việc | Lý do | Trạng thái |
+|---|---|---|
+| Màn Chỉ tiêu và số ước tính: thêm câu "Số không giữ sẽ bị thay." cạnh nút "Giữ số này" | Bấm nút là ghi đè, số kia chỉ còn trong bản sao lưu ([NANG_CAP.md](NANG_CAP.md)) | Chưa làm |
+
 ## 5. Rủi ro
 
 | Mã | Rủi ro | Mức | Cách giảm |

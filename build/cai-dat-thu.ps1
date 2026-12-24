@@ -387,7 +387,8 @@ try {
     if ($coDuLieu) {
         Write-Host ""
         Write-Host "Việc cần làm sau khi cài: nếu HEAD báo có hai số người nhiễm ước tính khác nhau, mở Báo cáo, vào Chỉ tiêu và số ước tính,"
-        Write-Host "rồi bấm `"Giữ số này`" ở số đúng. Trong lúc chờ chọn, 95 thứ nhất để trống. Cả hai số vẫn còn trong máy."
+        Write-Host "rồi bấm `"Giữ số này`" ở số đúng. Trong lúc chờ chọn, 95 thứ nhất để trống."
+        Write-Host "Trước khi chọn, cả hai số vẫn còn trong máy. Sau khi chọn, số kia bị thay và chỉ còn trong bản sao lưu."
     }
     Write-Host ""
     Write-Host "Bản sao lưu: $banSao"

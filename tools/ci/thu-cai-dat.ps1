@@ -120,7 +120,7 @@ function Test-GiuLai($k, [string] $ThuMuc) {
 # Cài xong trên máy đã có dữ liệu thì nhắc cách xử lý khi có hai số ước tính khác nhau; máy mới thì không.
 function Test-NhacGiuSo($k, [bool] $Can) {
     $chu = $k.chu.Replace("`r", "").Replace("`n", "")
-    foreach ($x in @("Việc cần làm sau khi cài", "mở Báo cáo, vào Chỉ tiêu và số ước tính", "bấm `"Giữ số này`"")) { if ($chu.Contains($x) -ne $Can) { "$(if ($Can) { 'không in' } else { 'in thừa' }): $x" } }
+    foreach ($x in @("Việc cần làm sau khi cài", "mở Báo cáo, vào Chỉ tiêu và số ước tính", "bấm `"Giữ số này`"", "Trước khi chọn, cả hai số vẫn còn trong máy. Sau khi chọn, số kia bị thay và chỉ còn trong bản sao lưu.")) { if ($chu.Contains($x) -ne $Can) { "$(if ($Can) { 'không in' } else { 'in thừa' }): $x" } }
 }
 
 # Chạy lệnh cài phải lỗi: dữ liệu, bản cài, lối tắt, tệp tải về y nguyên và không để lại bản sao lưu làm dở.

@@ -5,8 +5,9 @@ Mọi số trong tài liệu này là số giả. Bản 2.0.3 dựng từ commit
 ## Kết luận
 
 - **Nâng cấp lên bản mới:** không mất tệp, cài đặt, quyết định hay số nào đã lưu. Nếu mỗi tỉnh chỉ có một số ước tính thì mọi kết quả đã tính cũng giữ nguyên, không ngoại lệ. Lược đồ dữ liệu không đổi (vẫn là phiên bản 1).
-- **Một chỗ hiện khác sau khi nâng cấp:** nếu 2.0.3 đã lưu hai số ước tính khác nhau dưới hai tên của cùng một tỉnh, bản mới để trống 95 thứ nhất và ghi lý do. Cả hai số vẫn còn trong máy. 2.0.3 lấy một trong hai số mà không báo. Cách xử lý ở mục "Việc cần làm sau khi cài".
+- **Một chỗ hiện khác sau khi nâng cấp:** nếu 2.0.3 đã lưu hai số ước tính khác nhau dưới hai tên của cùng một tỉnh, bản mới để trống 95 thứ nhất và ghi lý do. Trước khi chọn, cả hai số vẫn còn trong máy. Sau khi chọn, số kia bị thay và chỉ còn trong bản sao lưu. 2.0.3 lấy một trong hai số mà không báo. Cách xử lý ở mục "Việc cần làm sau khi cài".
 - **Quay về 2.0.3 tuyệt đối phải dùng bản sao lưu.** Không mở dữ liệu đã dùng với bản mới bằng 2.0.3. 2.0.3 vẫn mở được dữ liệu đã dùng với bản mới và không báo lỗi, nhưng không hiện tệp TT05 năm, chỉ tiêu, số ước tính có năm, và gỡ được tệp TT05 quý.
+- **Chọn đúng bản sao lưu:** mỗi lần cài tạo một bản sao lưu riêng. Chỉ chạy `quay-ve.ps1` nằm trong bản sao lưu của lần cài muốn quay lại. Nếu đã cài thử nhiều lần, muốn về 2.0.3 thì dùng bản sao lưu của **lần cài đầu tiên**, không phải bản mới nhất. Các bản sau giữ dữ liệu và tệp HEAD của bản thử trước đó.
 - **Nếu có người mở nhầm bằng 2.0.3:** sửa hoặc xóa một số ước tính không còn làm mất các số có năm. Bản mới lưu số có năm ở khóa riêng `plhiv.estimatesByYear`, 2.0.3 không ghi vào đó ([quy tắc](3B/SO_UOC_TINH.md)). Đây là lớp bảo vệ, không thay cho bản sao lưu.
 
 ## Việc cần làm sau khi cài
@@ -169,11 +170,11 @@ Nhật ký từng ca nằm ở bước "Thử lệnh cài và lệnh quay về (
 - Xem màn Chỉ tiêu và số ước tính, màn Tình hình dịch trên Windows.
 - Đọc chữ tiếng Việt do hai lệnh in ra trong cửa sổ Windows PowerShell 5.1 thật. CI chỉ đọc lời in bằng UTF-8 qua chương trình, không nhìn cửa sổ.
 - Chép câu lệnh quay về có đường dẫn tiếng Việt từ cửa sổ đó, dán vào cửa sổ mới rồi chạy lại. CI chạy đúng câu lệnh đã in nhưng không qua bước chép và dán.
+- Cài bằng tệp HEAD 2.1.0 đóng gói thật và mở bằng cách bấm lối tắt. Bộ thử dùng tệp giả làm tệp HEAD.
+- Các đường dẫn mặc định trong `%LOCALAPPDATA%` và màn hình nền, vì bộ thử không được đụng tới thư mục thật.
 
 Các mục khác:
 
 - Mở và dùng bằng cửa sổ của bản 2.0.3 đã phát hành trên Windows. Phần 2.0.3 ở trên thử bằng mã nguồn: phần xử lý dữ liệu chạy trên Linux, màn Nguồn dữ liệu dựng riêng với dữ liệu đó.
-- Cài bằng tệp HEAD 2.1.0 đóng gói thật và mở bằng cách bấm lối tắt. Bộ thử dùng tệp giả làm tệp HEAD.
-- Các đường dẫn mặc định trong `%LOCALAPPDATA%` và màn hình nền, vì bộ thử không được đụng tới thư mục thật.
 - Máy mất điện hoặc cửa sổ lệnh bị đóng giữa chừng. Khi đó tập lệnh không tự dọn; bản sao lưu đã xong thì vẫn dùng được. Nếu xảy ra khi đang quay về, dữ liệu hiện tại có thể nằm một phần ở thư mục `HEAD.truoc-quay-ve-<ngày giờ>`.
 - Phần mềm diệt virus hoặc chính sách của cơ quan chặn chạy tập lệnh.
