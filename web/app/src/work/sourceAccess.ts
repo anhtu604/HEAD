@@ -15,6 +15,10 @@ export const descriptions = {
   compare: "So số liệu Thông tư 05 với số đếm từ nguồn đã nạp.",
 };
 
+/** Màn Thông tư 05 của xã không có so sánh địa bàn. */
+export const describe = (screen: keyof typeof descriptions, tier: TierId) =>
+  screen === "tt05" && tier === "XA" ? "Xem số xã báo cáo theo quý, so với trạm y tế, bệnh viện và kiểm tra số liệu." : descriptions[screen];
+
 // Mỗi dòng là một điều kiện. Các nguồn trong cùng dòng thay thế được nhau.
 export function requirements(screen: Target, tier: TierId): DatasetKind[][] {
   switch (screen) {

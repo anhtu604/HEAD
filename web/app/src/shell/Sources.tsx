@@ -8,6 +8,8 @@ import { BridgeRequestError, type Bridge } from "../bridge";
 import { Button, Card, Dialog } from "../ui/controls";
 import { NavIcon } from "../ui/icons";
 import { ColumnMapping, type MappingView } from "../work/ColumnMapping";
+import { CommuneFiles } from "./CommuneFiles";
+import { CommuneQuestions } from "../work/CommuneQuestions";
 import { ImportFeedback } from "../work/ImportFeedback";
 import { SourceReport } from "../work/SourceButton";
 import { useImport } from "../work/useWork";
@@ -45,6 +47,7 @@ export function Sources({ bridge, tier, data, onDataChanged }: Props) {
             kind={s.kind}
             name={s.name}
             use={s.use}
+            commune={tier === "XA" && s.kind === "tt05"}
             files={data.datasets.filter((d) => d.kind === s.kind && d.active).sort((a, b) => a.id - b.id)}
             onDataChanged={onDataChanged}
           />
@@ -199,7 +202,7 @@ const FILES_TEXT = {
   },
 } as const;
 
-function FilesCard({ bridge, kind, name, use, files, onDataChanged }: { bridge: Bridge; kind: keyof typeof FILES_TEXT; name: string; use: string; files: Dataset[]; onDataChanged: () => void }) {
+function FilesCard({ bridge, kind, name, use, commune, files, onDataChanged }: { /** Tệp Thông tư 05 của tuyến xã. */ commune: boolean; bridge: Bridge; kind: keyof typeof FILES_TEXT; name: string; use: string; files: Dataset[]; onDataChanged: () => void }) {
   const report = useContext(SourceReport);
   const imp = useImport(bridge, kind, onDataChanged, kind === "tt05year" ? report : undefined);
   const text = FILES_TEXT[kind];
@@ -230,6 +233,25 @@ function FilesCard({ bridge, kind, name, use, files, onDataChanged }: { bridge: 
       </Button>
     );
 
+  const list = (line?: (id: number) => string) => (
+    <ul className="flex flex-col">
+      {files.map((f) => (
+        <li key={f.id} className="flex items-center gap-3 border-t border-divider py-[11px]">
+          <span className="flex-none text-muted">
+            <NavIcon name="file" size={18} />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate text-body font-semibold">{f.fileName}</span>
+            <span className="text-footnote text-muted">{line ? `${line(f.id)}Nạp lúc ${formatStamp(f.importedAt)}` : text.line(f)}</span>
+          </span>
+          <Button kind="link" className="flex-none px-2 text-muted hover:text-alarm" onClick={() => setRemoving(f)} disabled={imp.busy} aria-label={`Gỡ tệp ${f.fileName}`}>
+            Gỡ
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <Card
       title={name}
@@ -242,7 +264,11 @@ function FilesCard({ bridge, kind, name, use, files, onDataChanged }: { bridge: 
       }
       className="gap-4"
     >
-      {files.length > 0 ? (
+      {files.length > 0 && commune ? (
+        <CommuneFiles bridge={bridge} stamp={files.map((f) => f.id).join()}>
+          {list}
+        </CommuneFiles>
+      ) : files.length > 0 ? (
         <div className="flex flex-col gap-3.5">
           <dl className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3.5">
             <Meta label="Số tệp" value={formatNumber(files.length)} />
@@ -250,26 +276,15 @@ function FilesCard({ bridge, kind, name, use, files, onDataChanged }: { bridge: 
             <Meta label={text.latestLabel} value={formatDate(text.latest(files))} />
             <Meta label="Nạp lúc" value={formatStamp(files.reduce((a, f) => (f.importedAt > a ? f.importedAt : a), files[0]!.importedAt))} />
           </dl>
-          <ul className="flex flex-col">
-            {files.map((f) => (
-              <li key={f.id} className="flex items-center gap-3 border-t border-divider py-[11px]">
-                <span className="flex-none text-muted">
-                  <NavIcon name="file" size={18} />
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-body font-semibold">{f.fileName}</span>
-                  <span className="text-footnote text-muted">{text.line(f)}</span>
-                </span>
-                <Button kind="link" className="flex-none px-2 text-muted hover:text-alarm" onClick={() => setRemoving(f)} disabled={imp.busy} aria-label={`Gỡ tệp ${f.fileName}`}>
-                  Gỡ
-                </Button>
-              </li>
-            ))}
-          </ul>
+          {list()}
         </div>
       ) : (
-        <span className="text-body text-muted">{text.empty}</span>
+        commune ? <div className="flex flex-col gap-1 text-body">
+          <p>Trên HIV INFO, đăng nhập tài khoản của xã, chọn <b>Xuất theo biểu</b> rồi chọn tệp <b>.xlsx</b> tại đây.</p>
+          <p className="text-footnote text-muted">Dùng được cả tệp chỉ có số của xã và tệp có thêm bệnh viện, trạm y tế.</p>
+        </div> : <span className="text-body text-muted">{text.empty}</span>
       )}
+      {imp.questions && <CommuneQuestions questions={imp.questions} onAnswer={imp.answer} />}
       <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
       {removing === "all" ? (
         <RemoveAllDialog bridge={bridge} kind={kind} count={files.length} onClose={() => setRemoving(null)} onRemoved={removed} />

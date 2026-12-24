@@ -8,6 +8,9 @@
 //   xa-1-khac-so.xlsx như xa-1 nhưng khác số ở quý 2
 //   xa-ba-dong.xlsx   như xa-2, tên xã có ba dòng ở Bảng 2 quý 2
 //   xa-khac.xlsx      xã khác, tên chỉ khác dấu
+//   xa-trang-thai.xlsx quý 1/2026 để trống 5 bảng, quý 2 có 6 bảng toàn số 0, quý 3 số người nhận bơm kim tiêm thấp hơn quý 2 một người
+//   xa-don-vi-khac.xlsx như xa-2, khác hai số ở dòng trạm quý 2
+//   xa-khong-nam-truoc.xlsx chỉ có quý 1 và 2 của 2026
 //   tinh-thieu-7.xlsx tệp tỉnh thiếu Bảng 7, hai biểu cuối đánh số lùi như tệp xã
 //   manifest.json     số đúng của dòng xã theo quý và biểu của mẫu, các phát hiện mong đợi (tính thẳng từ số đã sinh, không đọc tệp)
 
@@ -78,7 +81,7 @@ function make({ seed, out, province, order, tools }) {
     writeWorkbook(buildWorkbook(blocks, opts), path.join(out, file));
     const values = {};
     for (const b of blocks) values[b.label] = Object.fromEntries(Object.entries(b.rows[0].values).filter(([s]) => s !== opts.dropSheet).map(([s, v]) => [s, v.slice(3).map((x) => x ?? null)]));
-    manifest.files.push({ file, name: blocks[0].rows[0].name, periods: blocks.map((b) => b.label), values, expect: expect ? expect(blocks) : [] });
+    manifest.files.push({ file, name: blocks[0].rows[0].name, periods: blocks.map((b) => b.label), values, expect: expect === null ? null : expect ? expect(blocks) : [] });
   };
 
   // Phát hiện mong đợi của tệp kiểu 2, tính thẳng trên số đã sinh.
@@ -116,6 +119,20 @@ function make({ seed, out, province, order, tools }) {
   save("xa-1-khac-so.xlsx", only(COMMUNE, changed));
   save("xa-ba-dong.xlsx", full(2), expected);
   save("xa-khac.xlsx", only(OTHER, commune));
+
+  // Ba trạng thái của một bảng: có số khác 0, toàn số 0, để trống. Cả bảng đầu và bảng cuối của tệp đều có mặt ở mỗi trạng thái.
+  const states = clone(commune), stationStates = clone(units);
+  const all = Object.keys(states[2]).filter((s) => s !== "Bảng 7");
+  for (const s of all) for (const m of [states, stationStates]) {
+    if (!["Bảng 1", "Bảng 2", "Bảng 9"].includes(s)) m[1][s] = m[1][s].map(() => null);
+    m[2][s] = ["Bảng 1", "Bảng 9"].includes(s) ? m[2][s] : m[2][s].map((_, c) => (c < 3 ? null : 0));
+  }
+  states[3]["Bảng 1"] = states[2]["Bảng 1"].map((v, c) => (c === 21 ? v - 1 : v));
+  save("xa-trang-thai.xlsx", order.map((q) => ({ label: label(q), rows: [{ name: COMMUNE, values: clone(states[q]) }, { name: STATION, values: clone(stationStates[q]) }] })), null);
+  const unitChanged = full();
+  unitChanged.find((b) => b.label === label(2)).rows[1].values["Bảng 9"] = media(2, 10);
+  save("xa-don-vi-khac.xlsx", unitChanged, expected);
+  save("xa-khong-nam-truoc.xlsx", only(COMMUNE, commune).filter((b) => b.label !== label(3)));
   const missing = provinceBlocks(province, order);
   save("tinh-thieu-7.xlsx", missing, () => [{ rule: "S-01", sheet: "Bảng 7", period: null, unit: null, cells: [] }]);
   fs.writeFileSync(path.join(out, "manifest.json"), JSON.stringify(manifest, null, 1) + "\n");

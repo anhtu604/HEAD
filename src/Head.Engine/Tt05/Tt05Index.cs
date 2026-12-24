@@ -76,6 +76,8 @@ internal sealed class Tt05Index
 
     internal const string Duplicate = "trùng tên", Boundary = "khác địa giới", Missing = "thiếu đơn vị";
 
+    internal static string CommuneBoundary(Tt05Period when) => $"Khác địa giới xã với Quý {when.Quarter} năm {when.Year}";
+
     internal static IReadOnlyList<Tt05Row> Lookup(Tt05Index current, IReadOnlyList<Tt05Index> others,
         string sheet, Tt05Period period, Tt05UnitKey key, string target, int lag, ISet<string> files, out string? reason, bool cross = false)
     {
@@ -84,18 +86,16 @@ internal sealed class Tt05Index
         reason = null;
         if (own.Rows[unit] is null) { reason = Duplicate; return []; }
         var when = period.Back(lag);
+        // Tên xã giữ nguyên qua đợt sáp nhập 7/2025 chưa chắc là cùng địa giới, nên không so hai bên mốc này. Xét trước khi tìm tệp: nạp
+        // thêm tệp cũ cũng không so được.
+        if (current.commune && AfterMerge(period) != AfterMerge(when)) { reason = CommuneBoundary(when); return []; }
         var available = false;
         foreach (var index in cross ? others : others.Prepend(current))
         {
             if (!cross && lag == 0 && index != current) break;
             if (index.Get(target, when) is not { } slice) continue;
             available = true;
-            if (current.commune)
-            {
-                // Tên xã giữ nguyên qua đợt sáp nhập 7/2025 chưa chắc là cùng địa giới, nên không so hai bên mốc này.
-                if (AfterMerge(period) != AfterMerge(when)) { reason = Boundary; return []; }
-            }
-            else if (lag > 0 || cross)
+            if (!current.commune && (lag > 0 || cross))
             {
                 var parts = Components(key.Province);
                 var provinceKey = unit with { Facility = null };

@@ -8,14 +8,14 @@ using Head.Session;
 
 namespace Head.App;
 
-// Thông tư 05 ở tuyến xã (G10b): chỉ các lệnh kiểm tra số liệu. Các lệnh của tuyến Tỉnh trở lên vẫn bị chặn.
+// Thông tư 05 ở tuyến xã (G10b): các lệnh kiểm tra số liệu và màn riêng của xã (<c>tt05.commune</c>). Các lệnh của tuyến Tỉnh trở lên vẫn bị chặn.
 internal sealed partial class Tt05Bridge
 {
     /// <summary>Quý có nhiều tệp khác số: tệp người dùng chọn dùng, kèm các tệp đã so lúc chọn.</summary>
     internal const string CommuneChoicesKey = "tt05.communeFiles";
 
     private static readonly HashSet<string> CommuneMethods =
-        ["tt05.overview", "tt05.findings", "tt05.rules", "tt05.setVisibility", "tt05.chooseFile"];
+        ["tt05.overview", "tt05.findings", "tt05.rules", "tt05.setVisibility", "tt05.chooseFile", "tt05.commune"];
 
     /// <param name="Files">Mọi tệp của xã, đúng như đã nạp.</param>
     /// <param name="Used">Các tệp sau khi bỏ quý của tệp không được chọn.</param>
@@ -66,10 +66,23 @@ internal sealed partial class Tt05Bridge
                 return Guard(() => new JsonObject { ["saved"] = true });
             }
 
+            case "tt05.commune":
+            {
+                var wanted = Tt05Period.Parse(Field(p, "period"));
+                var load = LoadCommune(token, db, tier);
+                return Guard(() =>
+                {
+                    var all = load();
+                    if (all.Files.Count == 0) throw new BridgeException("data.missing", "Chưa nạp tệp Thông tư 05 của xã.");
+                    return JsonSerializer.SerializeToNode(Tt05CommuneView.Build(all.Used, Unresolved(all), tier.Area.CommuneName!, wanted), Tt05CommuneJson.Default.Tt05CommuneReport);
+                });
+            }
+
             default:
             {
                 var load = LoadCommune(token, db, tier);
-                return Guard(() => CommuneOverview(load(), tier));
+                var hidden = Hidden(db);
+                return Guard(() => CommuneOverview(load(), tier, hidden));
             }
         }
     }
@@ -142,26 +155,61 @@ internal sealed partial class Tt05Bridge
         }
     }
 
-    private static JsonObject CommuneOverview(CommuneFiles all, Tier tier)
+    private static HashSet<Tt05Period> Unresolved(CommuneFiles all) => all.Choices.Where(c => c.Chosen is null).Select(c => c.Period).ToHashSet();
+
+    private const int ShownDifferences = 8;
+
+    private static JsonObject CommuneOverview(CommuneFiles all, Tier tier, IReadOnlySet<string> hidden)
     {
-        var combined = Tt05Combined.Combine(all.Used);
         var checks = new Tt05Checks(all.Files);
-        var unresolved = all.Choices.Where(c => c.Chosen is null).Select(c => c.Period).ToHashSet();
+        var reports = all.Files.ToDictionary(f => f.Id, f => checks.Run(f.Id).Findings.Where(x => !hidden.Contains(x.Code)).ToList());
+        var latest = all.Files.Count == 0 ? null : Tt05CommuneView.Build(all.Used, Unresolved(all), tier.Area.CommuneName!);
+        var stamps = all.Stored.ToDictionary(s => s.Info.Id, s => s.Info.ImportedAt);
         return new JsonObject
         {
             ["commune"] = tier.Area.CommuneName,
             ["province"] = tier.Area.ProvinceName,
-            ["files"] = new JsonArray(all.Files.Select(f => (JsonNode?)FileJson(f, all.Stored, checks.Run(f.Id).Findings)).ToArray()),
-            // Quý chưa chọn tệp vẫn hiện, để người dùng thấy còn việc phải làm.
-            ["periods"] = Strings(combined.Periods.Concat(unresolved).Distinct().Order().Select(q => q.Label)),
-            ["facilities"] = Strings(combined.Provinces.SelectMany(u => combined.Facilities[u]).Distinct(StringComparer.Ordinal)),
-            ["choices"] = new JsonArray(all.Choices.Select(c => (JsonNode?)new JsonObject
+            ["files"] = new JsonArray(all.Files.Select(f =>
             {
-                ["period"] = c.Period.Label,
-                ["files"] = new JsonArray(c.Files.Select(i => (JsonNode?)new JsonObject { ["id"] = i, ["fileName"] = all.Files.Single(f => f.Id == i).FileName }).ToArray()),
-                ["chosen"] = c.Chosen,
+                var file = FileJson(f, all.Stored, reports[f.Id]);
+                file["units"] = f.Workbook.Sheets.SelectMany(s => s.Blocks).SelectMany(b => Tt05Units.Group(b)).SelectMany(g => g.Facilities).Select(u => u.Name).Distinct(StringComparer.Ordinal).Count();
+                return (JsonNode?)file;
             }).ToArray()),
+            // Quý chưa chọn tệp vẫn hiện, để người dùng thấy còn việc phải làm.
+            ["periods"] = Strings((latest?.Periods ?? []).Select(q => q.Id)),
+            ["facilities"] = Strings(Tt05Combined.Combine(all.Used).Facilities.Values.SelectMany(f => f).Distinct(StringComparer.Ordinal)),
+            ["latest"] = latest is null ? null : new JsonObject { ["label"] = latest.Label, ["open"] = latest.Open, ["summary"] = latest.Summary },
+            // Cùng một chỗ có ở nhiều tệp thì đếm một lần.
+            ["review"] = reports.Values.SelectMany(f => f).Where(f => f.Level != Tt05Level.T).Select(f => (f.Code, f.Sheet, f.Period, f.Unit)).Distinct().Count(),
+            ["choices"] = new JsonArray(all.Choices.OrderByDescending(c => c.Period).Select(c => (JsonNode?)ChoiceJson(c, all, stamps)).ToArray()),
             ["rulesVersion"] = Tt05RuleSet.Default.Version,
+        };
+    }
+
+    private static JsonObject ChoiceJson(Tt05CommuneChoice choice, CommuneFiles all, Dictionary<long, string> stamps)
+    {
+        var differences = Tt05CommuneFiles.Differences(all.Files, choice);
+        // Các tệp nạp cùng một lượt có cùng giờ: không tệp nào là nạp sau.
+        var last = choice.Files.Select(i => stamps[i]).Max(StringComparer.Ordinal);
+        var newest = choice.Files.Where(i => stamps[i] == last).ToList();
+        return new()
+        {
+            ["period"] = choice.Period.Label,
+            ["label"] = $"Quý {choice.Period.Quarter}/{choice.Period.Year}",
+            ["files"] = new JsonArray(choice.Files.Select(i =>
+            {
+                var file = all.Files.Single(f => f.Id == i);
+                return (JsonNode?)new JsonObject { ["id"] = i, ["fileName"] = file.FileName, ["importedAt"] = stamps[i], ["newest"] = newest.Count == 1 && newest[0] == i, ["units"] = Tt05CommuneFiles.HasUnits(file, choice.Period) };
+            }).ToArray()),
+            ["differences"] = new JsonArray(differences.Take(ShownDifferences).Select(d => (JsonNode?)new JsonObject
+            {
+                ["sheet"] = d.Sheet,
+                ["unit"] = d.Unit,
+                ["name"] = d.Name,
+                ["values"] = Strings(d.Values),
+            }).ToArray()),
+            ["more"] = Math.Max(0, differences.Count - ShownDifferences),
+            ["chosen"] = choice.Chosen,
         };
     }
 }

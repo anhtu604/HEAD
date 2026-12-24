@@ -394,6 +394,7 @@ try {
     Write-Host "Bản sao lưu: $banSao"
     Write-Host "Quay về bản cũ, dữ liệu trở lại như lúc $gio (đóng HEAD trước khi chạy):"
     Write-Host "powershell -ExecutionPolicy Bypass -File `"$(Join-Path $banSao 'quay-ve.ps1')`""
+    Write-Host "Nếu lệnh bị ngắt giữa chừng, đừng mở HEAD và đừng tạo tài khoản mới. Chạy lại đúng lệnh này."
     exit 0
 }
 catch {
