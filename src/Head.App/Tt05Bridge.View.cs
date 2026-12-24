@@ -126,7 +126,7 @@ internal sealed partial class Tt05Bridge
                 var known = loaded is null ? null : new Tt05HivKnown(loaded.Intake.DedupedRecords, loaded.Info.ExportDate);
                 scope.EnsureValid(token);
                 var series = new Tt05Series(sources);
-                var checks = new Tt05Checks(sources);
+                var checks = new Tt05Checks(sources, Tt05Outside.PopulationSource(populations));
                 var reports = sources.Select(s => (s.Id, checks.Run(s.Id, national, rules: limits.Rules).Findings)).ToList();
                 Tt05Analytics With(Tt05Estimates e) => new(series, Tt05Outside.Of(e, known, populations));
                 var own = new Tt05Estimates(years, typed);

@@ -162,7 +162,7 @@ public sealed class Tt05CommuneTests
         var rules = Tt05RuleSet.Default.For(Read("xa-1.xlsx"));
         var codes = rules.Rules.Select(r => r.Code).ToList();
         Assert.Equal(["XA-01", "XA-02"], codes.Except(Tt05RuleSet.Default.Rules.Select(r => r.Code)));
-        Assert.Equal(["B4-10", "B6-04", "B7-01", "B7-02", "B7-03", "S-04", "S-08"], Tt05RuleSet.Default.Rules.Select(r => r.Code).Except(codes).Order(StringComparer.Ordinal));
+        Assert.Equal(["B4-06b", "B4-10", "B6-04", "B7-01", "B7-02", "B7-03", "B7-05", "B9-02", "S-04", "S-08"], Tt05RuleSet.Default.Rules.Select(r => r.Code).Except(codes).Order(StringComparer.Ordinal));
         foreach (var r in rules.Rules)
         {
             var e = r.Explanation;

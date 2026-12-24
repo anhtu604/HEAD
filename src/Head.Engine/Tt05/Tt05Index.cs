@@ -81,7 +81,7 @@ internal sealed class Tt05Index
     internal static string CommuneBoundary(Tt05Period when) => $"Khác địa giới xã với Quý {when.Quarter} năm {when.Year}";
 
     internal static IReadOnlyList<Tt05Row> Lookup(Tt05Index current, IReadOnlyList<Tt05Index> others,
-        string sheet, Tt05Period period, Tt05UnitKey key, string target, int lag, ISet<string> files, out string? reason, bool cross = false)
+        string sheet, Tt05Period period, Tt05UnitKey key, string target, int lag, ISet<string> files, out string? reason, bool cross = false, IReadOnlyList<Tt05Index>? ordered = null)
     {
         var own = current.Get(sheet, period)!;
         var unit = Normalize(key);
@@ -92,7 +92,8 @@ internal sealed class Tt05Index
         // thêm tệp cũ cũng không so được.
         if (current.commune && AfterMerge(period) != AfterMerge(when)) { reason = CommuneBoundary(when); return []; }
         var available = false;
-        foreach (var index in cross ? others : others.Prepend(current))
+        var candidates = lag > 0 && ordered is not null ? ordered : cross ? others : others.Prepend(current);
+        foreach (var index in candidates)
         {
             if (!cross && lag == 0 && index != current) break;
             if (index.Get(target, when) is not { } slice) continue;
@@ -119,7 +120,7 @@ internal sealed class Tt05Index
                     foreach (var part in parts)
                     {
                         var component = new Tt05UnitKey(part, null);
-                        var holder = (cross ? others : others.Prepend(current)).FirstOrDefault(i =>
+                        var holder = candidates.FirstOrDefault(i =>
                             i.Get(target, when)?.Areas.GetValueOrDefault(component) == Geography.Former);
                         if (holder is null) { reason = Boundary; return []; }
                         var row = holder.Get(target, when)!.Rows[component];

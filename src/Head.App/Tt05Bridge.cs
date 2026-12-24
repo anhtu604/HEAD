@@ -123,10 +123,11 @@ internal sealed partial class Tt05Bridge
                 var infos = Active(db);
                 var merges = ReadMerges(db);
                 var limits = ReadLimits(db);
+                var population = Tt05Outside.PopulationSource(AnalysisBridge.ReadPopulationOverrides(db));
                 return Guard(() =>
                 {
                     var stored = Stored(token, infos);
-                    return Overview(Sources(stored, merges), stored, tier?.Id == "TW", limits.Rules);
+                    return Overview(Sources(stored, merges), stored, tier?.Id == "TW", limits.Rules, population);
                 });
             }
 
@@ -232,10 +233,11 @@ internal sealed partial class Tt05Bridge
 
         var merges = ReadMerges(db);
         var limits = ReadLimits(db);
+        var population = Tt05Outside.PopulationSource(AnalysisBridge.ReadPopulationOverrides(db));
         return () =>
         {
             var sources = Sources(Stored(token, infos), merges);
-            var report = limits.Told(new Tt05Checks(sources).Run(id, national, other, limits.Rules));
+            var report = limits.Told(new Tt05Checks(sources, population).Run(id, national, other, limits.Rules));
             scope.EnsureValid(token);
             return (sources.Single(s => s.Id == id), sources.SingleOrDefault(s => s.Id == other)?.FileName, report);
         };
@@ -284,10 +286,10 @@ internal sealed partial class Tt05Bridge
             s.Info.FileName,
             Tt05Units.ApplyMerges(WorkBridge.Tt05WorkbookOf(s.Documents), merges))).ToList();
 
-    private static JsonObject Overview(IReadOnlyList<Tt05Source> sources, IReadOnlyList<StoredFile> stored, bool national, Tt05RuleSet rules)
+    private static JsonObject Overview(IReadOnlyList<Tt05Source> sources, IReadOnlyList<StoredFile> stored, bool national, Tt05RuleSet rules, Tt05External population)
     {
         var combined = Tt05Combined.Combine(sources);
-        var checks = new Tt05Checks(sources);
+        var checks = new Tt05Checks(sources, population);
         var files = new JsonArray();
         foreach (var source in sources)
         {

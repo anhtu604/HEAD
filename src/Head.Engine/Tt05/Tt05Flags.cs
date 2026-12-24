@@ -10,7 +10,10 @@ public sealed record Tt05Flag(long File, string Code, string Sheet, string Perio
 /// <param name="Unit">Tên cơ sở; phát hiện trên số của cả tỉnh thì null.</param>
 /// <param name="Detail">Chi tiết ở ô đầu tiên.</param>
 /// <param name="Cells">Số ô có cùng phát hiện.</param>
-public sealed record Tt05Issue(string Code, bool Fix, string Name, string Sheet, Tt05Period Period, string? Unit, string Detail, int Cells);
+public sealed record Tt05Issue(string Code, bool Fix, string Name, string Sheet, Tt05Span Span, string? Unit, string Detail, int Cells)
+{
+    public string PeriodText => Span.Single ? Tt05RegionFigures.Quarters([Span.End]) : $"năm {Span.Year}";
+}
 
 /// <summary>
 /// Tra phát hiện nhóm "Cần sửa" theo ô số liệu. Chỉ tính phát hiện của tệp đang được dùng số (tệp nạp sau thắng). Phát hiện không
@@ -35,7 +38,11 @@ public sealed class Tt05Flags
                 units.TryAdd(key.Display, Tt05Index.Normalize(key));
             foreach (var f in findings.Where(f => groups.ContainsKey(f.Code)))
             {
-                if (f.Unit is null || !units.TryGetValue(f.Unit, out var unit) || Tt05Period.Parse(f.Period) is not { } period) continue;
+                if (f.Unit is null || !units.TryGetValue(f.Unit, out var unit)) continue;
+                var span = f.AnnualYear is { } year ? Tt05Span.FromStart(year, 4)
+                    : Tt05Period.Parse(f.Period) is { } q ? Tt05Span.OfQuarter(q.Year, q.Quarter) : (Tt05Span?)null;
+                if (span is not { } range) continue;
+                var period = f.SourcePeriod ?? range.End;
                 var sheet = source.Workbook.Sheet(f.Sheet);
                 if (sheet is not null && series.Holder(f.Sheet, period, unit) != id) continue;
                 var (fix, name) = (groups[f.Code].Group == "fix", groups[f.Code].Name);
@@ -43,7 +50,7 @@ public sealed class Tt05Flags
                 if (seen.Add((f.Code, f.Sheet, period, unit)))
                 {
                     if (!issues.TryGetValue(unit.Province, out var own)) issues[unit.Province] = own = [];
-                    own.Add((unit, new(f.Code, fix, name, f.Sheet, period, unit.Facility, f.Details.FirstOrDefault() ?? "", Math.Max(1, f.Cells.Count))));
+                    own.Add((unit, new(f.Code, fix, name, f.Sheet, range, unit.Facility, f.Details.FirstOrDefault() ?? "", Math.Max(1, f.Cells.Count))));
                 }
 
                 if (!fix) continue;
@@ -104,7 +111,7 @@ public sealed class Tt05Flags
         var wanted = periods.ToHashSet();
         return [.. Tt05Index.Components(province).Prepend(Tt05Index.Province(province)).Distinct(StringComparer.Ordinal)
             .SelectMany(key => issues.GetValueOrDefault(key) ?? [])
-            .Where(x => x.Unit.Facility is not null == facilities && wanted.Contains(x.Issue.Period) && !hidden.Contains(x.Issue.Code)).Select(x => x.Issue)];
+            .Where(x => x.Unit.Facility is not null == facilities && x.Issue.Span.Quarters.All(wanted.Contains) && !hidden.Contains(x.Issue.Code)).Select(x => x.Issue)];
     }
 
     private static bool Touches(Entry e, string sheet, int col) => e.Columns is null ? e.Sheet == "*" || e.Sheet == sheet : e.Sheet == sheet && e.Columns.Contains(col);

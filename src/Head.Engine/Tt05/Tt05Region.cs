@@ -458,7 +458,7 @@ public sealed class Tt05RegionFigures
     {
         // Phát hiện chính: Cần sửa trước, rồi quy tắc có nhiều phát hiện hơn, rồi theo mã. Mỗi quy tắc nêu quý gần nhất.
         var main = all.GroupBy(i => i.Code).OrderBy(g => g.First().Fix ? 0 : 1).ThenByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => g.OrderByDescending(i => i.Period).First());
+            .Select(g => g.OrderByDescending(i => i.Span.End).First());
         return new(place, all.Count(i => i.Fix), all.Count(i => !i.Fix), [.. main]);
     }
 
@@ -483,7 +483,7 @@ public sealed class Tt05RegionFigures
         [.. Names.SelectMany(p => new[] { false, true }.Where(at => facilities || !at)
                 .SelectMany(at => input.Flags?.Issues(p, at, input.Now.Quarters, input.Hidden) ?? []).Select(i => (Province: p, Issue: i)))
             .OrderBy(x => x.Issue.Fix ? 0 : 1).ThenBy(x => places[x.Province]).ThenBy(x => x.Issue.Unit, StringComparer.Ordinal)
-            .ThenByDescending(x => x.Issue.Period).ThenBy(x => x.Issue.Code, StringComparer.Ordinal).ThenBy(x => x.Issue.Sheet, StringComparer.Ordinal)];
+            .ThenByDescending(x => x.Issue.Span.End).ThenBy(x => x.Issue.Code, StringComparer.Ordinal).ThenBy(x => x.Issue.Sheet, StringComparer.Ordinal)];
 
     /// <summary>Tỉnh có ít nhất một quý trong kỳ đã được kiểm tra; tỉnh khác thì chưa có số phát hiện, không phải 0.</summary>
     public bool Checked(string province) => input.Flags is not null && input.Now.Quarters.Any(q => HasQuarter(province, q));

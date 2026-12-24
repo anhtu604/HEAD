@@ -103,12 +103,31 @@ public sealed partial class Tt05BridgeTests : IDisposable
     }
 
     [Fact]
+    public void PopulationChangeRechecksFindings()
+    {
+        Import(true, Copy("loi/B9-02.xlsx"));
+        var req = new JsonObject { ["id"] = session.Database.Datasets.List(DatasetKinds.Tt05).Single(d => d.Active).Id };
+        bool HasHit() => Names(Run("tt05.findings", req)["findings"], "code").Contains("B9-02", StringComparer.Ordinal);
+        string Counts() => Run("tt05.overview")["files"]![0]!["findings"]!.ToJsonString();
+        var initial = Counts();
+        Assert.Contains("B9-02", AllText(Report("excel").Bytes), StringComparison.Ordinal);
+        Assert.True(HasHit());
+        session.Database.Settings.Set(AnalysisBridge.PopulationSettingKey, """{"Hà Nội":50000000}""", Now);
+        Assert.False(HasHit());
+        Assert.NotEqual(initial, Counts());
+        Assert.DoesNotContain("B9-02", AllText(Report("excel").Bytes), StringComparison.Ordinal);
+        session.Database.Settings.Set(AnalysisBridge.PopulationSettingKey, """{"Hà Nội":1000000}""", Now);
+        Assert.True(HasHit());
+        Assert.Equal(initial, Counts());
+    }
+
+    [Fact]
     public void VisibilityPersistsWithoutChangingFindingsOrSourceCounts()
     {
         Import(true, Copy(ListingFile));
         var req = new JsonObject { ["id"] = session.Database.Datasets.List(DatasetKinds.Tt05).Single(d => d.Active).Id };
         var initial = Run("tt05.rules").AsArray();
-        Assert.Equal(70, initial.Count);
+        Assert.Equal(73, initial.Count);
         Assert.All(initial, r => Assert.True(r!["visible"]!.GetValue<bool>()));
         var before = Run("tt05.findings", req);
         var sources = Run("tt05.sources", req);
@@ -120,7 +139,7 @@ public sealed partial class Tt05BridgeTests : IDisposable
         foreach (var code in new[] { "S-08", "X-05" })
             Run("tt05.setVisibility", new JsonObject { ["code"] = code, ["visible"] = false });
         var reopened = new Tt05Bridge(session).BeginScoped("tt05.rules", null, work.CurrentTier()).Compute()!.AsArray();
-        Assert.Equal(68, reopened.Count(r => r!["visible"]!.GetValue<bool>()));
+        Assert.Equal(initial.Count - 2, reopened.Count(r => r!["visible"]!.GetValue<bool>()));
         Assert.True(JsonNode.DeepEquals(before, Run("tt05.findings", req)));
         Assert.True(JsonNode.DeepEquals(sources, Run("tt05.sources", req)));
         var file = tt05.BeginExportScoped("tt05.exportCheck", req, work.CurrentTier()).Build();

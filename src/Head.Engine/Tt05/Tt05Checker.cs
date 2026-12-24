@@ -5,6 +5,8 @@ namespace Head.Engine.Tt05;
 
 public sealed record Tt05Finding(string Code, Tt05Level Level, string Sheet, string? Period, string? Unit, IReadOnlyList<string> Cells)
 {
+    public Tt05Period? SourcePeriod { get; init; }
+    public int? AnnualYear { get; init; }
     public bool IsFacility { get; init; }
 
     /// <summary>Tên sheet trong tệp gốc (tệp xã đánh số khác mẫu); mọi biểu thì "*".</summary>
@@ -26,7 +28,7 @@ public sealed record Tt05Report(IReadOnlyList<Tt05Finding> Findings, Dictionary<
     IReadOnlyList<string> Notices, int? ComparedRows);
 
 /// <summary>Lập chỉ mục một lần cho toàn bộ tệp đang dùng, rồi kiểm từng tệp trên cùng ảnh chụp dữ liệu.</summary>
-public sealed class Tt05Checks(IEnumerable<Tt05Source> sources)
+public sealed class Tt05Checks(IEnumerable<Tt05Source> sources, Tt05External? external = null)
 {
     private readonly Tt05Index[] files = sources.OrderByDescending(s => s.Id).Select(s => new Tt05Index(s)).ToArray();
 
@@ -34,11 +36,11 @@ public sealed class Tt05Checks(IEnumerable<Tt05Source> sources)
     {
         var current = files.Single(i => i.Source.Id == id);
         var compare = compareId.HasValue ? files.Single(i => i.Source.Id == compareId) : null;
-        return Tt05Checker.Run(current, files.Where(i => i != current).ToArray(), rules ?? Tt05RuleSet.Default, national, compare);
+        return Tt05Checker.Run(current, files.Where(i => i != current).ToArray(), rules ?? Tt05RuleSet.Default, national, compare, external ?? Tt05Outside.DefaultPopulation);
     }
 }
 
-public static class Tt05Checker
+public static partial class Tt05Checker
 {
     private const double Epsilon = 1e-9;
     private const string Blank = "ô trống", NotQuarter = "không nhận ra quý", Small = "dưới mẫu số tối thiểu";
@@ -57,7 +59,7 @@ public static class Tt05Checker
         return output.List();
     }
 
-    internal static Tt05Report Run(Tt05Index current, IReadOnlyList<Tt05Index> others, Tt05RuleSet rules, bool national, Tt05Index? compare)
+    internal static Tt05Report Run(Tt05Index current, IReadOnlyList<Tt05Index> others, Tt05RuleSet rules, bool national, Tt05Index? compare, Tt05External external)
     {
         var workbook = current.Source.Workbook;
         rules = rules.For(workbook);
@@ -162,10 +164,59 @@ public static class Tt05Checker
             else output.Ran("S-07");
             if (filled) output.Add("S-07", "*", period.Label, key, null, "Quý trước có số, quý này trống", files);
         }
+        if (output.Coverage.ContainsKey("B4-06b") && workbook.Sheet("Bảng 4") is { Status: Tt05SheetStatus.Ok } arv)
+            AnnualArv(current, others, arv, output);
+        ProvinceChecks(current, others, output, external);
         int? compared = compare is null ? null : Cross(current, compare, output);
         if (compare is null) output.Skip("C-01", "chưa chọn tệp đối chiếu");
         if (compared == 0) notices.Add("Hai tệp không có biểu, kỳ và đơn vị chung");
         return new(output.List(), output.Coverage, notices, compared);
+    }
+
+    // QĐ-T88. Gắn kết quả năm vào tệp giữ quý IV của dòng. Nếu thiếu IV, ghi lý do ở quý cuối có dòng.
+    private static void AnnualArv(Tt05Index current, IReadOnlyList<Tt05Index> others, Tt05Sheet sheet, Collector output)
+    {
+        const string code = "B4-06b";
+        var files = others.Prepend(current).OrderByDescending(f => f.Source.Id).ToArray();
+        var seen = new HashSet<(int, Tt05UnitKey)>();
+        foreach (var block in sheet.Blocks.OrderByDescending(b => b.Period))
+        {
+            if (block.Period is not { } end) { output.Skip(code, NotQuarter); continue; }
+            foreach (var (key, row) in Tt05Units.Entries(block))
+            {
+                var unit = Tt05Index.Normalize(key);
+                if (!seen.Add((end.Year, unit))) continue;
+                var year = Tt05Span.FromStart(end.Year, 4);
+                Tt05Index? Holder(Tt05Period p) => files.FirstOrDefault(f => f.Get(sheet.Name, p)?.Rows.ContainsKey(unit) == true);
+                if (Holder(end) != current || year.Quarters.Any(p => p.Quarter > end.Quarter && Holder(p) is not null)) continue;
+                var missing = new List<string>();
+                var sources = new HashSet<string>(StringComparer.Ordinal);
+                double tests = 0, limit = 0;
+                foreach (var at in year.Quarters)
+                {
+                    var q = Tt05RegionFigures.Quarters([at]);
+                    if (at.Quarter > end.Quarter) { missing.Add($"thiếu {q}"); continue; }
+                    var rows = Tt05Index.Lookup(current, others, sheet.Name, end, key, sheet.Name,
+                        end.Quarter - at.Quarter, sources, out var reason, ordered: files);
+                    if (reason is not null) { missing.Add($"{q}: {reason}"); continue; }
+                    foreach (var part in rows)
+                    {
+                        foreach (var col in new[] { 9, 23, 30, 37, 86 })
+                        {
+                            if (col == 9 && at.Quarter != 1) continue;
+                            if (part.Numbers[col] is not { } n) missing.Add($"{q}: thiếu số cột {col}");
+                            else if (col == 86) tests += n;
+                            else limit += n;
+                        }
+                    }
+                }
+                if (missing.Count > 0) { output.Skip(code, string.Join("; ", missing.Distinct())); continue; }
+                output.Ran(code);
+                if (tests > limit)
+                    output.Add(code, sheet.Name, $"Năm {end.Year}", key, sheet.Address(86, row.Row),
+                        $"Cả năm có {N(tests)} kết quả, giới hạn {N(limit)} người", sources, end.Year);
+            }
+        }
     }
 
     private sealed class Position(Tt05Index current, IReadOnlyList<Tt05Index> others, Tt05Sheet sheet,
@@ -450,12 +501,12 @@ public static class Tt05Checker
             }
         }
         public void Add(string code, string sheet, string? period, Tt05UnitKey? unit, string? cell,
-            string detail, IEnumerable<string>? files = null)
+            string detail, IEnumerable<string>? files = null, int? annualYear = null, Tt05Period? sourcePeriod = null)
         {
             if (!Coverage.ContainsKey(code)) return;
             var k = (code, sheet, period, unit);
             if (!map.TryGetValue(k, out var entry))
-                map[k] = entry = new(code, rules.Rule(code)!.Level, sheet, period, unit?.Display, new List<string>()) { IsFacility = unit?.Facility is not null, Shown = workbook.Sheet(sheet)?.Shown ?? sheet };
+                map[k] = entry = new(code, rules.Rule(code)!.Level, sheet, period, unit?.Display, new List<string>()) { AnnualYear = annualYear, SourcePeriod = sourcePeriod, IsFacility = unit?.Facility is not null, Shown = workbook.Sheet(sheet)?.Shown ?? sheet };
             if (cell is not null && !entry.Cells.Contains(cell)) ((List<string>)entry.Cells).Add(cell);
             entry.Details.Add(cell is null ? detail : cell + " · " + detail);
             if (files is not null) entry.Sources.UnionWith(files);

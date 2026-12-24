@@ -283,7 +283,7 @@ public sealed class Tt05ReaderTests
         // Tệp Viện cũ: dòng đầu là tỉnh còn tên, các dòng sau là tỉnh cũ; không dòng nào bị coi là cơ sở.
         var wb = Tt05Fixture.Read("vien-tinh-cu.xlsx");
         Assert.False(Tt05Units.HasFacilities(wb));
-        Assert.Empty(Tt05Checker.Check(wb));
+        Assert.Equal("B7-05", Assert.Single(Tt05Checker.Check(wb)).Code);
     }
 
     [Theory]

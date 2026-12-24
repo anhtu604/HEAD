@@ -257,7 +257,7 @@ public sealed class ReportDeck
     {
         const string title = "Số liệu cần rà soát", source = "Nguồn: Bộ kiểm tra TT05 của HEAD, ngưỡng đang đặt trên máy này";
         if (!f.HasQuarterly) return new(title, period, [Empty(Left, 2.4, Wide, "Chưa có tệp TT05 của kỳ này nên chưa kiểm tra được."), Note(3.2, t.LimitsLine)], source);
-        string Main(Tt05RegionIssues i) => i.Main.Count == 0 ? "" : $"{Plain(i.Main[0])} ({(i.Main[0].Sheet == "*" ? "" : i.Main[0].Sheet + ", ")}{Tt05RegionFigures.Quarters([i.Main[0].Period])})";
+        string Main(Tt05RegionIssues i) => i.Main.Count == 0 ? "" : $"{Plain(i.Main[0])} ({(i.Main[0].Sheet == "*" ? "" : i.Main[0].Sheet + ", ")}{i.Main[0].PeriodText})";
         string[] Row(string name, Tt05RegionIssues i) => [name, N(i.Fix), N(i.Review), Main(i)];
         var sites = own is null ? [] : f.MostSiteIssues();
         var rows = own is { } p ? [Row("Số cả tỉnh", f.Issues[0]), .. sites.Take(SiteIssueRows).Select(i => Row(p.Site(i.Province), i))] : f.MostIssues(ReviewRows).Select(i => Row(i.Province, i)).ToList();

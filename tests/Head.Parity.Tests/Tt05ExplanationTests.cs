@@ -14,7 +14,7 @@ public sealed class Tt05ExplanationTests
         var guide = File.ReadAllText(Path.Combine(dir.FullName, "docs/ke-hoach/2.1.0/QUY_TAC_TT05_02.md"));
         var all = Tt05RuleSet.Default.Rules.Select(r => (r.Code, r.Explanation))
             .Concat(Tt05Sources.Rules.Select(r => (r.Code, r.Explanation))).ToDictionary();
-        Assert.Equal(70, all.Count);
+        Assert.Equal(73, all.Count);
         foreach (var (code, e) in all)
         {
             string[] fields = [code, e.Label, e.Name, e.Checks, e.Example, e.MayBeValid, e.Action];

@@ -214,7 +214,7 @@ function Findings({ result, rules, update, open, saving, focus, commune }: Actio
   const [group, setGroup] = useState<Group | "">("");
   const empty = { sheet: "", period: "", unit: "" };
   const [filters, setFilters] = useState(focus ? { sheet: focus.sheet, period: focus.period, unit: focus.unit } : empty);
-  const labels = { sheet: "Mọi biểu", period: "Mọi quý", unit: "Mọi đơn vị" };
+  const labels = { sheet: "Mọi biểu", period: "Mọi kỳ", unit: "Mọi đơn vị" };
   const keys = Object.keys(labels) as (keyof typeof labels)[];
   const off = [...rules.values()].filter(r => !r.visible && r.section !== "Đối chiếu nguồn");
   const visible = result.findings.filter(f => rules.get(f.code)?.visible);

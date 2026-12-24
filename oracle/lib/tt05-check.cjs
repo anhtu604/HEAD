@@ -279,6 +279,9 @@ const norm = s => s.toLowerCase().replace(/^(thành phố|tỉnh|tp\.?)\s+/,"").
   .replace(/đ/g,"d").replace(/[^a-z0-9]/g,"").replace(/^thuathienhue$/,"hue");
 const former = new Map(maprows.map(([now,,area]) => [norm(area.slice(3)), norm(now)]));
 const modern = new Set(former.values());
+// Bảng dân số sẵn có trong bản tham chiếu HEAD 1.0, đọc độc lập với C#.
+const popTable = fs.readFileSync(require("node:path").join(__dirname, "../../legacy/src/app.js"), "utf8").split("zzPOP = {")[1].split("};")[0];
+const population = new Map([...popTable.matchAll(/"([^"]+)": (\d+)/g)].map(([,name,n]) => [norm(name), Number(n)]));
 const valid = name => !/^[\d\s]*$/.test(name);
 const localLogic = new Set("B1-01 B2-01 B2-02 B2-03 B2-04 B2-05 B2-06 B2-07 B3-01 B3-02 B3-03 B3-04 B3-05 B4-01 B4-02 B4-04 B4-06 B5-01 B6-01 B7-02 B8-01 B8-02".split(" "));
 
@@ -352,6 +355,7 @@ function checkFile(wb, kind, history = []) {
       for(const prov of top) if(!uncertain.has(prov.row)) totals("S-08",prov,rows.filter(u=>u.place===prov.name));
     }
   }
+  provinceChecks(wb,out,tables);
   linkedChecks(wb,out,tables);
   unitChecks(wb,out,tables);
   if (kind==="tw") nationalChecks(wb,out);
@@ -384,6 +388,48 @@ function resolve(pool,u,boundary) {
   if(matches.length===1) return matches[0][0].values;
   return matches[0][0].values.map((_,c)=>matches.every(g=>num(g[0].values[c]))
     ? matches.reduce((s,g)=>s+g[0].values[c],0):null);
+}
+
+function provinceChecks(wb, out, tables) {
+  for (const name of ["Bảng 7", "Bảng 9"]) {
+    const sheet = wb.sheets[name];
+    const series = new Map();
+    for (const t of tables) for (const [key, rows] of t) {
+      if (!key.startsWith(name + "/")) continue;
+      const q = Number(key.split("/")[1]);
+      for (const list of rows.values()) {
+        const u = list[0];
+        if (u.place) continue;
+        const raw = norm(u.name), place = former.get(raw) || raw;
+        const group = place + "/" + Math.floor(q / 4);
+        if (!series.has(group)) series.set(group, new Map());
+        const year = series.get(group);
+        if (!year.has(q)) year.set(q, new Map());
+        if (!year.get(q).has(raw)) year.get(q).set(raw,{ list, t });
+      }
+    }
+    for (const [group, year] of series) {
+      const place = group.split("/")[0];
+      const parts = [...former].filter(([,p]) => p === place).map(([p]) => p);
+      let tests = 0, positive = 0, anchor;
+      for (const [q, rows] of [...year].sort(([a],[b])=>a-b)) {
+        const direct = rows.get(place);
+        const items = parts.length <= 1 || direct?.list[0].area === "new" ? [direct] :
+          parts.map(k => rows.get(k)?.list[0].area === "old" ? rows.get(k) : null);
+        if (!items.length || items.some(x => x?.list.length !== 1)) continue;
+        const first = items[0], unit = first.list[0];
+        const sum = c => items.every(x => num(x.list[0].values[c])) ? items.reduce((s,x)=>s+x.list[0].values[c],0) : null;
+        if (name === "Bảng 7") {
+          anchor = first;
+          if (num(sum(3)) && num(sum(5))) { tests += sum(3); positive += sum(5); }
+        } else if (first.t === tables[0] && population.get(place) >= 20 && sum(4) > 3 * population.get(place)) {
+          out.add("B9-02",name,`Quý ${q%4+1} - Năm ${Math.floor(q/4)}`,unit.display,a1(sheet,4,unit.row));
+        }
+      }
+      if (anchor?.t === tables[0] && tests >= 20 && positive * 50 >= tests)
+        out.add("B7-05",name,"Năm " + group.split("/")[1],anchor.list[0].display,a1(sheet,5,anchor.list[0].row));
+    }
+  }
 }
 
 function linkedChecks(wb,out,tables) {
@@ -447,6 +493,14 @@ function linkedChecks(wb,out,tables) {
           change("K-03", 3, 1, true);
         }
         if (spec.name === "Bảng 4") {
+          // T88: lấy duy nhất tồn đầu quý I. Ba luồng nhận và số xét nghiệm cộng cả năm.
+          if (q % 4 === 3) {
+            const year = [3, 2, 1, 0].map(lag => at("Bảng 4", lag));
+            const total = col => year.reduce((sum, row) => sum + row[col], 0);
+            if (num(year[0][9]) && year.every(row => [23, 30, 37, 86].every(c => num(row[c])))
+              && total(86) > year[0][9] + total(23) + total(30) + total(37))
+              out.add("B4-06b", spec.name, "Năm " + Math.floor(q / 4), u.display, a1(sheet, 86, u.row));
+          }
           const p = at("Bảng 4", 1);
           for (let i = 0; i < 7; i++) {
             const x = v[3 + i];

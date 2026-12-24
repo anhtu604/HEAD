@@ -118,7 +118,7 @@ public sealed class Tt05RuleSet
         static bool Uses(Tt05Comparison c) => c.Sheet == Tt05Communes.EarlyDiagnosis || c.Lhs.Concat(c.Rhs).Any(t => t.Sheet == Tt05Communes.EarlyDiagnosis);
         var own = CommuneRules.Value;
         return new(Version, [.. Rules
-            .Where(r => r.Code is not ("S-04" or "S-08" or "B4-10") && (earlyDiagnosis || !r.Comparisons.Any(Uses)))
+            .Where(r => r.Code is not ("S-04" or "S-08" or "B4-10" or "B4-06b" or "B7-05" or "B9-02") && (earlyDiagnosis || !r.Comparisons.Any(Uses)))
             .Select(r => own.Rule(r.Code) is { } text ? r with { Title = text.Title, ConditionTemplate = text.ConditionTemplate, AdviceTemplate = text.AdviceTemplate, Template = text.Template } : r),
             .. own.Rules.Where(r => r.Code.StartsWith("XA-", StringComparison.Ordinal))]);
     }

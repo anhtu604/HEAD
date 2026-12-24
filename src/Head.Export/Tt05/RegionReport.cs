@@ -258,7 +258,7 @@ public sealed class RegionReport
                 d.Grid($"{top.Count} tỉnh có nhiều phát hiện nhất", $"Xếp theo số Cần sửa, rồi đến số Nên xem lại. Bảng đếm phát hiện trên số của cả tỉnh{(tw ? "" : ", chưa gồm phát hiện ở từng cơ sở")}. "
                     + (rest > 0 ? "Các tỉnh còn lại xem trong tệp Excel. " : "Các tỉnh khác không có phát hiện. ") + "HEAD không sửa số: tỉnh sửa ở hệ thống báo cáo rồi xuất lại tệp.",
                     [20, 10, 12, 58], ["Tỉnh, thành phố", "Cần sửa", "Nên xem lại", "Phát hiện chính"], top.Select(i => (string[])
-                        [i.Province, $"{i.Fix}", $"{i.Review}", string.Join("; ", i.Main.Take(2).Select(m => $"{Plain(m)} ({(m.Sheet == "*" ? "" : m.Sheet + ", ")}quý {Tt05RegionFigures.Roman(m.Period.Quarter)}/{m.Period.Year})"))]),
+                        [i.Province, $"{i.Fix}", $"{i.Review}", string.Join("; ", i.Main.Take(2).Select(m => $"{Plain(m)} ({(m.Sheet == "*" ? "" : m.Sheet + ", ")}{m.PeriodText})"))]),
                     look: new(20, 26, 19));
             if (tw) d.Note("Tuyến Trung ương xem đến tỉnh, báo cáo không nêu tên cơ sở.");
             else Facilities();
@@ -299,7 +299,7 @@ public sealed class RegionReport
 
         if (all.Count > FacilityRows) note += $" Bảng nêu {FacilityRows} trong {N(all.Count)} phát hiện, Cần sửa trước. Xem đủ ở màn Kiểm tra số liệu.";
         d.Grid("Cơ sở cần rà soát ở tỉnh đã nạp tệp liệt kê", note, [14, 26, 15, 45], ["Tỉnh", "Cơ sở", "Kỳ", "Nội dung"], all.Take(FacilityRows).Select(x => (string[])
-            [x.Province, x.Issue.Unit!, $"Quý {Tt05RegionFigures.Roman(x.Issue.Period.Quarter)}/{x.Issue.Period.Year}", Plain(x.Issue) + (x.Issue.Sheet == "*" ? "" : $" ({x.Issue.Sheet})")]), look: new(20, 26, 19));
+            [x.Province, x.Issue.Unit!, Upper(x.Issue.PeriodText), Plain(x.Issue) + (x.Issue.Sheet == "*" ? "" : $" ({x.Issue.Sheet})")]), look: new(20, 26, 19));
     }
 
     private void Method()

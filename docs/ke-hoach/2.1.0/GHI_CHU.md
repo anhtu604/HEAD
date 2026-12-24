@@ -1,6 +1,6 @@
 # HEAD 2.1.0 · bản dùng thử, chưa phát hành
 
-Chỉ dùng tệp giả trong `oracle/` để thử trên máy riêng. Đóng HEAD trước khi cài. Giữ bản sao lưu và lệnh quay về do tập lệnh cài in ra. Khi quay về, dữ liệu trở lại thời điểm sao lưu. Xem [hướng dẫn nâng cấp](NANG_CAP.md).
+Không đưa dữ liệu thật lên GitHub, ảnh chụp hay tin nhắn. Thử trên dữ liệu của đơn vị thì phải có bản sao lưu do tập lệnh cài tạo. Đóng HEAD trước khi cài. Giữ bản sao lưu và lệnh quay về do tập lệnh cài in ra. Khi quay về, dữ liệu trở lại thời điểm sao lưu. Xem [hướng dẫn nâng cấp](NANG_CAP.md).
 
 - **Xã** nạp tệp Thông tư 05 theo quý, chọn tệp khi số liệu khác nhau và xuất Word một quý. Báo cáo ghi số đếm, không có chuỗi 95–95–95.
 - **Tỉnh, Viện và Trung ương** chọn Báo cáo › Xuất báo cáo, rồi chọn Word, Excel hoặc PowerPoint. Kiểm tra số người nhiễm HIV ước tính theo tỉnh và năm trước khi đọc mục tiêu thứ nhất. Nếu có hai số, xem nguồn trước khi giữ một số.

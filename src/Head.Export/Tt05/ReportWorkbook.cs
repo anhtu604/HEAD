@@ -243,7 +243,7 @@ public sealed class ReportWorkbook
         {
             var rule = input.Rules.Rule(i.Code)!;
             var limit = rule.Threshold is null ? "" : rule.Limit + (rule.ThresholdChanged ? $" (đã chỉnh, khác mặc định {rule.DefaultLimit})" : "");
-            return [province, .. tw ? [] : (BookCell[])[i.Unit is { } u ? own?.Site(u) ?? u : "Số cả tỉnh"], i.Fix ? "Cần sửa" : "Nên xem lại", Upper(Tt05RegionFigures.Quarters([i.Period])),
+            return [province, .. tw ? [] : (BookCell[])[i.Unit is { } u ? own?.Site(u) ?? u : "Số cả tỉnh"], i.Fix ? "Cần sửa" : "Nên xem lại", Upper(i.PeriodText),
                 i.Sheet == "*" ? "Mọi bảng" : i.Sheet, i.Code, Plain(i), limit, rule.Explanation.Action];
         }
 

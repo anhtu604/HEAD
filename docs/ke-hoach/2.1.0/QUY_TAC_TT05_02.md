@@ -1,4 +1,4 @@
-# TT05 0.2 · Giải thích 62 quy tắc, 8 phép đối chiếu và hướng dẫn góp ý
+# TT05 0.2 · Giải thích 65 quy tắc, 8 phép đối chiếu và hướng dẫn góp ý
 
 Tìm mã trên trang **Kết quả kiểm tra**. Đọc điều kiện báo, rồi đối chiếu với ô của tệp gốc. Một dòng phát hiện có thể gộp nhiều ô cùng mã, biểu, đơn vị và kỳ.
 
@@ -8,7 +8,7 @@ Tìm mã trên trang **Kết quả kiểm tra**. Đọc điều kiện báo, r�
 
 ## Đọc một cảnh báo
 
-Tìm tên quy tắc, đơn vị, quý và số lệch. Đọc hai cột cuối trước khi kết luận. Ô trống là thiếu dữ liệu, số 0 là đã ghi nhận không có. Mặc định hiện tất cả. Tắt một mã chỉ thay đổi cách xem và xuất kết quả. Chọn **Về mặc định** để bật lại toàn bộ.
+Tìm tên quy tắc, đơn vị, kỳ và số lệch. Đọc hai cột cuối trước khi kết luận. Ô trống là thiếu dữ liệu, số 0 là đã ghi nhận không có. Mặc định hiện tất cả. Tắt một mã chỉ thay đổi cách xem và xuất kết quả. Chọn **Về mặc định** để bật lại toàn bộ.
 
 | Mã | Nhóm | Tên | HEAD kiểm gì? | Ví dụ | Trường hợp vẫn đúng | Cần làm |
 |---|---|---|---|---|---|---|
@@ -47,6 +47,7 @@ Tìm tên quy tắc, đơn vị, quý và số lệch. Đọc hai cột cuối t
 | B4-04 | Cần sửa | Tải lượng thấp nhiều hơn số có kết quả | Số có tải lượng dưới 1.000 là một phần của số có kết quả. | Có kết quả 50, dưới 1.000 ghi 53. | Không có. | Sửa ô sai trong hai ô. |
 | B4-05 | Nên xem lại | Quá nhiều xét nghiệm ở mốc 6 tháng | Số có kết quả mốc 6 tháng vượt 150% số bắt đầu điều trị hai quý trước. Chỉ xét khi có từ 20 người bắt đầu. | Hai quý trước có 20 người bắt đầu, nay có 32 kết quả, tỷ lệ 160%. | Có người điều trị lại hoặc chuyển đến cũng được xét nghiệm. | Kiểm tra có ghi nhầm xét nghiệm hằng năm vào mốc 6 tháng không. |
 | B4-06 | Cần sửa | Xét nghiệm hằng năm vượt số người điều trị | Số có kết quả hằng năm trong quý không vượt tổng số người có thể điều trị trong quý. | Đầu kỳ, mới, điều trị lại và chuyển đến cộng được 530, có kết quả ghi 540. | Không có. | Kiểm tra có đếm theo lượt hoặc cộng dồn nhiều quý không. |
+| B4-06b | Nên xem lại | Xét nghiệm hằng năm nhiều hơn số người điều trị trong năm | Số có kết quả hằng năm của cả năm không vượt số đang điều trị đầu quý I cộng số mới điều trị, điều trị lại và chuyển đến trong bốn quý. | Đầu năm 500 người, trong năm thêm 40, nhiều nhất 540. Bốn quý ghi 600 xét nghiệm. | Một người được xét nghiệm hai lần trong cùng năm, ví dụ tháng 1 và tháng 12. | Kiểm tra có đếm theo lượt, hoặc một người bị đếm ở nhiều quý. |
 | B4-08 | Nên xem lại | Tỷ lệ ức chế tải lượng thấp | Số dưới 1.000 chia số có kết quả thấp hơn 90%, gộp mốc 6 tháng và hằng năm. Chỉ xét khi có từ 20 kết quả. | 200 kết quả, 170 dưới 1.000, tỷ lệ 85%. | Có thể là tình hình thật của cơ sở. | Kiểm tra số liệu trước. Nếu đúng thì đây là vấn đề chuyên môn cần theo dõi. |
 | B4-09 | Nên xem lại | Bỏ trị và tử vong cao | (Bỏ trị + tử vong) vượt 3% số đầu kỳ. Chỉ xét khi đầu kỳ có từ 20 người. | Đầu kỳ 300, bỏ trị 10, tử vong 2, tỷ lệ 4%. | Cơ sở nhỏ chỉ cần một, hai người là vượt. | Kiểm tra có người chuyển đi bị ghi là bỏ trị không. |
 | B4-10 | Nên xem lại | Chuyển đến và chuyển đi toàn quốc chênh nhau | Tổng chuyển đến và tổng chuyển đi cả nước lệch trên 10%. Chỉ chạy ở tuyến Trung ương khi đủ tỉnh. | Chuyển đến 500, chuyển đi 430, lệch 14%. | Người chuyển đi cuối quý này, đến nơi vào quý sau. | Xem tỉnh nào lệch nhiều nhất. Không kết luận cho một tỉnh từ con số này. |
@@ -66,11 +67,13 @@ Tìm tên quy tắc, đơn vị, quý và số lệch. Đọc hai cột cuối t
 | B7-02 | Cần sửa | PCR lần 1 khác tổng hai nhóm tuổi | PCR lần 1 phải bằng nhóm dưới 2 tháng + nhóm từ 2 đến 18 tháng. | 8 + 3 = 11, tổng ghi 12. | Không có. | Sửa ô sai. |
 | B7-03 | Nên xem lại | PCR lần 1 nhiều hơn số trẻ sinh ra | Số trẻ làm PCR lần 1 vượt số trẻ đẻ sống của quý này và quý trước cộng lại. | Hai quý có 5 + 4 = 9 trẻ, PCR ghi 12. | Trẻ sinh ở tỉnh khác, hoặc sinh sớm hơn hai quý. | Kiểm tra có đếm cả PCR lần 2 không. |
 | B7-04 | Nên xem lại | Số trẻ sinh ra lệch nhiều so với số mẹ | Số trẻ đẻ sống và số mẹ điều trị ARV lệch trên 10%. Chỉ xét khi có từ 20 mẹ. | 40 mẹ, 33 trẻ, lệch 17,5%. | Mẹ đang mang thai chưa sinh trong quý, sinh đôi, hoặc sinh ở nơi khác. | Hỏi số mẹ chưa sinh trước khi yêu cầu sửa. |
+| B7-05 | Nên xem lại | Tỷ lệ trẻ có PCR lần 1 dương tính từ 2% | Cộng số trẻ dương tính và số trẻ được xét nghiệm lần 1 của các quý có đủ hai số trong năm. Kiểm dòng tỉnh khi có từ 20 trẻ. | Trong 50 trẻ được xét nghiệm có 1 trẻ dương tính, tỷ lệ là 2%. | Dưới 50 trẻ thì chỉ 1 trẻ dương tính cũng đạt mức 2%. Có thể là tình hình thật. | Kiểm lại số trẻ dương tính và tổng số trẻ được xét nghiệm từng quý. |
 | B8-01 | Cần sửa | Tổng khác cộng các nhóm (Bảng 8) | Tổng phải bằng cộng 5 nhóm đối tượng. | 5 nhóm cộng được 200, Tổng ghi 210. | Không có. | Sửa ô sai. |
 | B8-02 | Cần sửa | PrEP mới hoặc đang dùng vượt số dùng trong kỳ | Người mới dùng và người đang dùng đều nằm trong số "dùng ít nhất một lần trong kỳ". | Dùng ít nhất một lần 50, mới dùng 60. | Không có. | Kiểm tra "ít nhất một lần" có tính đủ cả người mới và người cũ không. |
 | B8-03 | Chỉ để biết | Số dùng PrEP trong kỳ thấp hoặc cao bất thường | Số dùng ít nhất một lần nên từ (đang dùng quý trước + mới) đến 110% số đó. Mức thấp xét cả tổng và từng nhóm. Mức cao chỉ xét cột tổng, khi có từ 20 người. | Quý trước 100, mới 30, cộng được 130. Trong kỳ ghi 120 là thấp, ghi 150 là cao (115%). | Người quay lại dùng làm số cao lên. Đang hỏi chuyên trách. | Chỉ xem khi thấp hơn ở cột Tổng, vì có thể thiếu người cũ. |
 | B8-04 | Nên xem lại | Tỷ lệ duy trì PrEP thấp | Số đang dùng chia số dùng ít nhất một lần thấp hơn 70%. Chỉ xét khi có từ 20 người. | Dùng trong kỳ 200, cuối kỳ còn 120, tỷ lệ 60%. | Có thể là tình hình thật. | Kiểm tra số liệu trước. Nếu đúng thì cần xem việc giữ khách hàng. |
 | B9-01 | Nên xem lại | Người được truyền thông ít hơn số lượt | Mỗi lượt truyền thông có ít nhất một người nghe, nên số lượt người phải bằng hoặc lớn hơn số lượt. | 500 lượt truyền thông, 300 lượt người. | Lượt qua phát thanh, mạng xã hội không đếm được người nghe. | Kiểm tra có nhập đảo hai cột không. |
+| B9-02 | Nên xem lại | Số lượt truyền thông vượt ba lần dân số tỉnh | So số lượt trong quý với ba lần dân số tỉnh theo địa giới hiện nay. Chỉ kiểm từ 20 người. | Tỉnh có 100.000 người, quý này ghi 310.000 lượt. | Một người có thể được truyền thông nhiều lần. | Kiểm lại số lượt, phạm vi địa giới và nguồn dân số. |
 | K-01 | Nên xem lại | Số tăng hoặc giảm mạnh so với quý trước | Lượt xét nghiệm, đang Methadone, mới ARV hoặc đang PrEP thay đổi trên 50%. Chỉ xét khi quý trước có từ 30. | Quý trước 40 người mới ARV, quý này 70, tăng 75%. | Có chiến dịch, dự án mới hoặc dự án kết thúc. | Hỏi lý do, ghi lại lời giải thích. |
 | K-02 | Chỉ để biết | Số thay đổi mạnh so với cùng quý năm trước | Giống K-01 nhưng so với cùng quý năm trước. | Năm trước 100, năm nay 45, giảm 55%. | Thay đổi trong một năm thường có lý do. | Dùng khi viết nhận xét xu hướng, không dùng để tìm lỗi. |
 | K-03 | Nên xem lại | Số đang điều trị giảm nhanh | Số đang ARV, Methadone hoặc PrEP giảm trên 10% so với quý trước. Chỉ xét khi quý trước có từ 30. | Quý trước 400 người, quý này 340, giảm 15%. | Cơ sở chuyển người bệnh đi nơi khác. | Kiểm tra có cơ sở nào chưa gửi báo cáo không. |
@@ -86,7 +89,7 @@ Tìm tên quy tắc, đơn vị, quý và số lệch. Đọc hai cột cuối t
 ## Cách thử và góp ý
 
 1. Dùng tệp giả ở cột cuối. Tệp có mã quy tắc nằm trong thư mục `loi/`. Địa chỉ minh họa thuộc bộ giả mặc định, có thể khác tệp của bạn. Với B4-10 chọn tuyến TW. C-01 cần đối chiếu hai tệp.
-2. Xem có báo đúng ô và đúng mức không. Khi thử ngưỡng, kiểm cả hai phía của ngưỡng. Bằng đúng ngưỡng tỷ lệ hoặc biến động thì không báo. Ví dụ giả, 18/20 đạt 90% nên B4-08 không báo, 17/20 thì báo.
+2. Xem có báo đúng ô và đúng mức không. Khi thử ngưỡng, kiểm cả hai phía của ngưỡng. B7-05 báo ngay khi bằng 2% nếu có từ 20 trẻ. Các phép so tỷ lệ và biến động dùng dấu lớn hơn hoặc nhỏ hơn thì không báo khi bằng ngưỡng. Ví dụ giả, 18/20 đạt 90% nên B4-08 không báo, 17/20 thì báo.
 3. Chọn **Kết luận** và điền **Giải thích của đơn vị** trên từng dòng. Có thể góp ý theo mã ở cuối trang hoặc theo mẫu dưới đây. Chỉ dùng ví dụ giả. Không gửi tên người, mã bệnh nhân, tên đơn vị hay tệp thật.
 
 | Mã | Biểu, kỳ, ô | Kết quả HEAD | Mong đợi và lý do | Đề xuất sửa |
@@ -97,7 +100,9 @@ Tìm tên quy tắc, đơn vị, quý và số lệch. Đọc hai cột cuối t
 
 Các ngưỡng dưới đây là mặc định. Khi đọc kết quả từ máy khác, xem bảng ngưỡng ở cuối trang kết quả. Phép so cần đủ ô số. Ô trống không thay cho 0. Tra quý trước trong tệp đang kiểm trước, rồi theo thứ tự nạp mới nhất. Ghép theo cấp, tỉnh và tên. Khi tên trùng, thiếu dòng hoặc khác địa giới mà không cộng đủ tỉnh thành phần, xem lý do bỏ qua. Khối không nhận ra quý chỉ kiểm cấu trúc và lỗi logic cùng kỳ. Chưa có cảnh báo không có nghĩa là dữ liệu đã đủ.
 
-Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ước tính), B9-02 (dân số), C-02 (HIV INFO). B4-07 tạm bỏ.
+B4-06b và B7-05 lấy số theo quý từ tệp nạp sau cùng cho từng đơn vị. Hai mã này hiện ở kỳ năm và chỉ tính trong báo cáo cả năm. B7-05 có thể hiện ngay khi chưa đủ bốn quý. B9-02 kiểm từng quý. Cả ba mã đều thuộc nhóm Nên xem lại, không áp dụng ở tuyến xã và không có ngưỡng chỉnh được.
+
+Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ước tính) và C-02 (HIV INFO). B4-07 tạm bỏ.
 
 ## Cấu trúc, kỳ và đơn vị
 
@@ -162,7 +167,8 @@ Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ư
 | B4-03 | L | Đầu quý khác cuối quý liền trước. | Kiểm cả khi chuyển năm, từng nhóm tuổi, giới và tổng. | `B4-03.xlsx` · F10, G10, I10 |
 | B4-04 | L | Số có tải lượng dưới 1.000 bản sao/ml vượt số có kết quả. | So riêng lần đầu 6 tháng và xét nghiệm hằng năm, cả cột con. | `B4-04.xlsx` · BX10, BZ10, CA10 |
 | B4-05 | R | Số có kết quả mốc 6 tháng / số bắt đầu ARV lần đầu hai quý trước > 150%. | Ít nhất 20 người bắt đầu lần đầu. Không cộng điều trị lại. | `B4-05.xlsx` · BT14 |
-| B4-06 | L | Số có kết quả hằng năm trong quý vượt đầu kỳ + mới lần đầu + điều trị lại + chuyển đến. | Kiểm tổng của quý. Chưa kiểm riêng tổng năm. | `B4-06.xlsx` · CH10 |
+| B4-06 | L | Số có kết quả hằng năm trong quý vượt đầu kỳ + mới lần đầu + điều trị lại + chuyển đến. | Kiểm tổng của quý. Phép kiểm năm xem B4-06b. | `B4-06.xlsx` · CH10 |
+| B4-06b | R | Tổng cột 86 của bốn quý vượt cột 9 quý I cộng các cột 23, 30, 37 của bốn quý. | Chỉ kiểm đủ bốn quý và đủ số. Mỗi dòng tỉnh hoặc cơ sở chỉ báo một lần trong năm, tại tệp có quý IV. | `B4-06b.xlsx` |
 | B4-08 | R | Tổng số dưới 1.000 bản sao/ml ở hai mốc / tổng số có kết quả ở hai mốc < 90%. | Cộng mốc 6 tháng và hằng năm trước khi chia. Ít nhất 20 kết quả. | `B4-08.xlsx` · CA10 |
 | B4-09 | R | (Bỏ trị + tử vong) / đầu kỳ > 3% trong quý. | Ít nhất 20 người đầu kỳ. | `B4-09.xlsx` · AY10 |
 | B4-10 | T | Chênh lệch tuyệt đối giữa tổng chuyển đến và tổng chuyển đi / số lớn hơn > 10%. | Chỉ tuyến TW. Cộng dòng tỉnh theo quý, số lớn hơn ít nhất 30. Cần đủ 34 tỉnh mới hoặc 63 tỉnh cũ. | `B4-10.xlsx` · AK9 |
@@ -197,6 +203,7 @@ Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ư
 | B7-02 | L | PCR lần 1 khác tổng nhóm dưới 2 tháng và nhóm từ 2 đến 18 tháng. | So riêng tổng và từng loại kết quả. | `B7-02.xlsx` · C10, D10 |
 | B7-03 | R | PCR lần 1 vượt tổng trẻ đẻ sống của quý này và quý liền trước ở Bảng 6. | Kiểm đủ hai quý và nguồn chuyển đến. | `B7-03.xlsx` · C10 |
 | B7-04 | R | Bảng 6, chênh lệch tuyệt đối giữa số trẻ đẻ sống và tổng số mẹ chia tổng số mẹ vượt 10%. | Kiểm khi có ít nhất 20 mẹ. Đối chiếu cột 7 với tổng cột 4, 5 và 6. | `B7-04.xlsx` · G10 |
+| B7-05 | R | Tổng cột 5 chia tổng cột 3 từ 2%, tổng cột 3 từ 20 trẻ. | Chỉ dòng tỉnh. Bỏ cả quý thiếu một trong hai số. Chỉ đếm trong báo cáo năm. | `B7-05.xlsx` |
 
 ## Bảng 8 · PrEP
 
@@ -212,6 +219,7 @@ Các quy tắc dùng số ngoài TT05 chưa có trong bản này gồm B1-04 (ư
 | Mã | Mức | Khi nào HEAD báo? | Cần đối chiếu gì? | Tệp giả và ô minh họa |
 |---|---|---|---|---|
 | B9-01 | R | Số lượt người được truyền thông ít hơn số lượt truyền thông. | Kiểm có đảo hai cột hay không. | `B9-01.xlsx` · C10 |
+| B9-02 | R | Dòng tỉnh có cột 4 lớn hơn 3 lần dân số, dân số từ 20. | Ưu tiên dân số đơn vị nhập, sau đó dùng dân số trung bình năm 2025. Chỉ cộng khi đủ các tỉnh cũ. | `B9-02.xlsx` |
 
 ## Biến động giữa các kỳ
 

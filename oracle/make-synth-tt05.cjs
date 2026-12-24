@@ -612,6 +612,26 @@ function defects(p, order, all) {
     for (let g = 0; g < 5; g++) b[16 + g] = Math.floor(b[10 + g] / 2);
     b[15] = b.slice(16, 21).reduce((x, y) => x + y);
   }, expected(8, 15));
+  add("B4-06b", "Bốn quý đều đạt nhưng cả năm có 600 kết quả trên 540 người", (v, blocks) => {
+    blocks.push({ label: label(4), rows: clone(blocks[0].rows) });
+    for (const block of blocks) {
+      const b = block.rows[0].values["Bảng 4"] = blank("Bảng 4");
+      for (const [base, n] of [[3,500], [31,10], [38,10], [59,500], [80,150], [87,150]])
+        put7(b, base, [0, 0, n, 0]);
+      for (const values of Object.values(block.rows[0].values)) if (values !== b) values.fill(null);
+    }
+  }, [{ sheet: "Bảng 4", period: `Năm ${YEAR}` }]);
+  add("B7-05", "Hai quý 1/50 trẻ PCR lần 1 dương tính", (v, blocks) => {
+    blocks.splice(2);
+    for (const block of blocks) {
+      const row = block.rows[0].values;
+      row["Bảng 6"].fill(null);
+      row["Bảng 7"] = blank("Bảng 7");
+      const positive = block === blocks[0] ? 1 : 0;
+      for (const c of [3,7]) row["Bảng 7"].splice(c, 3, 25, 25 - positive, positive);
+    }
+  }, [{ sheet: "Bảng 7", period: `Năm ${YEAR}`, cells: ["E10"] }]);
+  add("B9-02", "Lượt người vượt ba lần dân số tỉnh", v => v["Bảng 9"][4] = 50000000, expected(9, 4));
   add("B9-01", "Số buổi vượt lượt người", v => v["Bảng 9"][3] = v["Bảng 9"][4] + 1, expected(9, 3));
 
   // Hai kỳ có quy mô Methadone đã biết, cả hai đều cân đối.
@@ -740,16 +760,25 @@ function main() {
   writeWorkbook(buildWorkbook(lkBlocks, { continueStt: false }), lkFile);
   record(lkFile, "lietke", { units: [P.name], facilities: fac.map((f) => f.name), periods: order.map(label) }, null);
 
+  // Tính trực tiếp trên mô hình trước khi ghi Excel, độc lập với bộ đọc và bộ kiểm tra.
+  function pcr(unit, quarters) {
+    const rows = quarters.map(v => v["Bảng 7"]).filter(b => Number.isFinite(b[3]) && Number.isFinite(b[5]));
+    const total = c => rows.reduce((n, b) => n + b[c], 0);
+    return total(3) >= 20 && total(5) / total(3) >= 0.02
+      ? [{ rule: "B7-05", sheet: "Bảng 7", period: `Năm ${YEAR}`, unit, cells: [] }] : [];
+  }
+  const pcrOf = p => pcr(p.name, order.map(q => p.model[q]));
+
   // Tệp Viện: 8 tỉnh giả định cùng một vùng; tệp TW: 34 tỉnh.
   const vien = all.filter((_, i) => i % 4 === 1).slice(0, 8);
   const vienFile = path.join(args.out, "vien-gia.xlsx");
   writeWorkbook(buildWorkbook(order.map((q) => ({ label: label(q), rows: vien.map((p) => ({ name: p.name, values: clone(p.model[q]) })) }))), vienFile);
-  record(vienFile, "vien", { units: vien.map((p) => p.name), periods: order.map(label) }, []);
+  record(vienFile, "vien", { units: vien.map((p) => p.name), periods: order.map(label) }, vien.flatMap(pcrOf));
 
   const twOrder = [3, 1, 2];
   const twFile = path.join(args.out, "tw.xlsx");
   writeWorkbook(buildWorkbook(twOrder.map((q) => ({ label: label(q), rows: all.map((p) => ({ name: p.name, values: clone(p.model[q]) })) }))), twFile);
-  record(twFile, "tw", { units: all.map((p) => p.name), periods: twOrder.map(label) }, []);
+  record(twFile, "tw", { units: all.map((p) => p.name), periods: twOrder.map(label) }, all.flatMap(pcrOf));
 
   // Tệp đổi chỗ hai cột (tiêu đề và số cùng đổi): đọc theo tiêu đề thì vẫn đúng, không có phát hiện.
   const swapFile = path.join(args.out, "doi-cot.xlsx");
@@ -764,7 +793,7 @@ function main() {
   const former = formerNames.map((name, i) => ({ name, model: all[(i * 5 + 2) % all.length].model }));
   const formerFile = path.join(args.out, "vien-tinh-cu.xlsx");
   writeWorkbook(buildWorkbook(order.map((q) => ({ label: label(q), rows: former.map((p) => ({ name: p.name, values: clone(p.model[q]) })) }))), formerFile);
-  record(formerFile, "vien", { units: formerNames, periods: order.map(label), note: "tên tỉnh trước sáp nhập 2025" }, []);
+  record(formerFile, "vien", { units: formerNames, periods: order.map(label), note: "tên tỉnh trước sáp nhập 2025" }, former.filter(p => p.name === "Tỉnh Thừa Thiên Huế").flatMap(pcrOf));
 
   // Tệp có Bảng 3 tiêu đề đến dòng 7, số liệu từ dòng 8: vẫn đọc đủ cột, không có phát hiện.
   const shortFile = path.join(args.out, "tieu-de-ngan.xlsx");
@@ -795,7 +824,7 @@ function main() {
     writeWorkbook(buildWorkbook(d.blocks, d.opts), file);
     record(file, d.opts.national ? "tw" : "tinh", {
       units: d.blocks[0].rows.map((u) => u.name), periods: d.blocks.map((b) => b.label), rule: d.rule, note: d.note,
-    }, d.expect);
+    }, d.rule === "B7-03" ? [...d.expect, ...pcr(P.name, d.blocks.map(b => b.rows[0].values))] : d.expect);
   }
 
   // Đọc lại mọi tệp bằng bộ kiểm tra tham chiếu. Tệp liệt kê lấy phát hiện của bộ kiểm tra làm kết quả mong đợi, sau khi

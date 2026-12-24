@@ -53,17 +53,25 @@ public static class Tt05Outside
     /// <param name="populations">Dân số người dùng nhập ở màn Báo cáo, theo tên tỉnh.</param>
     public static Tt05External Of(Tt05Estimates annual, Tt05HivKnown? hiv, IReadOnlyDictionary<string, double> populations)
     {
-        var typed = populations.Where(p => !p.Key.Contains('|')).GroupBy(p => Tt05Index.Province(p.Key)).ToDictionary(g => g.Key, g => g.Last().Value);
+        var population = PopulationSource(populations);
         return (key, unit, period) =>
         {
             if (key == "hivKnown") return hiv?.Alive(unit.Province, period) ?? new(null, Tt05HivKnown.Needed);
-            if (key == "population")
-            {
-                return typed.TryGetValue(Tt05Index.Province(unit.Province), out var own) ? new(own, Note: "Dân số do đơn vị nhập ở màn Báo cáo")
-                    : Population.Of(unit.Province) is > 0 and var n ? new(n, Note: $"Dân số trung bình năm {Population.Year}") : new(null, "Cần dân số");
-            }
-
+            if (key == "population") return population(key, unit, period);
             return annual.Value(period.Year, unit.Province, key);
+        };
+    }
+
+    internal static readonly Tt05External DefaultPopulation = PopulationSource(new Dictionary<string, double>());
+
+    public static Tt05External PopulationSource(IReadOnlyDictionary<string, double> populations)
+    {
+        var typed = populations.Where(p => !p.Key.Contains('|')).GroupBy(p => Tt05Index.Province(p.Key)).ToDictionary(g => g.Key, g => g.Last().Value);
+        return (key, unit, _) =>
+        {
+            if (key != "population") return default;
+            return typed.TryGetValue(Tt05Index.Province(unit.Province), out var own) ? new(own, Note: "Dân số do đơn vị nhập ở màn Báo cáo")
+                : Population.Of(unit.Province) is > 0 and var n ? new(n, Note: $"Dân số trung bình năm {Population.Year}") : new(null, "Cần dân số");
         };
     }
 }

@@ -114,11 +114,11 @@ public sealed class Tt05Series
         var key = (sheet, period, unit);
         lock (gate)
         {
-            return cache.TryGetValue(key, out var found) ? found : cache[key] = Find(sheet, period, unit);
+            return cache.TryGetValue(key, out var found) ? found : cache[key] = Find(newest, sheet, period, unit);
         }
     }
 
-    private Lookup Find(string sheet, Tt05Period period, Tt05UnitKey unit)
+    internal static Lookup Find(IReadOnlyList<Tt05Index> newest, string sheet, Tt05Period period, Tt05UnitKey unit)
     {
         var slices = newest.Select(i => i.Get(sheet, period)).OfType<Tt05Index.Slice>().ToList();
         var parts = Tt05Index.Components(unit.Province);

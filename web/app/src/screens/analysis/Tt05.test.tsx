@@ -14,9 +14,9 @@ import catalog from "../../../../../src/Head.Engine/Data/tt05-rules.json?raw";
 
 it("Tra cứu đủ mã, mức của bộ quy tắc và đúng tuyến", () => {
   const engine = JSON.parse(catalog);
-  expect(rules.size).toBe(70);
+  expect(rules.size).toBe(73);
   expect(mockRules.every(r => r.visible)).toBe(true);
-  expect(engine.rules).toHaveLength(62);
+  expect(engine.rules).toHaveLength(65);
   for (const { code, level } of engine.rules) {
     const item = rules.get(code)!;
     expect(guide).toContain(["", code, level, item.condition, item.advice, ""].join(" | ").trim());
@@ -47,7 +47,7 @@ it("Nạp TT05 không cần HIV INFO, lọc, đối chiếu và xuất đúng c�
     await render([]);
     await click("Kiểm tra số liệu");
     await click("Giải thích quy tắc");
-    expect(el.querySelectorAll("article")).toHaveLength(70);
+    expect(el.querySelectorAll("article")).toHaveLength(73);
     await click("Kết quả kiểm tra");
     await click("Chọn tệp Excel");
     expect(call).toHaveBeenCalledWith("data.import", { kind: "tt05", mode: "append" }, { wait: "unbounded" });
