@@ -141,6 +141,14 @@ jobs:
         if: runner.os == 'Linux'
         run: bash tools/ci/shell-smoke.sh "$RUNNER_TEMP/shell-smoke" "xvfb-run -a"
 
+      # Tập lệnh cài và quay về (build/cai-dat-thu.ps1, build/quay-ve.ps1) trên thư mục giả, bằng Windows PowerShell 5.1 và PowerShell 7.
+      - name: Thử lệnh cài và lệnh quay về (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci\thu-cai-dat.ps1 -Shell powershell -KetQua "%RUNNER_TEMP%\shell-smoke\cai-dat" -Head src\Head.App\bin\Release\net10.0\HEAD.exe || exit /b 1
+          pwsh -NoProfile -ExecutionPolicy Bypass -File tools\ci\thu-cai-dat.ps1 -Shell pwsh -KetQua "%RUNNER_TEMP%\shell-smoke\cai-dat" -Head src\Head.App\bin\Release\net10.0\HEAD.exe || exit /b 1
+
       - name: Lưu kết quả thử vỏ
         if: always()
         uses: actions/upload-artifact@v7
