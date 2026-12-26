@@ -59,6 +59,17 @@ public sealed class HmedLab
 }
 
 /// <summary>
+/// Một ngày bắt đầu điều trị lao. <see cref="First"/> đúng khi lấy từ cột "Ngày bắt đầu ĐT lao lần đầu" của sheet bệnh nhân,
+/// sai khi lấy từ cột "Ngày bắt đầu điều trị lao" của sheet DIEU_TRI_LAO_. Giữ riêng vì hai cột có thể ghi khác nhau.
+/// </summary>
+public sealed record HmedTbStart(string Date, bool First)
+{
+    /// <summary>Bỏ dòng trùng cả ngày và nguồn, xếp theo ngày rồi tới nguồn.</summary>
+    internal static List<HmedTbStart> Sorted(IEnumerable<HmedTbStart> starts) =>
+        [.. starts.Where(s => s.Date.Length > 0).Distinct().OrderBy(s => s.Date, StringComparer.Ordinal).ThenBy(s => s.First)];
+}
+
+/// <summary>
 /// Một bệnh nhân HMED như <c>parseHmed</c>, <c>mergeHmed</c> của HEAD 1.0 trả về. Trường null có chú thích
 /// <c>WhenWritingNull</c> là trường không có trong đối tượng JS; <see cref="BirthYear"/> null là null của JS.
 /// </summary>
@@ -111,6 +122,25 @@ public sealed class HmedPatient
     public List<HmedLab> ViralLoads { get; set; } = [];
     public bool TbScreened { get; set; }
     public bool TbTreated { get; set; }
+
+    /// <summary>
+    /// Các ngày bắt đầu điều trị lao đọc được, xếp theo ngày (G07e; HEAD 1.0 không có trường này). Rỗng: tệp không ghi ngày nào,
+    /// kể cả khi <see cref="TbTreated"/> đúng nhờ cột có/không. Null: tệp nạp trước khi HEAD giữ ngày, cần nạp lại mới có.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<HmedTbStart>? TbStarts { get; set; }
+
+    /// <summary>
+    /// <see cref="TbStarts"/> có thể thiếu ngày, vì một trong hai lý do: bệnh nhân gộp từ nhiều tệp mà có tệp nạp trước khi HEAD
+    /// giữ ngày, hoặc sheet DIEU_TRI_LAO_ có ngày nhưng nhiều người chung UUID nên không biết ngày đó của ai.
+    /// Dấu này được lưu và giữ qua các lần gộp. Nơi dùng ngày nên hỏi <see cref="TbStartsComplete"/>.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TbStartsPartial { get; set; }
+
+    /// <summary>Không còn ngày nào bị bỏ sót. Chỉ khi đúng thì danh sách rỗng mới có nghĩa là nguồn không ghi ngày.</summary>
+    [JsonIgnore]
+    public bool TbStartsComplete => TbStarts is not null && !TbStartsPartial;
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? LtbiTreated { get; set; }

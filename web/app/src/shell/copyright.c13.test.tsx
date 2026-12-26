@@ -23,7 +23,7 @@ const STATUS: SessionStatus = {
 };
 
 const HOST: HostInfo = {
-  appVersion: "2.0.3+abcdef1",
+  appVersion: "2.1.0+abcdef1",
   copyright: COPYRIGHT_NOTICE,
   runtime: ".NET 10",
   os: "Linux x64",
@@ -65,13 +65,13 @@ afterEach(async () => {
   container = null;
 });
 
-describe("C13: Bản quyền, người phát triển và phiên bản 2.0.3 trên giao diện", () => {
-  it("displayVersion bỏ hậu tố +sha và mặc định 2.0.3", () => {
-    expect(displayVersion("2.0.3+abc1234")).toBe("2.0.3");
-    expect(displayVersion(null)).toBe("2.0.3");
+describe("C13: Bản quyền, người phát triển và phiên bản 2.1.0 trên giao diện", () => {
+  it("displayVersion bỏ hậu tố +sha và mặc định 2.1.0", () => {
+    expect(displayVersion("2.1.0+abc1234")).toBe("2.1.0");
+    expect(displayVersion(null)).toBe("2.1.0");
   });
 
-  it("TierPicker chỉ hiển thị phiên bản 2.0.3 và dòng bản quyền gọn", async () => {
+  it("TierPicker chỉ hiển thị phiên bản 2.1.0 và dòng bản quyền gọn", async () => {
     const bridge: Bridge = {
       call: vi.fn(async (method: string) => {
         if (method === "tier.catalog") return { provinces: [{ code: "90", name: "Tỉnh An Hòa" }], institutes: [] };
@@ -81,23 +81,23 @@ describe("C13: Bản quyền, người phát triển và phiên bản 2.0.3 trê
     };
 
     const el = await render(
-      <TierPicker bridge={bridge} status={STATUS} host={HOST} tier={TIER_TINH} active={null} onDataChanged={() => {}} onEnter={() => {}} />,
+      <TierPicker bridge={bridge} status={STATUS} host={HOST} tier={TIER_TINH} data={{datasets:[], storageBytes:0}} onDataChanged={() => {}} onEnter={() => {}} />,
     );
     await act(async () => {
       await Promise.resolve();
     });
 
-    expect(el.textContent).toContain("HEAD 2.0.3 · © 2026 Cục Phòng bệnh");
+    expect(el.textContent).toContain("HEAD 2.1.0 · © 2026 Cục Phòng bệnh");
     expect(el.textContent).not.toContain(COPYRIGHT_NOTICE);
     expect(el.textContent).not.toContain("Người phát triển");
   });
 
-  it("Settings hiển thị thẻ Thông tin ứng dụng với phiên bản 2.0.3 và bản quyền, không có dòng người phát triển", async () => {
+  it("Settings hiển thị thẻ Thông tin ứng dụng với phiên bản 2.1.0 và bản quyền, không có dòng người phát triển", async () => {
     const bridge: Bridge = {
       call: vi.fn(async (method: string) => {
         if (method === "prefs.get") return "off";
         if (method === "session.identifiedExports") return [];
-        if (method === "update.status") return { kind: "idle", supported: false, current: "2.0.3", latest: null, canRollback: false };
+        if (method === "update.status") return { kind: "idle", supported: false, current: "2.1.0", latest: null, canRollback: false };
         return null;
       }) as Bridge["call"],
       on: () => () => {},
@@ -121,7 +121,7 @@ describe("C13: Bản quyền, người phát triển và phiên bản 2.0.3 trê
 
     const infoCard = Array.from(el.querySelectorAll("section")).find((s) => s.textContent?.includes("Thông tin ứng dụng"));
     expect(infoCard).toBeDefined();
-    expect(infoCard!.textContent).toContain("HEAD 2.0.3");
+    expect(infoCard!.textContent).toContain("HEAD 2.1.0");
     expect(infoCard!.textContent).toContain(COPYRIGHT_NOTICE);
     expect(infoCard!.textContent).not.toContain("Người phát triển");
   });

@@ -13,8 +13,10 @@ const devWithoutCsp: Plugin = {
 
 // Bản dựng được nhúng vào HEAD và phục vụ qua custom scheme app://head/, nên mọi đường dẫn là tương đối
 // và mọi tài nguyên (gồm phông Quicksand) nằm trong gói: không tải gì từ mạng.
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: "./",
+  // Vitest đối chiếu bảng hướng dẫn với bộ quy tắc trong Engine.
+  server: { fs: { allow: mode === "test" ? [".", "../../docs/ke-hoach/2.1.0", "../../src/Head.Engine/Data"] : ["."] } },
   plugins: [react(), tailwindcss(), devWithoutCsp],
   build: {
     outDir: "dist",
@@ -27,4 +29,4 @@ export default defineConfig({
     globals: true,
     include: ["src/**/*.test.{ts,tsx}"],
   },
-});
+}));

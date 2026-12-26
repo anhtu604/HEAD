@@ -46,8 +46,10 @@ internal sealed partial class WorkBridge
     {
         try
         {
+            // Tệp của xã khác vẫn nằm trong hồ sơ, không tính là đã nạp cho xã đang chọn.
+            var area = kind == DatasetKinds.Tt05Commune && CurrentTier() is { } tier ? AreaCode(tier.Area) : null;
             return session.Database.Datasets.List(kind)
-                .Where(d => d.Active)
+                .Where(d => d.Active && (area is null || AreaOf(d) == area))
                 .Select(d => new HmedKnownFile(d.FileName, SummaryOf(d)?["size"]?.GetValue<long>() ?? -1, d.Sha256))
                 .ToList();
         }
@@ -205,8 +207,9 @@ internal sealed partial class WorkBridge
             var saved = new JsonArray();
             if (plan.Accepted.Count > 0)
             {
-                var retired = plan.Replace ? db.Datasets.List(plan.Kind).Where(d => d.Active).ToList() : [];
-                var ids = db.Datasets.SaveDocuments(plan.Kind, plan.Accepted, plan.Replace, now);
+                var only = OwnFiles(plan.Kind);
+                var retired = plan.Replace ? db.Datasets.List(plan.Kind).Where(d => d.Active && only?.Contains(d.Id) != false).ToList() : [];
+                var ids = db.Datasets.SaveDocuments(plan.Kind, plan.Accepted, plan.Replace, now, only);
                 foreach (var old in retired)
                 {
                     db.Audit.Append(AuditKinds.DatasetRemoved, new JsonObject { ["kind"] = old.Kind, ["file"] = old.FileName }.ToJsonString(), now);
@@ -267,12 +270,22 @@ internal sealed partial class WorkBridge
     {
         var db = session.Database;
         var now = time.GetUtcNow();
-        foreach (var info in db.Datasets.RetireKind(kind))
+        // Màn hình chỉ biết một loại Thông tư 05; ở tuyến xã đó là tệp của xã đang chọn.
+        if (kind == DatasetKinds.Tt05 && CurrentTier()?.Id == Head.Engine.Tiers.TierIds.Commune) kind = DatasetKinds.Tt05Commune;
+        foreach (var info in db.Datasets.RetireKind(kind, OwnFiles(kind)))
         {
             db.Audit.Append(AuditKinds.DatasetRemoved, new JsonObject { ["kind"] = info.Kind, ["file"] = info.FileName }.ToJsonString(), now);
         }
 
         return null;
+    }
+
+    /// <summary>Tệp của xã đang chọn; tệp của xã khác trong cùng hồ sơ không được gỡ hay thay. Loại nguồn khác thì null, là tất cả.</summary>
+    private HashSet<long>? OwnFiles(string kind)
+    {
+        if (kind != DatasetKinds.Tt05Commune) return null;
+        var area = CurrentTier() is { Id: Head.Engine.Tiers.TierIds.Commune } tier ? AreaCode(tier.Area) : null;
+        return session.Database.Datasets.List(kind).Where(d => d.Active && AreaOf(d) == area).Select(d => d.Id).ToHashSet();
     }
 
     /// <summary>Loại nguồn của một bộ dữ liệu (để biết có cần bỏ phân tích HIV INFO đang giữ không); không có thì null.</summary>
@@ -288,10 +301,10 @@ internal sealed partial class WorkBridge
         }
     }
 
-    /// <summary>Thông tin tệp HMED, Sổ A6 lưu ở cột <c>column_map</c>; bộ khác hoặc giá trị hỏng thì null.</summary>
+    /// <summary>Thông tin tệp HMED, Sổ A6, TT05, báo cáo năm TT05 lưu ở cột <c>column_map</c>; bộ khác hoặc giá trị hỏng thì null.</summary>
     private static JsonObject? SummaryOf(DatasetInfo d)
     {
-        if (d.Kind is not (DatasetKinds.Hmed or DatasetKinds.A6) || d.ColumnMap is null)
+        if (d.Kind is not (DatasetKinds.Hmed or DatasetKinds.A6 or DatasetKinds.Tt05 or DatasetKinds.Tt05Commune or DatasetKinds.Tt05Annual) || d.ColumnMap is null)
         {
             return null;
         }
@@ -305,6 +318,13 @@ internal sealed partial class WorkBridge
             return null;
         }
     }
+
+    /// <summary>Mã địa bàn của một tệp TT05 tuyến xã.</summary>
+    internal static string? AreaOf(DatasetInfo d) => SummaryOf(d)?["area"]?.GetValue<string>();
+
+    /// <summary>Tệp TT05 có quý này không.</summary>
+    internal static bool HasPeriod(DatasetInfo d, string label) =>
+        SummaryOf(d)?["periods"] is JsonArray periods && periods.Any(p => p?.GetValue<string>() == label);
 
     private static JsonArray Strings(IEnumerable<string> values) => new(values.Select(v => (JsonNode?)v).ToArray());
 

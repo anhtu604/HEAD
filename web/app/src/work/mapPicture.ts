@@ -75,8 +75,12 @@ export const LIGHT_COLORS: Readonly<Record<string, string>> = {
   "--color-alarm": "#af4448",
   "--color-stop": "#29434e",
   "--color-rule": "rgba(0, 42, 76, 0.15)",
+  "--color-divider": "rgba(0, 42, 76, 0.07)",
+  "--color-surface-2": "rgba(0, 94, 170, 0.07)",
   "--color-s-a": "#005eaa",
+  "--color-s-b": "#bb4d00",
   "--color-s-c": "#88c3ea",
+  "--color-s-d": "#29434e",
   "--color-s-e": "#c9d3dc",
 };
 

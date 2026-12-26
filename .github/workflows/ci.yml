@@ -106,6 +106,16 @@ jobs:
       - name: Oracle ghép nối và Sổ A6 HEAD 1.0
         run: node oracle/linkage-probes.cjs
 
+      # Tệp TT05 giả cho HEAD 2.1.0 (không đối chiếu HEAD 1.0): sinh và tự kiểm bằng bộ kiểm tra tham chiếu.
+      - name: Tệp TT05 giả
+        run: node oracle/make-synth-tt05.cjs
+      - run: node oracle/tt05-boundary.cjs
+      - run: node oracle/make-synth-tt05-sources.cjs
+
+      # Cộng dồn kỳ, báo cáo năm và chỉ số TT05 tính độc lập bằng JS (HEAD 2.1.0, G05, G05a, G07).
+      - name: Đối chứng chỉ số TT05
+        run: node oracle/tt05-indicators.cjs
+
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 
@@ -130,6 +140,14 @@ jobs:
       - name: Thử vỏ ứng dụng (Ubuntu)
         if: runner.os == 'Linux'
         run: bash tools/ci/shell-smoke.sh "$RUNNER_TEMP/shell-smoke" "xvfb-run -a"
+
+      # Tập lệnh cài và quay về (build/cai-dat-thu.ps1, build/quay-ve.ps1) trên thư mục giả, bằng Windows PowerShell 5.1 và PowerShell 7.
+      - name: Thử lệnh cài và lệnh quay về (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\ci\thu-cai-dat.ps1 -Shell powershell -KetQua "%RUNNER_TEMP%\shell-smoke\cai-dat" -Head src\Head.App\bin\Release\net10.0\HEAD.exe || exit /b 1
+          pwsh -NoProfile -ExecutionPolicy Bypass -File tools\ci\thu-cai-dat.ps1 -Shell pwsh -KetQua "%RUNNER_TEMP%\shell-smoke\cai-dat" -Head src\Head.App\bin\Release\net10.0\HEAD.exe || exit /b 1
 
       - name: Lưu kết quả thử vỏ
         if: always()

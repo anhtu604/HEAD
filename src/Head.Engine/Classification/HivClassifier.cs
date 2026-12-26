@@ -167,5 +167,16 @@ public static partial class HivClassifier
         return n < 18 ? "<18" : n < 30 ? "18–29" : n < 45 ? "30–44" : n < 60 ? "45–59" : n < 75 ? "60–74" : "75+";
     }
 
+    /// <summary>5 nhóm tuổi của mẫu báo cáo Word tuyến Tỉnh (QĐ-T67). Chỉ dùng cho báo cáo này.</summary>
+    public static readonly IReadOnlyList<string> ReportAgeGroups = ["0–14", "15–29", "30–39", "40–49", "50+"];
+
+    /// <summary>Nhóm tuổi QĐ-T67. Tuổi tính như <see cref="AgeGroupNew"/> và <see cref="AgeGroupAlive"/>: năm của mốc trừ năm sinh.</summary>
+    public static string ReportAgeGroup(double? birthYear, DateOnly? at)
+    {
+        if (IsFalsy(birthYear) || at is null) return Unknown;
+        var n = at.Value.Year - birthYear!.Value;
+        return ReportAgeGroups[n < 15 ? 0 : n < 30 ? 1 : n < 40 ? 2 : n < 50 ? 3 : 4];
+    }
+
     private static bool IsFalsy(double? v) => v is null || v.Value == 0 || double.IsNaN(v.Value);
 }

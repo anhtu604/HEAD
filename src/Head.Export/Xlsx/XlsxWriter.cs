@@ -44,10 +44,13 @@ public sealed record XlsxSheet(string Name, IReadOnlyList<IReadOnlyList<XlsxCell
     /// <summary>Vùng bộ lọc tự động (<c>!autofilter</c>), ví dụ "A3:AF8"; kèm tên định nghĩa <c>_xlnm._FilterDatabase</c>.</summary>
     public string? AutoFilter { get; init; }
 
+    public (string Range, string Options)? ListValidation { get; init; }
+
     /// <summary>
     /// Ô tô đỏ (dòng, cột tính từ 0), như bước chỉnh tệp <c>patchQualityXlsxBytes</c> của HEAD 1.0: chữ đậm đỏ trên nền hồng.
     /// </summary>
     public IReadOnlySet<(int Row, int Col)>? Highlights { get; init; }
+    public IReadOnlyDictionary<(int Row, int Col), int>? HighlightLevels { get; init; }
 
     /// <summary>Cố định cột và hàng đầu (số cột, số hàng), như <c>patchQualityXlsxBytes</c>.</summary>
     public (int X, int Y)? Freeze { get; init; }
@@ -142,7 +145,7 @@ public static partial class XlsxWriter
         {
             ("xl/_rels/workbook.xml.rels", WorkbookRels(sheets.Count)),
             ("xl/theme/theme1.xml", Theme.Value),
-            ("xl/styles.xml", styles.Xml(highlighted)),
+            ("xl/styles.xml", styles.Xml(highlighted, sheets.Any(s => s.HighlightLevels is not null))),
         };
         for (var i = 0; i < sheetXml.Count; i++)
         {
@@ -260,7 +263,12 @@ public static partial class XlsxWriter
                     if (row[c] is { } cell)
                     {
                         var xml = CellXml(cell, ColumnName(c) + (r + 1), styles);
-                        cells.Append(baseXfs > 0 && sheet.Highlights?.Contains((r, c)) == true ? Highlight(xml, baseXfs) : xml);
+                        var level = sheet.HighlightLevels?.GetValueOrDefault((r, c)) ?? 0;
+                        cells.Append(baseXfs > 0 && sheet.Highlights?.Contains((r, c)) == true ? Highlight(xml, baseXfs * (1 + level)) : xml);
+                    }
+                    else if (sheet.HighlightLevels?.TryGetValue((r, c), out var blankLevel) == true)
+                    {
+                        cells.Append($"<c r=\"{ColumnName(c)}{r + 1}\" s=\"{baseXfs * (1 + blankLevel)}\"/>");
                     }
                 }
 
@@ -301,6 +309,13 @@ public static partial class XlsxWriter
             }
 
             sb.Append("</mergeCells>");
+        }
+
+        if (sheet.ListValidation is { } list)
+        {
+            sb.Append("<dataValidations count=\"1\"><dataValidation type=\"list\" allowBlank=\"1\" showErrorMessage=\"1\" sqref=\"")
+                .Append(Escape(list.Range)).Append("\"><formula1>&quot;").Append(Escape(list.Options))
+                .Append("&quot;</formula1></dataValidation></dataValidations>");
         }
 
         if (sheet.Links is { Count: > 0 } links)
@@ -637,7 +652,7 @@ public static partial class XlsxWriter
         };
 
         /// <param name="highlighted">Có ô tô đỏ: thêm phông chữ, nền và bản sao của mọi kiểu ô như <c>patchQualityXlsxBytes</c>.</param>
-        public string Xml(bool highlighted)
+        public string Xml(bool highlighted, bool multi)
         {
             var sb = new StringBuilder(Header);
             sb.Append("<styleSheet xmlns=\"").Append(MainNs).Append("\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\">");
@@ -651,12 +666,16 @@ public static partial class XlsxWriter
             sb.Append("</numFmts>");
             const string font = "<font><sz val=\"12\"/><color theme=\"1\"/><name val=\"Calibri\"/><family val=\"2\"/><scheme val=\"minor\"/></font>";
             const string fills = "<fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>";
+            var colors = multi ? new[] { "FFF8D7DA", "FFFFE8B3", "FFDCEEFF" } : new[] { "FFF8D7DA" };
             if (highlighted)
             {
                 sb.Append("<fonts count=\"2\">").Append(font)
                     .Append("<font><b/><sz val=\"11\"/><color rgb=\"FF842029\"/><name val=\"Calibri\"/><family val=\"2\"/></font></fonts>");
-                sb.Append("<fills count=\"3\">").Append(fills)
-                    .Append("<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFF8D7DA\"/><bgColor indexed=\"64\"/></patternFill></fill></fills>");
+                sb.Append("<fills count=\"").Append(2 + colors.Length).Append("\">").Append(fills);
+                foreach (var color in colors)
+                    sb.Append("<fill><patternFill patternType=\"solid\"><fgColor rgb=\"").Append(color)
+                        .Append("\"/><bgColor indexed=\"64\"/></patternFill></fill>");
+                sb.Append("</fills>");
             }
             else
             {
@@ -666,7 +685,7 @@ public static partial class XlsxWriter
 
             sb.Append("<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>");
             sb.Append("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>");
-            sb.Append("<cellXfs count=\"").Append(highlighted ? xfs.Count * 2 : xfs.Count).Append("\">");
+            sb.Append("<cellXfs count=\"").Append(highlighted ? xfs.Count * (1 + colors.Length) : xfs.Count).Append("\">");
             foreach (var id in xfs)
             {
                 sb.Append("<xf numFmtId=\"").Append(id).Append("\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>");
@@ -674,10 +693,11 @@ public static partial class XlsxWriter
 
             if (highlighted)
             {
+                for (var level = 0; level < colors.Length; level++)
                 foreach (var id in xfs)
                 {
                     sb.Append("<xf numFmtId=\"").Append(id)
-                        .Append("\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" fontId=\"1\" fillId=\"2\" applyFont=\"1\" applyFill=\"1\"/>");
+                        .Append("\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" fontId=\"").Append(level == 0 ? 1 : 0).Append("\" fillId=\"").Append(level + 2).Append("\" applyFont=\"1\" applyFill=\"1\"/>");
                 }
             }
 

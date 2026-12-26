@@ -4,15 +4,15 @@
 //   done       vừa cập nhật xong (thông báo)  rolledback  đã quay về bản cũ (hộp thoại)
 //   migration  mở khóa lần đầu báo db.migration, còn bản cũ để quay về
 //   badfile    chọn tệp .headupdate sai chữ ký   dev   bản dựng phát triển, không cập nhật được
-// Mặc định: nguồn không có bản mới; chọn tệp trả về bản 2.0.1 hợp lệ.
+// Mặc định: nguồn không có bản mới; chọn tệp trả về bản 2.1.0 hợp lệ.
 import type { UpdateRelease, UpdateStatus } from "../work/update";
 
 type Fail = (code: string, message: string) => Error;
 
 const NEXT: UpdateRelease = {
-  version: "2.0.3",
+  version: "2.1.0",
   published: "2026-12-20T03:00:00Z",
-  notes: ["Thêm màn Thông tư 05", "Sửa lỗi xuất báo cáo NĐ30 khi kỳ báo cáo là quý"],
+  notes: ["Thông tư 05 tuyến xã", "Xuất báo cáo Word, Excel và PowerPoint"],
   size: 36_385_587,
   keyRole: "primary",
   keyLabel: "khóa phát hành chính",
@@ -27,11 +27,11 @@ export function createMockUpdate(mode: string | null, current: string, emit: (ev
     download: null as { received: number; total: number } | null,
     last:
       mode === "done"
-        ? { status: "confirmed" as const, from: "2.0.2", to: current, notes: NEXT.notes }
+        ? { status: "confirmed" as const, from: "2.0.3", to: current, notes: NEXT.notes }
         : mode === "rolledback"
-          ? { status: "rolledBack" as const, from: current, to: "2.0.3", notes: NEXT.notes }
+          ? { status: "rolledBack" as const, from: current, to: "2.1.0", notes: NEXT.notes }
           : mode === "migration"
-            ? { status: "applied" as const, from: "2.0.2", to: current, notes: NEXT.notes }
+            ? { status: "applied" as const, from: "2.0.3", to: current, notes: NEXT.notes }
             : null,
     migrationPending: mode === "migration",
     cancel: null as (() => void) | null,
@@ -48,7 +48,7 @@ export function createMockUpdate(mode: string | null, current: string, emit: (ev
     latest: state.latest,
     staged: state.staged,
     download: state.download,
-    minimumRequired: mode === "outdated" && state.latest ? "2.0.3" : null,
+    minimumRequired: mode === "outdated" && state.latest ? "2.1.0" : null,
     last: state.last,
     canRollback: state.last?.status === "applied" && state.migrationPending,
   });
@@ -123,8 +123,8 @@ export function createMockUpdate(mode: string | null, current: string, emit: (ev
     "update.openFile": () =>
       later(700, () => {
         if (mode === "badfile") throw fail("update.signature", "Chữ ký không hợp lệ. Tệp không do HEAD phát hành hoặc đã bị sửa.");
-        state.staged = { ...NEXT, origin: "file", fileName: "HEAD_2.0.1_windows_x64.headupdate" };
-        return { ...status(), fileName: "HEAD_2.0.1_windows_x64.headupdate" };
+        state.staged = { ...NEXT, origin: "file", fileName: "HEAD_2.1.0_windows_x64.headupdate" };
+        return { ...status(), fileName: "HEAD_2.1.0_windows_x64.headupdate" };
       }),
     // Ứng dụng thật đóng cửa sổ và chạy bản mới; ở đây chỉ nạp lại trang với ?update=done.
     "update.apply": () =>

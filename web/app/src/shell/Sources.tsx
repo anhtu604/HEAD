@@ -3,12 +3,15 @@
 // HMED gồm nhiều tệp (mỗi tệp theo một tài khoản tỉnh cũ), như màn Ghép nối của HEAD 1.0: danh sách tệp đang dùng (số bệnh
 // nhân, tỉnh và cơ sở, ngày khám mới nhất), thêm tệp, thay tất cả, gỡ từng tệp hoặc gỡ tất cả. Sổ A6 (tuyến xã) cũng gồm nhiều
 // tệp, mỗi tệp một trạm y tế hay một kỳ: cùng khung thẻ, mỗi tệp ghi xã/phường và khoảng ngày tử vong.
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { BridgeRequestError, type Bridge } from "../bridge";
 import { Button, Card, Dialog } from "../ui/controls";
 import { NavIcon } from "../ui/icons";
 import { ColumnMapping, type MappingView } from "../work/ColumnMapping";
+import { CommuneFiles } from "./CommuneFiles";
+import { CommuneQuestions } from "../work/CommuneQuestions";
 import { ImportFeedback } from "../work/ImportFeedback";
+import { SourceReport } from "../work/SourceButton";
 import { useImport } from "../work/useWork";
 import {
   formatDate,
@@ -34,14 +37,17 @@ export function Sources({ bridge, tier, data, onDataChanged }: Props) {
   const history = data.datasets.filter((d) => !d.active);
   return (
     <div className="flex max-w-[980px] flex-col gap-[18px]">
+      {tier === "XA" && data.datasets.some(d => d.active && d.kind === "a6") && !data.datasets.some(d => d.active && d.kind === "hivinfo") &&
+        <p role="status" className="rounded-ctl bg-warn-wash p-4 font-semibold text-warn">Đã có Sổ A6. Nạp thêm HIV INFO để đối chiếu tử vong.</p>}
       {sourcesFor(tier).map((s) =>
-        s.kind === "hmed" || s.kind === "a6" ? (
+        s.kind === "hmed" || s.kind === "a6" || s.kind === "tt05" || s.kind === "tt05year" ? (
           <FilesCard
             key={s.kind}
             bridge={bridge}
             kind={s.kind}
             name={s.name}
             use={s.use}
+            commune={tier === "XA" && s.kind === "tt05"}
             files={data.datasets.filter((d) => d.kind === s.kind && d.active).sort((a, b) => a.id - b.id)}
             onDataChanged={onDataChanged}
           />
@@ -164,6 +170,20 @@ function SourceCard({ bridge, kind, name, use, active, onDataChanged }: CardProp
 
 /** Nội dung riêng của thẻ nhiều tệp: số liệu tóm tắt, dòng mô tả từng tệp, lời nhắc khi chưa nạp. */
 const FILES_TEXT = {
+  tt05: {
+    totalLabel: "Dòng trong các biểu",
+    latestLabel: "Ngày xuất mới nhất",
+    latest: (files: Dataset[]) => files.map(f => f.exportDate ?? "").sort().at(-1) || null,
+    line: (f: Dataset) => `${formatNumber(f.rowCount)} dòng · Nạp ${formatStamp(f.importedAt)}`,
+    empty: "Chọn một hoặc nhiều tệp TT05 dạng Xuất theo biểu (.xlsx).",
+  },
+  tt05year: {
+    totalLabel: "Dòng trong các biểu",
+    latestLabel: "Ngày xuất mới nhất",
+    latest: (files: Dataset[]) => files.map(f => f.exportDate ?? "").sort().at(-1) || null,
+    line: (f: Dataset) => `Năm ${f.tt05Years?.join(", ") || "chưa rõ"} · ${formatNumber(f.rowCount)} dòng · Nạp ${formatStamp(f.importedAt)}`,
+    empty: "Chọn một hoặc nhiều tệp báo cáo năm Thông tư 05, 6 biểu (.xlsx). Cần có tệp báo cáo quý trước.",
+  },
   hmed: {
     unit: "bệnh nhân",
     totalLabel: "Bệnh nhân trong các tệp",
@@ -182,8 +202,9 @@ const FILES_TEXT = {
   },
 } as const;
 
-function FilesCard({ bridge, kind, name, use, files, onDataChanged }: { bridge: Bridge; kind: "hmed" | "a6"; name: string; use: string; files: Dataset[]; onDataChanged: () => void }) {
-  const imp = useImport(bridge, kind, onDataChanged);
+function FilesCard({ bridge, kind, name, use, commune, files, onDataChanged }: { /** Tệp Thông tư 05 của tuyến xã. */ commune: boolean; bridge: Bridge; kind: keyof typeof FILES_TEXT; name: string; use: string; files: Dataset[]; onDataChanged: () => void }) {
+  const report = useContext(SourceReport);
+  const imp = useImport(bridge, kind, onDataChanged, kind === "tt05year" ? report : undefined);
   const text = FILES_TEXT[kind];
   const [removing, setRemoving] = useState<Dataset | "all" | null>(null);
   const rows = files.reduce((n, f) => n + f.rowCount, 0);
@@ -212,6 +233,25 @@ function FilesCard({ bridge, kind, name, use, files, onDataChanged }: { bridge: 
       </Button>
     );
 
+  const list = (line?: (id: number) => string) => (
+    <ul className="flex flex-col">
+      {files.map((f) => (
+        <li key={f.id} className="flex items-center gap-3 border-t border-divider py-[11px]">
+          <span className="flex-none text-muted">
+            <NavIcon name="file" size={18} />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate text-body font-semibold">{f.fileName}</span>
+            <span className="text-footnote text-muted">{line ? `${line(f.id)}Nạp lúc ${formatStamp(f.importedAt)}` : text.line(f)}</span>
+          </span>
+          <Button kind="link" className="flex-none px-2 text-muted hover:text-alarm" onClick={() => setRemoving(f)} disabled={imp.busy} aria-label={`Gỡ tệp ${f.fileName}`}>
+            Gỡ
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <Card
       title={name}
@@ -224,7 +264,11 @@ function FilesCard({ bridge, kind, name, use, files, onDataChanged }: { bridge: 
       }
       className="gap-4"
     >
-      {files.length > 0 ? (
+      {files.length > 0 && commune ? (
+        <CommuneFiles bridge={bridge} stamp={files.map((f) => f.id).join()}>
+          {list}
+        </CommuneFiles>
+      ) : files.length > 0 ? (
         <div className="flex flex-col gap-3.5">
           <dl className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3.5">
             <Meta label="Số tệp" value={formatNumber(files.length)} />
@@ -232,26 +276,15 @@ function FilesCard({ bridge, kind, name, use, files, onDataChanged }: { bridge: 
             <Meta label={text.latestLabel} value={formatDate(text.latest(files))} />
             <Meta label="Nạp lúc" value={formatStamp(files.reduce((a, f) => (f.importedAt > a ? f.importedAt : a), files[0]!.importedAt))} />
           </dl>
-          <ul className="flex flex-col">
-            {files.map((f) => (
-              <li key={f.id} className="flex items-center gap-3 border-t border-divider py-[11px]">
-                <span className="flex-none text-muted">
-                  <NavIcon name="file" size={18} />
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-body font-semibold">{f.fileName}</span>
-                  <span className="text-footnote text-muted">{text.line(f)}</span>
-                </span>
-                <Button kind="link" className="flex-none px-2 text-muted hover:text-alarm" onClick={() => setRemoving(f)} disabled={imp.busy} aria-label={`Gỡ tệp ${f.fileName}`}>
-                  Gỡ
-                </Button>
-              </li>
-            ))}
-          </ul>
+          {list()}
         </div>
       ) : (
-        <span className="text-body text-muted">{text.empty}</span>
+        commune ? <div className="flex flex-col gap-1 text-body">
+          <p>Trên HIV INFO, đăng nhập tài khoản của xã, chọn <b>Xuất theo biểu</b> rồi chọn tệp <b>.xlsx</b> tại đây.</p>
+          <p className="text-footnote text-muted">Dùng được cả tệp chỉ có số của xã và tệp có thêm bệnh viện, trạm y tế.</p>
+        </div> : <span className="text-body text-muted">{text.empty}</span>
       )}
+      {imp.questions && <CommuneQuestions questions={imp.questions} onAnswer={imp.answer} />}
       <ImportFeedback error={imp.error} outcome={imp.outcome} onDismiss={imp.dismiss} />
       {removing === "all" ? (
         <RemoveAllDialog bridge={bridge} kind={kind} count={files.length} onClose={() => setRemoving(null)} onRemoved={removed} />
@@ -262,7 +295,7 @@ function FilesCard({ bridge, kind, name, use, files, onDataChanged }: { bridge: 
   );
 }
 
-function RemoveAllDialog({ bridge, kind, count, onClose, onRemoved }: { bridge: Bridge; kind: "hmed" | "a6"; count: number; onClose: () => void; onRemoved: () => void }) {
+function RemoveAllDialog({ bridge, kind, count, onClose, onRemoved }: { bridge: Bridge; kind: keyof typeof FILES_TEXT; count: number; onClose: () => void; onRemoved: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -332,7 +365,7 @@ function RemoveDialog({ bridge, dataset, onClose, onRemoved }: { bridge: Bridge;
         Dữ liệu của tệp <b className="font-semibold">{dataset.fileName}</b> bị xóa khỏi máy. Thông tin tệp vẫn còn ở mục Lần nạp trước; muốn phân tích lại phải
         nạp lại tệp.
       </p>
-      {isHiv ? <p className="text-body text-muted">Sau khi gỡ, HEAD về màn Chọn tuyến để nạp tệp HIV INFO khác.</p> : null}
+      {isHiv ? <p className="text-body text-muted">Sau khi gỡ, HEAD giữ tuyến hiện tại và mở nguồn còn dùng được hoặc màn Nguồn dữ liệu.</p> : null}
       {error ? (
         <p role="alert" className="text-footnote text-alarm">
           {error}

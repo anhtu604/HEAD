@@ -135,9 +135,15 @@ public static class Program
         var analysisBridge = new AnalysisBridge(session);
         var hmedBridge = new HmedBridge(session);
         var linkBridge = new LinkBridge(session, analysisBridge, hmedBridge);
+        var tt05Bridge = new Tt05Bridge(session, analysis: analysisBridge, hmed: hmedBridge)
+        {
+            PickGoalsFile = () => window.ShowOpenFile("Chọn tệp chỉ tiêu và số ước tính", null, false, [("Tệp mẫu của HEAD (.xlsx)", ["*.xlsx"])]),
+            Linked = linkBridge.Linked,
+        };
+        analysisBridge.Cascade95 = tt05Bridge.PrepareNd30;
         var host = new BridgeHost(
             window, options, webviewTemp, sessionBridge, new WorkBridge(session, dataDirectory), analysisBridge, hmedBridge,
-            linkBridge, frame, updateBridge);
+            linkBridge, frame, updateBridge, tt05Bridge);
         analysisBridge.Progress = hmedBridge.Progress = linkBridge.Progress = host.NotifyProgress;
         host.BeforeRestart = instance.Release;
         session.Locked += host.NotifyLocked;
@@ -313,21 +319,26 @@ internal static class AppPaths
     {
         get
         {
+#if TT05_PREVIEW
+            const string folder = "HEAD-TT05-Test";
+#else
+            const string folder = "HEAD";
+#endif
             if (OperatingSystem.IsWindows())
             {
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HEAD");
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), folder);
             }
 
             if (OperatingSystem.IsMacOS())
             {
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "HEAD");
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", folder);
             }
 
             var xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
             var root = string.IsNullOrEmpty(xdg)
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share")
                 : xdg;
-            return Path.Combine(root, "head");
+            return Path.Combine(root, folder.ToLowerInvariant());
         }
     }
 }
@@ -403,7 +414,7 @@ internal static class WebAssets
 /// <summary>Xử lý tin nhắn từ giao diện: { id, method, params } → { id, result } hoặc { id, error }.</summary>
 internal sealed class BridgeHost(
     PhotinoWindow window, Options options, string webviewTemp, SessionBridge session, WorkBridge work, AnalysisBridge analysis, HmedBridge hmed,
-    LinkBridge link, WindowFrame frame, UpdateBridge update)
+    LinkBridge link, WindowFrame frame, UpdateBridge update, Tt05Bridge tt05)
 {
     private readonly SessionScope scope = analysis.Scope;
 
@@ -502,6 +513,18 @@ internal sealed class BridgeHost(
             return;
         }
 
+        if (Tt05Bridge.ExportMethods.Contains(method))
+        {
+            SaveExport(id, method, () => tt05.BeginExportScoped(method, p, work.CurrentTier()));
+            return;
+        }
+
+        if (Tt05Bridge.Handles(method))
+        {
+            Analyze(id, method, () => tt05.BeginScoped(method, p, work.CurrentTier()));
+            return;
+        }
+
         if (AnalysisBridge.DedupChangeMethods.Contains(method))
         {
             DedupChange(id, method, p);
@@ -527,7 +550,7 @@ internal sealed class BridgeHost(
         }
 
         if (method is "data.remove" && (p?["id"]?.GetValue<long>() is not { } removing
-            || work.KindOf(removing) is not (Head.Data.DatasetKinds.Hmed or Head.Data.DatasetKinds.A6)))
+            || work.KindOf(removing) is not (Head.Data.DatasetKinds.Hmed or Head.Data.DatasetKinds.A6 or Head.Data.DatasetKinds.Tt05 or Head.Data.DatasetKinds.Tt05Commune or Head.Data.DatasetKinds.Tt05Annual)))
         {
             // Bộ HIV INFO đổi: bỏ dữ liệu phân tích đang giữ trong bộ nhớ. Đổi tuyến thì không cần: analysis.run so tuyến
             // và chỉ tính lại phần theo tuyến. Gỡ tệp HMED không đổi phân tích HIV INFO.
@@ -999,9 +1022,12 @@ internal sealed class BridgeHost(
 
         var hmed = kind == Head.Data.DatasetKinds.Hmed;
         var a6 = kind == Head.Data.DatasetKinds.A6;
+        var annual = kind == Head.Data.DatasetKinds.Tt05Annual;
+        var tt05 = annual || kind == Head.Data.DatasetKinds.Tt05;
+        var national = false;
         var replace = p?["mode"]?.GetValue<string>() != "append";
         IReadOnlyList<HmedKnownFile> known = [];
-        if (hmed || a6)
+        if (hmed || a6 || tt05)
         {
             try
             {
@@ -1009,6 +1035,12 @@ internal sealed class BridgeHost(
                 if (a6)
                 {
                     work.EnsureA6Tier();
+                }
+
+                if (tt05)
+                {
+                    kind = work.Tt05ImportKind(kind);
+                    national = work.CurrentTier()?.Id == "TW";
                 }
 
                 known = work.KnownFiles(kind);
@@ -1036,9 +1068,14 @@ internal sealed class BridgeHost(
                         ? window.ShowOpenFile("Chọn tệp HMED", null, true, [("Bảng tính HMED (.xlsx)", ["*.xlsx"])])
                         : a6
                         ? window.ShowOpenFile("Chọn tệp Sổ A6", null, true, [("Sổ A6 (.xlsx)", ["*.xlsx"])])
+                        : annual
+                        ? window.ShowOpenFile("Chọn tệp báo cáo năm Thông tư 05", null, true, [("Báo cáo năm TT05 (.xlsx)", ["*.xlsx"])])
+                        : tt05
+                        ? window.ShowOpenFile("Chọn tệp TT05 \"Xuất theo biểu\"", null, true, [("Báo cáo TT05 (.xlsx)", ["*.xlsx"])])
                         : window.ShowOpenFile("Chọn tệp HIV INFO", null, false, [("Bảng tính HIV INFO (.xlsx, .csv)", ["*.xlsx", "*.csv"])]),
                     work,
-                    analysis);
+                    analysis,
+                    national);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {

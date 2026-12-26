@@ -1,3 +1,8 @@
+import communeCaptured from "./mockTt05Commune.json";
+import tt05Captured from "./mockTt05View.json";
+import provinceCaptured from "./mockTt05Province.json";
+import regionCaptured from "./mockTt05Region.json";
+import { mockRules, mockSourceReport, mockThresholds } from "./mockTt05";
 import { mockReview } from "./mockReview";
 // Máy chủ giả cho `npm run dev`: mô phỏng các phương thức host.*, session.*, prefs.* của C# trong bộ nhớ, đủ để xem và thử
 // giao diện trong trình duyệt. Không có mã hóa hay lưu trữ thật. Chỉ được nạp khi import.meta.env.DEV.
@@ -106,6 +111,15 @@ export function mockTransport(): Transport {
   let twDedup = true;
   const popOverrides = new Map<string, number>();
   let phcr: PhcrParams = { minExcess: 2, sdMode: "sample", evalMonth: "", minMonthlyByProvince: {} };
+  let tt05Rules = mockRules;
+  // ?nguong=chinh: đã chỉnh hai ngưỡng; ?nguong=hong: ngưỡng đã lưu bị hỏng.
+  let limits: Record<string, number> = params.get("nguong") === "chinh" ? { "B4-08": 95, "K-01": 40 } : {};
+  let limitProblems = params.get("nguong") === "hong" ? ["Ngưỡng đã lưu của B4-08 không hợp lệ. HEAD đang dùng ngưỡng mặc định cho quy tắc này."] : [];
+  // Tuyến xã, kết quả thật của C# trên tệp giả. ?xa=co|khong|hai|chon|donvi: đã nạp; ?xa=trung|khac: chưa nạp, tệp sắp chọn phải hỏi lại.
+  type Captured = { overview: unknown; views: Record<string, unknown>; findings: Record<string, unknown>; datasets: unknown[] };
+  const communeCases = communeCaptured as unknown as Record<string, Captured>;
+  let communeCase = communeCases[params.get("xa") ?? ""];
+  const inCommune = () => (tier as { id?: string } | null)?.id === "XA";
   const datasets: MockDataset[] = [];
   let nextDataset = 1;
   const addDataset = (fileName: string, exportDate: string, rowCount: number, importedAt = new Date().toISOString()) => {
@@ -161,6 +175,8 @@ export function mockTransport(): Transport {
     const rejected = a6Round > 1 ? [{ name: "A6_khong_tieu_de.xlsx", reason: "Không tìm thấy tiêu đề Họ tên và Ngày tử vong của Sổ A6 trong 30 dòng đầu." }] : [];
     return { accepted, skipped: [], rejected };
   };
+  const tierId = () => (tier as { id?: string } | null)?.id;
+  const wordMock = () => tierId() === "TW" ? regionCaptured.TW : tierId() === "VIEN" ? regionCaptured.VIEN : provinceCaptured;
   const tierJson = (id: string, area: Record<string, string | null>) => {
     const [label, shortLabel] = TIER_LABELS[id]!;
     const inst = INSTITUTES.find((i) => i.id === area.institute);
@@ -201,8 +217,9 @@ export function mockTransport(): Transport {
     if (params.get("tier") === "VIEN") tier = tierJson("VIEN", { provinceCode: null, provinceName: null, communeCode: null, communeName: null, institute: "IPHCM" });
     // ?tier=XA: tuyến xã, có sẵn hai tệp Sổ A6 (màn Tử vong A6).
     if (params.get("tier") === "XA") {
-      tier = tierJson("XA", { provinceCode: "90", provinceName: "Tỉnh An Hòa", communeCode: "90001", communeName: "Phường An Lạc", institute: null });
+      tier = tierJson("XA", { provinceCode: "90", provinceName: "Tỉnh An Hòa", communeCode: "90001", communeName: params.has("xa") ? "Xã Giả Định" : "Phường An Lạc", institute: null });
       importA6("replace");
+      if (communeCase) datasets.push(...structuredClone(communeCase.datasets) as MockDataset[]);
     }
   }
 
@@ -212,7 +229,7 @@ export function mockTransport(): Transport {
     [...s.toUpperCase()].map((c) => (c === "O" ? "0" : c === "I" || c === "L" ? "1" : c)).filter((c) => ALPHABET.includes(c)).join("");
   const emit = (event: string, payload: unknown) => setTimeout(() => handler(JSON.stringify({ event, payload })), 0);
   const updateMode = params.get("update");
-  const update = createMockUpdate(updateMode, updateMode === "done" || updateMode === "migration" ? "2.0.3" : "2.0.2", emit, (code, message) => new SessionError(code, message));
+  const update = createMockUpdate(updateMode, updateMode && ["available", "ready", "outdated", "rolledback"].includes(updateMode) ? "2.0.3" : "2.1.0", emit, (code, message) => new SessionError(code, message));
   const lock = (reason: string) => {
     if (!unlocked) return;
     unlocked = false;
@@ -252,7 +269,7 @@ export function mockTransport(): Transport {
 
   const methods: Record<string, (p: Record<string, unknown>) => unknown> = {
     "host.info": () => ({
-      appVersion: "2.0.3",
+      appVersion: "2.1.0",
       copyright: COPYRIGHT_NOTICE,
       runtime: "trình duyệt (máy chủ giả)",
       os: navigator.platform,
@@ -682,6 +699,73 @@ export function mockTransport(): Transport {
       const t = tier as { area: Record<string, string | null> } | null;
       return mockMapShapes(t?.area.provinceName ?? undefined, String(p.key ?? "00"));
     },
+    // Số giả của bộ kiểm thử, chụp từ cầu nối C# (tuyến Tỉnh). Bộ lọc chỉ đổi lựa chọn, không tính lại.
+    "tt05.view": p => ({ ...tt05Captured.view, query: { ...tt05Captured.view.query, ...p } }),
+    "tt05.compare": () => tt05Captured.compare,
+    "tt05.estimates": p => ({ province: "Hà Tĩnh", provinces: ["Hà Tĩnh"], year: Number(p?.year ?? 2025), years: [2026, 2025, 2024], scope: null, note: null, rows: [["NCMT", "Nghiện chích ma túy"], ["PNBD", "Phụ nữ bán dâm"], ["MSM", "Nam quan hệ tình dục đồng giới"], ["TG", "Người chuyển đổi giới tính"]].map(([group, name]) => ({ group, name, file: "Chưa có số", hasFile: false, value: "", source: "", status: "" })) }),
+    "tt05.setEstimates": () => ({ saved: true }),
+    // Kết quả thật của C# trên bộ tệp giả; lưu ở đây chỉ trả lại số mẫu.
+    "tt05.provinceCheck": () => wordMock().check,
+    "tt05.exportCommune": () => ({ saved: true, fileName: "Xa_Gia_Dinh_quy_3_2026.docx", folder: "Thư mục giả lập" }),
+    "tt05.exportProvince": p => ({ saved: true, fileName: wordMock().check.fileName.replace(/docx$/, p?.format === "excel" ? "xlsx" : p?.format === "pptx" ? "pptx" : "docx"), folder: "Thư mục giả lập" }),
+    "tt05.goals": () => wordMock().goals,
+    "tt05.saveGoals": () => wordMock().goals,
+    // ?tep=sai: tệp Excel có ô sai.
+    "tt05.goalsImport": () => params.get("tep") === "sai" ? regionCaptured.VIEN.wrong : tierId() === "TINH" ? provinceCaptured.import : regionCaptured.VIEN.import,
+    "tt05.goalsTemplate": () => ({ saved: true, fileName: "Chi_tieu_uoc_tinh_Ha_Tinh.xlsx", folder: "Thư mục giả lập" }),
+    "tt05.annual": () => tt05Captured.annual,
+    "tt05.exportChart": () => ({ saved: true, fileName: "TT05_Bieu_do.xlsx", folder: "Thư mục giả lập" }),
+    "tt05.sources": () => mockSourceReport(),
+    "tt05.sourceCases": () => Array.from({length:18},(_,i)=>"TEST-"+(1000+i)),
+    "tt05.sourceFacilities": () => [
+      {province:"Tỉnh An Hòa",facility:"Điểm thử B",source:"HMED",name:null,options:["Điểm thử B"],confirmed:false},
+      {province:"Tỉnh An Hòa",facility:"Điểm thử C",source:"HIV INFO",name:"Điểm thử C",options:["Điểm thử C"],confirmed:true},
+      {province:"Tỉnh An Hòa",facility:"Điểm thử A",source:"HMED",name:"Điểm thử A",options:["Điểm thử A","Điểm thử B"],confirmed:false}],
+    "tt05.setSourceFacilities": () => [],
+    "tt05.exportSourceCases": () => ({saved:true,fileName:"TT05_Ca_da_dem.xlsx",folder:"Thư mục giả lập"}),
+    "tt05.commune": p => {
+      if (!communeCase) throw new SessionError("data.missing", "Chưa nạp tệp Thông tư 05 của xã.");
+      return communeCase.views[String(p?.period ?? "Quý 3 - Năm 2026")];
+    },
+    "tt05.overview": () => communeCase?.overview ?? { files: [], choices: [], review: 0, latest: null },
+    "tt05.chooseFile": () => { communeCase = communeCases.chon; return { saved: true }; },
+    "tt05.thresholds": () => mockThresholds(limits, limitProblems),
+    "tt05.setThresholds": p => {
+      limits = p.reset ? {} : { ...limits, ...(p.values as Record<string, number>) };
+      limitProblems = [];
+      return mockThresholds(limits);
+    },
+    "tt05.rules": () => inCommune() ? communeCaptured.rules : tt05Rules,
+    "tt05.setVisibility": p => {
+      tt05Rules = p.reset ? mockRules : tt05Rules.map(r => r.code === p.code ? { ...r, visible: !!p.visible } : r);
+      return tt05Rules;
+    },
+    "tt05.findings": p => {
+      requireOpen();
+      if (inCommune()) return communeCase?.findings[String(p.id)] ?? communeCases.co!.findings["1"];
+      return {
+        sheets: Array.from({ length: 9 }, (_, i) => ({ name: "Bảng " + (i + 1), status: "ok", missingColumns: [] })),
+        notices: [], comparedRows: null,
+        missing: ["Chưa so được với quý trước vì chưa nạp Quý 1/2026", "Chưa so được với hai quý trước vì chưa nạp Quý 4/2025"],
+        coverage: { "B4-08": { ran: 1, skipped: 0, reasons: {} }, "B4-03": { ran: 0, skipped: 3, reasons: { "Thiếu kỳ báo cáo Quý 1 năm 2026": 3 } },
+          "B4-05": { ran: 0, skipped: 3, reasons: { "Thiếu kỳ báo cáo Quý 4 năm 2025": 3 } } },
+        counts: { L: 3, R: 1, T: 1 },
+        findings: [
+          ["B2-01", "Bảng 2", "Tỉnh An Hòa", "C10", "Tổng 120, Nam 65 + Nữ 53 = 118, lệch 2"],
+          ["B2-01", "Bảng 2", "Tỉnh Bình An", "C11", "Tổng 90, Nam 45 + Nữ 43 = 88, lệch 2"],
+          ["B4-08", "Bảng 4", "Tỉnh An Hòa", "CA10", "170 / 200, tỷ lệ 85%, ngưỡng 90%"],
+          ["B5-02", "Bảng 5", "Tỉnh An Hòa", "C10", "Điều trị lao tiềm ẩn 35, mới ARV 30, lệch 5"],
+          ["S-04", "Bảng 2", "", "C9", "Dòng tổng 214, cộng các tỉnh 210, lệch 4"],
+        ].map(([code, sheet, unit, cell, detail]) => ({
+          code, sheet, unit, period: "Quý 2 - Năm 2026", level: mockRules.find(r => r.code === code)!.level,
+          cells: [cell], details: [cell + " · " + detail], sources: [],
+        })),
+      };
+    },
+    "tt05.exportCheck": () => {
+      requireOpen();
+      return { saved: true, fileName: "Ket_qua_TT05.xlsx", folder: "Thư mục giả lập" };
+    },
     "data.remove": (p) => {
       requireOpen();
       const d = datasets.find((x) => x.id === p.id);
@@ -736,6 +820,11 @@ export function mockTransport(): Transport {
     mappingSaved = p.save === true;
     return mappedImport();
   };
+  methods["data.importConfirm"] = () => {
+    communeCase = communeCases.co!;
+    datasets.push(...structuredClone(communeCase.datasets) as MockDataset[]);
+    return { accepted: communeCase.datasets, skipped: [], rejected: [] };
+  };
   methods["data.importCancel"] = () => { mappingPending = false; return { cancelled: true }; };
   methods["data.columns"] = () => ({ ...mappingSample, pending: undefined, needsMapping: undefined, manual: mappingManual });
   methods["data.setColumns"] = p => {
@@ -754,6 +843,30 @@ export function mockTransport(): Transport {
       setTimeout(() => {
         try {
           requireOpen();
+          if (p.kind === "tt05year") {
+            if (p.mode !== "append") for (const d of datasets) if (d.kind === "tt05year") d.active = false;
+            const file = { id: nextDataset++, kind: "tt05year", tt05Years: [2024, 2025], fileName: "Bao_cao_nam_gia.xlsx", rowCount: 12,
+              fingerprint: "00", importedAt: new Date().toISOString(), exportDate: "2026-06-19", active: true };
+            datasets.unshift(file);
+            resolve({ accepted: [file], skipped: [], rejected: [] });
+            return;
+          }
+          if (p.kind === "tt05" && inCommune()) {
+            const same = params.get("xa") !== "khac";
+            resolve({ accepted: [], skipped: [], rejected: [], pending: "mock-xa", questions: [{
+              index: 0, name: same ? "TT05_xuat_theo_bieu.xlsx" : "TT05_xa_khac.xlsx", commune: same ? "Xã Giả Định" : "Xã Giả Đinh",
+              selected: "Xã Giả Định", province: "Tỉnh An Hòa", kind: same ? "ambiguous" : "different", provinces: same ? ["Tỉnh An Hòa", "Tỉnh Bình Lâm", "Tỉnh Cửa Sông"] : [], reason: "",
+            }] });
+            return;
+          }
+          if (p.kind === "tt05") {
+            if (p.mode !== "append") for (const d of datasets) if (d.kind === "tt05") d.active = false;
+            const file = { id: nextDataset++, kind: "tt05", tt05Period: "Quý 2/2026", fileName: "B4-08.xlsx", rowCount: 27,
+              importedAt: "2026-12-21T00:00:00Z", exportDate: "2026-12-21", active: true, fingerprint: "0000·0001" };
+            datasets.unshift(file);
+            resolve({ accepted: [file], skipped: [], rejected: [] });
+            return;
+          }
           if (p.kind === "hmed") {
             resolve(importHmed(p.mode));
             return;

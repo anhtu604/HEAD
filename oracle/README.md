@@ -409,3 +409,78 @@ Sinh mảng ngẫu nhiên 2 đến 2.000 phần tử, bốn dạng (ngẫu nhiê
 giảm sẵn), sắp bằng `Array.prototype.sort` của Node với một hàm so sánh nhất quán và ba hàm không nhất quán (như "Không rõ"
 luôn đứng sau của HEAD 1.0), ghi thứ tự kết quả vào `oracle/out/sort.oracle.json`. `JsArrayParityTests` so với
 `Head.Domain.Js.JsArray`. TimSort của V8 không đổi từ 2019, nên Node của CI cho cùng thứ tự với Electron của HEAD 1.0.
+
+## Tệp TT05 giả (`make-synth-tt05.cjs`, HEAD 2.1.0)
+
+```
+node oracle/make-synth-tt05.cjs [--seed 20261221] [--out oracle/out/tt05]
+```
+
+Khác các mục trên, phần này **không** đối chiếu với HEAD 1.0: logic TT05 của HEAD 2.0 được xây mới (QĐ-11). Script sinh tệp
+"Xuất theo biểu" của HIV-INFO với số liệu hư cấu. Tên tỉnh lấy từ `legacy/src/data/maprows.json`; tên cơ sở là tên giả.
+Cấu trúc tiêu đề 9 biểu (chữ và ô gộp của dòng 1–8) nằm trong `lib/tt05-layout.json`, chép từ tệp xuất thật. Phần này
+không chứa số liệu, và giữ nguyên các chỗ lạ của mẫu, như ô "NCMT" có ký tự tab ở Bảng 8.
+`src/Head.Engine/Data/tt05-layout.json` là bản sao của `oracle/lib/tt05-layout.json`.
+Phép thử `Tt05ReaderTests.LayoutMatchesOracleCopy` yêu cầu hai tệp giống nhau từng byte.
+
+Tệp ghi ra cũng giữ cách HIV-INFO ghi:
+
+- Ô trống là chuỗi rỗng.
+- Khối "trong kỳ báo cáo" của Bảng 4 luôn trống.
+- Cơ sở không có dịch vụ thì trống cả biểu.
+- Dòng nhãn kỳ ("Quý x - Năm yyyy", cột A trống) có công thức `SUM` của mọi dòng bên dưới kèm giá trị tính sẵn.
+- Kỳ không xếp theo thứ tự thời gian.
+
+Số liệu thỏa mọi quy tắc nhóm L (cân đối ARV theo từng ô tuổi-giới, người ≤ lượt, dương tính ≤ xét nghiệm…). Dòng tỉnh
+bằng tổng các cơ sở, nên tệp tỉnh và tệp TW khớp nhau.
+
+| Tệp | Nội dung |
+|---|---|
+| `tinh-<mã>.xlsx` | Một tỉnh, Q2, Q1, Q3 |
+| `tinh-<mã>-lietke.xlsx` | Dòng tỉnh và cơ sở. Có hai cơ sở trùng tên (S-03); dòng nhãn kỳ cộng cả tỉnh lẫn cơ sở (S-04); hai cơ sở tên cũ trùng số với tên mới ở Q1 (S-05, S-08); một cơ sở trống toàn dòng ở Q3 (S-07) |
+| `vien-gia.xlsx`, `tw.xlsx` | 8 tỉnh; 34 tỉnh (Q3, Q1, Q2) |
+| `doi-cot.xlsx` | Bảng 1 đổi chỗ hai cột (cả tiêu đề và số): đọc theo tiêu đề thì không có phát hiện nào |
+| `vien-tinh-cu.xlsx` | Tệp Viện trước sáp nhập 2025: dòng đầu là tỉnh còn giữ tên, các dòng sau là tên tỉnh cũ, viết theo nhiều cách ("Thừa Thiên Huế", "Hoà Bình", "Đăk Nông"). Tỉnh cũ phải được nhận là tỉnh, không phải cơ sở: không có phát hiện nào (G04b) |
+| `tieu-de-ngan.xlsx` | Bảng 3 có tiêu đề đến dòng 7, số liệu bắt đầu từ dòng 8 (gặp ở tệp thật). Phải đọc đủ cột, không có phát hiện nào (G04b) |
+| `khong-nhan_q2.26.xlsx` | Một quý, không có nhãn kỳ (NT-05). Kỳ lấy từ tên tệp, có phát hiện S-09 (mức thông tin) (G04b) |
+| `loi/<mã>.xlsx` | Mỗi tệp chỉ vi phạm một mã. Xem [bảng tệp và ô kỳ vọng](../docs/ke-hoach/2.1.0/QUY_TAC_TT05_02.md). B4-10 dùng tệp TW, C-01 so với `tw.xlsx`, K-02 có thêm cùng quý năm trước. |
+| `loi/B4-08-2.xlsx`, `loi/B4-08-3.xlsx` | Không báo khi đúng 90% (18/20) hoặc dưới mẫu số tối thiểu (16/19). |
+| `loi/K-01-2.xlsx`, `loi/K-01-3.xlsx` | Không báo khi tăng đúng 50% (30 lên 45) hoặc kỳ trước dưới 30 (29 lên 46). |
+| `loi/S-01-2.xlsx`, `loi/S-02-2.xlsx`, `loi/S-06-2.xlsx` | Đổi tiêu đề, thiếu cả nhãn kỳ lẫn quý trong tên tệp, ô số chứa chữ. |
+| `manifest.json` | Với mỗi tệp: loại (`tinh`, `lietke`, `vien`, `tw`), đơn vị, kỳ, và phát hiện mong đợi (quy tắc, biểu, kỳ, đơn vị, ô) |
+| `parsed.json` | Kết quả bộ đọc tham chiếu JS cho các tệp không cài lỗi (ngoài thư mục `loi/`). `Tt05ReaderTests` dùng kết quả này để so từng ô trong C# |
+
+Với mỗi tệp lỗi, `manifest.json` ghi chính xác những ô phải báo. `Tt05CheckTests` so cả mã quy tắc và địa chỉ ô.
+
+`lib/tt05-check.cjs` là bộ kiểm tra tham chiếu. Nó đọc tệp theo đường dẫn tiêu đề, không theo vị trí cột, và chạy các quy
+tắc trên. Ô trống không được coi là 0: phép so nào có ô trống thì bỏ qua. Tiêu đề lấy từ dòng 3 đến trước dòng số liệu đầu
+tiên (dòng đầu tiên từ dòng 4 có số ở cột A hoặc cột số liệu; không có thì dòng 9). Dòng có cột A, B trống mà có số là dòng
+nhãn kỳ của tệp không có nhãn. Khi biểu có đúng một khối không nhãn và tên tệp có quý ("q2.26", "QuyII.2026", "Quý 1_2023")
+thì kỳ lấy từ tên tệp. Bộ C# (`Tt05Parser`, `Tt05Period.FromFileName`) làm đúng như vậy.
+
+Script đọc lại mọi tệp vừa ghi. Nếu phát hiện khác `manifest.json` thì script dừng với mã lỗi 1. Cùng seed cho cùng byte
+(ZIP không nén).
+
+### TT05 0.2 · Cách đọc quy tắc
+
+Bộ kiểm tra JS tính độc lập với C#. Khi đổi định nghĩa, đối chiếu cả hai và các ô trong tệp giả. Seed mặc định 20261221 sinh 69 tệp Excel. Tệp liệt kê vẫn chỉ có S-03, S-04, S-05, S-07, S-08. Hai tên cũ chỉ có ở quý I nên thiếu dòng đối chiếu cho quý II, không phát sinh B4-03.
+
+| Cú pháp trong `tt05-rules.json` | Cách hiểu |
+|---|---|
+| `17+i`, `Bảng 4!17+i` | Cột theo mẫu, đếm từ 1. Thay `i` bằng từng giá trị của vòng `for`. Có tiền tố biểu thì tra cùng đơn vị ở biểu đó. |
+| `59+i@-1`, `23@-2` | Lùi một hoặc hai quý theo nhãn kỳ trong cùng tệp. `sameYear: true` bỏ phép so qua năm. Thiếu kỳ, dòng hoặc ô cần so thì bỏ phép so. |
+| `report: "rhs"` | Ưu tiên ô trên dòng hiện tại ở vế phải. Ví dụ B8-03 báo ô “ít nhất một lần”. |
+| `ratio`, `change` | Chia tổng vế trái cho tổng vế phải, hoặc so biến động tương đối với kỳ lùi `lag` quý. `gt` xét vượt, `lt` xét dưới, `down` xét giảm. |
+| `threshold`, `minDen` | Ngưỡng dạng phân số và mẫu số tối thiểu. Bằng ngưỡng không báo. Mẫu số bằng mức tối thiểu vẫn được xét. |
+
+### TT05 đối chiếu nguồn
+
+Sau `node oracle/make-synth-tt05.cjs`, chạy `node oracle/tt05-boundary.cjs` để thử địa giới và dòng không rõ đơn vị.
+Chạy `node oracle/make-synth-tt05-sources.cjs` trước `dotnet test`. Bộ riêng trong `out/tt05-sources` lấy mẫu từ makeLinkage với seed 20261214 và dùng bộ ghi TT05 hiện có. Hai tệp nguồn giả, 12 báo cáo và manifest chỉ phục vụ kiểm thử. Bộ đếm JS dùng sự kiện mô phỏng, không đọc cấu hình C#.
+
+| Báo cáo | Kiểm tra |
+|---|---|
+| match | Khớp cả tám mã, các ngày 14 và 15 hai đầu quý, chuyển cơ sở, tỉnh cũ, HIV INFO trùng |
+| X-01, X-02, X-03a, X-03b, X-04a, X-04b, C-03, X-05 | Thay cột tương ứng mỗi mã. Các mã dùng chung cột có thể cùng lệch |
+| edge, beyond | Đúng ngưỡng, vượt một đơn vị, dưới mẫu số 20 |
+| missing | Ô trống và số 0, cơ sở chưa ghép và HMED chưa phủ kỳ |

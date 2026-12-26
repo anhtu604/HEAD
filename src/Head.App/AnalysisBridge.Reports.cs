@@ -268,8 +268,9 @@ internal sealed partial class AnalysisBridge
         {
             Kvpn = ReadKvpn(db, tier),
             PopulationOverrides = ReadPopulationOverrides(db),
-            Estimates = ReadPopulationOverrides(db, EstimateSetting),
+            Estimates = ReadPlhiv(db),
         };
+        var cascade = method == "analysis.exportNd30" && !IsCommune(tier) ? Cascade95?.Invoke(token, db, tier) : null;
         var today = Today();
         var folder = ReadFolder(db.Settings.Get(ExportFolderKey));
         var load = Loader(db, token, tier, today, stage => Progress?.Invoke("hivinfo", stage));
@@ -292,7 +293,7 @@ internal sealed partial class AnalysisBridge
                     file = DedupDecisionsExport(data, today, folder);
                     break;
                 case "analysis.exportNd30":
-                    file = Nd30Export(data, request, phcr, word, header, today, created, folder);
+                    file = Nd30Export(data, request, phcr, word, header, today, created, folder, cascade);
                     break;
                 case "analysis.exportTt07":
                     file = Tt07ExportFile(data, request, tt07Period, tt07Options, word, header, today, created, folder);

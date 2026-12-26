@@ -13,12 +13,15 @@ public sealed record HmedEpisodeView(
     bool? HasEpisode, bool StartsAfterCutoff, string PatientType, string StartDate, string TransferFromDate, string ArvDate,
     string FirstArvDate, string EndDate, string EndReason, string DeathDate, string LastVisitDate, string NextVisitDate)
 {
+    public string Facility { get; init; } = "";
+    public string Province { get; init; } = "";
+
     /// <summary><c>{ hasEpisode: false, startsAfterCutoff: true }</c>: mọi đợt đều bắt đầu sau ngày chốt.</summary>
     public static readonly HmedEpisodeView AfterCutoff = new(false, true, "", "", "", "", "", "", "", "", "", "");
 
     public static HmedEpisodeView Of(HmedPatient p) => new(
         p.HasEpisode, false, p.PatientType, "", p.TransferFromDate, p.ArvDate, p.FirstArvDate, p.EndDate, p.EndReason, "",
-        p.LastVisitDate, p.NextVisitDate);
+        p.LastVisitDate, p.NextVisitDate) { Facility = p.Facility, Province = p.Province };
 }
 
 /// <summary>
@@ -161,7 +164,7 @@ public static class HmedStatus
 
             episode = new HmedEpisodeView(
                 patient.HasEpisode, false, recent.PatientType, recent.StartDate, recent.TransferFromDate, EpisodeStart(recent),
-                recent.FirstArvDate, recent.EndDate, recent.EndReason, "", recent.LastVisitDate, recent.NextVisitDate);
+                recent.FirstArvDate, recent.EndDate, recent.EndReason, "", recent.LastVisitDate, recent.NextVisitDate) { Facility = recent.Facility, Province = recent.Province };
         }
 
         HmedVisit? visit = null;

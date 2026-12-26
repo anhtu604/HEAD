@@ -49,6 +49,7 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
                 "tier.set" => SetTier(p),
                 "data.list" => List(),
                 "data.importCancel" => CancelMapping(p),
+                "data.importConfirm" => ConfirmTt05Commune(p),
                 "data.columns" => BeginColumns(p).Compute(),
                 "data.setColumns" => SetColumns(p),
                 "columns.saved.list" => SavedColumns(),
@@ -76,7 +77,7 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
             throw new BridgeException(ex.Code, ex.Message);
         }
 
-        if (kind is not (DatasetKinds.HivInfo or DatasetKinds.Hmed or DatasetKinds.A6))
+        if (kind is not (DatasetKinds.HivInfo or DatasetKinds.Hmed or DatasetKinds.A6 or DatasetKinds.Tt05 or DatasetKinds.Tt05Annual))
         {
             throw new BridgeException("data.unsupported", "Bản này chưa nạp được nguồn dữ liệu này.");
         }
@@ -239,9 +240,10 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
     }
 
     /// <summary>Tuyến đã lưu; chưa chọn hoặc giá trị hỏng thì null.</summary>
-    internal Tier? ReadTier()
+    internal Tier? ReadTier() => TierOf(session.Database.Settings.Get(TierSettingKey));
+
+    private static Tier? TierOf(string? stored)
     {
-        var stored = session.Database.Settings.Get(TierSettingKey);
         if (stored is null || JsonNode.Parse(stored) is not JsonObject o || o["id"]?.GetValue<string>() is not { } id)
         {
             return null;
@@ -345,6 +347,9 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
     {
         var db = session.Database;
         var info = db.Datasets.List().FirstOrDefault(d => d.Id == id) ?? throw new BridgeException("data.missing", "Không có bộ dữ liệu này.");
+        // Một hồ sơ có thể giữ tệp của nhiều xã; tuyến xã chỉ gỡ được tệp của xã đang chọn.
+        if (info.Kind == DatasetKinds.Tt05Commune && CurrentTier() is { Id: Head.Engine.Tiers.TierIds.Commune } tier && AreaOf(info) != AreaCode(tier.Area))
+            throw new BridgeException("data.forbidden", "Tệp này của xã khác. Chuyển sang xã đó để gỡ.");
         if (db.Datasets.Retire(id))
         {
             var detail = new JsonObject { ["kind"] = info.Kind, ["file"] = info.FileName };
@@ -387,6 +392,27 @@ internal sealed partial class WorkBridge(SessionManager session, string dataDire
         if (d.Kind == DatasetKinds.HivInfo && d.ColumnMap is { } map)
         {
             json["columnRevision"] = DatasetStore.Hash(System.Text.Encoding.UTF8.GetBytes(map))[..16];
+        }
+
+        if (d.Kind is DatasetKinds.Tt05 or DatasetKinds.Tt05Commune && SummaryOf(d)?["periods"] is JsonArray periods)
+        {
+            var latest = periods.Select(n => Head.Engine.Tt05.Tt05Period.Parse(n?.GetValue<string>())).Max();
+            if (latest is { } q) json["tt05Period"] = $"Quý {q.Quarter}/{q.Year}";
+        }
+
+        if (d.Kind == DatasetKinds.Tt05Commune && SummaryOf(d) is { } xa)
+        {
+            json["tt05Commune"] = xa["commune"]?.DeepClone();
+            json["tt05Area"] = AreaOf(d);
+            json["tt05Periods"] = xa["periods"]?.DeepClone();
+            return json;
+        }
+
+        // Báo cáo năm TT05: các năm có trong tệp, biểu không đọc được.
+        if (d.Kind == DatasetKinds.Tt05Annual)
+        {
+            json["tt05Years"] = SummaryOf(d)?["years"]?.DeepClone() ?? new JsonArray();
+            return json;
         }
 
         // Tệp Sổ A6: khoảng ngày tử vong, xã/phường nơi cư trú.

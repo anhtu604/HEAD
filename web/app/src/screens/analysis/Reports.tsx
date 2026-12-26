@@ -101,6 +101,7 @@ export function Reports({ bridge, result: analysis, query, mapChoice }: Props) {
   return (
     <>
       <section aria-label="Xuất tệp" className="flex flex-col gap-2.5">
+        <p className="text-footnote text-muted">Nguồn của các báo cáo bên dưới · HIV INFO</p>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3.5">
           <ExportCard
             label="Báo cáo 19 bảng"

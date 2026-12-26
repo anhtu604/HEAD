@@ -547,7 +547,7 @@ public static partial class SlideDeck
     }
 
     /// <summary>Chủ đề mặc định của PptxGenJS: phông tiêu đề Calibri Light, phông nội dung Calibri.</summary>
-    private static string DefaultTheme()
+    internal static string DefaultTheme()
     {
         var theme = Text("theme1.xml");
         const string aptos = "<a:latin typeface=\"Aptos\"/>";
@@ -579,7 +579,7 @@ public static partial class SlideDeck
         return copy.ToArray();
     }
 
-    private static string Text(string name) => Encoding.UTF8.GetString(Part(name));
+    internal static string Text(string name) => Encoding.UTF8.GetString(Part(name));
 
     [GeneratedRegex("\r*\n")]
     private static partial Regex LineBreak();

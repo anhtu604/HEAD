@@ -1,0 +1,123 @@
+{
+  "source": "Thông tư 05/2023/TT-BYT, Phụ lục 5. Vị trí cột Tổng của Bảng 1, 2, 6 theo tệp hệ thống xuất (chủ dự án đối chiếu 23/12/2026). Tổng được tự tính từ các cột thành phần. Không dùng cột 15 của Bảng 2 vì cộng cả số đồng nhiễm và số đã điều trị.",
+  "estimateColumns": {
+    "source": "QĐ-T62, chủ dự án đối chiếu bản gộp với biểu từng tỉnh ngày 23/12/2026. Cách đọc hai cột Số ước tính của phụ nữ bán dâm (PNBD) và nam quan hệ tình dục đồng giới (MSM) theo năm: swapped là đổi chỗ, header là theo tiêu đề, unconfirmed là chưa xác nhận nên không lấy số.",
+    "years": {"2023": "unconfirmed", "2024": "unconfirmed", "2025": "swapped"},
+    "otherYears": "unconfirmed",
+    "swapped": "Bản gộp HIV INFO năm {0} ghi ngược hai cột số ước tính của phụ nữ bán dâm và nam quan hệ tình dục đồng giới, HEAD đã đổi lại theo biểu của từng tỉnh",
+    "unconfirmed": "Chưa xác nhận cột số ước tính của phụ nữ bán dâm và nam quan hệ tình dục đồng giới năm {0}"
+  },
+  "tables": [
+    {"number": 1, "name": "Duy trì điều trị PrEP", "title": ["duytridieutriduphong"], "columns": [
+      {"key": "start.NCMT", "label": "Bắt đầu PrEP trong năm, NCMT", "all": ["batdaudieutriprep"], "none": ["duytridieutri", "botri"], "leaf": ["ncmt", "nghienchichmatuy"]},
+      {"key": "start.MSM", "label": "Bắt đầu PrEP trong năm, MSM", "all": ["batdaudieutriprep"], "none": ["duytridieutri", "botri"], "leaf": ["msm"]},
+      {"key": "start.PNBD", "label": "Bắt đầu PrEP trong năm, PNBD", "all": ["batdaudieutriprep"], "none": ["duytridieutri", "botri"], "leaf": ["pnbd", "phunubandam"]},
+      {"key": "start.TG", "label": "Bắt đầu PrEP trong năm, TG", "all": ["batdaudieutriprep"], "none": ["duytridieutri", "botri"], "leaf": ["tg", "nguoichuyendoigioitinhtg"]},
+      {"key": "start.KHAC", "label": "Bắt đầu PrEP trong năm, khác", "all": ["batdaudieutriprep"], "none": ["duytridieutri", "botri"], "leaf": ["khac"]},
+      {"key": "kept.NCMT", "label": "Duy trì 3 tháng liên tục, NCMT", "all": ["batdaudieutriprep", "duytridieutri"], "none": ["botri"], "leaf": ["ncmt", "nghienchichmatuy"]},
+      {"key": "kept.MSM", "label": "Duy trì 3 tháng liên tục, MSM", "all": ["batdaudieutriprep", "duytridieutri"], "none": ["botri"], "leaf": ["msm"]},
+      {"key": "kept.PNBD", "label": "Duy trì 3 tháng liên tục, PNBD", "all": ["batdaudieutriprep", "duytridieutri"], "none": ["botri"], "leaf": ["pnbd", "phunubandam"]},
+      {"key": "kept.TG", "label": "Duy trì 3 tháng liên tục, TG", "all": ["batdaudieutriprep", "duytridieutri"], "none": ["botri"], "leaf": ["tg", "nguoichuyendoigioitinhtg"]},
+      {"key": "kept.KHAC", "label": "Duy trì 3 tháng liên tục, khác", "all": ["batdaudieutriprep", "duytridieutri"], "none": ["botri"], "leaf": ["khac"]},
+      {"key": "quit.NCMT", "label": "Bỏ trị, NCMT", "all": ["batdaudieutriprep", "botri"], "none": ["duytridieutri"], "leaf": ["ncmt", "nghienchichmatuy"]},
+      {"key": "quit.MSM", "label": "Bỏ trị, MSM", "all": ["batdaudieutriprep", "botri"], "none": ["duytridieutri"], "leaf": ["msm"]},
+      {"key": "quit.PNBD", "label": "Bỏ trị, PNBD", "all": ["batdaudieutriprep", "botri"], "none": ["duytridieutri"], "leaf": ["pnbd", "phunubandam"]},
+      {"key": "quit.TG", "label": "Bỏ trị, TG", "all": ["batdaudieutriprep", "botri"], "none": ["duytridieutri"], "leaf": ["tg", "nguoichuyendoigioitinhtg"]},
+      {"key": "quit.KHAC", "label": "Bỏ trị, khác", "all": ["batdaudieutriprep", "botri"], "none": ["duytridieutri"], "leaf": ["khac"]}
+    ], "totals": [
+      {"key": "start.all", "label": "Bắt đầu PrEP trong năm, tổng", "of": ["start.NCMT", "start.MSM", "start.PNBD", "start.TG", "start.KHAC"], "side": "before"},
+      {"key": "kept.all", "label": "Duy trì 3 tháng liên tục, tổng", "of": ["kept.NCMT", "kept.MSM", "kept.PNBD", "kept.TG", "kept.KHAC"], "side": "before"},
+      {"key": "quit.all", "label": "Bỏ trị, tổng", "of": ["quit.NCMT", "quit.MSM", "quit.PNBD", "quit.TG", "quit.KHAC"], "side": "before"}
+    ]},
+    {"number": 2, "name": "Điều trị đồng nhiễm HIV và viêm gan C", "title": ["dongnhiemhivvaviemganc"], "columns": [
+      {"key": "hcv.u15.t", "label": "Đồng nhiễm viêm gan C, dưới 15 tuổi, tổng", "all": ["dongnhiemviemganc", "duoi15"], "none": ["batdaudieutri"], "leaf": ["tong", "tongso"]},
+      {"key": "hcv.u15.m", "label": "Đồng nhiễm viêm gan C, dưới 15 tuổi, nam", "all": ["dongnhiemviemganc", "duoi15"], "none": ["batdaudieutri"], "leaf": ["nam"]},
+      {"key": "hcv.u15.f", "label": "Đồng nhiễm viêm gan C, dưới 15 tuổi, nữ", "all": ["dongnhiemviemganc", "duoi15"], "none": ["batdaudieutri"], "leaf": ["nu"]},
+      {"key": "hcv.a15.t", "label": "Đồng nhiễm viêm gan C, từ 15 tuổi trở lên, tổng", "all": ["dongnhiemviemganc", "tu15"], "none": ["batdaudieutri"], "leaf": ["tong", "tongso"]},
+      {"key": "hcv.a15.m", "label": "Đồng nhiễm viêm gan C, từ 15 tuổi trở lên, nam", "all": ["dongnhiemviemganc", "tu15"], "none": ["batdaudieutri"], "leaf": ["nam"]},
+      {"key": "hcv.a15.f", "label": "Đồng nhiễm viêm gan C, từ 15 tuổi trở lên, nữ", "all": ["dongnhiemviemganc", "tu15"], "none": ["batdaudieutri"], "leaf": ["nu"]},
+      {"key": "hcvTreated.u15.t", "label": "Bắt đầu điều trị viêm gan C, dưới 15 tuổi, tổng", "all": ["dongnhiemviemganc", "batdaudieutriviemganc", "duoi15"], "none": [], "leaf": ["tong", "tongso"]},
+      {"key": "hcvTreated.u15.m", "label": "Bắt đầu điều trị viêm gan C, dưới 15 tuổi, nam", "all": ["dongnhiemviemganc", "batdaudieutriviemganc", "duoi15"], "none": [], "leaf": ["nam"]},
+      {"key": "hcvTreated.u15.f", "label": "Bắt đầu điều trị viêm gan C, dưới 15 tuổi, nữ", "all": ["dongnhiemviemganc", "batdaudieutriviemganc", "duoi15"], "none": [], "leaf": ["nu"]},
+      {"key": "hcvTreated.a15.t", "label": "Bắt đầu điều trị viêm gan C, từ 15 tuổi trở lên, tổng", "all": ["dongnhiemviemganc", "batdaudieutriviemganc", "tu15"], "none": [], "leaf": ["tong", "tongso"]},
+      {"key": "hcvTreated.a15.m", "label": "Bắt đầu điều trị viêm gan C, từ 15 tuổi trở lên, nam", "all": ["dongnhiemviemganc", "batdaudieutriviemganc", "tu15"], "none": [], "leaf": ["nam"]},
+      {"key": "hcvTreated.a15.f", "label": "Bắt đầu điều trị viêm gan C, từ 15 tuổi trở lên, nữ", "all": ["dongnhiemviemganc", "batdaudieutriviemganc", "tu15"], "none": [], "leaf": ["nu"]}
+    ], "totals": [
+      {"key": "hcv.all", "label": "Đồng nhiễm viêm gan C, tổng", "of": ["hcv.u15.t", "hcv.a15.t"]},
+      {"key": "hcvTreated.all", "label": "Bắt đầu điều trị viêm gan C, tổng", "of": ["hcvTreated.u15.t", "hcvTreated.a15.t"]}
+    ]},
+    {"number": 3, "name": "Số lượng đối tượng nguy cơ cao", "title": ["doituongnguycocao"], "columns": [
+      {"key": "managed.NCMT", "label": "Nghiện chích ma túy, số quản lý", "all": ["soquanly", "nghienchichmatuy"], "none": ["phuongphap"]},
+      {"key": "estimate.NCMT", "label": "Nghiện chích ma túy, số ước tính", "all": ["souoctinh", "nghienchichmatuy"], "none": ["phuongphap"]},
+      {"key": "managed.MSM", "label": "Nam có quan hệ tình dục với nam, số quản lý", "all": ["soquanly", "quanhetinhducvoinam"], "none": ["phuongphap"]},
+      {"key": "column.MSM", "label": "Nam có quan hệ tình dục với nam, cột Số ước tính theo tiêu đề tệp", "all": ["souoctinh", "quanhetinhducvoinam"], "none": ["phuongphap"]},
+      {"key": "managed.PNBD", "label": "Phụ nữ bán dâm, số quản lý", "all": ["soquanly", "phunubandam"], "none": ["phuongphap"]},
+      {"key": "column.PNBD", "label": "Phụ nữ bán dâm, cột Số ước tính theo tiêu đề tệp", "all": ["souoctinh", "phunubandam"], "none": ["phuongphap"]},
+      {"key": "managed.TG", "label": "Người chuyển đổi giới tính, số quản lý", "all": ["soquanly", "chuyendoigioitinh"], "none": ["phuongphap"]},
+      {"key": "estimate.TG", "label": "Người chuyển đổi giới tính, số ước tính", "all": ["souoctinh", "chuyendoigioitinh"], "none": ["phuongphap"]}
+    ]},
+    {"number": 4, "name": "Điểm cung cấp dịch vụ", "title": ["diemcungcapdichvu"], "columns": [
+      {"key": "site.opc", "label": "Phòng khám ngoại trú (OPC)", "all": ["phongkhamngoaitru"], "none": []},
+      {"key": "site.mmt", "label": "Cơ sở điều trị Methadone", "all": ["cosodieutrimethadone"], "none": []},
+      {"key": "site.dispense", "label": "Cơ sở cấp phát thuốc Methadone", "all": ["cosocapphatthuocmethadone"], "none": []},
+      {"key": "site.vct", "label": "Cơ sở tư vấn xét nghiệm tự nguyện", "all": ["tuvanxetnghiemtunguyen"], "none": []},
+      {"key": "site.prep", "label": "Cơ sở điều trị PrEP", "all": ["cosodieutriprep"], "none": []}
+    ]},
+    {"number": 5, "name": "Kinh phí triển khai các dịch vụ", "title": ["kinhphi"], "columns": [
+      {"key": "fund.local.prevent", "label": "Ngân sách địa phương, dự phòng", "all": ["ngansachdiaphuong"], "none": [], "leaf": ["duphong"]},
+      {"key": "fund.local.treat", "label": "Ngân sách địa phương, điều trị", "all": ["ngansachdiaphuong"], "none": [], "leaf": ["dieutri"]},
+      {"key": "fund.local.test", "label": "Ngân sách địa phương, xét nghiệm", "all": ["ngansachdiaphuong"], "none": [], "leaf": ["xetnghiem"]},
+      {"key": "fund.local.me", "label": "Ngân sách địa phương, theo dõi đánh giá", "all": ["ngansachdiaphuong"], "none": [], "leaf": ["theodoidanhgia"]},
+      {"key": "fund.local.train", "label": "Ngân sách địa phương, nâng cao năng lực", "all": ["ngansachdiaphuong"], "none": [], "leaf": ["nangcaonangluc"]},
+      {"key": "fund.aid.prevent", "label": "Viện trợ, dự phòng", "all": ["vientro"], "none": [], "leaf": ["duphong"]},
+      {"key": "fund.aid.treat", "label": "Viện trợ, điều trị", "all": ["vientro"], "none": [], "leaf": ["dieutri"]},
+      {"key": "fund.aid.test", "label": "Viện trợ, xét nghiệm", "all": ["vientro"], "none": [], "leaf": ["xetnghiem"]},
+      {"key": "fund.aid.me", "label": "Viện trợ, theo dõi đánh giá", "all": ["vientro"], "none": [], "leaf": ["theodoidanhgia"]},
+      {"key": "fund.aid.train", "label": "Viện trợ, nâng cao năng lực", "all": ["vientro"], "none": [], "leaf": ["nangcaonangluc"]},
+      {"key": "fund.private.prevent", "label": "Khu vực tư nhân, dự phòng", "all": ["khuvuctunhan"], "none": [], "leaf": ["duphong"]},
+      {"key": "fund.private.treat", "label": "Khu vực tư nhân, điều trị", "all": ["khuvuctunhan"], "none": [], "leaf": ["dieutri"]},
+      {"key": "fund.private.test", "label": "Khu vực tư nhân, xét nghiệm", "all": ["khuvuctunhan"], "none": [], "leaf": ["xetnghiem"]},
+      {"key": "fund.private.me", "label": "Khu vực tư nhân, theo dõi đánh giá", "all": ["khuvuctunhan"], "none": [], "leaf": ["theodoidanhgia"]},
+      {"key": "fund.private.train", "label": "Khu vực tư nhân, nâng cao năng lực", "all": ["khuvuctunhan"], "none": [], "leaf": ["nangcaonangluc"]},
+      {"key": "fund.social.prevent", "label": "Xã hội hóa, dự phòng", "all": ["xahoihoa"], "none": [], "leaf": ["duphong"]},
+      {"key": "fund.social.treat", "label": "Xã hội hóa, điều trị", "all": ["xahoihoa"], "none": [], "leaf": ["dieutri"]},
+      {"key": "fund.social.test", "label": "Xã hội hóa, xét nghiệm", "all": ["xahoihoa"], "none": [], "leaf": ["xetnghiem"]},
+      {"key": "fund.social.me", "label": "Xã hội hóa, theo dõi đánh giá", "all": ["xahoihoa"], "none": [], "leaf": ["theodoidanhgia"]},
+      {"key": "fund.social.train", "label": "Xã hội hóa, nâng cao năng lực", "all": ["xahoihoa"], "none": [], "leaf": ["nangcaonangluc"]},
+      {"key": "fund.copay.prevent", "label": "Đồng chi trả ARV, dự phòng", "all": ["dongchitraarv"], "none": [], "leaf": ["duphong"]},
+      {"key": "fund.copay.treat", "label": "Đồng chi trả ARV, điều trị", "all": ["dongchitraarv"], "none": [], "leaf": ["dieutri"]},
+      {"key": "fund.copay.test", "label": "Đồng chi trả ARV, xét nghiệm", "all": ["dongchitraarv"], "none": [], "leaf": ["xetnghiem"]},
+      {"key": "fund.copay.me", "label": "Đồng chi trả ARV, theo dõi đánh giá", "all": ["dongchitraarv"], "none": [], "leaf": ["theodoidanhgia"]},
+      {"key": "fund.copay.train", "label": "Đồng chi trả ARV, nâng cao năng lực", "all": ["dongchitraarv"], "none": [], "leaf": ["nangcaonangluc"]},
+      {"key": "fund.fee.prevent", "label": "Thu phí dịch vụ, dự phòng", "all": ["thuphidichvu"], "none": [], "leaf": ["duphong"]},
+      {"key": "fund.fee.treat", "label": "Thu phí dịch vụ, điều trị", "all": ["thuphidichvu"], "none": [], "leaf": ["dieutri"]},
+      {"key": "fund.fee.test", "label": "Thu phí dịch vụ, xét nghiệm", "all": ["thuphidichvu"], "none": [], "leaf": ["xetnghiem"]},
+      {"key": "fund.fee.me", "label": "Thu phí dịch vụ, theo dõi đánh giá", "all": ["thuphidichvu"], "none": [], "leaf": ["theodoidanhgia"]},
+      {"key": "fund.fee.train", "label": "Thu phí dịch vụ, nâng cao năng lực", "all": ["thuphidichvu"], "none": [], "leaf": ["nangcaonangluc"]}
+    ]},
+    {"number": 6, "name": "Bảo hiểm y tế", "title": ["baohiemyte"], "columns": [
+      {"key": "bhyt100.u15.t", "label": "Thẻ BHYT chi trả 100%, dưới 15 tuổi, tổng", "all": ["bhyt", "chitra100", "duoi15"], "none": [], "leaf": ["tong", "tongso"]},
+      {"key": "bhyt100.u15.m", "label": "Thẻ BHYT chi trả 100%, dưới 15 tuổi, nam", "all": ["bhyt", "chitra100", "duoi15"], "none": [], "leaf": ["nam"]},
+      {"key": "bhyt100.u15.f", "label": "Thẻ BHYT chi trả 100%, dưới 15 tuổi, nữ", "all": ["bhyt", "chitra100", "duoi15"], "none": [], "leaf": ["nu"]},
+      {"key": "bhyt100.a15.t", "label": "Thẻ BHYT chi trả 100%, từ 15 tuổi trở lên, tổng", "all": ["bhyt", "chitra100", "tu15"], "none": [], "leaf": ["tong", "tongso"]},
+      {"key": "bhyt100.a15.m", "label": "Thẻ BHYT chi trả 100%, từ 15 tuổi trở lên, nam", "all": ["bhyt", "chitra100", "tu15"], "none": [], "leaf": ["nam"]},
+      {"key": "bhyt100.a15.f", "label": "Thẻ BHYT chi trả 100%, từ 15 tuổi trở lên, nữ", "all": ["bhyt", "chitra100", "tu15"], "none": [], "leaf": ["nu"]},
+      {"key": "bhyt95.u15.t", "label": "Thẻ BHYT chi trả 95%, dưới 15 tuổi, tổng", "all": ["bhyt", "chitra95", "duoi15"], "none": [], "leaf": ["tong", "tongso"]},
+      {"key": "bhyt95.u15.m", "label": "Thẻ BHYT chi trả 95%, dưới 15 tuổi, nam", "all": ["bhyt", "chitra95", "duoi15"], "none": [], "leaf": ["nam"]},
+      {"key": "bhyt95.u15.f", "label": "Thẻ BHYT chi trả 95%, dưới 15 tuổi, nữ", "all": ["bhyt", "chitra95", "duoi15"], "none": [], "leaf": ["nu"]},
+      {"key": "bhyt95.a15.t", "label": "Thẻ BHYT chi trả 95%, từ 15 tuổi trở lên, tổng", "all": ["bhyt", "chitra95", "tu15"], "none": [], "leaf": ["tong", "tongso"]},
+      {"key": "bhyt95.a15.m", "label": "Thẻ BHYT chi trả 95%, từ 15 tuổi trở lên, nam", "all": ["bhyt", "chitra95", "tu15"], "none": [], "leaf": ["nam"]},
+      {"key": "bhyt95.a15.f", "label": "Thẻ BHYT chi trả 95%, từ 15 tuổi trở lên, nữ", "all": ["bhyt", "chitra95", "tu15"], "none": [], "leaf": ["nu"]},
+      {"key": "bhyt80.u15.t", "label": "Thẻ BHYT chi trả 80%, dưới 15 tuổi, tổng", "all": ["bhyt", "chitra80", "duoi15"], "none": [], "leaf": ["tong", "tongso"]},
+      {"key": "bhyt80.u15.m", "label": "Thẻ BHYT chi trả 80%, dưới 15 tuổi, nam", "all": ["bhyt", "chitra80", "duoi15"], "none": [], "leaf": ["nam"]},
+      {"key": "bhyt80.u15.f", "label": "Thẻ BHYT chi trả 80%, dưới 15 tuổi, nữ", "all": ["bhyt", "chitra80", "duoi15"], "none": [], "leaf": ["nu"]},
+      {"key": "bhyt80.a15.t", "label": "Thẻ BHYT chi trả 80%, từ 15 tuổi trở lên, tổng", "all": ["bhyt", "chitra80", "tu15"], "none": [], "leaf": ["tong", "tongso"]},
+      {"key": "bhyt80.a15.m", "label": "Thẻ BHYT chi trả 80%, từ 15 tuổi trở lên, nam", "all": ["bhyt", "chitra80", "tu15"], "none": [], "leaf": ["nam"]},
+      {"key": "bhyt80.a15.f", "label": "Thẻ BHYT chi trả 80%, từ 15 tuổi trở lên, nữ", "all": ["bhyt", "chitra80", "tu15"], "none": [], "leaf": ["nu"]}
+    ], "totals": [
+      {"key": "bhyt100.all", "label": "Thẻ BHYT chi trả 100%, tổng", "of": ["bhyt100.u15.t", "bhyt100.a15.t"], "side": "after"},
+      {"key": "bhyt95.all", "label": "Thẻ BHYT chi trả 95%, tổng", "of": ["bhyt95.u15.t", "bhyt95.a15.t"], "side": "after"},
+      {"key": "bhyt80.all", "label": "Thẻ BHYT chi trả 80%, tổng", "of": ["bhyt80.u15.t", "bhyt80.a15.t"], "side": "after"}
+    ]}
+  ]
+}

@@ -17,6 +17,9 @@ public sealed record PopulationEstimate(
 /// <summary>Dân số trung bình năm 2025 của 34 tỉnh/TP (Cục Thống kê), như bảng <c>zzPOP</c> của HEAD 1.0.</summary>
 public static class Population
 {
+    /// <summary>Năm của số dân trong bảng.</summary>
+    public const int Year = 2025;
+
     private static readonly Dictionary<string, double> ByProvince = new(StringComparer.Ordinal)
     {
         ["ho chi minh"] = 13800000,
