@@ -64,11 +64,11 @@ export function useModalFocus(panel: RefObject<HTMLElement | null>) {
 }
 
 /**
- * onKeyDown của role="radiogroup": mũi tên, Home, End chuyển tiêu điểm giữa các lựa chọn, Enter hoặc phím cách mới chọn.
+ * onKeyDown của role="radiogroup" và role="tablist": mũi tên, Home, End chuyển tiêu điểm giữa các lựa chọn, Enter hoặc phím cách mới chọn.
  * Không chọn ngay khi chuyển vì nhiều lựa chọn chạy lại phân tích trên toàn bộ dữ liệu.
  */
 export function onRadioKey(e: ReactKeyboardEvent<HTMLElement>) {
-  const radios = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]:not(:disabled)')];
+  const radios = [...e.currentTarget.querySelectorAll<HTMLElement>(':is([role="radio"], [role="tab"]):not(:disabled)')];
   const at = radios.indexOf(document.activeElement as HTMLElement);
   if (at < 0) return;
   const n = radios.length;

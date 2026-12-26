@@ -2,7 +2,7 @@
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Dialog, Segmented } from "./controls";
+import { Dialog, Segmented, Tabs } from "./controls";
 import { MAIN_ID, isModalOpen } from "./focus";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -123,5 +123,17 @@ describe("nhóm lựa chọn", () => {
     expect(onChange).not.toHaveBeenCalled();
     await click("C");
     expect(onChange).toHaveBeenCalledWith("c");
+  });
+
+  it("hàng thẻ con: Tab dừng ở thẻ đang mở, mũi tên chuyển thẻ mà chưa mở", async () => {
+    const onChange = vi.fn();
+    await render(<Tabs label="Màn" value="a" onChange={onChange} options={[["a", "A"], ["b", "B"]]} />);
+    expect(["A", "B"].map((n) => button(n).tabIndex)).toEqual([0, -1]);
+    button("A").focus();
+    await press("ArrowRight");
+    expect(at()).toBe("B");
+    expect(onChange).not.toHaveBeenCalled();
+    await click("B");
+    expect(onChange).toHaveBeenCalledWith("b");
   });
 });

@@ -342,18 +342,18 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
         {rail.wide ? null : (
           <Logo size={22} />
         )}
-        <span className="flex min-w-0 flex-[0_1_auto] items-center gap-1.5 truncate text-body text-muted">
+        <span className="flex flex-none items-center gap-1.5 text-body whitespace-nowrap text-muted">
           {group && group !== current.name ? (
             <>
               {/* Cửa sổ hẹp: nhường chỗ để tên màn không bị cắt. */}
-              <span className="truncate max-[1239px]:hidden">{group}</span>
+              <span className="max-[1239px]:hidden">{group}</span>
               <span aria-hidden className="max-[1239px]:hidden">›</span>
             </>
           ) : null}
-          <b className="truncate font-semibold text-ink">{current.name}</b>
+          <b className="font-semibold text-ink">{current.name}</b>
         </span>
         <span className="min-w-4 flex-1" />
-        <Tooltip label="Đổi tuyến">
+        <Tooltip shrink label="Đổi tuyến">
           <BarChip onClick={onChangeTier} label={`Tuyến công tác: ${badge.title}${badge.sub ? ", " + badge.sub : ""}. Đổi tuyến`}>
             {badge.title}
             {badge.sub ? ` · ${badge.sub}` : ""}
@@ -366,7 +366,7 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
         ) : busy ? (
           <BarChip busy>{busy}</BarChip>
         ) : (
-          <Tooltip label={unmerged > 0 ? `${unmergedLabel(unmerged)}. Mở Nguồn dữ liệu` : "Mở Nguồn dữ liệu"}>
+          <Tooltip shrink label={unmerged > 0 ? `${unmergedLabel(unmerged)}. Mở Nguồn dữ liệu` : "Mở Nguồn dữ liệu"}>
             <BarChip
               onClick={() => setChosen("sources")}
               label={`Dữ liệu đang dùng: ${dataChipText(data, tier.id)}${unmerged > 0 ? `. ${unmergedLabel(unmerged)}` : ""}. Mở Nguồn dữ liệu`}
@@ -410,7 +410,7 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
                     aria-current={on ? "page" : undefined}
                     aria-label={label}
                     onClick={() => setChosen(it.id)}
-                    className={`press flex min-h-10 [@media(max-height:760px)]:min-h-9 cursor-pointer items-center rounded-[10px] text-callout hover:bg-on-rail-wash ${rail.wide ? "gap-3 px-3" : "w-11 justify-center"} ${on ? "bg-on-rail-wash font-semibold text-on-rail" : "text-on-rail-dim"}`}
+                    className={`press flex min-h-10 [@media(max-height:760px)]:min-h-9 cursor-pointer items-center rounded-[10px] text-callout hover:bg-on-rail-wash hover:text-on-rail ${rail.wide ? "gap-3 px-3" : "w-11 justify-center"} ${on ? "bg-on-rail-wash font-semibold text-on-rail" : "text-on-rail-dim"}`}
                   >
                     <NavIcon name={it.icon} />
                     {rail.wide ? <span className="flex-1 py-1 text-left">{it.name}

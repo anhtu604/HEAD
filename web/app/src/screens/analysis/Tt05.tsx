@@ -2,7 +2,7 @@
 // ở đây chỉ trình bày.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
-import { Button, Card, Segmented } from "../../ui/controls";
+import { Button, Card, Segmented, Tabs } from "../../ui/controls";
 import { NavIcon } from "../../ui/icons";
 import { ImportFeedback } from "../../work/ImportFeedback";
 import { savedMessage, type ExportResult } from "../../work/reports";
@@ -67,9 +67,7 @@ export function Tt05({ check, tier = "TINH", bridge, data, canCopyImage = false,
   const go = (next: Tab) => { setFocus(undefined); setTab(next); };
 
   return <div className="flex flex-col gap-4 text-body">
-    <div className="flex flex-wrap gap-2" role="tablist" aria-label="Thông tư 05">
-      {TABS.map(([id, name]) => <Button key={id} role="tab" aria-selected={tab === id} kind={tab === id ? "compact" : "secondary"} onClick={() => go(id)}>{name}</Button>)}
-    </div>
+    <Tabs label="Thông tư 05" value={tab} options={TABS} onChange={go} />
     {tab === "check" ? <Tt05Check key={focus?.key ?? 0} focus={focus?.flag} file={check?.file} tier={tier} bridge={bridge} data={data} onDataChanged={onDataChanged} onSources={onSources} />
       : !files.length ? <NoFile bridge={bridge} onDataChanged={onDataChanged} />
       : <>
@@ -265,7 +263,7 @@ function Kpi({ card, tools }: { card: CardData; tools: Tools }) {
   const f = card.figure;
   const line = (label: string, d: Delta) => <div className="flex flex-wrap justify-between gap-x-2" title={d.reason}><dt className="whitespace-nowrap text-muted">{label}</dt><dd className={`text-right ${d.change === undefined ? "text-muted" : "font-semibold"}`}>{d.text}</dd></div>;
   return <section aria-label={card.label} className="flex min-w-0 flex-col gap-1.5 rounded-card bg-surface px-3 py-4 xl:px-4 shadow-[inset_0_0_0_1px_var(--color-divider)]">
-    <h3 className="font-semibold text-muted">{card.label}</h3>
+    <h2 className="font-semibold text-muted">{card.label}</h2>
     <p className={`text-[28px] leading-9 font-bold tabular-nums ${f.value === undefined ? "text-title2 text-muted" : f.wrong ? "text-alarm" : ""}`}>{shown(f)}</p>
     <div className="flex flex-wrap items-center justify-between gap-1 text-footnote text-muted">
       <span>{f.value === undefined ? f.reason !== NO_VALUE && f.reason : [parts(f), card.basis || f.period].filter(Boolean).join(" · ")}{f.small && " · mẫu số nhỏ"}</span>

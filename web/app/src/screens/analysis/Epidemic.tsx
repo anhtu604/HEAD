@@ -840,7 +840,7 @@ function CascadeCard({ data, bridge, refresh, labels }: {
               <div key={name} className="grid grid-cols-[minmax(130px,200px)_1fr_72px] items-center gap-2 text-footnote" title={name + ": " + value}>
                 {name}
                 <div className="h-5 overflow-hidden rounded bg-surface-2">
-                  <div className="h-full rounded" style={{ width: (n ?? 0) / maximum * 100 + "%", background: ["#8294aa", "#1269ab", "#008d94", "#238153"][i] }} />
+                  <div className="h-full rounded" style={{ width: (n ?? 0) / maximum * 100 + "%", background: ["var(--color-muted)", "var(--color-s-a)", "var(--color-q4)", "var(--color-ok)"][i] }} />
                 </div>
                 <span className="text-right font-semibold tabular-nums">{labels || n === null ? value : ""}</span>
               </div>

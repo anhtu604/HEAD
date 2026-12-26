@@ -27,6 +27,19 @@ export function Button({ kind = "secondary", busy, className = "", children, dis
   );
 }
 
+/** Hàng thẻ con của một màn. Phím Tab dừng ở thẻ đang mở, mũi tên chuyển thẻ, Enter hoặc phím cách mới mở. */
+export function Tabs<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
+  return (
+    <div role="tablist" aria-label={label} onKeyDown={onRadioKey} className="flex flex-wrap gap-2">
+      {options.map(([id, name]) => (
+        <Button key={id} role="tab" aria-selected={id === value} tabIndex={id === value ? 0 : -1} kind={id === value ? "compact" : "secondary"} onClick={() => onChange(id)}>
+          {name}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 function Spinner() {
   return (
     <svg className="size-4 animate-spin" viewBox="0 0 16 16" aria-hidden>

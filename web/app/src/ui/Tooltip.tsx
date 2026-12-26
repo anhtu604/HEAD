@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 type Side = "bottom" | "right";
 
-export function Tooltip({ label, side = "bottom", children }: { label: string; side?: Side; children: ReactNode }) {
+export function Tooltip({ label, side = "bottom", shrink = false, children }: { label: string; side?: Side; /** Cho phần bên trong co lại khi thiếu chỗ. */ shrink?: boolean; children: ReactNode }) {
   const wrap = useRef<HTMLSpanElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
@@ -27,7 +27,7 @@ export function Tooltip({ label, side = "bottom", children }: { label: string; s
   return (
     <span
       ref={wrap}
-      className="inline-flex"
+      className={`inline-flex ${shrink ? "min-w-0" : "flex-none"}`}
       onPointerEnter={show}
       onPointerLeave={hide}
       onPointerDown={hide}
