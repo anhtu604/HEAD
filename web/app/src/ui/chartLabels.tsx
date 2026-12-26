@@ -13,6 +13,7 @@ export const CHART_LABEL_HALO = {
 };
 
 export type LabelBox = { x1: number; y1: number; x2: number; y2: number };
+export type Point = readonly [number, number];
 export type PlacedLabel = { x: number; y: number; text: string };
 
 /** Khi chuỗi quá dày (nhiều điểm hoặc khoảng cột hẹp), chỉ xét các điểm khóa (đầu, cuối, cao nhất). */
@@ -48,12 +49,30 @@ export function estimateTextWidth(text: string, fontSize: number): number {
   return Math.max(14, text.length * fontSize * 0.62 + 4);
 }
 
+/** Đoạn thẳng a–b có đi qua hộp hay không (cắt đoạn theo từng cạnh hộp, Liang–Barsky). */
+export function segmentHitsBox([ax, ay]: Point, [bx, by]: Point, box: LabelBox): boolean {
+  let from = 0;
+  let to = 1;
+  for (const [start, delta, lo, hi] of [[ax, bx - ax, box.x1, box.x2], [ay, by - ay, box.y1, box.y2]] as const) {
+    if (delta === 0) {
+      if (start <= lo || start >= hi) return false;
+      continue;
+    }
+    const a = (lo - start) / delta;
+    const b = (hi - start) / delta;
+    from = Math.max(from, Math.min(a, b));
+    to = Math.min(to, Math.max(a, b));
+  }
+  return from < to;
+}
+
 /**
  * Bộ xếp nhãn 2D theo hộp bao (bounding-box): thử từng vị trí ứng viên theo thứ tự ưu tiên, kẹp ngang trong khung vẽ,
  * từ chối nếu chồng lấn bất kỳ nhãn nào đã đặt hoặc tràn mép trên/dưới.
  */
 export class LabelPlacer {
   private readonly boxes: LabelBox[] = [];
+  private readonly lines: (readonly Point[])[] = [];
 
   constructor(
     private readonly minX: number,
@@ -76,6 +95,15 @@ export class LabelPlacer {
     this.boxes.push(box);
   }
 
+  /** Đường của biểu đồ mà nhãn nên tránh, để đường không gạch qua số. */
+  avoidLine(points: readonly Point[]): void {
+    this.lines.push(points);
+  }
+
+  private crossed(box: LabelBox): boolean {
+    return this.lines.some((p) => p.some((b, i) => i > 0 && segmentHitsBox(p[i - 1]!, b, box)));
+  }
+
   /** Thử đặt nhãn ngang (textAnchor="middle") tại cx và danh sách tọa độ baseline y ứng viên. */
   tryPlace(cx: number, candidateYs: readonly number[], text: string, fontSize = 10.5, padX = 2, padY = 1.5): PlacedLabel | null {
     const w = estimateTextWidth(text, fontSize);
@@ -83,14 +111,14 @@ export class LabelPlacer {
     const x = Math.min(Math.max(cx, this.minX + half), Math.max(this.minX + half, this.maxX - half));
     const hTop = fontSize * 0.85 + 1;
     const hBot = fontSize * 0.25 + 1;
-    for (const cy of candidateYs) {
-      const box: LabelBox = { x1: x - half, y1: cy - hTop, x2: x + half, y2: cy + hBot };
-      if (box.y1 < this.minY || box.y2 > this.maxY) continue;
-      if (this.collides(box, padX, padY)) continue;
-      this.boxes.push(box);
-      return { x, y: cy, text };
-    }
-    return null;
+    const free = candidateYs
+      .map((cy) => ({ cy, box: { x1: x - half, y1: cy - hTop, x2: x + half, y2: cy + hBot } }))
+      .filter(({ box }) => box.y1 >= this.minY && box.y2 <= this.maxY && !this.collides(box, padX, padY));
+    // Không còn chỗ nào tránh được đường thì vẫn hiện số (đã có viền halo), không bỏ nhãn.
+    const at = free.find(({ box }) => !this.crossed(box)) ?? free[0];
+    if (!at) return null;
+    this.boxes.push(at.box);
+    return { x, y: at.cy, text };
   }
 
   /** Thử đặt nhãn xoay -90° dựng đứng lên trên từ điểm (cx, bottomY) với textAnchor="start". */

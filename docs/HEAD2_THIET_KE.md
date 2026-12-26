@@ -871,6 +871,17 @@ Rà Thông tư 05 (bốn tuyến, mọi thẻ con), Báo cáo tỉnh, Chỉ tiê
 
 Kiểm thử: `ui/focus.test.tsx` (hàng thẻ con).
 
+### 12.22. Biểu đồ ca mới phát hiện và tử vong (UX03, 26/12/2026)
+
+Mockup duyệt 26/12/2026, phương án A: một khung, cột nhạt. Dùng chung `YearChart` với thẻ Bắt đầu điều trị ARV ở màn Phân tích HMED. Số liệu, tệp Excel và tệp trình chiếu không đổi.
+
+- Cột dùng `s-c`, viền `s-a` 1 px để rõ mép trên nền trắng; ô chú giải có cùng viền.
+- Có đường tỷ lệ thì số ca mới nằm ở chân cột. Có điểm nào của một trong hai đường cách chân dưới 23 đơn vị thì cả biểu đồ ghi số ở đầu cột, để các số thẳng hàng. Không có đường tỷ lệ (theo tháng, HMED) thì số ở đầu cột như trước.
+- `LabelPlacer.avoidLine`: nhãn chọn chỗ không bị đường đi qua; hết chỗ thì vẫn hiện số, nhờ viền halo.
+- Tỷ lệ giữ nét đứt và trục phải, chấm rỗng.
+
+Ảnh trước và sau: `docs/ke-hoach/2.1.0/anh/UX03_truoc_sau.png` (dữ liệu giả). Kiểm thử: `ui/yearChart.test.tsx`.
+
 ## 13. Xuất tệp (Head.Export)
 
 | Tệp | Tên tệp hiện tại | Cách làm trong HEAD 2.0 |
