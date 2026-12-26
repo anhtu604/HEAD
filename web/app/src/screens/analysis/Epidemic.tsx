@@ -23,11 +23,12 @@ import {
   type KpiFieldAvailability,
   type PlaceRow,
 } from "../../work/analysis";
-import { formatDate, formatNumber, type TierSelection } from "../../work/work";
+import { formatNumber, type TierSelection } from "../../work/work";
 import type { ChartExportId } from "../../work/reports";
 import { ChartExcelButton, ChartExportToast, useChartExport } from "./ChartExcelButton";
 import { CompareCard } from "./CompareCard";
 import { EpiMapCard, EpiMapTopCard, type MapDrill } from "./MapCards";
+import { SectionNav, type NavSection } from "./SectionNav";
 import type { MapStyle, MapStyleKey, MapStyles } from "../../work/mapStyle";
 import { DEFAULT_MAP_LAYER, type MapLayer } from "../../work/communeMap";
 
@@ -56,6 +57,17 @@ type Props = {
   /** D12: hiện nút "Chép ảnh" của bản đồ. */
   canCopyImage?: boolean | undefined;
 };
+
+/** Mục lục ghim: các phần theo đúng thứ tự trên trang. */
+const SECTIONS: readonly NavSection[] = [
+  { id: "epi-tong-quan", label: "Tổng quan" },
+  { id: "epi-ban-do", label: "Bản đồ" },
+  { id: "epi-dien-bien", label: "Diễn biến" },
+  { id: "epi-so-sanh", label: "So sánh" },
+  { id: "epi-ca-moi", label: "Ca mới" },
+  { id: "epi-con-song", label: "Còn sống" },
+  { id: "epi-tu-vong", label: "Tử vong" },
+];
 
 const COL7 = "min-[1180px]:col-span-7";
 const COL5 = "min-[1180px]:col-span-5";
@@ -185,14 +197,13 @@ export function Epidemic({
 
   return (
     <>
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-footnote text-muted">Tính đến ngày chốt {formatDate(result.lifeCutoff)}</span>
-          <ChartLabelsToggle checked={labelsOn} onChange={setLabelsOn} />
-        </div>
+      <SectionNav sections={SECTIONS}>
+        <ChartLabelsToggle checked={labelsOn} onChange={setLabelsOn} />
+      </SectionNav>
+      <section id="epi-tong-quan" aria-label="Tổng quan" className="flex flex-col gap-3">
         <StatStrip>
           {stats.map((s) => (
-            <div key={s.k} className="flex flex-[1_1_150px] flex-col gap-1.5 px-[22px] py-0.5">
+            <div key={s.k} className="flex flex-[1_1_150px] flex-col gap-1.5 px-[22px] py-0.5 @max-[850px]:flex-[1_1_130px] @max-[850px]:pr-2 @max-[850px]:not-first:pl-3.5">
               <span className="text-footnote text-muted">{s.k}</span>
               {s.avail.available ? (
                 <>
@@ -204,11 +215,14 @@ export function Epidemic({
               )}
             </div>
           ))}
-          <div className={`flex flex-[1_1_220px] gap-4 px-[22px] py-0.5 ${av.onArt.available ? "items-center" : "items-start"}`}>
+          <div className={`flex flex-[1_1_220px] gap-4 px-[22px] py-0.5 @max-[850px]:flex-[1_1_144px] @max-[850px]:pr-2 @max-[850px]:pl-3.5 ${av.onArt.available ? "items-center" : "items-start"}`}>
             {av.onArt.available ? (
               <>
-                <Ring part={e.onArt} whole={e.alive} showLabels={labelsOn} label={`Đang điều trị ARV ${percent(e.onArt, e.alive)}`} />
-                <span className="flex flex-col gap-1">
+                {/* Dải hẹp: bỏ vòng (cùng số với chữ bên cạnh) để năm chỉ số nằm trên một hàng. */}
+                <span className="@max-[850px]:hidden">
+                  <Ring part={e.onArt} whole={e.alive} showLabels={labelsOn} label={`Đang điều trị ARV ${percent(e.onArt, e.alive)}`} />
+                </span>
+                <span className="flex flex-col gap-1.5">
                   <span className="text-footnote text-muted">Đang điều trị ARV</span>
                   <span className="text-[34px] leading-[1.1] font-light tracking-[-0.01em] tabular-nums">{percent(e.onArt, e.alive)}</span>
                   <span className="text-footnote text-muted">
@@ -264,7 +278,7 @@ export function Epidemic({
         </Card>
       )}
 
-      <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
+      <div id="epi-ban-do" className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <EpiMapCard
           bridge={bridge}
           result={result}
@@ -290,6 +304,7 @@ export function Epidemic({
           <RankCard rows={e.communes} title="Xã, phường nhiều ca còn sống" whole={e.alive} empty="Chưa xác định được xã, phường của hồ sơ." />
         )}
         <Card
+          id="epi-dien-bien"
           title="Ca mới phát hiện và tử vong"
           className={COL7}
           aside={
@@ -340,7 +355,7 @@ export function Epidemic({
         <EpiMapTopCard bridge={bridge} result={result} metricId={metric} layer={layer} className={COL5} />
       </div>
 
-      <h2 className="mt-2.5 text-title2 font-semibold">Tình hình chung</h2>
+      <h2 id="epi-so-sanh" className="mt-2.5 text-title2 font-semibold">Tình hình chung</h2>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         {!xa ? <CompareCard bridge={bridge} compare={e.compare} lifeCutoff={result.lifeCutoff} onSaved={refresh} excel={excel("kvpnChart")} className={COL5} /> : null}
         <ChartCard spec={chart("regionChart")} excel={excel("regionChart")} className={COL7}>
@@ -375,7 +390,7 @@ export function Epidemic({
         </ChartCard>
       </div>
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-3">
+      <div id="epi-ca-moi" className="mt-2.5 flex flex-wrap items-center gap-3">
         <h2 className="flex-1 text-title2 font-semibold">
           Ca mới phát hiện{" "}
           <span className="text-callout font-medium text-muted">
@@ -458,7 +473,7 @@ export function Epidemic({
         </ChartCard>
       </div>
 
-      <h2 className="mt-2.5 text-title2 font-semibold">
+      <h2 id="epi-con-song" className="mt-2.5 text-title2 font-semibold">
         Người nhiễm còn sống <span className="text-callout font-medium text-muted">· tính đến ngày chốt</span>
       </h2>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
@@ -486,7 +501,7 @@ export function Epidemic({
         </Card>
       </div>
 
-      <h2 className="mt-2.5 text-title2 font-semibold">
+      <h2 id="epi-tu-vong" className="mt-2.5 text-title2 font-semibold">
         Tử vong{" "}
         <span className="text-callout font-medium text-muted">
           · {av.dead.available ? `${formatNumber(e.dead)} ca` : NO_DATA_LABEL}

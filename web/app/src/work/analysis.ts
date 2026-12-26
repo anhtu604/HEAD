@@ -314,7 +314,7 @@ export function periodPill(p: PeriodQuery): string {
 }
 
 export function headerLine(r: AnalysisResult): string {
-  return `HIV INFO xuất ${formatDate(r.dataset.exportDate)} · ${formatNumber(r.dataset.rowCount)} dòng`;
+  return `HIV INFO xuất ${formatDate(r.dataset.exportDate)} · ${formatNumber(r.dataset.rowCount)} dòng · tính đến ngày chốt ${formatDate(r.lifeCutoff)}`;
 }
 
 /** Thang tròn cho trục: 0, bước, 2 bước, 3 bước với bước là số "đẹp" (1, 2, 2,5, 5 × 10^n). */
