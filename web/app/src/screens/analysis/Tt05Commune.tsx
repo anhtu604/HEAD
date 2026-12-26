@@ -1,7 +1,7 @@
 // Màn Thông tư 05 của tuyến xã (G10b): Tổng quan, Theo đơn vị, Kiểm tra số liệu. Mọi số và câu so sánh lấy từ tt05.commune.
 import { useEffect, useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
-import { Button, Card, Segmented } from "../../ui/controls";
+import { Button, Card, Segmented, Tabs } from "../../ui/controls";
 import { count, type Added, type Cell, type CommuneOverview, type CommuneView, type UnitLine } from "../../work/tt05Commune";
 import type { Chart } from "../../work/tt05View";
 import { savedMessage, type ExportResult } from "../../work/reports";
@@ -37,9 +37,7 @@ export function Tt05Commune({ bridge, data, onDataChanged, onSources }: Props) {
 
   const tabs: [Tab, string][] = [["overview", "Tổng quan"], ["units", "Theo đơn vị"], ["check", review ? `Kiểm tra số liệu · ${formatNumber(review)}` : "Kiểm tra số liệu"]];
   return <div className="flex flex-col gap-4 text-body">
-    <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Thông tư 05">
-      {tabs.map(([id, name]) => <Button key={id} role="tab" aria-selected={tab === id} kind={tab === id ? "compact" : "secondary"} onClick={() => setTab(id)}>{name}</Button>)}
-    </div>
+    <Tabs label="Thông tư 05" value={tab} options={tabs} onChange={setTab} />
     {tab === "check" ? <Tt05Check tier="XA" bridge={bridge} data={data} onDataChanged={onDataChanged} onSources={onSources} /> : <>
       {failed && <p role="alert" className="text-alarm">{failed}</p>}
       {!view && !failed && <p role="status">Đang đọc số liệu…</p>}
@@ -99,14 +97,14 @@ function Overview({ view, onUnits }: { view: CommuneView; onUnits: () => void })
   const few = view.missingCards.length > 1;
   const media = view.cards.filter(c => c.id === "media");
   const card = (c: CommuneView["cards"][number]) => <section key={c.id} className={box}>
-    <h3 className="font-semibold text-muted">{c.title}</h3>
+    <h2 className="font-semibold text-muted">{c.title}</h2>
     <p className="tabular-nums">{c.value === undefined ? <b className="text-title2">Chưa có số</b> : <><b className="text-[28px] leading-9">{formatNumber(c.value)}</b> <span className="text-muted">{c.unit}</span></>}</p>
     {c.more && <p>{c.more}</p>}
     <p className={note}>{c.how}</p>
     <div className="mt-auto flex flex-col gap-1.5 border-t border-divider pt-2 text-footnote"><span className="font-semibold">{c.text}</span><FlagButton text={c.flag} onClick={onUnits} /></div>
   </section>;
   return <>
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(230px,1fr))] gap-3">
+    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
       {view.cards.filter(c => c.id !== "media").map(card)}
       {view.harm && <HarmCard view={view} harm={view.harm} onUnits={onUnits} />}
       {media.map(card)}
@@ -132,7 +130,7 @@ function HarmCard({ view, harm, onUnits }: { view: CommuneView; harm: HarmData; 
   const reasons = [...new Set(harm.items.map(i => i.added.reason))];
   const together = reasons.length === 1 && reasons[0];
   return <section className={box}>
-    <h3 className="font-semibold text-muted">Can thiệp giảm hại</h3>
+    <h2 className="font-semibold text-muted">Can thiệp giảm hại</h2>
     {harm.zero ? <>
       <p className="text-title2 font-bold">Xã ghi 0 người</p>
       <p className={note}>Từ đầu năm đến hết Quý {quarter}, cả ba loại bơm kim tiêm, bao cao su và chất bôi trơn đều ghi 0.</p>

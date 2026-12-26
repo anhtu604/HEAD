@@ -169,7 +169,7 @@ export function BarChip({ children, onClick, label, busy, progress }: { children
       <span className="truncate">{children}</span>
     </>
   );
-  const cls = "inline-flex h-7 min-w-0 flex-none items-center gap-[7px] rounded-pill bg-surface-2 px-[11px] text-footnote whitespace-nowrap";
+  const cls = "inline-flex h-7 min-w-0 flex-[0_1_auto] items-center gap-[7px] rounded-pill bg-surface-2 px-[11px] text-footnote whitespace-nowrap";
   return onClick ? (
     <button type="button" aria-label={label} onClick={onClick} className={`press ${cls} max-w-[300px] cursor-pointer hover:shadow-[inset_0_0_0_1px_var(--color-brand-soft)]`}>
       {body}

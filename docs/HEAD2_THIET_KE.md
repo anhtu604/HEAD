@@ -855,6 +855,22 @@ Kiểm thử: `ui/focus.test.tsx` (vào khung, đi vòng, trả tiêu điểm, h
 
 Chưa làm: nhãn 9,5–10,5 px trong biểu đồ còn nhỏ, tăng cỡ thì phải chỉnh lại cách chống chồng nhãn (C10); chưa thử trên WebView2, WKWebView, WebKitGTK và trình đọc màn hình thật.
 
+### 12.21. Rà giao diện các màn mới của 2.1.0 (UX02, 26/12/2026)
+
+Rà Thông tư 05 (bốn tuyến, mọi thẻ con), Báo cáo tỉnh, Chỉ tiêu và số ước tính, Ngưỡng kiểm tra ở 1100 × 700, sáng và tối, bằng dữ liệu giả của `src/dev`. Không đổi C#, cầu nối, cách tính số liệu, token màu.
+
+| Vấn đề | Cách sửa | Tệp |
+|---|---|---|
+| Có từ ba nguồn thì tên màn trên thanh tiêu đề bị ép còn một chữ | Tên màn không co; nhãn tuyến và nhãn dữ liệu co lại, tên đầy đủ vẫn có trong nhãn cho trình đọc màn hình | `AppShell.tsx`, `TitleBar.tsx`, `Tooltip.tsx` |
+| Mục điều hướng khi rê chuột chỉ đạt tương phản 3,72:1 | Chữ chuyển trắng khi rê chuột | `AppShell.tsx` |
+| Hàng thẻ con không nhận phím mũi tên | `Tabs` dùng chung cho ba màn, cùng quy ước với nhóm lựa chọn (§12.20) | `ui/controls.tsx` |
+| Bốn thẻ tuyến xã xếp lệch 3 + 1 | Hai cột, từ 1280 px thì bốn cột | `Tt05Commune.tsx` |
+| Tiêu đề thẻ số nhảy từ cấp 1 sang cấp 3 | Dùng cấp 2 | `Tt05.tsx`, `Tt05Commune.tsx` |
+| Cột Tuyến trong nhật ký xuất bị cắt chữ | Chia lại bề rộng cột | `Settings.tsx` |
+| Màu Chuỗi 95-95-95 ghi cứng, không đổi theo giao diện tối | Dùng token `muted`, `s-a`, `q4`, `ok` | `Epidemic.tsx` |
+
+Kiểm thử: `ui/focus.test.tsx` (hàng thẻ con).
+
 ## 13. Xuất tệp (Head.Export)
 
 | Tệp | Tên tệp hiện tại | Cách làm trong HEAD 2.0 |

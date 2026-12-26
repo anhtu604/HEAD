@@ -3,7 +3,7 @@
 // "Kiểm tra trước khi lưu". C# kiểm quyền, kiểm từng số rồi ghi một lần.
 import { Fragment, useCallback, useEffect, useState } from "react";
 import type { Bridge } from "../../bridge";
-import { Button, Card, Dialog } from "../../ui/controls";
+import { Button, Card, Dialog, Tabs } from "../../ui/controls";
 import { NavIcon } from "../../ui/icons";
 import { savedMessage, type ExportResult } from "../../work/reports";
 import { chosenItems, itemId, joined, type GoalChange, type GoalKind, type Goals, type GoalsImport, type StoredGoal, type StoredPlhiv } from "../../work/tt05Province";
@@ -97,9 +97,7 @@ export function ProvinceGoals({ bridge, onBack, onSaved }: { bridge: Bridge; onB
       setReview(undefined);
       setNote({ text: `Đã lưu ${items.length} số từ ${review.fileName}.` });
     }} />}
-    {!region && <div className="flex flex-wrap gap-2" role="tablist" aria-label="Loại số">
-      {TABS.map(([id, name]) => <Button key={id} role="tab" aria-selected={tab === id} kind={tab === id ? "compact" : "secondary"} onClick={() => { setTab(id); setNote(undefined); }}>{name}</Button>)}
-    </div>}
+    {!region && <Tabs label="Loại số" value={tab} options={TABS} onChange={id => { setTab(id); setNote(undefined); }} />}
     <Card>
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="text-headline font-semibold">{title}</h3>
