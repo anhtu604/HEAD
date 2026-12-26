@@ -48,7 +48,7 @@ export function ReviewCard({ bridge, query, tier }: { bridge: Bridge; query: Ana
     run("analysis.exportReview", choose ? { ...query, units: selected } : query);
   };
   const summary = (units: Unit[], years = false) => (
-    <div tabIndex={0} role="region" aria-label={years ? "Bảng theo năm phát hiện" : titles[tier]} className="max-h-96 overflow-auto rounded-xl border border-divider">
+    <div tabIndex={0} role="region" aria-label={years ? "Bảng theo năm phát hiện" : titles[tier]} className="isolate max-h-96 overflow-auto rounded-xl border border-divider">
       <table className={table}>
         <thead className="sticky top-0 z-20"><tr>
           <th className="sticky left-0 z-10 min-w-40">{choose && <input type="checkbox" aria-label="Chọn tất cả" className="mr-2"

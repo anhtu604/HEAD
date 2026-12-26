@@ -176,10 +176,10 @@ function MapBody({ shapes, error, children }: { shapes: MapShapes | null; error:
   return <>{children(shapes)}</>;
 }
 
-/** Nút chuyển lớp, chỉ có khi bản đồ có lớp tỉnh (từ 2 tỉnh), cạnh nút chọn chỉ số. */
-function MapAside({ map, layer, onLayer, children }: { map: EpiMap | QualityMap; layer: MapLayer; onLayer: (l: MapLayer) => void; children: ReactNode }) {
+/** Hàng công cụ dưới tiêu đề của thẻ bản đồ (nút xuất nằm trên hàng tiêu đề). Nút chuyển lớp chỉ có khi bản đồ có lớp tỉnh (từ 2 tỉnh). */
+function MapTools({ map, layer, onLayer, children }: { map: EpiMap | QualityMap; layer: MapLayer; onLayer: (l: MapLayer) => void; children: ReactNode }) {
   return (
-    <span className="flex flex-wrap items-center justify-end gap-2">
+    <span className="flex flex-wrap items-center gap-2">
       {map.byProvince ? (
         <Segmented
           label="Lớp bản đồ"
@@ -313,7 +313,21 @@ export function EpiMapCard({
         title={title}
         className={className}
         aside={
-          <MapAside map={map} layer={isPhcr ? "commune" : layer} onLayer={handleLayer}>
+          <span className="flex items-center gap-2">
+            <ChartExcelButton
+              chartId="mapSvg"
+              kind="map"
+              busy={exp.state.busy === "mapSvg" && exp.state.action !== "copy"}
+              disabled={exp.state.busy !== null}
+              onClick={exportEpiMap}
+            />
+            {canCopyImage ? (
+              <ChartCopyButton chartId="mapSvg" busy={exp.state.busy === "mapSvg" && exp.state.action === "copy"} disabled={exp.state.busy !== null} onClick={copyEpiMap} />
+            ) : null}
+          </span>
+        }
+        tools={
+          <MapTools map={map} layer={isPhcr ? "commune" : layer} onLayer={handleLayer}>
             {phcr ? (
               <button
                 type="button"
@@ -329,7 +343,7 @@ export function EpiMapCard({
                 <span>Cảnh báo dịch</span>
               </button>
             ) : null}
-            <PillMenu caption="Chỉ số" value={isPhcr ? "Cảnh báo dịch (PHCR)" : metric.label} width={340} align="right">
+            <PillMenu shrink caption="Chỉ số" value={isPhcr ? "Cảnh báo dịch (PHCR)" : metric.label} width={340}>
               {(close) => (
                 <ChoiceList
                   label="Chỉ số của bản đồ"
@@ -343,17 +357,7 @@ export function EpiMapCard({
               )}
             </PillMenu>
             {!isPhcr && onStyle ? <MapStylePill styleKey={styleKey} value={style ?? defaultStyle(styleKey)} onApply={(st) => onStyle(styleKey, st)} /> : null}
-            <ChartExcelButton
-              chartId="mapSvg"
-              kind="map"
-              busy={exp.state.busy === "mapSvg" && exp.state.action !== "copy"}
-              disabled={exp.state.busy !== null}
-              onClick={exportEpiMap}
-            />
-            {canCopyImage ? (
-              <ChartCopyButton chartId="mapSvg" busy={exp.state.busy === "mapSvg" && exp.state.action === "copy"} disabled={exp.state.busy !== null} onClick={copyEpiMap} />
-            ) : null}
-          </MapAside>
+          </MapTools>
         }
       >
         {drill ? <DrillBar drill={drill} steps={steps} query={query} update={update} /> : null}
@@ -504,21 +508,7 @@ export function QualityMapCards({
         title={title}
         className="min-[1180px]:col-span-7"
         aside={
-          <MapAside map={map} layer={layer} onLayer={onLayer}>
-            <PillMenu caption="Chỉ số" value={field.label} width={380} align="right">
-              {(close) => (
-                <ChoiceList
-                  label="Chỉ số của bản đồ chất lượng"
-                  options={map.fields.map((f) => ({ id: f.id, label: f.available ? f.label : `${f.label} (tệp không có cột)`, disabled: !f.available }))}
-                  value={field.id}
-                  onPick={(id) => {
-                    onField(id);
-                    close();
-                  }}
-                />
-              )}
-            </PillMenu>
-            {onStyle ? <MapStylePill styleKey="quality" value={style ?? defaultStyle("quality")} onApply={(st) => onStyle("quality", st)} /> : null}
+          <span className="flex items-center gap-2">
             <ChartExcelButton
               chartId="qmapSvg"
               kind="map"
@@ -534,7 +524,25 @@ export function QualityMapCards({
                 onClick={copyQualityMap}
               />
             ) : null}
-          </MapAside>
+          </span>
+        }
+        tools={
+          <MapTools map={map} layer={layer} onLayer={onLayer}>
+            <PillMenu shrink caption="Chỉ số" value={field.label} width={380}>
+              {(close) => (
+                <ChoiceList
+                  label="Chỉ số của bản đồ chất lượng"
+                  options={map.fields.map((f) => ({ id: f.id, label: f.available ? f.label : `${f.label} (tệp không có cột)`, disabled: !f.available }))}
+                  value={field.id}
+                  onPick={(id) => {
+                    onField(id);
+                    close();
+                  }}
+                />
+              )}
+            </PillMenu>
+            {onStyle ? <MapStylePill styleKey="quality" value={style ?? defaultStyle("quality")} onApply={(st) => onStyle("quality", st)} /> : null}
+          </MapTools>
         }
       >
         {drill ? <DrillBar drill={drill} steps={steps} query={query} update={update} /> : null}

@@ -894,6 +894,17 @@ Mockup duyệt 26/12/2026, phương án A. Trang dài khoảng 9.200 px ở cử
 
 Ảnh trước và sau: `docs/ke-hoach/2.1.0/anh/UX04_truoc_sau.png` (tuyến Trung ương, 1100 × 700, dữ liệu giả). Kiểm thử: `sectionNav.test.tsx`, `epidemic.c03.test.tsx`.
 
+### 12.24. Màn Chất lượng dữ liệu và đầu thẻ bản đồ (UX05, 26/12/2026)
+
+Mockup duyệt 26/12/2026: bản đồ phương án B, có mục lục. Số liệu và cách tính không đổi.
+
+- **Chất lượng dữ liệu** theo thứ tự: tổng quan (tỷ lệ hồ sơ không có vấn đề, trùng, CCCD), cảnh báo cột ngày, rồi mới tới Rà soát theo trách nhiệm. Mục lục ghim dùng lại `SectionNav` (§12.23): Tổng quan, Rà soát, Thiếu, trùng, Lỗi logic, Nhiễm mới, Bản đồ.
+- **Thẻ bản đồ** ở cả hai màn: Excel và Chép ảnh lên hàng tiêu đề (`aside`), các nút chọn xuống hàng dưới (`Card` có thêm `tools`). Đầu thẻ còn hai hàng ở mọi tuyến, từ 1100 px, kể cả khi chọn chỉ số có tên dài nhất.
+- Để đủ chỗ: viên Chỉ số tự co, tên cắt bằng "…" và hiện đủ khi rê chuột (`PillMenu shrink`); viên "Màu, thang" chỉ ghi giá trị khi khác mặc định, tên đọc của nút vẫn đủ (`hideValue`).
+- Bảng rà soát có `isolate`: hàng tiêu đề dính của bảng không đè lên mục lục ghim.
+
+Ảnh trước và sau: `docs/ke-hoach/2.1.0/anh/UX05_truoc_sau.png` (dữ liệu giả). Kiểm thử: `sectionNav.test.tsx`, `mapHeader.test.tsx`.
+
 ## 13. Xuất tệp (Head.Export)
 
 | Tệp | Tên tệp hiện tại | Cách làm trong HEAD 2.0 |

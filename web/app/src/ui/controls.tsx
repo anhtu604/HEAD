@@ -177,13 +177,14 @@ export function Segmented<T extends string | number>({ value, options, onChange,
 }
 
 /** Thẻ nội dung (mặt nền trắng, bo 18px, viền rất mảnh). */
-export function Card({ id, title, aside, children, className = "" }: { id?: string; title?: string; aside?: ReactNode; children: ReactNode; className?: string }) {
+export function Card({ id, title, aside, tools, children, className = "" }: { id?: string; title?: string; aside?: ReactNode; /** Hàng công cụ riêng dưới tiêu đề, khi aside không đủ chỗ. */ tools?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section id={id} className={`flex min-w-0 flex-col gap-3.5 rounded-card bg-surface px-6 py-5 shadow-[inset_0_0_0_1px_var(--color-divider)] ${className}`}>
       {title ? (
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
           <h2 className="max-w-full flex-[1_0_auto] text-headline font-semibold">{title}</h2>
           {aside}
+          {tools ? <div className="w-full">{tools}</div> : null}
         </div>
       ) : null}
       {children}

@@ -150,7 +150,7 @@ function Panel({ styleKey, value, onApply, close }: { styleKey: MapStyleKey; val
 /** Viên "Màu, thang" của thẻ bản đồ. */
 export function MapStylePill({ styleKey, value, onApply }: { styleKey: MapStyleKey; value: MapStyle; onApply: (s: MapStyle) => void }) {
   return (
-    <PillMenu caption="Màu, thang" value={styleSummary(styleKey, value)} set={!isDefaultStyle(styleKey, value)} width={360} align="right">
+    <PillMenu caption="Màu, thang" value={styleSummary(styleKey, value)} hideValue={isDefaultStyle(styleKey, value)} set={!isDefaultStyle(styleKey, value)} width={360}>
       {(close) => <Panel key={JSON.stringify(value)} styleKey={styleKey} value={value} onApply={onApply} close={close} />}
     </PillMenu>
   );
