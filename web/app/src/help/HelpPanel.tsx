@@ -2,6 +2,7 @@
 // cho tuyến đang chọn bị ẩn (helpFor). Chỉ là chữ tĩnh trong gói giao diện, không gọi cầu nối, không cần mạng.
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { TierId } from "../work/work";
+import { useModalFocus } from "../ui/focus";
 import { helpFor, sectionForScreen, sectionText, type HelpBlock, type HelpSection } from "./helpContent";
 
 const fold = (s: string) =>
@@ -19,6 +20,8 @@ export function HelpPanel({ tier, screen, onClose }: { tier: TierId | null; scre
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(() => sectionForScreen(sections, screen));
   const body = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  useModalFocus(panel);
 
   const shown = useMemo(() => {
     const q = fold(query.trim());
@@ -43,17 +46,20 @@ export function HelpPanel({ tier, screen, onClose }: { tier: TierId | null; scre
 
   const go = (id: string) => {
     setActive(id);
-    body.current?.querySelector(`[data-help-id="${id}"]`)?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    body.current?.querySelector(`[data-help-id="${id}"]`)?.scrollIntoView?.({ block: "start", behavior: still ? "auto" : "smooth" });
   };
 
   return (
     <div className="fixed inset-0 z-40">
       <div aria-hidden className="fade-in absolute inset-0 bg-scrim/30" onMouseDown={onClose} />
       <aside
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="sheet-in absolute top-0 right-0 bottom-0 flex w-[min(880px,94%)] flex-col gap-4 bg-surface px-[30px] pt-[26px] pb-5 shadow-[-24px_0_60px_-20px_rgba(0,30,60,0.4)]"
+        className="sheet-in outline-none absolute top-0 right-0 bottom-0 flex w-[min(880px,94%)] flex-col gap-4 bg-surface px-[30px] pt-[26px] pb-5 shadow-[-24px_0_60px_-20px_rgba(0,30,60,0.4)]"
       >
         <div className="flex items-start gap-3.5">
           <span className="flex flex-1 flex-col gap-1">
@@ -75,6 +81,7 @@ export function HelpPanel({ tier, screen, onClose }: { tier: TierId | null; scre
         </div>
         <input
           type="search"
+          data-autofocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Tìm trong hướng dẫn"

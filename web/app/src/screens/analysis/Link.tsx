@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
 import { Legend } from "../../ui/charts";
-import { Button, Card } from "../../ui/controls";
+import { Button, Card, StatStrip } from "../../ui/controls";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
 import { HMED_STATUSES, pct, rate } from "../../work/hmed";
 import {
@@ -150,15 +150,15 @@ export function Link({ bridge, exportParams, rows, result: r, cascade, onOpen, o
         Ghép theo 5 tầng: CCCD/CMND, ngày XNKĐ, BHYT, địa chỉ thường trú, địa chỉ tạm trú/hiện tại. Trạng thái tính tại ngày chốt {formatDate(r.cutoff)}.
       </span>
       {hasHmed ? (
-        <div className="flex flex-wrap items-stretch rounded-card bg-surface px-2 py-5 shadow-[inset_0_0_0_1px_var(--color-divider)]">
-          {stats.map((s, i) => (
-            <div key={s.k} className={`flex flex-[1_1_150px] flex-col gap-1.5 px-[22px] py-0.5 ${i > 0 ? "border-l border-divider" : ""}`}>
+        <StatStrip>
+          {stats.map((s) => (
+            <div key={s.k} className="flex flex-[1_1_150px] flex-col gap-1.5 px-[22px] py-0.5">
               <span className="text-footnote text-muted">{s.k}</span>
               <span className={big}>{formatNumber(s.v)}</span>
               <span className="text-footnote text-muted">{s.sub}</span>
             </div>
           ))}
-        </div>
+        </StatStrip>
       ) : (
         <div className="flex flex-col items-start gap-2 rounded-card bg-surface px-6 py-5 shadow-[inset_0_0_0_1px_var(--color-divider)]">
           <span className="text-headline font-semibold">Chưa có tệp HMED</span>

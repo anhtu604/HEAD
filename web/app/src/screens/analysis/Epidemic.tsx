@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
 import { BarList, Columns, Donut, Legend, Pyramid, Ring, YearChart } from "../../ui/charts";
 import { ChartLabelsToggle, useChartLabels } from "../../ui/chartLabels";
-import { Button, Card, Segmented } from "../../ui/controls";
+import { Button, Card, Segmented, StatStrip } from "../../ui/controls";
 import { catColor, ComboChart, GroupedColumns, PairColumns, seqColor, ShareColumns, SplitBars, TrendRows } from "../../ui/trendCharts";
 import {
   cleanPopulationInput,
@@ -190,9 +190,9 @@ export function Epidemic({
           <span className="text-footnote text-muted">Tính đến ngày chốt {formatDate(result.lifeCutoff)}</span>
           <ChartLabelsToggle checked={labelsOn} onChange={setLabelsOn} />
         </div>
-        <div className="flex flex-wrap items-stretch rounded-card bg-surface px-2 py-5 shadow-[inset_0_0_0_1px_var(--color-divider)]">
-          {stats.map((s, i) => (
-            <div key={s.k} className={`flex flex-[1_1_150px] flex-col gap-1.5 px-[22px] py-0.5 ${i > 0 ? "border-l border-divider" : ""}`}>
+        <StatStrip>
+          {stats.map((s) => (
+            <div key={s.k} className="flex flex-[1_1_150px] flex-col gap-1.5 px-[22px] py-0.5">
               <span className="text-footnote text-muted">{s.k}</span>
               {s.avail.available ? (
                 <>
@@ -204,7 +204,7 @@ export function Epidemic({
               )}
             </div>
           ))}
-          <div className={`flex flex-[1_1_220px] gap-4 border-l border-divider px-[22px] py-0.5 ${av.onArt.available ? "items-center" : "items-start"}`}>
+          <div className={`flex flex-[1_1_220px] gap-4 px-[22px] py-0.5 ${av.onArt.available ? "items-center" : "items-start"}`}>
             {av.onArt.available ? (
               <>
                 <Ring part={e.onArt} whole={e.alive} showLabels={labelsOn} label={`Đang điều trị ARV ${percent(e.onArt, e.alive)}`} />
@@ -223,10 +223,10 @@ export function Epidemic({
               </span>
             )}
           </div>
-        </div>
-        <div className="flex flex-wrap items-stretch rounded-card bg-surface px-2 py-4 shadow-[inset_0_0_0_1px_var(--color-divider)]">
+        </StatStrip>
+        <StatStrip className="py-4">
           <PopulationTile key={result.epi.populationInfo?.key} bridge={bridge} result={result} xa={xa} refresh={refresh} />
-          <div className="flex flex-[1_1_190px] flex-col gap-1 border-l border-divider px-[22px] py-0.5">
+          <div className="flex flex-[1_1_190px] flex-col gap-1 px-[22px] py-0.5">
             <span className="text-footnote text-muted">Số xã/phường</span>
             {av.places.available ? (
               <>
@@ -237,7 +237,7 @@ export function Epidemic({
               <MissingKpi field={av.places} />
             )}
           </div>
-          <div className="flex flex-[1_1_220px] flex-col gap-1 border-l border-divider px-[22px] py-0.5">
+          <div className="flex flex-[1_1_220px] flex-col gap-1 px-[22px] py-0.5">
             <span className="text-footnote text-muted">Chưa xác định địa bàn</span>
             {av.places.available ? (
               <>
@@ -254,7 +254,7 @@ export function Epidemic({
               <MissingKpi field={av.places} />
             )}
           </div>
-        </div>
+        </StatStrip>
         {e.notes ? <span className="text-footnote text-muted">{e.notes}</span> : null}
       </section>
 

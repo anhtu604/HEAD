@@ -57,7 +57,7 @@
   --color-focus-edge: var(--color-brand);
   --color-focus-inner: rgba(255, 255, 255, 0.85);
   --shadow-focus:
-    0 0 0 1px var(--color-focus-edge), inset 0 0 0 1px var(--color-focus-inner);
+    0 0 0 2px var(--color-focus-edge), inset 0 0 0 1px var(--color-focus-inner);
   --shadow-float: 0 4px 14px rgba(20, 24, 28, 0.18);
   --shadow-drawer: 0 18px 56px rgba(20, 24, 28, 0.2);
   /* Bảng nổi gắn vào điều khiển: menu, ô chọn, cài đặt bảng, hộp thoại. */
@@ -282,6 +282,17 @@
   --color-bone-hi: #2d3f50;
 }
 
+/* Ô đánh dấu mặc định của trình duyệt chỉ 13 px và xanh khác token. */
+@layer base {
+  input[type="checkbox"] {
+    width: 1rem;
+    height: 1rem;
+    flex: none;
+    cursor: pointer;
+    accent-color: var(--color-brand);
+  }
+}
+
 html {
   font-family: var(--font-sans);
 }
@@ -348,9 +359,18 @@ body {
   }
 }
 
-:focus-visible {
-  outline: none;
+/*
+ * Vùng chỉ nhận tiêu điểm từ mã (nội dung chính, khung hộp thoại) không có vòng: chúng không phải điều khiển. Viền trong
+ * suốt được Windows vẽ thành viền thật ở chế độ tương phản cao, nơi bóng đổ bị bỏ.
+ */
+:focus-visible:not(main, [role="dialog"]) {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
   box-shadow: var(--shadow-focus);
+}
+/* Trên nền xanh của thanh điều hướng, vòng xanh trùng màu nền: đổi sang màu chữ của thanh. */
+.bg-rail :focus-visible {
+  box-shadow: 0 0 0 2px var(--color-on-rail);
 }
 
 /* Nhấn nút: thu nhẹ rồi trả về (quy tắc tương tác của PulseCheck). Tắt khi người dùng giảm chuyển động. */

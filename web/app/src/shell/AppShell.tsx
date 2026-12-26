@@ -3,6 +3,7 @@
 // Tình hình dịch, Chất lượng và Vấn đề dùng chung một truy vấn phân tích (bộ lọc, kỳ, ngày chốt); các màn chưa dựng hiện trạng thái trống.
 import { FULL_NAME } from "../ui/brand";
 import { HelpEntry } from "../help/HelpEntry";
+import { MAIN_ID } from "../ui/focus";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Bridge } from "../bridge";
 import type { HostInfo } from "../host";
@@ -283,6 +284,14 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-canvas">
+      {/* Chỉ hiện khi nhận tiêu điểm: bỏ qua thanh tiêu đề và thanh điều hướng (20 lần Tab). */}
+      <button
+        type="button"
+        onClick={() => document.getElementById(MAIN_ID)?.focus()}
+        className="sr-only focus:not-sr-only focus:absolute focus:top-1.5 focus:left-2.5 focus:z-50 focus:min-h-8 focus:rounded-pill focus:bg-hud focus:px-4 focus:text-body focus:font-semibold focus:text-on-hud"
+      >
+        Đến nội dung chính
+      </button>
       <TitleBar
         frame={frame}
         railWidth={railWidth}
@@ -308,8 +317,9 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
         <span className="flex min-w-0 flex-[0_1_auto] items-center gap-1.5 truncate text-body text-muted">
           {group && group !== current.name ? (
             <>
-              <span className="truncate">{group}</span>
-              <span aria-hidden>›</span>
+              {/* Cửa sổ hẹp: nhường chỗ để tên màn không bị cắt. */}
+              <span className="truncate max-[1239px]:hidden">{group}</span>
+              <span aria-hidden className="max-[1239px]:hidden">›</span>
             </>
           ) : null}
           <b className="truncate font-semibold text-ink">{current.name}</b>
@@ -348,14 +358,14 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
       </TitleBar>
       <div className="flex min-h-0 flex-1">
       <aside
-        className={`flex flex-none flex-col gap-0.5 overflow-x-hidden overflow-y-auto bg-rail pt-1 pb-5 text-on-rail transition-[width] duration-200 ease-out ${rail.wide ? "px-3.5" : "items-center px-0"}`}
+        className={`flex flex-none flex-col gap-0.5 overflow-x-hidden overflow-y-auto bg-rail pt-1 pb-5 text-on-rail short:pb-3 transition-[width] duration-200 ease-out ${rail.wide ? "px-3.5" : "items-center px-0"}`}
         style={{ width: railWidth }}
       >
         <nav aria-label="Màn hình" className="flex flex-col gap-0.5">
           {nav.map((g, gi) => (
             <div key={g.label} className={`flex flex-col gap-0.5 ${rail.wide ? "" : "items-center"}`}>
               {rail.wide ? (
-                <div className="px-3 pt-3.5 pb-1 text-caption whitespace-nowrap text-on-rail-dim">{g.label}</div>
+                <div className="px-3 pt-3.5 pb-1 text-caption whitespace-nowrap short:pt-2 short:pb-0.5 text-on-rail-dim">{g.label}</div>
               ) : gi > 0 ? (
                 <span aria-hidden className="my-2 h-px w-7 bg-on-rail-wash" />
               ) : (
@@ -370,7 +380,7 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
                     aria-current={on ? "page" : undefined}
                     aria-label={rail.wide ? undefined : it.name}
                     onClick={() => setChosen(it.id)}
-                    className={`press flex min-h-10 cursor-pointer items-center rounded-[10px] text-callout hover:bg-on-rail-wash ${rail.wide ? "gap-3 px-3" : "w-11 justify-center"} ${on ? "bg-on-rail-wash font-semibold text-on-rail" : "text-on-rail-dim"}`}
+                    className={`press flex min-h-10 cursor-pointer items-center rounded-[10px] short:min-h-9 text-callout hover:bg-on-rail-wash ${rail.wide ? "gap-3 px-3" : "w-11 justify-center"} ${on ? "bg-on-rail-wash font-semibold text-on-rail" : "text-on-rail-dim"}`}
                   >
                     <NavIcon name={it.icon} />
                     {rail.wide ? <span className="flex-1 text-left whitespace-nowrap">{it.name}</span> : null}
@@ -388,22 +398,22 @@ export function AppShell({ bridge, status, host, theme, onTheme, onStatusChanged
           ))}
         </nav>
         {/* Chân thanh điều hướng: nút Góp ý, và tên đầy đủ khi mở rộng (chữ HEAD và biểu tượng đã ở thanh tiêu đề). */}
-        <div className={`mt-auto flex flex-col pt-6 ${rail.wide ? "" : "items-center"}`}>
+        <div className={`mt-auto flex flex-col pt-6 short:pt-2 ${rail.wide ? "" : "items-center"}`}>
           <HelpEntry bridge={bridge} wide={rail.wide} tier={tier.id} screen={screen} />
         </div>
         {rail.wide ? (
-          <div className="px-3 pt-3 text-caption leading-snug whitespace-nowrap text-on-rail-dim">
-            <span className="mb-3 block h-px w-8 bg-on-rail/30" aria-hidden />
+          <div className="px-3 pt-3 text-caption leading-snug short:pt-1.5 whitespace-nowrap text-on-rail-dim">
+            <span className="mb-3 block h-px w-8 short:mb-1.5 bg-on-rail/30" aria-hidden />
             {FULL_NAME}
           </div>
         ) : null}
       </aside>
       {/* relative: phần tử absolute bên trong (nhãn sr-only, lớp phủ) bám vào vùng cuộn này; không có thì chúng bám vào trang,
           kéo dài trang và sinh thanh cuộn thứ hai. */}
-      <main key={waiting ? `${screen}:wait` : screen} className="fade-in relative flex min-w-0 flex-1 flex-col gap-[22px] overflow-y-auto px-9 pt-[18px] pb-12">
+      <main id={MAIN_ID} tabIndex={-1} key={waiting ? `${screen}:wait` : screen} className="fade-in relative outline-none flex min-w-0 flex-1 flex-col gap-[22px] overflow-y-auto px-9 pt-[18px] pb-12">
         <header className="flex flex-col gap-2.5">
-          <div className="flex flex-wrap items-center gap-3.5">
-            <h1 className="flex-1 text-title1 font-semibold">{current.name}</h1>
+          <div className="flex flex-wrap items-center justify-end gap-3.5">
+            <h1 className="flex-[1_0_auto] text-title1 font-semibold">{current.name}</h1>
             {screen === "sources" ? (
               <span className="flex items-center gap-2 text-footnote text-muted">
                 <NavIcon name="shield" size={15} />

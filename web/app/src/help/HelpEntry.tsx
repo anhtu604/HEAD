@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Bridge } from "../bridge";
 import { FeedbackButton } from "../shell/Feedback";
+import { isModalOpen } from "../ui/focus";
 import { NavIcon } from "../ui/icons";
 import { Tooltip } from "../ui/Tooltip";
 import type { TierId } from "../work/work";
@@ -16,7 +17,8 @@ export function HelpEntry(props: Props) {
     const key = (e: KeyboardEvent) => {
       if (e.key === "F1" && !e.ctrlKey && !e.altKey && !e.metaKey) {
         e.preventDefault();
-        setOpen(true);
+        // Đang mở hộp thoại thì hướng dẫn sẽ nằm khuất phía sau.
+        if (!isModalOpen()) setOpen(true);
       }
     };
     window.addEventListener("keydown", key);
@@ -24,7 +26,7 @@ export function HelpEntry(props: Props) {
   }, []);
   const button = (
     <button type="button" aria-label="Hướng dẫn" onClick={() => setOpen(true)}
-      className={`press flex min-h-10 cursor-pointer items-center rounded-[10px] text-callout text-on-rail hover:bg-on-rail-wash ${wide ? "gap-3 px-3" : "w-11 justify-center"}`}>
+      className={`press flex min-h-10 short:min-h-9 cursor-pointer items-center rounded-[10px] text-callout text-on-rail hover:bg-on-rail-wash ${wide ? "gap-3 px-3" : "w-11 justify-center"}`}>
       <NavIcon name="book" />
       {wide && "Hướng dẫn"}
     </button>

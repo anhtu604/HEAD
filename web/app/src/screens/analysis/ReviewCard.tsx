@@ -48,21 +48,21 @@ export function ReviewCard({ bridge, query, tier }: { bridge: Bridge; query: Ana
     run("analysis.exportReview", choose ? { ...query, units: selected } : query);
   };
   const summary = (units: Unit[], years = false) => (
-    <div className="max-h-96 overflow-auto rounded-xl border border-divider">
+    <div tabIndex={0} role="region" aria-label={years ? "Bảng theo năm phát hiện" : titles[tier]} className="max-h-96 overflow-auto rounded-xl border border-divider">
       <table className={table}>
-        <thead className="sticky top-0"><tr>
-          <th className="min-w-40">{choose && <input type="checkbox" aria-label="Chọn tất cả" className="mr-2"
+        <thead className="sticky top-0 z-20"><tr>
+          <th className="sticky left-0 z-10 min-w-40">{choose && <input type="checkbox" aria-label="Chọn tất cả" className="mr-2"
             checked={selected.length === all.length && all.length > 0}
             onChange={e => setSelected(e.target.checked ? all : [])} />}{years ? "Năm phát hiện" : tier === "TINH" ? "Xã" : "Tỉnh"}</th>
           <th>Hồ sơ</th><th className="min-w-24">Có vấn đề</th>
           {institute && !years && <th>Chênh (điểm %)</th>}
-          {data.groups.map(g => <th key={g} className="min-w-20">{g}</th>)}
+          {data.groups.map(g => <th key={g} className="min-w-14">{g}</th>)}
         </tr></thead>
         <tbody>{units.map(u => <tr key={u.label}>
-          <td>{choose ? <span className="flex items-center gap-2">
+          <td className="sticky left-0 bg-surface">{choose ? <span className="flex items-center gap-2">
             <input type="checkbox" aria-label={"Chọn " + u.label} checked={selected.includes(u.label)}
               onChange={e => setSelected(e.target.checked ? [...selected, u.label] : selected.filter(s => s !== u.label))} />
-            <button className="cursor-pointer text-left font-semibold text-brand hover:underline"
+            <button type="button" className="min-h-6 cursor-pointer text-left font-semibold text-brand hover:underline"
               onClick={() => { setOffset(0); setUnit(u.label); }}>{u.label}</button>
           </span> : u.label}</td>
           <td>{formatNumber(u.total)}</td>
@@ -89,17 +89,17 @@ export function ReviewCard({ bridge, query, tier }: { bridge: Bridge; query: Ana
         <h3 className="font-semibold">Tỷ lệ vấn đề theo năm phát hiện</h3>{summary(data.years, true)}
       </>}
       {(tier === "XA" || unit) && <>
-        <div className="flex justify-between"><b>{unit} · {formatNumber(data.size)} hồ sơ</b>
-          {unit && <button className="text-brand" onClick={() => { setOffset(0); setUnit(undefined); }}>Đóng danh sách</button>}
+        <div className="flex items-center justify-between"><b>{unit} · {formatNumber(data.size)} hồ sơ</b>
+          {unit && <Button kind="link" onClick={() => { setOffset(0); setUnit(undefined); }}>Đóng danh sách</Button>}
         </div>
-        <div className="max-h-96 overflow-auto"><table className={table}>
+        <div tabIndex={0} role="region" aria-label="Hồ sơ cần sửa" className="max-h-96 overflow-auto"><table className={table}>
           <thead><tr>{["Nhóm vấn đề", "Mã HIV INFO", "Họ tên", "Xã", "Mô tả", "Cách sửa"].map(s => <th key={s}>{s}</th>)}</tr></thead>
           <tbody>{data.rows.map(r => <tr key={r[0]}>{[8,1,2,6,9,10].map(i => <td key={i}>{r[i]}</td>)}</tr>)}</tbody>
         </table></div>
         {data.size > 50 && <div className="flex items-center gap-3">
-          <button disabled={!offset} onClick={() => setOffset(offset - 50)}>Trước</button>
+          <Button disabled={!offset} onClick={() => setOffset(offset - 50)}>Trước</Button>
           {offset + 1}–{offset + data.rows.length} / {data.size}
-          <button disabled={offset + 50 >= data.size} onClick={() => setOffset(offset + 50)}>Sau</button>
+          <Button disabled={offset + 50 >= data.size} onClick={() => setOffset(offset + 50)}>Sau</Button>
         </div>}
       </>}
       <ExportStatus id="review-export" state={state} idle={choose ? "Chọn đơn vị để xuất từng tệp Excel. Bấm tên đơn vị để xem hồ sơ." : null} />

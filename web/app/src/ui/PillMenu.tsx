@@ -1,5 +1,6 @@
 // Viên lọc (`.pill` của concept) mở một bảng nổi bên dưới: bộ lọc nhiều mục, kỳ báo cáo, ngày chốt.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { onRadioKey, radioTabStop } from "./focus";
 import { fold } from "../work/work";
 
 type PillProps = {
@@ -277,9 +278,10 @@ export function CheckList({ label, options, selected, onChange, noneSelected, se
 
 /** Danh sách chọn một mục trong bảng nổi của viên lọc (chỉ số bản đồ, xã của danh sách hồ sơ). */
 export function ChoiceList({ label, options, value, onPick }: { label: string; options: { id: string; label: string; disabled?: boolean; hint?: string }[]; value: string; onPick: (id: string) => void }) {
+  const stop = radioTabStop(options, (o) => o.id === value, (o) => o.disabled);
   return (
-    <div role="radiogroup" aria-label={label} className="flex max-h-[340px] flex-col overflow-y-auto p-1.5">
-      {options.map((o) => {
+    <div role="radiogroup" aria-label={label} onKeyDown={onRadioKey} className="flex max-h-[340px] flex-col overflow-y-auto p-1.5">
+      {options.map((o, i) => {
         const on = o.id === value;
         return (
           <button
@@ -287,6 +289,7 @@ export function ChoiceList({ label, options, value, onPick }: { label: string; o
             type="button"
             role="radio"
             aria-checked={on}
+            tabIndex={i === stop ? 0 : -1}
             disabled={o.disabled}
             onClick={() => onPick(o.id)}
             className={`flex min-h-10 cursor-pointer items-center gap-3 rounded-[10px] px-3 text-left text-body hover:bg-surface-2 disabled:cursor-default disabled:opacity-50 ${on ? "font-semibold text-brand" : "text-ink"}`}

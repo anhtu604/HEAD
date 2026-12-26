@@ -330,6 +330,23 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
   },
   {
+    id: "ban-phim",
+    title: "Dùng bàn phím",
+    blocks: [
+      {
+        table: [
+          ["Phím", "Việc"],
+          ["Tab, Shift+Tab", "Sang mục sau, về mục trước. Lần Tab đầu tiên hiện nút “Đến nội dung chính” để bỏ qua thanh điều hướng."],
+          ["Phím mũi tên", "Chuyển giữa các lựa chọn cùng nhóm (Cùng kỳ, Cả năm; Sáng, Tối); Enter hoặc phím cách để chọn."],
+          ["Esc", "Đóng hộp thoại, danh sách hồ sơ, bảng lọc; con trỏ về nút đã mở."],
+          ["F1", "Mở hướng dẫn này."],
+          ["Ctrl+B", "Thu gọn hoặc mở thanh điều hướng."],
+          ["Ctrl+L", "Khóa ngay."],
+        ],
+      },
+    ],
+  },
+  {
     id: "phien-ban",
     title: "Phiên bản",
     blocks: [
