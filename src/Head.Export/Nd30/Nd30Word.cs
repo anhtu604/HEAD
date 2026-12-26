@@ -35,7 +35,12 @@ public sealed record ChartSpec(
     bool IsPercent = false,
     string? AxisFormatCode = null,
     string? LabelFormatCode = null,
-    int RowCount = 0);
+    // Số chuỗi cuối vẽ bằng đường tỷ lệ trên trục phải; chỉ dùng cho "column-line".
+    int RateLines = 1,
+    int RowCount = 0,
+    // Chỉ dùng cho "bar": các vạch đứng, và dấu ghi sau từng nhãn ("*" khi chưa đủ số).
+    IReadOnlyList<ChartMark>? Marks = null,
+    IReadOnlyList<string>? LabelSuffixes = null);
 
 /// <summary>Vùng số liệu của biểu đồ trên trang Excel (<c>sheetRef</c>), dòng tính từ 1.</summary>
 public sealed record ChartSheetRef(string SheetName, int HeaderRow, int DataStartRow, int DataEndRow, int CatCol, IReadOnlyList<int> SeriesCols);
@@ -332,6 +337,7 @@ public static partial class Nd30Word
     /// <summary><c>buildChartXml</c>: biểu đồ cột DrawingML (không có đường lưới), dùng chung cho Word và Excel.</summary>
     public static string ChartXml(ChartSpec spec, bool forWord, ChartSheetRef? sheetRef = null)
     {
+        if (forWord && IsReportChart(spec)) return ReportChart(spec);
         var kind = spec.Kind.Length > 0 ? spec.Kind : "col-clustered";
         var horizontal = kind is "bar-clustered" or "bar-stacked";
         var stacked = kind is "col-stacked" or "bar-stacked";
@@ -654,6 +660,12 @@ public static partial class Nd30Word
             var row = new List<XlsxCell?> { XlsxCell.Str(spec.Categories[r]) };
             foreach (var s in spec.Series)
             {
+                if (IsReportChart(spec))
+                {
+                    var percent = spec.IsPercent || (spec.Kind == "column-line" && spec.Series.TakeLast(spec.RateLines).Contains(s, ReferenceEqualityComparer.Instance));
+                    row.Add(r >= s.Data.Count || !double.IsFinite(s.Data[r]) ? (XlsxCell?)null : XlsxCell.Num(s.Data[r], percent ? "0.0%" : "#,##0"));
+                    continue;
+                }
                 var v = DataAt(s, r);
                 row.Add(pct is null ? XlsxCell.Num(v) : XlsxCell.Num(v, pct));
             }
@@ -678,6 +690,7 @@ public static partial class Nd30Word
             + "<Override PartName=\"/word/header2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>"
             + "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>"
             + string.Concat(charts.Select((_, i) => $"<Override PartName=\"/word/charts/chart{i + 1}.xml\" ContentType=\"{CtChart}\"/>"))
+            + string.Concat(charts.Select((ch, i) => HasMarks(ch.Spec) ? $"<Override PartName=\"/word/drawings/drawing{i + 1}.xml\" ContentType=\"{CtUserShapes}\"/>" : ""))
             + "</Types>";
         var rootRels = XmlHead
             + $"<Relationships xmlns=\"{NsRels}\">"
@@ -712,7 +725,9 @@ public static partial class Nd30Word
             entries.Add(($"word/charts/chart{idx}.xml", Utf8(ChartXml(charts[i].Spec, forWord: true))));
             entries.Add((
                 $"word/charts/_rels/chart{idx}.xml.rels",
-                Utf8(XmlHead + $"<Relationships xmlns=\"{NsRels}\">" + $"<Relationship Id=\"rId1\" Type=\"{RelPackage}\" Target=\"../embeddings/{embName}\"/>" + "</Relationships>")));
+                Utf8(XmlHead + $"<Relationships xmlns=\"{NsRels}\">" + $"<Relationship Id=\"rId1\" Type=\"{RelPackage}\" Target=\"../embeddings/{embName}\"/>"
+                    + (HasMarks(charts[i].Spec) ? $"<Relationship Id=\"rId2\" Type=\"{RelUserShapes}\" Target=\"../drawings/drawing{idx}.xml\"/>" : "") + "</Relationships>")));
+            if (HasMarks(charts[i].Spec)) entries.Add(($"word/drawings/drawing{idx}.xml", Utf8(BarMarks(charts[i].Spec))));
             entries.Add(($"word/embeddings/{embName}", XlsxWriter.Write(EmbeddedSheets(charts[i].Spec), session)));
         }
 

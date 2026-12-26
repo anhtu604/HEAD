@@ -186,7 +186,7 @@ internal sealed partial class AnalysisBridge
             {
                 throw new BridgeException("invalid_params", "Tuyến này không có chuỗi 95-95-95.");
             }
-            var saved = SavePopulation(db, p, estimate ? EstimateSetting : PopulationSettingKey);
+            var saved = estimate ? SavePlhiv(db, p) : SavePopulation(db, p, PopulationSettingKey);
             return (token, () =>
             {
                 scope.EnsureValid(token);
@@ -233,7 +233,7 @@ internal sealed partial class AnalysisBridge
         {
             Kvpn = ReadKvpn(db, tier),
             PopulationOverrides = ReadPopulationOverrides(db),
-            Estimates = ReadPopulationOverrides(db, EstimateSetting),
+            Estimates = ReadPlhiv(db),
         };
         var phcr = ReadPhcr(db);
         var today = Today();
@@ -437,10 +437,12 @@ internal sealed partial class AnalysisBridge
         if (ShowsHivCascade(tier))
         {
             var key = epi["populationInfo"]!["key"]!.GetValue<string>();
-            var c = HivCascade(data, records, cutoff ?? today, request, key);
+            var (estimateKey, choice) = PlhivFor(request.Estimates, key, (cutoff ?? today).Year);
+            var c = HivCascade(data, records, cutoff ?? today, choice.Number);
             epi["cascade"] = new JsonObject
             {
-                ["key"] = key, ["estimate"] = c.Estimate, ["alive"] = c.AliveHivInfo,
+                ["key"] = estimateKey, ["estimate"] = c.Estimate, ["estimateYear"] = choice.Number?.Year, ["estimateSource"] = choice.Number?.Source,
+                ["estimateConflict"] = choice.Reason.Length > 0 ? choice.Reason : null, ["alive"] = c.AliveHivInfo,
                 ["treated"] = c.Treated, ["suppressed"] = c.Suppressed,
                 ["rates"] = new JsonArray(c.First95, c.Second95, c.Third95),
             };
@@ -1035,7 +1037,7 @@ internal sealed record AnalysisRequest(
     public KvpnInputs Kvpn { get; init; } = new();
 
     /// <summary>Dân số nhập tay theo khóa tập tỉnh (<c>zzPopOv</c>, C# đọc từ cài đặt).</summary>
-    public IReadOnlyDictionary<string, double>? Estimates { get; init; }
+    public IReadOnlyList<AnalysisBridge.StoredPlhiv>? Estimates { get; init; }
     public IReadOnlyDictionary<string, double>? PopulationOverrides { get; init; }
 
     public static AnalysisRequest Parse(JsonNode? p)

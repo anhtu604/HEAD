@@ -2,6 +2,7 @@
 // màu và thang của HEAD 1.0. Không dùng cho chế độ Cảnh báo dịch (PHCR).
 import { useState } from "react";
 import { Button, Segmented } from "../../ui/controls";
+import { onRadioKey } from "../../ui/focus";
 import { PillMenu } from "../../ui/PillMenu";
 import {
   isDefaultStyle,
@@ -46,7 +47,7 @@ function Panel({ styleKey, value, onApply, close }: { styleKey: MapStyleKey; val
   const error = styleError(styleKey, draft);
   return (
     <div className="flex flex-col gap-3.5 p-4">
-      <div role="radiogroup" aria-label="Bảng màu" className="flex flex-col gap-1.5">
+      <div role="radiogroup" aria-label="Bảng màu" onKeyDown={onRadioKey} className="flex flex-col gap-1.5">
         <span className="text-footnote text-muted">Bảng màu</span>
         {PALETTE_CHOICES[styleKey].map((id) => (
           <button
@@ -54,6 +55,7 @@ function Panel({ styleKey, value, onApply, close }: { styleKey: MapStyleKey; val
             type="button"
             role="radio"
             aria-checked={palette === id}
+            tabIndex={palette === id ? 0 : -1}
             onClick={() => setPalette(id)}
             className={`press flex cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-left text-callout ${
               palette === id ? "bg-chosen font-semibold text-brand shadow-[inset_0_0_0_1.5px_var(--color-brand)]" : "hover:bg-surface-2"
@@ -148,7 +150,7 @@ function Panel({ styleKey, value, onApply, close }: { styleKey: MapStyleKey; val
 /** Viên "Màu, thang" của thẻ bản đồ. */
 export function MapStylePill({ styleKey, value, onApply }: { styleKey: MapStyleKey; value: MapStyle; onApply: (s: MapStyle) => void }) {
   return (
-    <PillMenu caption="Màu, thang" value={styleSummary(styleKey, value)} set={!isDefaultStyle(styleKey, value)} width={360} align="right">
+    <PillMenu caption="Màu, thang" value={styleSummary(styleKey, value)} hideValue={isDefaultStyle(styleKey, value)} set={!isDefaultStyle(styleKey, value)} width={360}>
       {(close) => <Panel key={JSON.stringify(value)} styleKey={styleKey} value={value} onApply={onApply} close={close} />}
     </PillMenu>
   );

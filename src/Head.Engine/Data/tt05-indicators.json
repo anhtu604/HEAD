@@ -1,0 +1,393 @@
+{
+  "version": "1.0",
+  "source": "KE_HOACH.md: QĐ-T33, T34, T38, T39, T43, T57 đến T61.",
+  "indicators": [
+    {
+      "id": "CS-03",
+      "code": "CS-03",
+      "topic": "harm",
+      "unit": "percent",
+      "yearOnly": true,
+      "provinceOnly": true,
+      "explain": {
+        "name": "Độ bao phủ giảm hại",
+        "about": "Trong số người thuộc nhóm nguy cơ cao ước tính có ở tỉnh, bao nhiêu phần trăm đã nhận dịch vụ trong năm.",
+        "formula": "Số người nhận dịch vụ ở Quý IV (đã cộng dồn từ đầu năm) chia số người ước tính của nhóm đó.",
+        "source": "Tử số: Bảng 1, cột của từng nhóm và từng dịch vụ, Quý IV. Mẫu số: báo cáo năm, biểu Số lượng đối tượng nguy cơ cao, cột Số ước tính (không dùng cột Số quản lý). Số ước tính nhập tay được dùng trước số trong tệp. Bản gộp HIV INFO năm 2025 ghi ngược cột này giữa phụ nữ bán dâm và nam quan hệ tình dục đồng giới, HEAD đã đổi lại. Năm chưa xác nhận đúng cột thì không lấy số ước tính của hai nhóm này.",
+        "example": "Quý IV có 300 người nhận bơm kim tiêm, ước tính có 500 người: 300 / 500 = 60%.",
+        "note": "Chỉ tính theo năm và cần có Quý IV. Bảng 1 ghi “người sử dụng ma tuý” và “người bán dâm”, báo cáo năm ghi “nghiện chích ma túy” và “phụ nữ bán dâm”, nên hai bên có thể không cùng một nhóm người."
+      },
+      "exampleNumbers": [300, 500],
+      "over100": "Có thể do số ước tính chỉ gồm các huyện có làm ước tính, số ước tính đã cũ, hoặc có người từ nơi khác đến nhận dịch vụ.",
+      "variants": [
+        {"id": "NCMT.BKT", "label": "Nghiện chích ma túy · bơm kim tiêm", "num": ["1.3"], "den": ["ext:estimate.NCMT"]},
+        {"id": "NCMT.BCS", "label": "Nghiện chích ma túy · bao cao su", "num": ["1.4"], "den": ["ext:estimate.NCMT"]},
+        {"id": "NCMT.CBT", "label": "Nghiện chích ma túy · chất bôi trơn", "num": ["1.5"], "den": ["ext:estimate.NCMT"]},
+        {"id": "PNBD.BKT", "label": "Phụ nữ bán dâm · bơm kim tiêm", "num": ["1.6"], "den": ["ext:estimate.PNBD"]},
+        {"id": "PNBD.BCS", "label": "Phụ nữ bán dâm · bao cao su", "num": ["1.7"], "den": ["ext:estimate.PNBD"]},
+        {"id": "PNBD.CBT", "label": "Phụ nữ bán dâm · chất bôi trơn", "num": ["1.8"], "den": ["ext:estimate.PNBD"]},
+        {"id": "MSM.BKT", "label": "Nam quan hệ tình dục đồng giới · bơm kim tiêm", "num": ["1.9"], "den": ["ext:estimate.MSM"]},
+        {"id": "MSM.BCS", "label": "Nam quan hệ tình dục đồng giới · bao cao su", "num": ["1.10"], "den": ["ext:estimate.MSM"]},
+        {"id": "MSM.CBT", "label": "Nam quan hệ tình dục đồng giới · chất bôi trơn", "num": ["1.11"], "den": ["ext:estimate.MSM"]},
+        {"id": "TG.BKT", "label": "Người chuyển giới · bơm kim tiêm", "num": ["1.12"], "den": ["ext:estimate.TG"]},
+        {"id": "TG.BCS", "label": "Người chuyển giới · bao cao su", "num": ["1.13"], "den": ["ext:estimate.TG"]},
+        {"id": "TG.CBT", "label": "Người chuyển giới · chất bôi trơn", "num": ["1.14"], "den": ["ext:estimate.TG"]}
+      ]
+    },
+    {
+      "id": "CS-06",
+      "code": "CS-06",
+      "topic": "arv",
+      "unit": "percent",
+      "explain": {
+        "name": "Tỷ lệ ức chế vi rút",
+        "about": "Trong số xét nghiệm tải lượng HIV đã có kết quả, bao nhiêu phần trăm dưới 1.000 bản sao/ml.",
+        "formula": "Cộng số dưới 1.000 bản sao/ml của lần xét nghiệm 6 tháng và hằng năm, chia tổng số được xét nghiệm của hai lần đó.",
+        "source": "Bảng 4, phần Xét nghiệm tải lượng vi rút, cột Tổng: tử số cột 79 và 93; mẫu số cột 72 và 86.",
+        "example": "Mốc 6 tháng: 19 trên 20 người. Hằng năm: 171 trên 180 người. (19 + 171) / (20 + 180) = 95%.",
+        "note": "Mẫu số dưới 20 thì tỷ lệ dễ thay đổi mạnh, nên xem cả số người."
+      },
+      "exampleNumbers": [190, 200],
+      "over100": "Số dưới 1.000 bản sao/ml không thể nhiều hơn số được xét nghiệm. Cần xem lại Bảng 4.",
+      "over100Error": true,
+      "variants": [
+        {"id": "all", "label": "Chung", "num": ["4.79", "4.93"], "den": ["4.72", "4.86"]}
+      ]
+    },
+    {
+      "id": "CS-07",
+      "code": "CS-07",
+      "topic": "arv",
+      "unit": "percent",
+      "window": 4,
+      "explain": {
+        "name": "Độ phủ xét nghiệm tải lượng",
+        "about": "Số xét nghiệm tải lượng hằng năm trong 4 quý gần nhất so với số người đang điều trị ARV.",
+        "formula": "Cộng số xét nghiệm tải lượng hằng năm của 4 quý gần nhất, chia số người đang điều trị ARV cuối kỳ.",
+        "source": "Bảng 4, cột Tổng: tử số cột 86 của 4 quý liên tiếp; mẫu số cột 65 của quý cuối.",
+        "example": "Bốn quý có 180, 200, 210 và 210 người, cuối kỳ đang điều trị 1.000 người: 800 / 1.000 = 80%.",
+        "note": "Cần đủ 4 quý liên tiếp. Thiếu một quý thì không tính, vì tỷ lệ sẽ thấp hơn thực tế."
+      },
+      "exampleNumbers": [800, 1000],
+      "over100": "Có thể do một người được xét nghiệm nhiều lần, hoặc nhiều người đã chuyển đi, bỏ trị hay tử vong sau khi xét nghiệm.",
+      "variants": [
+        {"id": "all", "label": "Chung", "num": ["4.86"], "den": ["4.65"]}
+      ]
+    },
+    {
+      "id": "CS-08",
+      "code": "CS-08",
+      "topic": "tb",
+      "unit": "percent",
+      "target": 0.9,
+      "explain": {
+        "name": "Bệnh nhân mới điều trị ARV được điều trị lao tiềm ẩn",
+        "about": "Trong số người lần đầu điều trị ARV, bao nhiêu phần trăm được bắt đầu điều trị lao tiềm ẩn.",
+        "formula": "Số bệnh nhân mới điều trị ARV được bắt đầu điều trị lao tiềm ẩn, chia số bệnh nhân bắt đầu điều trị ARV lần đầu.",
+        "source": "Tử số: Bảng 5, cột 9. Mẫu số: Bảng 4, cột 23.",
+        "example": "Có 50 người mới điều trị ARV, 45 người được điều trị lao tiềm ẩn: 45 / 50 = 90%.",
+        "note": "Mục tiêu 90%. Mẫu số gồm cả người chưa đủ điều kiện điều trị lao tiềm ẩn, vì TT05 không tách riêng số này."
+      },
+      "exampleNumbers": [45, 50],
+      "over100": "Có thể do người điều trị lao tiềm ẩn trong kỳ này đã bắt đầu ARV từ kỳ trước.",
+      "variants": [
+        {"id": "all", "label": "Chung", "num": ["5.9"], "den": ["4.23"]}
+      ]
+    },
+    {
+      "id": "CS-09a",
+      "code": "CS-09",
+      "topic": "mtct",
+      "unit": "percent",
+      "explain": {
+        "name": "Trẻ sinh từ mẹ nhiễm HIV được dự phòng ARV",
+        "about": "Trong số trẻ đẻ sống từ mẹ nhiễm HIV, bao nhiêu phần trăm được dự phòng ARV.",
+        "formula": "Số trẻ được dự phòng ARV chia số trẻ đẻ sống.",
+        "source": "Bảng 6: tử số cột 8, mẫu số cột 7.",
+        "example": "Có 25 trẻ đẻ sống, 24 trẻ được dự phòng: 24 / 25 = 96%.",
+        "note": "Mẫu số dưới 20 thì tỷ lệ dễ thay đổi mạnh, nên xem cả số người."
+      },
+      "exampleNumbers": [24, 25],
+      "over100": "Có thể do có trẻ sinh ở kỳ trước hoặc sinh nơi khác (QĐ-T51).",
+      "variants": [
+        {"id": "all", "label": "Chung", "num": ["6.8"], "den": ["6.7"]}
+      ]
+    },
+    {
+      "id": "CS-09b",
+      "code": "CS-09",
+      "topic": "mtct",
+      "unit": "percent",
+      "explain": {
+        "name": "Trẻ có xét nghiệm PCR lần 1 dương tính",
+        "about": "Trong số trẻ được xét nghiệm PCR lần 1, bao nhiêu phần trăm có kết quả dương tính.",
+        "formula": "Số trẻ PCR lần 1 dương tính chia số trẻ được xét nghiệm PCR lần 1.",
+        "source": "Bảng 7: tử số cột 5, mẫu số cột 3.",
+        "example": "Có 50 trẻ được xét nghiệm, 1 trẻ dương tính: 1 / 50 = 2%.",
+        "note": "Mẫu số dưới 20 thì tỷ lệ dễ thay đổi mạnh, nên xem cả số người."
+      },
+      "exampleNumbers": [1, 50],
+      "over100": "Số dương tính không thể nhiều hơn số được xét nghiệm. Cần xem lại Bảng 7.",
+      "over100Error": true,
+      "variants": [
+        {"id": "all", "label": "Chung", "num": ["7.5"], "den": ["7.3"]}
+      ]
+    },
+    {
+      "id": "CS-10",
+      "code": "CS-10",
+      "topic": "prep",
+      "unit": "percent",
+      "explain": {
+        "name": "Khách hàng còn đang dùng PrEP cuối kỳ",
+        "about": "Trong số khách hàng dùng PrEP ít nhất 1 lần, bao nhiêu phần trăm còn đang dùng ở cuối kỳ.",
+        "formula": "Số khách hàng đang điều trị PrEP cuối kỳ chia số khách hàng điều trị PrEP ít nhất 1 lần trong kỳ.",
+        "source": "Bảng 8: tử số cột 15 đến 20, mẫu số cột 9 đến 14, theo từng nhóm. Kỳ nhiều quý lấy quý mới nhất.",
+        "example": "Có 200 người dùng ít nhất 1 lần, cuối kỳ còn 170 người: 170 / 200 = 85%.",
+        "note": "Mẫu số dưới 20 thì tỷ lệ dễ thay đổi mạnh, nên xem cả số người."
+      },
+      "exampleNumbers": [170, 200],
+      "over100": "Số đang dùng cuối kỳ không thể nhiều hơn số đã dùng ít nhất 1 lần. Cần xem lại Bảng 8.",
+      "over100Error": true,
+      "variants": [
+        {"id": "all", "label": "Chung", "num": ["8.15"], "den": ["8.9"]},
+        {"id": "NCMT", "label": "Nghiện chích ma túy", "num": ["8.16"], "den": ["8.10"]},
+        {"id": "MSM", "label": "Nam quan hệ tình dục đồng giới", "num": ["8.17"], "den": ["8.11"]},
+        {"id": "PNBD", "label": "Phụ nữ bán dâm", "num": ["8.18"], "den": ["8.12"]},
+        {"id": "TG", "label": "Người chuyển giới", "num": ["8.19"], "den": ["8.13"]},
+        {"id": "KHAC", "label": "Nhóm khác", "num": ["8.20"], "den": ["8.14"]}
+      ]
+    },
+    {
+      "id": "CS-11a",
+      "code": "CS-11",
+      "topic": "mmt",
+      "unit": "percent",
+      "explain": {
+        "name": "Bệnh nhân Methadone điều trị trên 12 tháng",
+        "about": "Trong số người đang điều trị Methadone, bao nhiêu phần trăm đã điều trị trên 12 tháng.",
+        "formula": "Số người điều trị trên 12 tháng chia số người đang điều trị.",
+        "source": "Bảng 3: tử số cột 9, mẫu số cột 3. Kỳ nhiều quý lấy quý mới nhất.",
+        "example": "Có 200 người đang điều trị, 160 người trên 12 tháng: 160 / 200 = 80%.",
+        "note": "Mẫu số dưới 20 thì tỷ lệ dễ thay đổi mạnh, nên xem cả số người."
+      },
+      "exampleNumbers": [160, 200],
+      "over100": "Tử số không thể lớn hơn số đang điều trị. Cần xem lại Bảng 3.",
+      "over100Error": true,
+      "variants": [
+        {"id": "all", "label": "Chung", "num": ["3.9"], "den": ["3.3"]}
+      ]
+    },
+    {
+      "id": "CS-11b",
+      "code": "CS-11",
+      "topic": "mmt",
+      "unit": "percent",
+      "explain": {
+        "name": "Bệnh nhân Methadone nhiễm HIV",
+        "about": "Trong số người đang điều trị Methadone, bao nhiêu phần trăm nhiễm HIV.",
+        "formula": "Số người HIV (+) chia số người đang điều trị.",
+        "source": "Bảng 3: tử số cột 12, mẫu số cột 3. Kỳ nhiều quý lấy quý mới nhất.",
+        "example": "Có 200 người đang điều trị, 30 người HIV (+): 30 / 200 = 15%.",
+        "note": "Mẫu số dưới 20 thì tỷ lệ dễ thay đổi mạnh, nên xem cả số người."
+      },
+      "exampleNumbers": [30, 200],
+      "over100": "Tử số không thể lớn hơn số đang điều trị. Cần xem lại Bảng 3.",
+      "over100Error": true,
+      "variants": [
+        {"id": "all", "label": "Chung", "num": ["3.12"], "den": ["3.3"]}
+      ]
+    },
+    {
+      "id": "CS-11c",
+      "code": "CS-11",
+      "topic": "mmt",
+      "unit": "percent",
+      "explain": {
+        "name": "Bệnh nhân bỏ điều trị Methadone",
+        "about": "Số người bỏ điều trị trong kỳ so với số người đang điều trị cuối kỳ.",
+        "formula": "Số người bỏ điều trị (cộng các quý) chia số người đang điều trị ở quý mới nhất.",
+        "source": "Bảng 3: tử số cột 24, mẫu số cột 3.",
+        "example": "Hai quý có 4 và 6 người bỏ, cuối kỳ còn 200 người: 10 / 200 = 5%.",
+        "note": "Mẫu số dưới 20 thì tỷ lệ dễ thay đổi mạnh, nên xem cả số người."
+      },
+      "exampleNumbers": [10, 200],
+      "over100": "Có thể do nhiều người bỏ điều trị so với số còn lại cuối kỳ.",
+      "variants": [
+        {"id": "all", "label": "Chung", "num": ["3.24"], "den": ["3.3"]}
+      ]
+    },
+    {
+      "id": "CS-12b",
+      "code": "CS-12",
+      "topic": "cascade",
+      "unit": "percent",
+      "target": 0.95,
+      "provinceOnly": true,
+      "explain": {
+        "name": "95 thứ hai: người biết tình trạng nhiễm HIV đang điều trị ARV",
+        "about": "Trong số người nhiễm HIV còn sống đã biết tình trạng, bao nhiêu phần trăm đang điều trị ARV.",
+        "formula": "Số người đang điều trị ARV cuối kỳ chia số người nhiễm HIV còn sống đã biết tình trạng.",
+        "source": "Tử số: Bảng 4, cột 65. Mẫu số: HIV INFO.",
+        "example": "HIV INFO có 1.000 người còn sống, 920 người đang điều trị: 920 / 1.000 = 92%.",
+        "note": "TT05 đếm theo nơi điều trị, HIV INFO đếm theo nơi cư trú. Hai số có thể không cùng một nhóm người."
+      },
+      "exampleNumbers": [920, 1000],
+      "over100": "Có thể do nhiều người ở tỉnh khác đến điều trị: TT05 đếm theo nơi điều trị, HIV INFO đếm theo nơi cư trú.",
+      "variants": [
+        {"id": "all", "label": "Chung", "num": ["4.65"], "den": ["ext:hivKnown"]}
+      ]
+    },
+    {
+      "id": "CS-13",
+      "code": "CS-13",
+      "topic": "media",
+      "unit": "percent",
+      "provinceOnly": true,
+      "explain": {
+        "name": "Lượt người được truyền thông so với dân số",
+        "about": "Số lượt người được truyền thông về HIV/AIDS so với dân số của địa bàn.",
+        "formula": "Số lượt người được truyền thông (cộng các quý) chia dân số.",
+        "source": "Tử số: Bảng 9, cột 4. Mẫu số: dân số của địa bàn.",
+        "example": "Có 20.000 lượt người, dân số 100.000 người: 20.000 / 100.000 = 20%.",
+        "note": "Đây là số lượt. Một người có thể được truyền thông nhiều lần."
+      },
+      "exampleNumbers": [20000, 100000],
+      "over100": "Đếm theo lượt nên có thể vượt 100%: một người được truyền thông nhiều lần.",
+      "variants": [
+        {"id": "all", "label": "Chung", "num": ["9.4"], "den": ["ext:population"]}
+      ]
+    },
+    {
+      "id": "QD-T43",
+      "code": "QĐ-T43",
+      "topic": "arv",
+      "unit": "ratio",
+      "explain": {
+        "name": "Tỷ số điều trị lại / bỏ trị",
+        "about": "So số người quay lại điều trị ARV với số người bỏ trị trong cùng kỳ.",
+        "formula": "Số bệnh nhân điều trị lại chia số bệnh nhân bỏ trị.",
+        "source": "Bảng 4, cột Tổng: tử số cột 30, mẫu số cột 51.",
+        "example": "Có 12 người quay lại, 10 người bỏ trị: 12 / 10 = 1,2.",
+        "note": "Đây là tỷ số, không phải phần trăm. Lớn hơn 1 nghĩa là số quay lại nhiều hơn số bỏ trị trong kỳ. Người quay lại có thể đã bỏ trị từ kỳ trước."
+      },
+      "exampleNumbers": [12, 10],
+      "over100": "",
+      "variants": [
+        {"id": "all", "label": "Chung", "num": ["4.30"], "den": ["4.51"]}
+      ]
+    },
+    {
+      "id": "QD-T57",
+      "code": "QĐ-T57",
+      "topic": "tb",
+      "unit": "percent",
+      "capped": true,
+      "provinceOnly": true,
+      "explain": {
+        "name": "Bệnh nhân ARV mắc lao được điều trị lao",
+        "about": "Trong số người đang điều trị ARV được chẩn đoán mắc lao, bao nhiêu phần trăm bắt đầu điều trị lao.",
+        "formula": "Ở từng tỉnh và từng quý, lấy số nhỏ hơn giữa số chẩn đoán mắc lao và số bắt đầu điều trị lao. Cộng các số đó rồi chia tổng số chẩn đoán mắc lao.",
+        "source": "Bảng 5: số bắt đầu điều trị lao cột 44, số chẩn đoán mắc lao cột 37.",
+        "example": "Quý 1: 10 chẩn đoán, 12 điều trị, lấy 10. Quý 2: 10 chẩn đoán, 6 điều trị, lấy 6. (10 + 6) / 20 = 80%.",
+        "note": "Đã giới hạn theo từng tỉnh, từng quý, vì người bắt đầu điều trị lao có thể được chẩn đoán từ kỳ trước."
+      },
+      "exampleNumbers": [16, 20],
+      "over100": "",
+      "variants": [
+        {"id": "all", "label": "Chung", "num": ["5.44"], "den": ["5.37"]}
+      ]
+    },
+    {
+      "id": "CS-01",
+      "code": "CS-01",
+      "topic": "test",
+      "unit": "percent",
+      "wordOnly": true,
+      "explain": {
+        "name": "Tỷ lệ lượt xét nghiệm HIV dương tính",
+        "about": "Trong số lượt xét nghiệm HIV của một nhóm, bao nhiêu phần trăm có kết quả dương tính.",
+        "formula": "Lượt xét nghiệm dương tính của nhóm chia lượt xét nghiệm của nhóm.",
+        "source": "Bảng 2, cột Tổng số của phần Số lượt người, theo từng nhóm.",
+        "example": "Nhóm có 400 lượt xét nghiệm, 8 lượt dương tính: 8 / 400 = 2%.",
+        "note": "Đếm theo lượt. Một người có thể xét nghiệm nhiều lần."
+      },
+      "exampleNumbers": [8, 400],
+      "over100": "Số dương tính không thể nhiều hơn số xét nghiệm. Cần xem lại Bảng 2.",
+      "over100Error": true,
+      "variants": [
+        {"id": "NSDMT", "label": "Người sử dụng ma túy", "num": ["2.6"], "den": ["2.3"]},
+        {"id": "NBD", "label": "Người bán dâm", "num": ["2.18"], "den": ["2.15"]},
+        {"id": "MSM", "label": "Người có quan hệ tình dục đồng giới", "num": ["2.30"], "den": ["2.27"]},
+        {"id": "TG", "label": "Người chuyển đổi giới tính", "num": ["2.42"], "den": ["2.39"]},
+        {"id": "BTBC", "label": "Vợ, chồng, bạn tình, bạn chích của người nhiễm HIV", "num": ["2.54"], "den": ["2.51"]},
+        {"id": "PNMT", "label": "Phụ nữ mang thai", "num": ["2.66"], "den": ["2.63"]},
+        {"id": "PNMT_THAIKY", "label": "Phụ nữ mang thai: thời kỳ mang thai", "num": ["2.78"], "den": ["2.75"]},
+        {"id": "PNMT_DE", "label": "Phụ nữ mang thai: chuyển dạ, đẻ", "num": ["2.90"], "den": ["2.87"]},
+        {"id": "LAO", "label": "Bệnh nhân lao", "num": ["2.102"], "den": ["2.99"]},
+        {"id": "PHAMNHAN", "label": "Can phạm, phạm nhân", "num": ["2.114"], "den": ["2.111"]},
+        {"id": "STI", "label": "Bệnh nhân mắc các nhiễm trùng LTQĐTD", "num": ["2.126"], "den": ["2.123"]},
+        {"id": "NVQS", "label": "Thanh niên khám tuyển nghĩa vụ quân sự", "num": ["2.138"], "den": ["2.135"]},
+        {"id": "KHAC", "label": "Các đối tượng khác", "num": ["2.150"], "den": ["2.147"]},
+        {"id": "TREEM", "label": "Trẻ em dưới 15 tuổi", "num": ["2.162"], "den": ["2.159"]},
+        {"id": "all", "label": "Tổng", "num": ["2.174"], "den": ["2.171"]}
+      ]
+    },
+    {
+      "id": "CS-02",
+      "code": "CS-02",
+      "topic": "test",
+      "unit": "percent",
+      "wordOnly": true,
+      "explain": {
+        "name": "Tỷ trọng lượt xét nghiệm của nhóm",
+        "about": "Lượt xét nghiệm của một nhóm chiếm bao nhiêu phần trăm tổng số lượt.",
+        "formula": "Lượt xét nghiệm của nhóm chia tổng lượt xét nghiệm của Bảng 2.",
+        "source": "Bảng 2: tử số cột Tổng số của phần Số lượt người theo nhóm, mẫu số cột 171.",
+        "example": "Nhóm có 400 lượt trong tổng số 2.000 lượt: 400 / 2.000 = 20%.",
+        "note": "Mẫu số dưới 20 thì tỷ lệ dễ thay đổi mạnh, nên xem cả số người."
+      },
+      "exampleNumbers": [400, 2000],
+      "over100": "Số lượt của một nhóm không thể nhiều hơn tổng. Cần xem lại Bảng 2.",
+      "over100Error": true,
+      "variants": [
+        {"id": "NSDMT", "label": "Người sử dụng ma túy", "num": ["2.3"], "den": ["2.171"]},
+        {"id": "NBD", "label": "Người bán dâm", "num": ["2.15"], "den": ["2.171"]},
+        {"id": "MSM", "label": "Người có quan hệ tình dục đồng giới", "num": ["2.27"], "den": ["2.171"]},
+        {"id": "TG", "label": "Người chuyển đổi giới tính", "num": ["2.39"], "den": ["2.171"]},
+        {"id": "BTBC", "label": "Vợ, chồng, bạn tình, bạn chích của người nhiễm HIV", "num": ["2.51"], "den": ["2.171"]},
+        {"id": "PNMT", "label": "Phụ nữ mang thai", "num": ["2.63"], "den": ["2.171"]},
+        {"id": "PNMT_THAIKY", "label": "Phụ nữ mang thai: thời kỳ mang thai", "num": ["2.75"], "den": ["2.171"]},
+        {"id": "PNMT_DE", "label": "Phụ nữ mang thai: chuyển dạ, đẻ", "num": ["2.87"], "den": ["2.171"]},
+        {"id": "LAO", "label": "Bệnh nhân lao", "num": ["2.99"], "den": ["2.171"]},
+        {"id": "PHAMNHAN", "label": "Can phạm, phạm nhân", "num": ["2.111"], "den": ["2.171"]},
+        {"id": "STI", "label": "Bệnh nhân mắc các nhiễm trùng LTQĐTD", "num": ["2.123"], "den": ["2.171"]},
+        {"id": "NVQS", "label": "Thanh niên khám tuyển nghĩa vụ quân sự", "num": ["2.135"], "den": ["2.171"]},
+        {"id": "KHAC", "label": "Các đối tượng khác", "num": ["2.147"], "den": ["2.171"]},
+        {"id": "TREEM", "label": "Trẻ em dưới 15 tuổi", "num": ["2.159"], "den": ["2.171"]},
+        {"id": "all", "label": "Tổng", "num": ["2.171"], "den": ["2.171"]}
+      ]
+    },
+    {
+      "id": "CS-05",
+      "code": "CS-05",
+      "topic": "arv",
+      "unit": "percent",
+      "wordOnly": true,
+      "explain": {
+        "name": "Tỷ lệ bỏ trị, tử vong",
+        "about": "Số người bỏ trị và tử vong trong kỳ so với số người đang điều trị ARV lúc đầu kỳ.",
+        "formula": "Cộng số bỏ trị và số tử vong của các quý, chia số người đang điều trị đầu quý đầu tiên trong kỳ.",
+        "source": "Bảng 4, cột Tổng: tử số cột 51 và 58, mẫu số cột 9.",
+        "example": "Đầu kỳ có 1.000 người. Hai quý có 14 người bỏ trị và 6 người tử vong: 20 / 1.000 = 2%.",
+        "note": "Ngưỡng 3% của quy tắc B4-09 chỉ đặt cho một quý. Không dùng ngưỡng này cho kỳ nhiều quý."
+      },
+      "exampleNumbers": [20, 1000],
+      "over100": "Cần xem lại số đầu kỳ ở Bảng 4.",
+      "over100Error": true,
+      "variants": [
+        {"id": "all", "label": "Chung", "num": ["4.51", "4.58"], "den": ["4.9"]}
+      ]
+    }
+  ]
+}

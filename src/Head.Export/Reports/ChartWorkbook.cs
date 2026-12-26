@@ -11,6 +11,9 @@ namespace Head.Export.Reports;
 /// <summary>Ảnh PNG của một bản đồ (giao diện vẽ từ SVG) và tỷ lệ cao/rộng của nó.</summary>
 public sealed record ChartImage(byte[] Png, double Ratio);
 
+/// <summary>Tên, nguồn và nhãn dòng thứ ba ở đầu trang "Mục lục".</summary>
+public sealed record ChartHeading(string Title, string Source, string CutoffLabel);
+
 /// <summary>
 /// Một trang của sổ biểu đồ: số liệu biểu đồ như <see cref="EpiCharts.ExcelSpecs"/> (id, type, title, tab, note, labels,
 /// series, yTitle, y2Title, pct), hoặc trang bản đồ có <c>table</c> ({ headers, rows, percentages }) cùng ảnh.
@@ -68,36 +71,39 @@ public static partial class ChartWorkbook
     /// <param name="filters">Các dòng "Bộ lọc đang áp dụng" (nhãn, giá trị).</param>
     /// <param name="cutoff">Ngày chốt báo cáo (dd/mm/yyyy hoặc "—").</param>
     /// <param name="exportedAt">Thời điểm xuất, như <c>new Date().toLocaleString("vi-VN")</c>.</param>
-    public static byte[] Write(IReadOnlyList<ChartSheet> charts, IReadOnlyList<IReadOnlyList<string>> filters, string cutoff, string exportedAt) =>
-        XlsxWriter.Pack(Parts(charts, filters, cutoff, exportedAt));
+    /// <param name="heading">Ba dòng đầu của mục lục khi nguồn không phải HIV INFO; null thì như trước.</param>
+    public static byte[] Write(
+        IReadOnlyList<ChartSheet> charts, IReadOnlyList<IReadOnlyList<string>> filters, string cutoff, string exportedAt, ChartHeading? heading = null) =>
+        XlsxWriter.Pack(Parts(charts, filters, cutoff, exportedAt, heading));
 
     /// <summary>Các phần của tệp theo thứ tự trong tệp zip của JSZip (mục thư mục kết thúc bằng "/", nội dung rỗng).</summary>
     public static IReadOnlyList<(string Path, byte[] Data)> Parts(
-        IReadOnlyList<ChartSheet> charts, IReadOnlyList<IReadOnlyList<string>> filters, string cutoff, string exportedAt)
+        IReadOnlyList<ChartSheet> charts, IReadOnlyList<IReadOnlyList<string>> filters, string cutoff, string exportedAt, ChartHeading? heading = null)
     {
+        heading ??= new("BIỂU ĐỒ HIV", "Nguồn: HIV INFO · HEAD", "Ngày chốt báo cáo");
         ArgumentNullException.ThrowIfNull(charts);
         ArgumentNullException.ThrowIfNull(filters);
         var used = new HashSet<string>(StringComparer.Ordinal) { JsString.ToLower(IndexName), "history" };
         var items = charts.Select(c => MakeItem(c, used)).ToList();
 
-        var heading = new List<IReadOnlyList<XlsxCell?>>
+        var top = new List<IReadOnlyList<XlsxCell?>>
         {
-            Row("BIỂU ĐỒ HIV"),
-            Row("Nguồn: HIV INFO · HEAD"),
-            Row("Ngày chốt báo cáo", ChartText.Text(cutoff)),
+            Row(heading.Title),
+            Row(ChartText.Text(heading.Source)),
+            Row(heading.CutoffLabel, ChartText.Text(cutoff)),
             Row("Thời điểm xuất", ChartText.Text(exportedAt)),
             Row(),
             Row("Bộ lọc đang áp dụng"),
         };
-        heading.AddRange(filters.Select(r => (IReadOnlyList<XlsxCell?>)[.. r.Select(x => (XlsxCell?)ChartText.Text(x))]));
-        heading.Add(Row());
-        heading.Add(Row("STT", "Tên biểu đồ", "Tab", "Sheet"));
-        var indexRows = new List<IReadOnlyList<XlsxCell?>>(heading);
+        top.AddRange(filters.Select(r => (IReadOnlyList<XlsxCell?>)[.. r.Select(x => (XlsxCell?)ChartText.Text(x))]));
+        top.Add(Row());
+        top.Add(Row("STT", "Tên biểu đồ", "Tab", "Sheet"));
+        var indexRows = new List<IReadOnlyList<XlsxCell?>>(top);
         var links = new Dictionary<(int, int), string>();
         for (var i = 0; i < items.Count; i++)
         {
             indexRows.Add([XlsxCell.Num(i + 1), items[i].Title, items[i].Tab, items[i].Name]);
-            links[(heading.Count + i, 3)] = SheetRef(items[i].Name) + "!A1";
+            links[(top.Count + i, 3)] = SheetRef(items[i].Name) + "!A1";
         }
 
         var sheets = new List<XlsxSheet> { new(IndexName, indexRows, [25, 72, 24, 34]) { Links = links } };

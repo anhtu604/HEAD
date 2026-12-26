@@ -64,7 +64,11 @@ internal sealed record LinkSnapshot(
     int HmedFiles,
     int A6Files,
     double ElapsedMs,
-    string HivFile, bool Original = false);
+    string HivFile, bool Original = false)
+{
+    /// <summary>Dấu các tệp HIV INFO, HMED lúc ghép: gỡ hay nạp thêm tệp thì kết quả này không còn dùng cho báo cáo khác.</summary>
+    public string Sources { get; init; } = "";
+}
 
 /// <summary>Các dòng Sổ A6 đã gộp giữ trong bộ nhớ đệm của phiên.</summary>
 internal sealed record CachedA6Rows(string Key, List<A6Row> Rows);
@@ -124,6 +128,22 @@ internal sealed partial class LinkBridge
     /// toàn bộ dữ liệu đã nạp, giao diện ghi phạm vi; chọn một tỉnh thì giao diện lọc sẵn chuỗi theo tỉnh đó.
     /// </summary>
     public static bool ShowsCascade(Tier? tier) => tier?.Id is "TINH" or "TW";
+
+    /// <summary>
+    /// Chuỗi 95-95-95 của kết quả ghép đang giữ, cho báo cáo NĐ30 cùng tuyến; null khi chưa ghép với tệp HMED nào. Tuyến Tỉnh chỉ đếm
+    /// người của tỉnh; tuyến Trung ương chỉ dùng khi tỉnh tham chiếu là "Toàn quốc".
+    /// </summary>
+    internal Func<double?, CascadeResult?>? Linked(SessionToken token, HeadDatabase db, Tier? tier)
+    {
+        if (!ShowsCascade(tier) || snapshot.GetOrDefault(token) is not { HmedFiles: > 0, Original: false, Population: { Count: > 0 } people } s
+            || s.Sources != SourcesOf(db) || !s.Key.EndsWith("|" + TierScope.Key(tier), StringComparison.Ordinal) || PicksReference(tier) && !National(tier, s.LocalProvince))
+            return null;
+        if (tier!.Id == TierIds.Province) people = [.. people.Where(p => Head.Engine.Tt05.Tt05Units.CurrentProvince(p.CurProvince)?.Code == tier.Area.ProvinceCode)];
+        return people.Count == 0 ? null : estimate => Cascade.Compute(people, s.Cutoff, new CascadeFilters(), estimate);
+    }
+
+    private static string SourcesOf(HeadDatabase db) => string.Join("|", new[] { DatasetKinds.HivInfo, DatasetKinds.Hmed }
+        .SelectMany(kind => db.Datasets.List(kind).Where(d => d.Active).OrderBy(d => d.Id).Select(d => $"{d.Id}:{d.ColumnMap}")).Append(DedupSettings.Read(db).Stamp));
 
     /// <summary>Bỏ kết quả đang giữ.</summary>
     public void Forget()
@@ -281,7 +301,8 @@ internal sealed partial class LinkBridge
         }
 
         var tierKey = TierScope.Key(tier);
-        return () => Snapshot(token, hiv, hmedSource, a6, request, tier, tierKey, today, emit);
+        var sources = SourcesOf(db);
+        return () => Snapshot(token, hiv, hmedSource, a6, request, tier, tierKey, sources, today, emit);
     }
 
     /// <summary>Các tệp Sổ A6 đang dùng (đọc ở luồng nền khi chưa có trong bộ nhớ, D01); không có tệp thì null.</summary>
@@ -338,6 +359,7 @@ internal sealed partial class LinkBridge
         LinkRequest request,
         Tier? tier,
         string tierKey,
+        string sources,
         DateOnly today,
         Action<string>? emit = null)
     {
@@ -388,7 +410,7 @@ internal sealed partial class LinkBridge
         var result = new LinkSnapshot(
             key, hiv, patients, a6Rows, link, combined, deaths, comparisons, population, opc, cutoff, defaultCutoff, dataCutoff,
             request.LocalProvince, merged?.Merged.Meta.Provinces ?? [], merged?.Files ?? 0, a6?.Files ?? 0, watch.Elapsed.TotalMilliseconds,
-            hivData.Info.FileName, hivData.Stamp == AnalysisBridge.RawStamp);
+            hivData.Info.FileName, hivData.Stamp == AnalysisBridge.RawStamp) { Sources = sources };
         if (!snapshot.TrySet(token, result))
         {
             throw SessionScope.Locked();

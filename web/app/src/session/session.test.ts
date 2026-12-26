@@ -93,9 +93,8 @@ describe("điều hướng theo tuyến", () => {
     expect(ids(null)).toContain("settings");
   });
 
-  it("tuyến xã có Ghép nối và A6, không có TT05; tuyến Viện không có Ghép nối", () => {
-    expect(ids("XA")).toEqual(expect.arrayContaining(["link", "a6"]));
-    expect(ids("XA")).not.toContain("tt05");
+  it("tuyến xã có Ghép nối, A6 và TT05; tuyến Viện không có Ghép nối", () => {
+    expect(ids("XA")).toEqual(expect.arrayContaining(["link", "a6", "tt05"]));
     expect(ids("VIEN")).toContain("tt05");
     expect(ids("VIEN")).not.toContain("link");
   });

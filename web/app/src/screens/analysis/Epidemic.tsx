@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
 import { BarList, Columns, Donut, Legend, Pyramid, Ring, YearChart } from "../../ui/charts";
 import { ChartLabelsToggle, useChartLabels } from "../../ui/chartLabels";
-import { Button, Card, Segmented } from "../../ui/controls";
+import { Button, Card, Segmented, StatStrip } from "../../ui/controls";
 import { catColor, ComboChart, GroupedColumns, PairColumns, seqColor, ShareColumns, SplitBars, TrendRows } from "../../ui/trendCharts";
 import {
   cleanPopulationInput,
@@ -23,11 +23,12 @@ import {
   type KpiFieldAvailability,
   type PlaceRow,
 } from "../../work/analysis";
-import { formatDate, formatNumber, type TierSelection } from "../../work/work";
+import { formatNumber, type TierSelection } from "../../work/work";
 import type { ChartExportId } from "../../work/reports";
 import { ChartExcelButton, ChartExportToast, useChartExport } from "./ChartExcelButton";
 import { CompareCard } from "./CompareCard";
 import { EpiMapCard, EpiMapTopCard, type MapDrill } from "./MapCards";
+import { SectionNav, type NavSection } from "./SectionNav";
 import type { MapStyle, MapStyleKey, MapStyles } from "../../work/mapStyle";
 import { DEFAULT_MAP_LAYER, type MapLayer } from "../../work/communeMap";
 
@@ -56,6 +57,17 @@ type Props = {
   /** D12: hiện nút "Chép ảnh" của bản đồ. */
   canCopyImage?: boolean | undefined;
 };
+
+/** Mục lục ghim: các phần theo đúng thứ tự trên trang. */
+const SECTIONS: readonly NavSection[] = [
+  { id: "epi-tong-quan", label: "Tổng quan" },
+  { id: "epi-ban-do", label: "Bản đồ" },
+  { id: "epi-dien-bien", label: "Diễn biến" },
+  { id: "epi-so-sanh", label: "So sánh" },
+  { id: "epi-ca-moi", label: "Ca mới" },
+  { id: "epi-con-song", label: "Còn sống" },
+  { id: "epi-tu-vong", label: "Tử vong" },
+];
 
 const COL7 = "min-[1180px]:col-span-7";
 const COL5 = "min-[1180px]:col-span-5";
@@ -185,14 +197,13 @@ export function Epidemic({
 
   return (
     <>
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-footnote text-muted">Tính đến ngày chốt {formatDate(result.lifeCutoff)}</span>
-          <ChartLabelsToggle checked={labelsOn} onChange={setLabelsOn} />
-        </div>
-        <div className="flex flex-wrap items-stretch rounded-card bg-surface px-2 py-5 shadow-[inset_0_0_0_1px_var(--color-divider)]">
-          {stats.map((s, i) => (
-            <div key={s.k} className={`flex flex-[1_1_150px] flex-col gap-1.5 px-[22px] py-0.5 ${i > 0 ? "border-l border-divider" : ""}`}>
+      <SectionNav sections={SECTIONS}>
+        <ChartLabelsToggle checked={labelsOn} onChange={setLabelsOn} />
+      </SectionNav>
+      <section id="epi-tong-quan" aria-label="Tổng quan" className="flex flex-col gap-3">
+        <StatStrip>
+          {stats.map((s) => (
+            <div key={s.k} className="flex flex-[1_1_150px] flex-col gap-1.5 px-[22px] py-0.5 @max-[850px]:flex-[1_1_130px] @max-[850px]:pr-2 @max-[850px]:not-first:pl-3.5">
               <span className="text-footnote text-muted">{s.k}</span>
               {s.avail.available ? (
                 <>
@@ -204,11 +215,14 @@ export function Epidemic({
               )}
             </div>
           ))}
-          <div className={`flex flex-[1_1_220px] gap-4 border-l border-divider px-[22px] py-0.5 ${av.onArt.available ? "items-center" : "items-start"}`}>
+          <div className={`flex flex-[1_1_220px] gap-4 px-[22px] py-0.5 @max-[850px]:flex-[1_1_144px] @max-[850px]:pr-2 @max-[850px]:pl-3.5 ${av.onArt.available ? "items-center" : "items-start"}`}>
             {av.onArt.available ? (
               <>
-                <Ring part={e.onArt} whole={e.alive} showLabels={labelsOn} label={`Đang điều trị ARV ${percent(e.onArt, e.alive)}`} />
-                <span className="flex flex-col gap-1">
+                {/* Dải hẹp: bỏ vòng (cùng số với chữ bên cạnh) để năm chỉ số nằm trên một hàng. */}
+                <span className="@max-[850px]:hidden">
+                  <Ring part={e.onArt} whole={e.alive} showLabels={labelsOn} label={`Đang điều trị ARV ${percent(e.onArt, e.alive)}`} />
+                </span>
+                <span className="flex flex-col gap-1.5">
                   <span className="text-footnote text-muted">Đang điều trị ARV</span>
                   <span className="text-[34px] leading-[1.1] font-light tracking-[-0.01em] tabular-nums">{percent(e.onArt, e.alive)}</span>
                   <span className="text-footnote text-muted">
@@ -223,10 +237,10 @@ export function Epidemic({
               </span>
             )}
           </div>
-        </div>
-        <div className="flex flex-wrap items-stretch rounded-card bg-surface px-2 py-4 shadow-[inset_0_0_0_1px_var(--color-divider)]">
+        </StatStrip>
+        <StatStrip className="py-4">
           <PopulationTile key={result.epi.populationInfo?.key} bridge={bridge} result={result} xa={xa} refresh={refresh} />
-          <div className="flex flex-[1_1_190px] flex-col gap-1 border-l border-divider px-[22px] py-0.5">
+          <div className="flex flex-[1_1_190px] flex-col gap-1 px-[22px] py-0.5">
             <span className="text-footnote text-muted">Số xã/phường</span>
             {av.places.available ? (
               <>
@@ -237,7 +251,7 @@ export function Epidemic({
               <MissingKpi field={av.places} />
             )}
           </div>
-          <div className="flex flex-[1_1_220px] flex-col gap-1 border-l border-divider px-[22px] py-0.5">
+          <div className="flex flex-[1_1_220px] flex-col gap-1 px-[22px] py-0.5">
             <span className="text-footnote text-muted">Chưa xác định địa bàn</span>
             {av.places.available ? (
               <>
@@ -254,7 +268,7 @@ export function Epidemic({
               <MissingKpi field={av.places} />
             )}
           </div>
-        </div>
+        </StatStrip>
         {e.notes ? <span className="text-footnote text-muted">{e.notes}</span> : null}
       </section>
 
@@ -264,7 +278,7 @@ export function Epidemic({
         </Card>
       )}
 
-      <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
+      <div id="epi-ban-do" className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <EpiMapCard
           bridge={bridge}
           result={result}
@@ -290,6 +304,7 @@ export function Epidemic({
           <RankCard rows={e.communes} title="Xã, phường nhiều ca còn sống" whole={e.alive} empty="Chưa xác định được xã, phường của hồ sơ." />
         )}
         <Card
+          id="epi-dien-bien"
           title="Ca mới phát hiện và tử vong"
           className={COL7}
           aside={
@@ -308,7 +323,7 @@ export function Epidemic({
           }
         >
           <span className="flex flex-wrap gap-x-4 gap-y-1.5">
-            <Legend color="var(--color-s-a)" label="Ca mới" />
+            <Legend color="var(--color-s-c)" edge="var(--color-s-a)" label="Ca mới" />
             <Legend color="var(--color-s-b)" label="Tử vong" line />
             {yearView === "years" && trend ? <Legend color="var(--color-s-d)" label="Tử vong / ca mới (%, trục phải)" line /> : null}
           </span>
@@ -340,7 +355,7 @@ export function Epidemic({
         <EpiMapTopCard bridge={bridge} result={result} metricId={metric} layer={layer} className={COL5} />
       </div>
 
-      <h2 className="mt-2.5 text-title2 font-semibold">Tình hình chung</h2>
+      <h2 id="epi-so-sanh" className="mt-2.5 text-title2 font-semibold">Tình hình chung</h2>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         {!xa ? <CompareCard bridge={bridge} compare={e.compare} lifeCutoff={result.lifeCutoff} onSaved={refresh} excel={excel("kvpnChart")} className={COL5} /> : null}
         <ChartCard spec={chart("regionChart")} excel={excel("regionChart")} className={COL7}>
@@ -375,7 +390,7 @@ export function Epidemic({
         </ChartCard>
       </div>
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-3">
+      <div id="epi-ca-moi" className="mt-2.5 flex flex-wrap items-center gap-3">
         <h2 className="flex-1 text-title2 font-semibold">
           Ca mới phát hiện{" "}
           <span className="text-callout font-medium text-muted">
@@ -458,7 +473,7 @@ export function Epidemic({
         </ChartCard>
       </div>
 
-      <h2 className="mt-2.5 text-title2 font-semibold">
+      <h2 id="epi-con-song" className="mt-2.5 text-title2 font-semibold">
         Người nhiễm còn sống <span className="text-callout font-medium text-muted">· tính đến ngày chốt</span>
       </h2>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
@@ -486,7 +501,7 @@ export function Epidemic({
         </Card>
       </div>
 
-      <h2 className="mt-2.5 text-title2 font-semibold">
+      <h2 id="epi-tu-vong" className="mt-2.5 text-title2 font-semibold">
         Tử vong{" "}
         <span className="text-callout font-medium text-muted">
           · {av.dead.available ? `${formatNumber(e.dead)} ca` : NO_DATA_LABEL}
@@ -828,7 +843,9 @@ function CascadeCard({ data, bridge, refresh, labels }: {
     <div className="flex flex-col gap-4">
       <ScopeInput estimate bridge={bridge} refresh={refresh}
         meta={{ key: data.key, value: data.estimate ?? 0, overridden: data.estimate !== null }} />
-      {data.estimate === null && <p className="text-footnote text-muted">Chưa có số ước tính cho phạm vi này — nhập để tính</p>}
+      {data.estimateYear != null && <p className="text-footnote text-muted">Đang dùng số ước tính năm {data.estimateYear}{data.estimateSource ? `, nguồn: ${data.estimateSource}` : ""}. Sửa ở đây là sửa số của năm {data.estimateYear}.</p>}
+      {data.estimateConflict && <p role="alert" className="text-footnote text-alarm">{data.estimateConflict} Nhập số cần giữ vào ô trên.</p>}
+      {data.estimate === null && !data.estimateConflict && <p className="text-footnote text-muted">Chưa có số ước tính cho phạm vi này — nhập để tính</p>}
       <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
         <div className="grid gap-3">
           {["Ước tính", "Biết tình trạng và còn sống", "Đang ARV", "Ức chế tải lượng virus"].map((name, i) => {
@@ -838,7 +855,7 @@ function CascadeCard({ data, bridge, refresh, labels }: {
               <div key={name} className="grid grid-cols-[minmax(130px,200px)_1fr_72px] items-center gap-2 text-footnote" title={name + ": " + value}>
                 {name}
                 <div className="h-5 overflow-hidden rounded bg-surface-2">
-                  <div className="h-full rounded" style={{ width: (n ?? 0) / maximum * 100 + "%", background: ["#8294aa", "#1269ab", "#008d94", "#238153"][i] }} />
+                  <div className="h-full rounded" style={{ width: (n ?? 0) / maximum * 100 + "%", background: ["var(--color-muted)", "var(--color-s-a)", "var(--color-q4)", "var(--color-ok)"][i] }} />
                 </div>
                 <span className="text-right font-semibold tabular-nums">{labels || n === null ? value : ""}</span>
               </div>

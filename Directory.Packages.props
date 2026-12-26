@@ -12,5 +12,7 @@
     <PackageVersion Include="Photino.NET" Version="4.0.16" />
     <!-- Kiểm thử -->
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <!-- Kiểm lược đồ tệp Excel và PowerPoint; chỉ dùng trong kiểm thử, không đi kèm phần mềm -->
+    <PackageVersion Include="DocumentFormat.OpenXml" Version="3.3.0" />
   </ItemGroup>
 </Project>

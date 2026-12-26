@@ -492,7 +492,8 @@ internal static class SessionCoordinator
         IReadOnlyList<HmedKnownFile> known,
         Func<string[]?> pickFiles,
         WorkBridge work,
-        AnalysisBridge analysis)
+        AnalysisBridge analysis,
+        bool national = false)
     {
         scope.EnsureValid(token);
         work.ClearPending(token);
@@ -522,6 +523,31 @@ internal static class SessionCoordinator
         if (kind == DatasetKinds.A6)
         {
             var plan = work.PrepareA6Import(paths.Where(x => !string.IsNullOrEmpty(x)).ToList(), replace, known);
+            scope.EnsureValid(token);
+            return () =>
+            {
+                scope.EnsureValid(token);
+                return work.CommitHmedImport(plan);
+            };
+        }
+
+        if (kind == DatasetKinds.Tt05Commune)
+        {
+            var plan = work.PrepareTt05CommuneImport(token, paths.Where(x => !string.IsNullOrEmpty(x)).ToList(), replace, known);
+            scope.EnsureValid(token);
+            return () =>
+            {
+                scope.EnsureValid(token);
+                return work.CommitTt05Commune(token, plan);
+            };
+        }
+
+        if (kind is DatasetKinds.Tt05 or DatasetKinds.Tt05Annual)
+        {
+            var files = paths.Where(x => !string.IsNullOrEmpty(x)).ToList();
+            var plan = kind == DatasetKinds.Tt05
+                ? work.PrepareTt05Import(files, replace, known, national)
+                : work.PrepareTt05AnnualImport(files, replace, known);
             scope.EnsureValid(token);
             return () =>
             {

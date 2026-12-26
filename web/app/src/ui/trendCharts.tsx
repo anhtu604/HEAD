@@ -2,6 +2,7 @@
 // cột nhóm, cột kèm đường, cột hai năm, thanh hai màu. Chỉ dùng token màu; chữ trên cột có viền màu nền để đọc được ở cả hai giao diện.
 import { useState } from "react";
 import { niceTicks } from "../work/analysis";
+import { useFitWidth } from "./useFitWidth";
 import { formatNumber } from "../work/work";
 import { Button } from "./controls";
 import { Legend, SERIES } from "./charts";
@@ -143,7 +144,7 @@ export function GroupedColumns({ labels, series, label, showLabels = true }: {
   label: string;
   showLabels?: boolean;
 }) {
-  const W = 980;
+  const { ref, width: W } = useFitWidth(980);
   const H = 252;
   const left = 44;
   const right = 6;
@@ -208,7 +209,7 @@ export function GroupedColumns({ labels, series, label, showLabels = true }: {
           <Legend key={s.name} color={seqColor(i, series.length)} label={s.name} />
         ))}
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={label}>
+      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={label}>
         <Grid ticks={ticks} y={y} left={left} right={W - right} />
         {labels.map((l, i) => (
           <g key={`${l}-${i}`}>
@@ -271,29 +272,31 @@ export function TrendRows({ labels, series, label, initial = 10 }: { labels: str
   const max = Math.max(1, ...rows.flatMap((r) => r.values));
   const last = series.at(-1)?.name ?? "";
   return (
-    <div className="flex flex-col gap-2" role="list" aria-label={label}>
+    <div className="flex flex-col gap-2">
       <div className="flex items-baseline gap-3 text-footnote text-muted">
         <span className="flex-1">Địa bàn</span>
         <span className="w-[150px]">{series.length > 0 ? `${series[0]!.name}–${last}` : ""}</span>
         <span className="w-16 text-right">{last}</span>
       </div>
-      {shown.map((r) => (
-        <div key={r.name} role="listitem" className="flex items-center gap-3 border-b border-divider py-1.5 last:border-b-0">
-          <span className="flex-1 text-callout">{r.name}</span>
-          <svg viewBox="0 0 150 28" width={150} height={28} aria-hidden>
-            {r.values.map((v, j) => {
-              const w = 150 / Math.max(1, r.values.length);
-              const hh = (26 * v) / max;
-              return (
-                <rect key={j} x={j * w + 1} y={28 - hh} width={Math.max(2, w - 3)} height={hh} rx={2} style={{ fill: seqColor(j, r.values.length) }}>
-                  <title>{`${r.name} · ${series[j]?.name ?? ""}: ${formatNumber(v)} ca`}</title>
-                </rect>
-              );
-            })}
-          </svg>
-          <b className="w-16 text-right text-callout font-semibold tabular-nums">{formatNumber(r.values.at(-1) ?? 0)}</b>
-        </div>
-      ))}
+      <div role="list" aria-label={label} className="flex flex-col gap-2">
+        {shown.map((r) => (
+          <div key={r.name} role="listitem" className="flex items-center gap-3 border-b border-divider py-1.5 last:border-b-0">
+            <span className="flex-1 text-callout">{r.name}</span>
+            <svg viewBox="0 0 150 28" width={150} height={28} aria-hidden>
+              {r.values.map((v, j) => {
+                const w = 150 / Math.max(1, r.values.length);
+                const hh = (26 * v) / max;
+                return (
+                  <rect key={j} x={j * w + 1} y={28 - hh} width={Math.max(2, w - 3)} height={hh} rx={2} style={{ fill: seqColor(j, r.values.length) }}>
+                    <title>{`${r.name} · ${series[j]?.name ?? ""}: ${formatNumber(v)} ca`}</title>
+                  </rect>
+                );
+              })}
+            </svg>
+            <b className="w-16 text-right text-callout font-semibold tabular-nums">{formatNumber(r.values.at(-1) ?? 0)}</b>
+          </div>
+        ))}
+      </div>
       {rows.length > initial ? (
         <Button kind="link" className="self-start" onClick={() => setAll((v) => !v)}>
           {all ? "Thu gọn" : `Xem tất cả ${formatNumber(rows.length)} địa bàn`}
@@ -314,7 +317,7 @@ export function ComboChart({ labels, bars, lines, label, width = 980, showLabels
   width?: number;
   showLabels?: boolean;
 }) {
-  const W = width;
+  const { ref, width: W } = useFitWidth(width);
   const H = 248;
   const left = 44;
   const right = 20;
@@ -392,7 +395,7 @@ export function ComboChart({ labels, bars, lines, label, width = 980, showLabels
           <Legend key={l.name} color={l.color} label={l.name} line />
         ))}
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={label}>
+      <svg ref={ref} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={label}>
         <Grid ticks={ticks} y={y} left={left} right={W - right} />
         {bars.data.map((v, i) => (
           <rect key={i} x={x(i) - bw / 2} y={y(v)} width={bw} height={Math.max(0, base - y(v))} rx={6} style={{ fill: "var(--color-q2)" }}>
@@ -473,7 +476,7 @@ export function PairColumns({ groups, series, label, showLabels = true }: {
           <Legend key={s.name} color={colors[i]!} label={s.name} />
         ))}
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={label}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto h-auto w-full max-w-[620px]" role="img" aria-label={label}>
         <Grid ticks={ticks} y={y} left={left} right={W - right} />
         {groups.map((g, i) => {
           const cx = left + slot * i + slot / 2;

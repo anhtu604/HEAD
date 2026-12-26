@@ -1,4 +1,4 @@
-// Nội dung Hướng dẫn sử dụng HEAD 2.0.3 (D14). Khung mục lấy từ HEAD 1.0 (legacy/src/modules/help/help.js, tips.js), viết lại
+// Nội dung Hướng dẫn sử dụng HEAD 2.1.0 (D14). Khung mục lấy từ HEAD 1.0 (legacy/src/modules/help/help.js, tips.js), viết lại
 // cho đúng bản này. Mục hoặc đoạn có `tiers` chỉ hiện ở các tuyến đó, như thuộc tính data-help-tiers của HEAD 1.0.
 // Không chứa dữ liệu thật: ví dụ dùng số giả, không có họ tên, mã ca hay số giấy tờ.
 import type { TierId } from "../work/work";
@@ -56,10 +56,11 @@ export const HELP_SECTIONS: HelpSection[] = [
       {
         list: [
           "Tạo tài khoản lần đầu: đặt mật khẩu và cất mã khôi phục ở nơi an toàn. Mỗi lần mở HEAD, nhập mật khẩu để mở khóa.",
-          "Chọn tuyến và địa bàn. Muốn đổi, bấm tên tuyến trên thanh tiêu đề.",
-          "Vào Nguồn dữ liệu, bấm Nạp tệp HIV INFO và chọn tệp .xlsx hoặc .csv. HEAD đọc, gộp trùng, kiểm tra rồi lưu mã hóa trên máy; lần sau mở lại không phải nạp lại.",
-          "Xem Tình hình dịch, Chất lượng dữ liệu, Vấn đề. Bộ lọc chung ở đầu màn áp dụng ngay khi chọn.",
-          "Vào Báo cáo để xuất Word, Excel, trình chiếu, Phụ lục 4 TT07. Mỗi biểu đồ và bản đồ có nút ⤓ Excel riêng.",
+          "Chọn tuyến và địa bàn. Có thể nạp nhiều nguồn hoặc chọn “Vào, nạp dữ liệu sau”. Muốn đổi tuyến, bấm tên tuyến trên thanh tiêu đề.",
+          "Mọi tuyến dùng được HIV INFO, HMED và Thông tư 05. Tuyến xã có thêm Sổ A6. HEAD lưu dữ liệu mã hóa trên máy.",
+          "Có HIV INFO thì HEAD mở Tình hình dịch. Nếu chưa có, HEAD mở nguồn vừa nạp. Khi chưa có tệp hoặc vừa nạp Sổ A6 mà thiếu HIV INFO, HEAD mở Nguồn dữ liệu.",
+          "Bấm mục có chữ mờ để xem và nạp nguồn còn thiếu. Tại Báo cáo, chọn lối sang Phân tích HMED hoặc Thông tư 05 nếu chưa có HIV INFO.",
+          "Mở Báo cáo để xuất báo cáo Thông tư 05. Khi có HIV INFO, có thể xuất thêm báo cáo dịch và Phụ lục 4 TT07.",
         ],
       },
       { p: "Nhấn F1 ở bất kỳ màn nào để mở hướng dẫn đúng mục của màn đó." },
@@ -86,7 +87,8 @@ export const HELP_SECTIONS: HelpSection[] = [
           "Tệp .xlsx xuất từ HMED, phải có sheet THONG_TIN_BENH_NHAN_. Chọn được nhiều tệp một lần (nhiều cơ sở, nhiều tỉnh sau sáp nhập); tệp trùng tự bỏ qua, tệp sai cấu trúc bị từ chối riêng.",
         ],
       },
-      { h: "Tệp Thông tư 05", tiers: ["TINH", "VIEN", "TW"] },
+      { h: "Tệp Thông tư 05" },
+      { tiers: ["XA"], p: "Nạp tệp quý của xã, có hoặc không có các dòng đơn vị trực thuộc." },
       {
         tiers: ["TINH", "VIEN", "TW"],
         list: ["Tệp báo cáo quý (Bảng 1 – Bảng 9), theo 34 tỉnh mới hoặc 63 tỉnh cũ. Tệp lũy kế 6, 9, 12 tháng bị từ chối để không cộng trùng."],
@@ -270,12 +272,39 @@ export const HELP_SECTIONS: HelpSection[] = [
   {
     id: "tt05",
     title: "Thông tư 05",
-    tiers: ["TINH", "VIEN", "TW"],
     screens: ["tt05"],
     blocks: [
+      { tiers: ["XA"], h: "Báo cáo quý của xã" },
+      { tiers: ["XA"], p: "Trong Nguồn dữ liệu, nạp tệp Thông tư 05 của xã. Nếu tên xã trùng, chọn đúng địa bàn mỗi lần nạp. Hai tệp cùng quý khác số thì xem các ô khác nhau và chọn một tệp cho cả quý." },
+      { tiers: ["XA"], p: "Chọn quý để xem số đếm. Ghi 0 khác với chưa có số. Người mới trong quý tính từ chênh lệch hai số cộng dồn cùng năm, riêng quý I dùng số quý I. Thiếu quý trước hoặc chênh lệch âm thì chưa tính được." },
+      { tiers: ["XA"], p: "Trong Báo cáo, xuất Word cho một quý. Tệp chỉ ghi tổng số lượt dương tính, không tách theo nhóm, giới hay đơn vị." },
+      { tiers: ["TINH", "VIEN", "TW"], h: "Xuất báo cáo" },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Vào Báo cáo › Xuất báo cáo, chọn kỳ và Dạng tệp. Chọn Word để viết nhận xét, Excel để xem từng số, PowerPoint để trình chiếu. Các vạch mục tiêu, Khu vực và Cả nước là hình vẽ cố định. Vạch không tự dời khi sửa dữ liệu biểu đồ. Hãy sửa nguồn rồi xuất lại." },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Trên màn hình, chỉ số lấy quý mới nhất ghi rõ quý có số. Trong Word, Excel và PowerPoint, nếu thiếu quý cuối kỳ, ô số cộng dồn và số cuối kỳ để trống, kèm tên quý thiếu. Với chỉ số cộng các quý, kiểm tra dấu * và phần ghi chú để biết quý nào chưa có." },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Trong Chỉ tiêu và số ước tính, nhập số người nhiễm HIV ước tính theo tỉnh, năm và nguồn để tính 95 thứ nhất cùng với HIV INFO. Nếu có hai số khác nhau, chọn Giữ số này. Khi chưa chọn, báo cáo để trống kết quả. 95 thứ hai cần HIV INFO và TT05. 95 thứ ba dùng TT05." },
+      { h: "Ngưỡng kiểm tra Thông tư 05" },
+      { p: "Trong Cài đặt, chỉnh phần trăm của B4-08, B4-09, B3-06, B2-08, B8-04 hoặc K-01 rồi lưu trên máy. Có thể khôi phục mặc định. Số tối thiểu cố định là 20, riêng K-01 cần quý trước từ 30. Đơn vị dưới mức này cần tự xem." },
+      { tiers: ["TINH", "VIEN", "TW"], h: "Xem và kiểm tra số liệu" },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Nạp tệp Thông tư 05 ngay khi chọn tuyến hoặc vào Báo cáo › Thông tư 05. Không cần nạp danh sách ca HIV INFO." },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Tổng quan có 8 số chính, xu hướng và khối 95-95-95. Theo chủ đề có biểu đồ, bảng số và nhận xét. So sánh địa bàn xếp cơ sở, tỉnh hoặc Viện theo từng chỉ số. Chọn năm, kỳ và địa bàn ở đầu màn. 6 tháng, 9 tháng và Cả năm do HEAD cộng từ các quý." },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Ô nào thiếu số thì ghi Chưa có số. Tỷ lệ luôn kèm tử số và mẫu số. Mẫu số dưới 20 không xếp hạng. Tỷ lệ trên 100% vẫn hiện đúng số và kèm lý do thường gặp. Bấm Cần sửa cạnh một số để mở đúng dòng trong Kiểm tra số liệu." },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Độ bao phủ giảm hại cần số ước tính quần thể, xem mục dưới. 95 thứ hai cần HIV INFO." },
+      { tiers: ["TINH", "VIEN", "TW"], h: "Số ước tính quần thể" },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Là số người ước tính đang sống ở tỉnh, của bốn nhóm: nghiện chích ma túy, phụ nữ bán dâm, nam quan hệ tình dục đồng giới, người chuyển đổi giới tính. HEAD lấy số người nhận dịch vụ ở Quý 4 chia cho số này để ra độ bao phủ." },
       {
-        p: "Tổng hợp các bảng của báo cáo quý Thông tư 05 từ các tệp đã nạp. Phần Kiểm tra, đối chiếu so số đang điều trị ARV ở Bảng 4 với số đang quản lý sau ghép HIV INFO – HMED, và báo quý thiếu số (tỷ lệ để trống, không tính bằng 0).",
+        tiers: ["TINH", "VIEN", "TW"],
+        list: [
+          "Lấy từ tệp: nạp ở Nguồn dữ liệu › Báo cáo năm Thông tư 05.",
+          "Nhập tay: vào Theo chủ đề › Giảm hại, chọn kỳ Cả năm rồi bấm Nhập số ước tính. Lấy số từ quyết định hoặc khảo sát ước tính quần thể của tỉnh và ghi tên vào ô Nguồn.",
+          "HEAD dùng số nhập tay trước, kể cả khi nạp thêm tệp sau đó. Xóa số nhập tay thì HEAD dùng lại số trong tệp.",
+          "Mỗi số chỉ dùng cho đúng tỉnh, năm và nhóm đã nhập. Tỉnh sáp nhập thì nhập một số cho toàn tỉnh hiện nay.",
+          "Chưa có số thì để trống, không nhập 0. Nhóm đó ghi Chưa có số, các nhóm khác vẫn tính.",
+        ],
       },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Chỗ nào dùng số nhập tay đều ghi Số ước tính nhập tay, ngày nhập và nguồn, cả trong ảnh và tệp Excel." },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Chọn một hoặc nhiều tệp .xlsx loại Xuất theo biểu. Tab Kiểm tra số liệu mỗi lần xem kết quả của một tệp. Để so hai tệp, chọn thêm tệp Đối chiếu C-01. Chỉ các dòng cùng đơn vị, biểu và kỳ mới được so." },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Bấm Cần sửa, Nên xem lại hoặc Chỉ để biết để lọc. Mở một quy tắc để xem số lệch, đơn vị, quý và ô gốc. Chọn Giải thích quy tắc để xem ví dụ hoặc tắt từng mã. Về mặc định bật lại tất cả. HEAD vẫn kiểm cả những mã đã tắt." },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Xuất Excel góp ý ghi mọi dòng của các quy tắc đang bật, kể cả dòng ngoài bộ lọc. Điền Kết luận và Giải thích của đơn vị. Nếu có lỗi, sửa ở hệ thống báo cáo, xuất lại tệp rồi nạp vào HEAD. Khi thử, chỉ gửi lại nhận xét hoặc tệp dùng số liệu giả." },
     ],
   },
   {
@@ -330,9 +359,29 @@ export const HELP_SECTIONS: HelpSection[] = [
     ],
   },
   {
+    id: "ban-phim",
+    title: "Dùng bàn phím",
+    blocks: [
+      {
+        table: [
+          ["Phím", "Việc"],
+          ["Tab, Shift+Tab", "Sang mục sau, về mục trước. Lần Tab đầu tiên hiện nút “Đến nội dung chính” để bỏ qua thanh điều hướng."],
+          ["Phím mũi tên", "Chuyển giữa các lựa chọn cùng nhóm (Cùng kỳ, Cả năm; Sáng, Tối); Enter hoặc phím cách để chọn."],
+          ["Esc", "Đóng hộp thoại, danh sách hồ sơ, bảng lọc; con trỏ về nút đã mở."],
+          ["F1", "Mở hướng dẫn này."],
+          ["Ctrl+B", "Thu gọn hoặc mở thanh điều hướng."],
+          ["Ctrl+L", "Khóa ngay."],
+        ],
+      },
+    ],
+  },
+  {
     id: "phien-ban",
     title: "Phiên bản",
     blocks: [
+      {
+        p: "HEAD 2.1.0 là bản dùng thử, chưa phát hành. Có báo cáo Thông tư 05 cho bốn tuyến.",
+      },
       {
         p: "HEAD 2.0.3: bản đồ theo tầng ở tuyến Trung ương và Viện, tự chỉnh màu và thang đo bản đồ, chép ảnh bản đồ, chuỗi 95-95-95 ở Tình hình dịch, biểu đồ theo tháng khi kỳ nằm trong một năm, ghép nối HMED ở tuyến Trung ương, đọc dữ liệu ở luồng nền, và hướng dẫn này. Bản đầy đủ ghi ở mục Giới thiệu của Cài đặt.",
       },

@@ -33,7 +33,12 @@ const all = (tier: TierId) => helpFor(tier).map(sectionText).join("\n");
 describe("D14: Hướng dẫn sử dụng", () => {
   it("ẩn mục và đoạn không áp dụng cho tuyến đang chọn", () => {
     expect(ids("XA")).toContain("a6");
-    expect(ids("XA")).not.toContain("tt05");
+    expect(ids("XA")).toContain("tt05");
+    expect(all("XA")).toContain("chọn một tệp cho cả quý");
+    expect(all("XA")).not.toContain("95 thứ nhất cần");
+    expect(all("TINH")).toContain("Vạch không tự dời");
+    expect(all("TW")).toContain("thiếu quý cuối kỳ");
+    expect(all("VIEN")).toContain("Ngưỡng kiểm tra Thông tư 05");
     expect(ids("TINH")).not.toContain("a6");
     expect(ids("VIEN")).not.toContain("ghep-noi");
     expect(ids("TW")).toContain("ghep-noi");
@@ -52,9 +57,10 @@ describe("D14: Hướng dẫn sử dụng", () => {
     expect(all("TINH")).not.toContain("Toàn quốc hoặc một tỉnh");
   });
 
-  it("có đủ các chủ đề của 2.0.3", () => {
+  it("có đủ các chủ đề của 2.1.0", () => {
     const text = HELP_SECTIONS.map(sectionText).join("\n");
     for (const s of [
+      "HEAD 2.1.0",
       "mẫu query HIV INFO",
       "Phụ lục 4",
       "PHCR",

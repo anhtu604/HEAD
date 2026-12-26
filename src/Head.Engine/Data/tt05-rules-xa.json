@@ -1,0 +1,70 @@
+{
+  "version": "0.2",
+  "rules": [
+    {
+      "code": "S-01", "level": "L", "kind": "builtin",
+      "title": "Biểu thiếu hoặc tiêu đề cột khác mẫu (biểu không được kiểm)",
+      "condition": "Thiếu biểu hoặc không nhận được tiêu đề bắt buộc. Biểu này chưa được kiểm.",
+      "advice": "So với tệp xuất từ tài khoản xã, kiểm tên biểu và cột bị thiếu.",
+      "explain": {
+        "group": "fix", "name": "Thiếu biểu hoặc sai mẫu",
+        "checks": "Tệp xã có đủ 8 biểu và tiêu đề cột đúng mẫu không. Tệp xã không có biểu chẩn đoán sớm ở trẻ dưới 18 tháng.",
+        "example": "Tệp chỉ có 7 biểu, thiếu biểu truyền thông.",
+        "mayBeValid": "Đơn vị chỉ gửi riêng vài biểu.",
+        "action": "Xuất lại tệp \"Xuất theo biểu\" đủ 8 biểu."
+      }
+    },
+    {
+      "code": "S-03", "level": "R", "kind": "builtin",
+      "title": "Đơn vị trùng tên trong cùng kỳ",
+      "condition": "Tên một đơn vị có từ hai dòng, hoặc tên xã có từ ba dòng, trong cùng một biểu và một quý.",
+      "advice": "Kiểm lại các dòng cùng tên trong hệ thống nguồn.",
+      "explain": {
+        "group": "review", "name": "Một đơn vị xuất hiện nhiều lần",
+        "checks": "Trong cùng một quý, tên đơn vị có bị ghi lặp không. Riêng tên xã có thể có hai dòng trong tệp, nên chỉ báo từ ba dòng.",
+        "example": "\"Trạm Y tế\" có hai dòng trong Quý 1.",
+        "mayBeValid": "Hai cơ sở khác nhau nhưng trùng tên.",
+        "action": "Xem các dòng có cùng số không. Ghi thừa thì bỏ một dòng ở hệ thống nguồn."
+      }
+    },
+    {
+      "code": "B8-01", "level": "L", "kind": "builtin",
+      "title": "Tổng = NCMT + MSM + PNBD + TG + Khác (3 khối)",
+      "condition": "Tổng khác tổng năm nhóm đối tượng ở một trong ba khối PrEP.",
+      "advice": "So riêng mới, ít nhất một lần, đang điều trị.",
+      "explain": {
+        "group": "fix", "name": "Tổng khác cộng các nhóm (PrEP)",
+        "checks": "Tổng phải bằng cộng 5 nhóm đối tượng.",
+        "example": "5 nhóm cộng được 200, Tổng ghi 210.",
+        "mayBeValid": "Không có.",
+        "action": "Sửa ô sai."
+      }
+    },
+    {
+      "code": "XA-01", "level": "R", "kind": "builtin",
+      "title": "Số của xã khác tổng các đơn vị trong xã",
+      "condition": "Dòng xã khác tổng bệnh viện và trạm y tế ở cùng biểu, cùng quý, cùng cột.",
+      "advice": "HEAD dùng số của dòng xã. Đơn vị để trống được ghi là chưa có số, không coi là 0.",
+      "explain": {
+        "group": "review", "name": "Số của xã khác tổng các đơn vị",
+        "checks": "Dòng tên xã có bằng tổng bệnh viện và trạm y tế liệt kê bên dưới không. HEAD dùng số của dòng xã.",
+        "example": "Xã ghi 12, trạm y tế ghi 9, chênh 3.",
+        "mayBeValid": "Xã nhập số chung, trạm y tế chưa nhập riêng. Hoặc còn đơn vị khác không có trong tệp.",
+        "action": "Hỏi trạm y tế và bệnh viện, rồi sửa ở nơi nhập thiếu."
+      }
+    },
+    {
+      "code": "XA-02", "level": "R", "kind": "builtin",
+      "title": "Dòng thứ hai trùng tên xã có số khác 0",
+      "condition": "Trong một quý có thêm dòng trùng đúng tên xã và dòng này có số khác 0.",
+      "advice": "HEAD chưa dùng số này, không cộng vào xã và không cộng vào các đơn vị.",
+      "explain": {
+        "group": "review", "name": "Dòng thứ hai trùng tên xã có số",
+        "checks": "Tệp có thể có hai dòng cùng tên xã trong một quý. HEAD dùng dòng đầu tiên. Dòng thứ hai có số thì HEAD báo để xem lại.",
+        "example": "Dòng thứ nhất ghi 12, dòng thứ hai ghi 5.",
+        "mayBeValid": "Chưa rõ ý nghĩa của dòng này trong HIV INFO.",
+        "action": "Hỏi đơn vị quản lý HIV INFO dòng này là số của nơi nào."
+      }
+    }
+  ]
+}

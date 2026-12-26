@@ -1,3 +1,7 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Net.Sockets;
+
 namespace Head.App.Tests;
 
 public sealed class SingleInstanceTests : IDisposable
@@ -67,6 +71,139 @@ public sealed class SingleInstanceTests : IDisposable
         await Task.Delay(300, TestContext.Current.CancellationToken);
         Assert.False(SingleInstance.SignalRunning(data, TimeSpan.FromMilliseconds(500)));
     }
+
+    /// <summary>200 lượt, mỗi lượt một thư mục và hai tín hiệu liên tiếp: bên gửi báo đã gửi thì bên nhận phải thấy.</summary>
+    [Fact]
+    public async Task Two_signals_in_a_row_are_never_lost()
+    {
+        const int rounds = 200;
+        var watch = Stopwatch.StartNew();
+        int refused = 0, lost = 0;
+        for (var i = 0; i < rounds; i++)
+        {
+            var data = Path.Combine(dir.FullName, $"lap-{i}");
+            using var first = SingleInstance.TryAcquire(data, TimeSpan.Zero)!;
+            var signal = new SemaphoreSlim(0);
+            first.Listen(() => signal.Release());
+            for (var n = 0; n < 2; n++)
+            {
+                if (!SingleInstance.SignalRunning(data, Wait)) refused++;
+                else if (!await signal.WaitAsync(Wait, TestContext.Current.CancellationToken)) lost++;
+            }
+        }
+
+        TestContext.Current.SendDiagnosticMessage($"Tín hiệu cửa sổ: {rounds} lượt, mất {lost}, không kết nối được {refused}, {watch.ElapsedMilliseconds} ms, {Environment.OSVersion}");
+        Assert.Equal((0, 0), (lost, refused));
+    }
+
+    /// <summary>Tín hiệu thứ hai đến khi cửa sổ còn đang được đưa lên: kênh của tín hiệu đầu đóng sau đó không được kéo theo nó.</summary>
+    [Fact]
+    public async Task Signal_sent_while_the_window_is_still_being_shown_is_kept()
+    {
+        var data = Path.Combine(dir.FullName, "data");
+        using var first = SingleInstance.TryAcquire(data, TimeSpan.Zero)!;
+        var entered = new SemaphoreSlim(0);
+        using var finish = new ManualResetEventSlim();
+        first.Listen(() =>
+        {
+            entered.Release();
+            finish.Wait(TimeSpan.FromSeconds(30));
+        });
+
+        Assert.True(SingleInstance.SignalRunning(data, Wait));
+        Assert.True(await entered.WaitAsync(Wait, TestContext.Current.CancellationToken));
+        var sent = SingleInstance.SignalRunning(data, Wait);
+        finish.Set();
+        Assert.True(sent);
+        Assert.True(await entered.WaitAsync(Wait, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Broken_senders_and_a_failing_window_do_not_stop_the_listener()
+    {
+        var data = Path.Combine(dir.FullName, "data");
+        using var first = SingleInstance.TryAcquire(data, TimeSpan.Zero)!;
+        var signal = new SemaphoreSlim(0);
+        first.Listen(() =>
+        {
+            signal.Release();
+            throw new InvalidOperationException("cửa sổ lỗi");
+        });
+
+        foreach (var bytes in new[] { "", "sh", "hide\n", "show me" })
+        {
+            using (var client = new NamedPipeClientStream(".", SingleInstance.PipeName(data), PipeDirection.Out, PipeOptions.CurrentUserOnly))
+            {
+                await client.ConnectAsync(Wait, TestContext.Current.CancellationToken);
+                try
+                {
+                    client.Write(System.Text.Encoding.ASCII.GetBytes(bytes));
+                }
+                catch (IOException)
+                {
+                    // Windows: bên nhận đã đọc đủ và đóng kênh trước khi gửi hết.
+                }
+            }
+
+            Assert.True(SingleInstance.SignalRunning(data, Wait));
+            Assert.True(await signal.WaitAsync(Wait, TestContext.Current.CancellationToken));
+            Assert.Equal(0, signal.CurrentCount);
+        }
+    }
+
+    /// <summary>Khởi động lại để cập nhật: bản cũ thôi nghe hẳn trước khi nhả khóa, bản mới nghe được ngay trên cùng thư mục.</summary>
+    [Fact]
+    public async Task Restarted_instance_hears_signals_and_the_old_one_does_not()
+    {
+        var data = Path.Combine(dir.FullName, "data");
+        var old = SingleInstance.TryAcquire(data, TimeSpan.Zero)!;
+        for (var i = 0; i < 50; i++)
+        {
+            int oldShown = 0;
+            var ready = new SemaphoreSlim(0);
+            old.Listen(() => { Interlocked.Increment(ref oldShown); ready.Release(); });
+            Assert.True(SingleInstance.SignalRunning(data, Wait));
+            Assert.True(await ready.WaitAsync(Wait, TestContext.Current.CancellationToken));
+            old.Release();
+            Assert.False(SingleInstance.SignalRunning(data, TimeSpan.Zero));
+
+            var next = SingleInstance.TryAcquire(data, TimeSpan.Zero);
+            Assert.NotNull(next);
+            Assert.Equal(1, oldShown);
+            old = next;
+        }
+
+        old.Dispose();
+    }
+
+    /// <summary>Bản trước tắt ngang trên Linux, macOS để lại tệp socket không ai nghe.</summary>
+    [Fact]
+    public async Task Socket_left_by_a_killed_instance_is_cleaned_up()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("Windows không có tệp socket");
+        var data = Path.Combine(dir.FullName, "data");
+        var socket = Path.Combine(Path.GetTempPath(), "CoreFxPipe_" + SingleInstance.PipeName(data));
+        using (var dead = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified))
+        {
+            // Đổi tên tệp để việc đóng socket ở đây không xóa nó, như khi tiến trình bị tắt ngang.
+            dead.Bind(new UnixDomainSocketEndPoint(socket + "x"));
+            File.Move(socket + "x", socket);
+        }
+
+        Assert.True(File.Exists(socket));
+        using var first = SingleInstance.TryAcquire(data, TimeSpan.Zero)!;
+        var signal = new SemaphoreSlim(0);
+        first.Listen(() => signal.Release());
+        Assert.True(await Heard(data, signal));
+        Assert.True(await Heard(data, signal));
+        first.Release();
+        Assert.False(File.Exists(socket));
+    }
+
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
+
+    private static async Task<bool> Heard(string data, SemaphoreSlim signal) =>
+        SingleInstance.SignalRunning(data, Wait) && await signal.WaitAsync(Wait, TestContext.Current.CancellationToken);
 
     [Fact]
     public void Nothing_running_means_no_signal()

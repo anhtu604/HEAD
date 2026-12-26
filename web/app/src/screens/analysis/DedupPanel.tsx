@@ -4,6 +4,7 @@
 // không có xuất, nạp tệp. Lựa chọn chưa áp dụng chỉ nằm trong khung, mất khi đóng.
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Bridge } from "../../bridge";
+import { useModalFocus } from "../../ui/focus";
 import { Button, Dialog, Segmented } from "../../ui/controls";
 import { Tooltip } from "../../ui/Tooltip";
 import type { AnalysisQuery } from "../../work/analysis";
@@ -46,6 +47,7 @@ type Confirm = "reveal" | "undo" | "exportXlsx" | "exportJson";
 export function DedupPanel({ bridge, query, onChanged, onClose }: Props) {
   const titleId = useId();
   const panel = useRef<HTMLElement>(null);
+  useModalFocus(panel);
   const [step, setStep] = useState<DedupStepFilter>("ALL");
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
@@ -157,10 +159,11 @@ export function DedupPanel({ bridge, query, onChanged, onClose }: Props) {
       <div aria-hidden className="fade-in absolute inset-0 bg-scrim/30" onMouseDown={onClose} />
       <aside
         ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="sheet-in absolute top-0 right-0 bottom-0 flex w-[min(900px,94%)] flex-col gap-4 bg-surface px-[30px] pt-[26px] pb-5 shadow-[-24px_0_60px_-20px_rgba(0,30,60,0.4)]"
+        className="sheet-in outline-none absolute top-0 right-0 bottom-0 flex w-[min(900px,94%)] flex-col gap-4 bg-surface px-[30px] pt-[26px] pb-5 shadow-[-24px_0_60px_-20px_rgba(0,30,60,0.4)]"
       >
         <div className="flex items-start gap-3.5">
           <span className="flex flex-1 flex-col gap-1">

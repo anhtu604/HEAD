@@ -4,6 +4,7 @@
 // cần rà soát và các mục chất lượng khác của hồ sơ đó. Dữ liệu định danh chỉ nằm trong trạng thái của khung, mất khi đóng.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import type { Bridge } from "../../bridge";
+import { useModalFocus } from "../../ui/focus";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
 import type { AnalysisQuery } from "../../work/analysis";
 import {
@@ -35,6 +36,7 @@ const cell = "border-b border-divider px-2 py-2.5";
 export function RecordsPanel({ bridge, query, cutoff, item, onItem, onClose }: Props) {
   const titleId = useId();
   const panel = useRef<HTMLElement>(null);
+  useModalFocus(panel);
   const searchBox = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
@@ -122,10 +124,11 @@ export function RecordsPanel({ bridge, query, cutoff, item, onItem, onClose }: P
       <div aria-hidden className="fade-in absolute inset-0 bg-scrim/30" onMouseDown={onClose} />
       <aside
         ref={panel}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="sheet-in absolute top-0 right-0 bottom-0 flex w-[min(760px,64%)] flex-col gap-[18px] bg-surface px-[30px] pt-[26px] pb-5 shadow-[-24px_0_60px_-20px_rgba(0,30,60,0.4)]"
+        className="sheet-in outline-none absolute top-0 right-0 bottom-0 flex w-[min(760px,64%)] flex-col gap-[18px] bg-surface px-[30px] pt-[26px] pb-5 shadow-[-24px_0_60px_-20px_rgba(0,30,60,0.4)]"
       >
         <div className="flex items-start gap-3.5">
           <span className="flex flex-1 flex-col gap-1">

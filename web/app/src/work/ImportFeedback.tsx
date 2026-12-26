@@ -8,7 +8,7 @@ import { formatNumber, type FileNote } from "./work";
 
 const SHOW_WARNINGS = 3;
 
-export function ImportFeedback({ error, outcome, onDismiss }: { error: string | null; outcome: ImportOutcome | null; onDismiss: () => void }) {
+export function ImportFeedback({ error, outcome, onDismiss, showMapping }: { showMapping?: boolean; error: string | null; outcome: ImportOutcome | null; onDismiss: () => void }) {
   if (error) {
     return (
       <Notice tone="alarm" onDismiss={onDismiss}>
@@ -17,7 +17,10 @@ export function ImportFeedback({ error, outcome, onDismiss }: { error: string | 
     );
   }
   if (outcome?.kind === "files") return <FilesFeedback outcome={outcome} onDismiss={onDismiss} />;
-  if (!outcome || outcome.warnings.length === 0) return null;
+  if (!outcome) return null;
+  const mapping = showMapping && outcome.reusedMapping &&
+    <span>Đã áp dụng cách ghép cột đã lưu ({outcome.appliedManual} cột).</span>;
+  if (!outcome.warnings.length) return mapping ? <Notice tone="warn" onDismiss={onDismiss}>{mapping}</Notice> : null;
   const more = outcome.warnings.length - SHOW_WARNINGS;
   return (
     <Notice tone="warn" onDismiss={onDismiss}>
@@ -25,6 +28,7 @@ export function ImportFeedback({ error, outcome, onDismiss }: { error: string | 
       {outcome.warnings.slice(0, SHOW_WARNINGS).map((w) => (
         <span key={w}>{w}</span>
       ))}
+      {mapping}
       {more > 0 ? <span className="text-muted">Và {more} cảnh báo khác.</span> : null}
     </Notice>
   );
@@ -34,12 +38,12 @@ function FilesFeedback({ outcome, onDismiss }: { outcome: Extract<ImportOutcome,
   const { accepted, skipped, rejected } = outcome;
   if (skipped.length === 0 && rejected.length === 0) return null;
   const failed = accepted === 0 && skipped.length === 0;
-  const title = failed ? "Không nạp được tệp HMED nào." : accepted > 0 ? `Đã nạp ${formatNumber(accepted)} tệp.` : "Không có tệp mới.";
+  const title = failed ? "Không nạp được tệp nào." : accepted > 0 ? `Đã nạp ${formatNumber(accepted)} tệp.` : "Không có tệp mới.";
   return (
     <Notice tone={failed ? "alarm" : "warn"} onDismiss={onDismiss}>
       <span className="font-semibold">{title}</span>
       {skipped.length > 0 ? <NoteList label={`Bỏ qua ${formatNumber(skipped.length)} tệp trùng`} notes={skipped} /> : null}
-      {rejected.length > 0 ? <NoteList label={`Từ chối ${formatNumber(rejected.length)} tệp sai cấu trúc`} notes={rejected} /> : null}
+      {rejected.length > 0 ? <NoteList label={`Từ chối ${formatNumber(rejected.length)} tệp`} notes={rejected} /> : null}
     </Notice>
   );
 }

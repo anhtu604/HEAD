@@ -120,7 +120,7 @@ export type EpiResult = {
   notes: string;
   firstYear: number | null;
   population: { value: number; perHundredK: number; key?: string; default?: number; overridden?: boolean; missing?: string[] } | null;
-  cascade?: { key: string; estimate: number | null; alive: number; treated: number; suppressed: number; rates: (number | null)[] };
+  cascade?: { key: string; estimate: number | null; estimateYear?: number | null; estimateSource?: string; estimateConflict?: string | null; alive: number; treated: number; suppressed: number; rates: (number | null)[] };
   populationInfo?: PopulationInfo;
   periodNew: number;
   periodDeaths: number;
@@ -314,7 +314,7 @@ export function periodPill(p: PeriodQuery): string {
 }
 
 export function headerLine(r: AnalysisResult): string {
-  return `HIV INFO xuất ${formatDate(r.dataset.exportDate)} · ${formatNumber(r.dataset.rowCount)} dòng`;
+  return `HIV INFO xuất ${formatDate(r.dataset.exportDate)} · ${formatNumber(r.dataset.rowCount)} dòng · tính đến ngày chốt ${formatDate(r.lifeCutoff)}`;
 }
 
 /** Thang tròn cho trục: 0, bước, 2 bước, 3 bước với bước là số "đẹp" (1, 2, 2,5, 5 × 10^n). */

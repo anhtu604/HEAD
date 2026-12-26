@@ -519,7 +519,8 @@ internal sealed partial class AnalysisBridge
         if (only == "cascade")
         {
             var key = PopulationFor(data, selection, null).Estimate.Key;
-            sheets = [CascadeSheet(HivCascade(data, records, cutoff ?? today, request, key))];
+            var (_, choice) = PlhivFor(request.Estimates, key, (cutoff ?? today).Year);
+            sheets = [CascadeSheet(HivCascade(data, records, cutoff ?? today, choice.Number), choice)];
         }
         else if (only is not null && EpiCharts.PeriodCardIds.Contains(only))
         {

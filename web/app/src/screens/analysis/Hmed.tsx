@@ -7,7 +7,7 @@ import type { Bridge } from "../../bridge";
 import { loadMapShapes, MapLegend, MapView, useMapShapes } from "../../ui/CommuneMap";
 import { BarList, Legend, Pyramid, Ring, YearChart } from "../../ui/charts";
 import { ChartLabelsToggle, useChartLabels } from "../../ui/chartLabels";
-import { Button, Card, Segmented } from "../../ui/controls";
+import { Button, Card, Segmented, StatStrip } from "../../ui/controls";
 import { CheckList, ChoiceList, PillMenu } from "../../ui/PillMenu";
 import { filterValue } from "../../work/analysis";
 import { EMPTY, insetNote } from "../../work/communeMap";
@@ -196,15 +196,15 @@ export function Hmed({ bridge, result, query, update, showLabels, onShowLabels }
           </span>
           <ChartLabelsToggle checked={labelsOn} onChange={setLabelsOn} />
         </div>
-        <div className="flex flex-wrap items-stretch rounded-card bg-surface px-2 py-5 shadow-[inset_0_0_0_1px_var(--color-divider)]">
-          {stats.map((s, i) => (
-            <div key={s.k} className={`flex flex-[1_1_150px] flex-col gap-1.5 px-[22px] py-0.5 ${i > 0 ? "border-l border-divider" : ""}`}>
+        <StatStrip>
+          {stats.map((s) => (
+            <div key={s.k} className="flex flex-[1_1_150px] flex-col gap-1.5 px-[22px] py-0.5">
               <span className="text-footnote text-muted">{s.k}</span>
               <span className={big}>{formatNumber(s.v)}</span>
               <span className="text-footnote text-muted">{s.sub}</span>
             </div>
           ))}
-          <div className="flex flex-[1_1_230px] items-center gap-4 border-l border-divider px-[22px] py-0.5">
+          <div className="flex flex-[1_1_230px] items-center gap-4 px-[22px] py-0.5">
             <Ring part={k.vl12mCount} whole={k.managed} tone="brand" showLabels={labelsOn} label={`Có xét nghiệm tải lượng vi rút trong 12 tháng ${rate(k.vl12mPct)}`} />
             <span className="flex flex-col gap-1">
               <span className="text-footnote text-muted">Có XN TLVR 12 tháng</span>
@@ -215,7 +215,7 @@ export function Hmed({ bridge, result, query, update, showLabels, onShowLabels }
               </span>
             </span>
           </div>
-        </div>
+        </StatStrip>
       </section>
 
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
@@ -402,7 +402,7 @@ function TrendCard({ report, mode, onMode, showLabels, className }: {
         />
       )}
       <span className="flex flex-wrap gap-4">
-        <Legend color="var(--color-s-a)" label="Bệnh nhân mới" />
+        <Legend color="var(--color-s-c)" edge="var(--color-s-a)" label="Bệnh nhân mới" />
         <Legend color="var(--color-s-b)" label="Tất cả loại bệnh nhân (gồm chuyển đến, điều trị lại)" line />
       </span>
       {mode === "quarter" && report.trend.byQuarter.length > 20 ? <span className="text-footnote text-muted">20 quý gần nhất đến ngày chốt.</span> : null}

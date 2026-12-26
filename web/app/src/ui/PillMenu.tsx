@@ -1,5 +1,6 @@
 // Viên lọc (`.pill` của concept) mở một bảng nổi bên dưới: bộ lọc nhiều mục, kỳ báo cáo, ngày chốt.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { onRadioKey, radioTabStop } from "./focus";
 import { fold } from "../work/work";
 
 type PillProps = {
@@ -10,10 +11,14 @@ type PillProps = {
   disabled?: boolean | undefined;
   width?: number | undefined;
   align?: "left" | "right" | undefined;
+  /** Viên co lại (giá trị cắt bằng …) khi hàng thiếu chỗ, thay vì đẩy viên khác xuống hàng. Rê chuột thấy đủ chữ. */
+  shrink?: boolean | undefined;
+  /** Chỉ hiện nhãn; giá trị vẫn có trong tên đọc của nút. */
+  hideValue?: boolean | undefined;
   children: (close: () => void) => ReactNode;
 };
 
-export function PillMenu({ caption, value, title, set, disabled, width = 300, align = "left", children }: PillProps) {
+export function PillMenu({ caption, value, title, set, disabled, width = 300, align = "left", shrink, hideValue, children }: PillProps) {
   const [open, setOpen] = useState(false);
   // Bảng nổi lật sang phía kia khi phía đã chọn không đủ chỗ trong cửa sổ (viên ở mép phải khi cửa sổ hẹp hoặc viên trước đổi bề rộng).
   const [side, setSide] = useState(align);
@@ -63,12 +68,12 @@ export function PillMenu({ caption, value, title, set, disabled, width = 300, al
   };
 
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className={`relative ${shrink ? "min-w-0 max-w-max flex-[1_1_200px]" : ""}`}>
       <button
         ref={trigger}
         type="button"
         disabled={disabled}
-        title={title}
+        title={title ?? (shrink ? value : undefined)}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         aria-label={`${caption}: ${value}`}
@@ -76,12 +81,12 @@ export function PillMenu({ caption, value, title, set, disabled, width = 300, al
           if (!open) updateSide();
           setOpen((v) => !v);
         }}
-        className={`press inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-pill bg-surface px-3.5 text-body disabled:cursor-default disabled:opacity-50 ${
+        className={`press inline-flex min-h-9 max-w-full cursor-pointer items-center gap-2 rounded-pill bg-surface px-3.5 text-body disabled:cursor-default disabled:opacity-50 ${
           set ? "text-brand shadow-[inset_0_0_0_1.5px_var(--color-brand)]" : "shadow-[inset_0_0_0_1px_var(--color-edge)] hover:shadow-[inset_0_0_0_1px_var(--color-brand)]"
         }`}
       >
-        <span className={`text-footnote ${set ? "text-brand/80" : "text-muted"}`}>{caption}</span>
-        <b className="max-w-[220px] truncate font-semibold">{value}</b>
+        <span className={`text-footnote whitespace-nowrap ${set ? "text-brand/80" : "text-muted"}`}>{caption}</span>
+        {hideValue ? null : <b className="max-w-[220px] truncate font-semibold">{value}</b>}
       </button>
       {open ? (
         <div
@@ -277,9 +282,10 @@ export function CheckList({ label, options, selected, onChange, noneSelected, se
 
 /** Danh sách chọn một mục trong bảng nổi của viên lọc (chỉ số bản đồ, xã của danh sách hồ sơ). */
 export function ChoiceList({ label, options, value, onPick }: { label: string; options: { id: string; label: string; disabled?: boolean; hint?: string }[]; value: string; onPick: (id: string) => void }) {
+  const stop = radioTabStop(options, (o) => o.id === value, (o) => o.disabled);
   return (
-    <div role="radiogroup" aria-label={label} className="flex max-h-[340px] flex-col overflow-y-auto p-1.5">
-      {options.map((o) => {
+    <div role="radiogroup" aria-label={label} onKeyDown={onRadioKey} className="flex max-h-[340px] flex-col overflow-y-auto p-1.5">
+      {options.map((o, i) => {
         const on = o.id === value;
         return (
           <button
@@ -287,6 +293,7 @@ export function ChoiceList({ label, options, value, onPick }: { label: string; o
             type="button"
             role="radio"
             aria-checked={on}
+            tabIndex={i === stop ? 0 : -1}
             disabled={o.disabled}
             onClick={() => onPick(o.id)}
             className={`flex min-h-10 cursor-pointer items-center gap-3 rounded-[10px] px-3 text-left text-body hover:bg-surface-2 disabled:cursor-default disabled:opacity-50 ${on ? "font-semibold text-brand" : "text-ink"}`}

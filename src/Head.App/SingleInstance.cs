@@ -29,10 +29,16 @@ internal sealed class SingleInstance : IDisposable
 
     public static readonly TimeSpan RestartWait = TimeSpan.FromSeconds(15);
 
+    /// <summary>Kênh vừa nhận tín hiệu và kênh kế tiếp cùng mở trong chốc lát, để lúc nào cũng có kênh đang nghe.</summary>
+    private const int MaxServers = 2;
+
     private static readonly byte[] ShowMessage = "show\n"u8.ToArray();
 
     private readonly string pipeName;
     private readonly CancellationTokenSource stop = new();
+
+    /// <summary>Các kênh đang mở, tối đa <see cref="MaxServers"/>. Khóa bằng chính nó: sau <see cref="Release"/> không mở thêm kênh nào.</summary>
+    private readonly HashSet<NamedPipeServerStream> servers = [];
     private FileStream? lockStream;
 
     private SingleInstance(FileStream lockStream, string pipeName)
@@ -105,53 +111,65 @@ internal sealed class SingleInstance : IDisposable
         }
     }
 
-    /// <summary>Nghe tín hiệu của bản mở sau; <paramref name="onShow"/> chạy ở luồng nền.</summary>
+    /// <summary>
+    /// Nghe tín hiệu của bản mở sau; <paramref name="onShow"/> chạy ở luồng nền. Kênh kế tiếp mở và nhận ngay trước khi kênh vừa dùng
+    /// đóng: trên Linux, macOS, đóng kênh cuối cùng là bỏ luôn các kết nối đang chờ, bên gửi vẫn tưởng đã báo được.
+    /// </summary>
     public void Listen(Action onShow)
     {
         var token = stop.Token;
         _ = Task.Run(async () =>
         {
-            while (!token.IsCancellationRequested)
+            var server = await OpenAsync(CreateServer, token).ConfigureAwait(false);
+            var receiving = ReceiveAsync(server, token);
+            while (server is not null)
             {
-                NamedPipeServerStream server;
-                try
-                {
-                    server = CreateServer();
-                }
-                catch (IOException)
-                {
-                    return;
-                }
+                var show = await receiving.ConfigureAwait(false);
+                var used = server;
+                server = TryOpen(NewServer);
+                receiving = ReceiveAsync(server, token);
+                Close(used);
 
-                await using (server)
+                if (show && !token.IsCancellationRequested)
                 {
                     try
                     {
-                        await server.WaitForConnectionAsync(token).ConfigureAwait(false);
-                        if (await ReadMessageAsync(server, token).ConfigureAwait(false))
-                        {
-                            onShow();
-                        }
+                        onShow();
                     }
-                    catch (OperationCanceledException)
+                    catch (Exception)
                     {
-                        return;
+                        // Không đưa được cửa sổ lên lần này; lần sau vẫn phải nghe được.
                     }
-                    catch (IOException)
-                    {
-                        // Bản mở sau ngắt kết nối giữa chừng: nghe tiếp.
-                    }
+                }
+
+                if (server is null)
+                {
+                    server = await OpenAsync(NewServer, token).ConfigureAwait(false);
+                    receiving = ReceiveAsync(server, token);
                 }
             }
         }, CancellationToken.None);
     }
 
-    /// <summary>Nhả khóa và thôi nghe (trước khi chạy bản mới khi cập nhật). Gọi nhiều lần không sao.</summary>
+    /// <summary>
+    /// Thôi nghe rồi nhả khóa (trước khi chạy bản mới khi cập nhật). Đóng kênh xong mới nhả khóa: trên Linux, macOS, đóng kênh là xóa tệp
+    /// socket, làm sau thì xóa nhầm socket của bản vừa lấy khóa. Gọi nhiều lần không sao.
+    /// </summary>
     public void Release()
     {
         if (!stop.IsCancellationRequested)
         {
             stop.Cancel();
+        }
+
+        lock (servers)
+        {
+            foreach (var server in servers)
+            {
+                server.Dispose();
+            }
+
+            servers.Clear();
         }
 
         Interlocked.Exchange(ref lockStream, null)?.Dispose();
@@ -189,6 +207,75 @@ internal sealed class SingleInstance : IDisposable
     public static IEnumerable<string> RestartArguments(IEnumerable<string> current) =>
         current.Where(a => a != RestartFlag).Append(RestartFlag);
 
+    /// <summary>Mở kênh, chưa được thì thử lại; null khi đã <see cref="Release"/>.</summary>
+    private async Task<NamedPipeServerStream?> OpenAsync(Func<NamedPipeServerStream> create, CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            if (TryOpen(create) is { } server)
+            {
+                return server;
+            }
+
+            await Task.Delay(200, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return null;
+    }
+
+    private NamedPipeServerStream? TryOpen(Func<NamedPipeServerStream> create)
+    {
+        lock (servers)
+        {
+            if (stop.IsCancellationRequested)
+            {
+                return null;
+            }
+
+            try
+            {
+                var server = create();
+                servers.Add(server);
+                return server;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+    }
+
+    private void Close(NamedPipeServerStream server)
+    {
+        lock (servers)
+        {
+            if (servers.Remove(server))
+            {
+                server.Dispose();
+            }
+        }
+    }
+
+    /// <summary>Chờ một kết nối và đọc hết tín hiệu; mọi lỗi của lượt này (bên gửi ngắt, sai nội dung, kênh đã đóng) đều là false.</summary>
+    private static async Task<bool> ReceiveAsync(NamedPipeServerStream? server, CancellationToken token)
+    {
+        if (server is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            await server.WaitForConnectionAsync(token).ConfigureAwait(false);
+            return await ReadMessageAsync(server, token).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Kênh đầu tiên. Các kênh sau dùng <see cref="NewServer"/>, vì hàm này có thể xóa socket đang nghe.</summary>
     private NamedPipeServerStream CreateServer()
     {
         try
@@ -204,7 +291,7 @@ internal sealed class SingleInstance : IDisposable
     }
 
     private NamedPipeServerStream NewServer() => new(
-        pipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        pipeName, PipeDirection.In, MaxServers, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
     /// <summary>Đọc tối đa vài byte trong 2 giây; đúng "show\n" thì true.</summary>
     private static async Task<bool> ReadMessageAsync(Stream stream, CancellationToken token)

@@ -10,6 +10,7 @@ import { COPYRIGHT_NOTICE, displayVersion, FULL_NAME } from "../ui/brand";
 import { NavIcon } from "../ui/icons";
 import { identifiedExportLabel, type IdentifiedExportLog } from "../work/records";
 import { formatNumber, formatStamp, type TierSelection } from "../work/work";
+import { ThresholdsCard } from "./ThresholdsCard";
 import { UpdateCard } from "./UpdateCard";
 
 /** Yêu cầu từ menu tài khoản trên thanh tiêu đề: mở hộp Đổi mật khẩu, hoặc cuộn tới phần Tài khoản. n tăng mỗi lần bấm. */
@@ -128,6 +129,8 @@ export function Settings({ bridge, status, host, theme, onTheme, onStatusChanged
         />
       </Card>
 
+      <ThresholdsCard bridge={bridge} />
+
       <IdentifiedExportsCard bridge={bridge} />
 
       <Card title="Giao diện" className="gap-0 pb-1.5">
@@ -230,11 +233,11 @@ function IdentifiedExportsCard({ bridge }: { bridge: Bridge }) {
           <table className="w-full table-fixed border-separate border-spacing-0 text-body tabular-nums">
             <thead className="sticky top-0 bg-surface">
               <tr className="text-footnote text-muted">
-                <th scope="col" className={`${logCell} w-[20%] text-left font-medium`}>Thời điểm</th>
-                <th scope="col" className={`${logCell} w-[18%] text-left font-medium`}>Tuyến</th>
+                <th scope="col" className={`${logCell} w-[19%] text-left font-medium`}>Thời điểm</th>
+                <th scope="col" className={`${logCell} w-[21%] text-left font-medium`}>Tuyến</th>
                 <th scope="col" className={`${logCell} w-[19%] text-left font-medium`}>Tài khoản</th>
-                <th scope="col" className={`${logCell} w-[31%] text-left font-medium`}>Loại tệp</th>
-                <th scope="col" className={`${logCell} w-[12%] text-right font-medium`}>Số dòng</th>
+                <th scope="col" className={`${logCell} w-[30%] text-left font-medium`}>Loại tệp</th>
+                <th scope="col" className={`${logCell} w-[11%] text-right font-medium`}>Số dòng</th>
               </tr>
             </thead>
             <tbody>

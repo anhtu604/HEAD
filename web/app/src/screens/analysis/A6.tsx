@@ -2,7 +2,7 @@
 // nguồn HIV INFO, HMED, Sổ A6. Sáu chỉ số, ma trận TH1–TH6, việc cần làm theo trường hợp, danh sách rà soát lọc theo phạm vi.
 // Dùng chung kết quả link.run với màn Ghép nối (cùng ngày chốt).
 import type { Bridge } from "../../bridge";
-import { Card } from "../../ui/controls";
+import { Card, StatStrip } from "../../ui/controls";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
 import {
   DEATH_MATRIX,
@@ -74,15 +74,15 @@ export function A6({ bridge, exportParams, rows, result: r, a6Files, scope, onSc
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-stretch rounded-card bg-surface px-2 py-5 shadow-[inset_0_0_0_1px_var(--color-divider)]">
-        {stats.map((s, i) => (
-          <div key={s.k} className={`flex flex-[1_1_130px] flex-col gap-1.5 px-[20px] py-0.5 ${i > 0 ? "border-l border-divider" : ""}`}>
+      <StatStrip>
+        {stats.map((s) => (
+          <div key={s.k} className="flex flex-[1_1_130px] flex-col gap-1.5 px-[20px] py-0.5">
             <span className="text-footnote text-muted">{s.k}</span>
             <span className={`${big} ${s.alarm && s.v ? "text-alarm" : ""}`}>{formatNumber(s.v)}</span>
             {s.sub ? <span className="text-footnote text-muted">{s.sub}</span> : null}
           </div>
         ))}
-      </div>
+      </StatStrip>
 
       <button
         type="button"

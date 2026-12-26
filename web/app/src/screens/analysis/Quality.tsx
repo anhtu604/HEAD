@@ -8,7 +8,7 @@ import { useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
 import { DEDUP_STEPS, stepCriteria, stepLabel, unmergedLabel } from "../../work/dedup";
 import { Meter, Ring } from "../../ui/charts";
-import { Card, Segmented } from "../../ui/controls";
+import { Card, Segmented, StatStrip } from "../../ui/controls";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
 import { percent, setFilter, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
 import type { MapStyle, MapStyleKey, MapStyles } from "../../work/mapStyle";
@@ -23,6 +23,17 @@ import { ConfirmDialog, DedupPanel } from "./DedupPanel";
 import { ExportCard, ExportStatus, useExport } from "./ExportCard";
 import { QualityMapCards, type MapDrill } from "./MapCards";
 import { RecordsPanel } from "./RecordsPanel";
+import { SectionNav, type NavSection } from "./SectionNav";
+
+/** Mục lục ghim: các phần theo đúng thứ tự trên trang. */
+const SECTIONS: readonly NavSection[] = [
+  { id: "ql-tong-quan", label: "Tổng quan" },
+  { id: "ql-ra-soat", label: "Rà soát" },
+  { id: "ql-thieu-trung", label: "Thiếu, trùng" },
+  { id: "ql-loi-logic", label: "Lỗi logic" },
+  { id: "ql-nhiem-moi", label: "Nhiễm mới" },
+  { id: "ql-ban-do", label: "Bản đồ" },
+];
 
 /** Mở danh sách hồ sơ của một mục; null khi tuyến không được xem danh sách. */
 type Open = ((id: string) => void) | null;
@@ -109,7 +120,52 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
 
   return (
     <>
-      <ReviewCard key={JSON.stringify([tier.id, query, result.dedupEnabled])} bridge={bridge} query={query} tier={tier.id} />
+      <SectionNav sections={SECTIONS} />
+      <section id="ql-tong-quan" aria-label="Tổng quan">
+        <StatStrip className="py-[22px]">
+          <div className="flex flex-[1_1_340px] items-center gap-5 px-6">
+            <Ring
+              part={clean}
+              whole={q.alive}
+              size={112}
+              stroke={10}
+              center={percent(clean, q.alive)}
+              label={`${percent(clean, q.alive)} hồ sơ còn sống không có vấn đề`}
+            />
+            <span className="flex flex-col gap-1">
+              <span className="text-title3 font-semibold">Hồ sơ còn sống không có vấn đề</span>
+              <span className="text-footnote text-muted">
+                {formatNumber(clean)} / {formatNumber(q.alive)} hồ sơ · {q.keepSecondary ? "dữ liệu thô, giữ ca phụ" : "dữ liệu thô sau khi loại ca phụ"}
+              </span>
+              {open && q.aliveIssue > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => open("aliveAnyIssue")}
+                  className="press min-h-6 cursor-pointer self-start text-left text-footnote font-semibold text-brand hover:text-accent"
+                >
+                  Xem {formatNumber(q.aliveIssue)} hồ sơ có vấn đề
+                </button>
+              ) : null}
+              <span className="self-start rounded-[8px] bg-surface-2 px-2 py-0.5 text-footnote text-muted">
+                Toàn bộ hồ sơ thô:{" "}
+                <ListLink open={open} id="anyIssue" count={q.anyIssue} className="font-semibold text-ink">
+                  {formatNumber(q.anyIssue)}
+                </ListLink>{" "}
+                hồ sơ có ít nhất 1 cờ (lỗi logic hoặc trùng)
+              </span>
+            </span>
+          </div>
+          {stats.map((s) => (
+            <div key={s.k} className="flex flex-[1_1_140px] flex-col gap-1.5 px-[22px] py-0.5">
+              <span className="text-footnote text-muted">{s.k}</span>
+              <ListLink open={open} id={s.id} count={s.v} className="self-start">
+                <span className="text-[34px] leading-[1.1] font-light tracking-[-0.01em]">{formatNumber(s.v)}</span>
+              </ListLink>
+              <span className="text-footnote text-muted">{s.sub}</span>
+            </div>
+          ))}
+        </StatStrip>
+      </section>
       {q.dateWarnings.length > 0 ? (
         <div role="status" className="flex flex-col gap-1 rounded-card bg-warn-wash px-5 py-3.5 text-body">
           <b className="font-semibold text-warn">Cột ngày sai định dạng</b>
@@ -141,56 +197,16 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
           ) : null}
         </div>
       ) : null}
-      <section className="flex flex-wrap items-center rounded-card bg-surface px-2 py-[22px] shadow-[inset_0_0_0_1px_var(--color-divider)]">
-        <div className="flex flex-[1_1_300px] items-center gap-5 px-6">
-          <Ring
-            part={clean}
-            whole={q.alive}
-            size={112}
-            stroke={10}
-            center={percent(clean, q.alive)}
-            label={`${percent(clean, q.alive)} hồ sơ còn sống không có vấn đề`}
-          />
-          <span className="flex flex-col gap-1">
-            <span className="text-title3 font-semibold">Hồ sơ còn sống không có vấn đề</span>
-            <span className="text-footnote text-muted">
-              {formatNumber(clean)} / {formatNumber(q.alive)} hồ sơ · {q.keepSecondary ? "dữ liệu thô, giữ ca phụ" : "dữ liệu thô sau khi loại ca phụ"}
-            </span>
-            {open && q.aliveIssue > 0 ? (
-              <button
-                type="button"
-                onClick={() => open("aliveAnyIssue")}
-                className="press cursor-pointer self-start text-footnote font-semibold text-brand hover:text-accent"
-              >
-                Xem {formatNumber(q.aliveIssue)} hồ sơ có vấn đề
-              </button>
-            ) : null}
-            <span className="self-start rounded-[8px] bg-surface-2 px-2 py-0.5 text-footnote text-muted">
-              Toàn bộ hồ sơ thô:{" "}
-              <ListLink open={open} id="anyIssue" count={q.anyIssue} className="font-semibold text-ink">
-                {formatNumber(q.anyIssue)}
-              </ListLink>{" "}
-              hồ sơ có ít nhất 1 cờ (lỗi logic hoặc trùng)
-            </span>
-          </span>
-        </div>
-        {stats.map((s) => (
-          <div key={s.k} className="flex flex-[1_1_140px] flex-col gap-1.5 border-l border-divider px-[22px] py-0.5">
-            <span className="text-footnote text-muted">{s.k}</span>
-            <ListLink open={open} id={s.id} count={s.v} className="self-start">
-              <span className="text-[34px] leading-[1.1] font-light tracking-[-0.01em]">{formatNumber(s.v)}</span>
-            </ListLink>
-            <span className="text-footnote text-muted">{s.sub}</span>
-          </div>
-        ))}
-      </section>
+      <div id="ql-ra-soat">
+        <ReviewCard key={JSON.stringify([tier.id, query, result.dedupEnabled])} bridge={bridge} query={query} tier={tier.id} />
+      </div>
 
-      <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
+      <div id="ql-thieu-trung" className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <MissingCard result={result} open={open} />
         <DedupCard result={result} open={open} onReview={() => setReview(true)} />
         {!canListRecords(tier.id) ? <DedupStepsCard result={result} /> : null}
       </div>
-      <div className="grid items-start gap-[18px] min-[1180px]:grid-cols-12">
+      <div id="ql-loi-logic" className="grid items-start gap-[18px] min-[1180px]:grid-cols-12">
         <LogicCard result={result} open={open} />
         <div className="flex flex-col gap-[18px] min-[1180px]:col-span-5">
           <TransferCard result={result} open={open} />
@@ -200,7 +216,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
         </div>
       </div>
 
-      <h2 className="mt-2.5 flex flex-wrap items-baseline gap-x-2.5 text-title2 font-semibold">
+      <h2 id="ql-nhiem-moi" className="mt-2.5 flex flex-wrap items-baseline gap-x-2.5 text-title2 font-semibold">
         Xét nghiệm nhiễm mới
         <span className="text-callout font-normal text-muted">ca mới sau gộp trùng, theo Bộ lọc chung</span>
       </h2>
@@ -212,7 +228,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
 
       <ScreeningVsDxCard result={result} />
 
-      <h2 className="mt-2.5 text-title2 font-semibold">{result.map.quality?.byProvince && layer === "province" ? "Theo địa bàn" : "Theo xã, phường"}</h2>
+      <h2 id="ql-ban-do" className="mt-2.5 text-title2 font-semibold">{result.map.quality?.byProvince && layer === "province" ? "Theo địa bàn" : "Theo xã, phường"}</h2>
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <QualityMapCards
           bridge={bridge}
