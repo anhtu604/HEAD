@@ -308,7 +308,7 @@ export function Epidemic({
           }
         >
           <span className="flex flex-wrap gap-x-4 gap-y-1.5">
-            <Legend color="var(--color-s-a)" label="Ca mới" />
+            <Legend color="var(--color-s-c)" edge="var(--color-s-a)" label="Ca mới" />
             <Legend color="var(--color-s-b)" label="Tử vong" line />
             {yearView === "years" && trend ? <Legend color="var(--color-s-d)" label="Tử vong / ca mới (%, trục phải)" line /> : null}
           </span>

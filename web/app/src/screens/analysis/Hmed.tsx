@@ -402,7 +402,7 @@ function TrendCard({ report, mode, onMode, showLabels, className }: {
         />
       )}
       <span className="flex flex-wrap gap-4">
-        <Legend color="var(--color-s-a)" label="Bệnh nhân mới" />
+        <Legend color="var(--color-s-c)" edge="var(--color-s-a)" label="Bệnh nhân mới" />
         <Legend color="var(--color-s-b)" label="Tất cả loại bệnh nhân (gồm chuyển đến, điều trị lại)" line />
       </span>
       {mode === "quarter" && report.trend.byQuarter.length > 20 ? <span className="text-footnote text-muted">20 quý gần nhất đến ngày chốt.</span> : null}

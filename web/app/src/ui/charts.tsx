@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { decimal, niceTicks } from "../work/analysis";
 import { formatNumber } from "../work/work";
-import { CHART_LABEL_HALO, denseKeyIndices, LabelPlacer, shouldDenseSample, type PlacedLabel } from "./chartLabels";
+import { CHART_LABEL_HALO, denseKeyIndices, LabelPlacer, shouldDenseSample, type PlacedLabel, type Point } from "./chartLabels";
 
 /** Vòng tỷ lệ: nền nhạt, cung màu theo phần trăm, chữ ở giữa (truyền rõ hoặc tự hiện % khi bật nhãn số liệu). */
 export function Ring({ part, whole, size = 68, stroke = 7, label, center, tone = "ok", showLabels = true }: {
@@ -314,20 +314,23 @@ export function Meter({ share, className = "", tone = "brand" }: { share: number
 }
 
 /** Chú giải một chuỗi: ô màu hoặc vạch, nhãn. */
-export function Legend({ color, label, line }: { color: string; label: string; line?: boolean }) {
+/** edge: viền của ô màu, dùng khi cột trên biểu đồ cũng có viền. */
+export function Legend({ color, label, line, edge }: { color: string; label: string; line?: boolean; edge?: string }) {
   return (
     <span className="flex items-center gap-1.5 text-footnote text-muted">
-      <span aria-hidden className={line ? "h-[3px] w-3.5 rounded-[2px]" : "size-2.5 rounded-[3px]"} style={{ background: color }} />
+      <span aria-hidden className={line ? "h-[3px] w-3.5 rounded-[2px]" : "size-2.5 rounded-[3px]"} style={{ background: color, boxShadow: edge ? `inset 0 0 0 1px ${edge}` : undefined }} />
       {label}
     </span>
   );
 }
 
+const svgPoints = (points: readonly Point[]) => points.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ");
+
 type YearRow = { label: string; bar: number; line: number };
 
 /**
  * Cột ca mới theo năm và đường tử vong, chung một trục (<paramref name="tip"/>: chú thích khi trỏ vào cột). rate: đường đứt tỷ lệ
- * tử vong/ca mới (%) theo trục phải; short: nhãn rút gọn dưới cột; showLabels: hiện số trên cột và điểm đường (chống chồng chữ,
+ * tử vong/ca mới (%) theo trục phải, khi đó số của cột nằm ở chân cột để nhường chỗ cho đường; short: nhãn rút gọn dưới cột; showLabels: hiện số trên cột và điểm đường (chống chồng chữ,
  * quá dày chỉ hiện điểm đầu, cuối và cao nhất).
  */
 export function YearChart({ rows, label, tip, rate, short, showLabels = true }: {
@@ -353,10 +356,11 @@ export function YearChart({ rows, label, tip, rate, short, showLabels = true }: 
   const every = Math.max(1, Math.ceil(40 / slot));
   const x = (i: number) => left + slot * i + slot / 2;
   const y = (v: number) => base - v * scale;
-  const line = rows.map((r, i) => `${x(i).toFixed(1)},${y(r.line).toFixed(1)}`).join(" ");
+  const linePts = rows.map((r, i): Point => [x(i), y(r.line)]);
+  const line = svgPoints(linePts);
   const rateTicks = rate ? niceTicks(Math.max(1, ...rate.map((v) => v ?? 0))) : [];
   const ry = (v: number) => base - ((base - top) * v) / (rateTicks[rateTicks.length - 1] ?? 1);
-  const ratePts = rate ? rate.map((v, i) => (v === null ? null : `${x(i).toFixed(1)},${ry(v).toFixed(1)}`)).filter((p): p is string => p !== null) : [];
+  const ratePts = rate ? rate.flatMap((v, i): Point[] => (v === null ? [] : [[x(i), ry(v)]])) : [];
 
   const barLabels: (PlacedLabel & { key: string })[] = [];
   const rateLabels: (PlacedLabel & { key: string })[] = [];
@@ -367,11 +371,19 @@ export function YearChart({ rows, label, tip, rate, short, showLabels = true }: 
     const lineKeys = dense ? denseKeyIndices(rows.map((r) => r.line)) : null;
     const rateKeys = rate && dense ? denseKeyIndices(rate) : null;
     const placer = new LabelPlacer(left + 2, W - right - 2, 4, base - 2);
+    placer.avoidLine(linePts);
+    placer.avoidLine(ratePts);
+    // Trên hoặc dưới điểm, xa dần khi đường dốc.
+    const around = (py: number) => [py - 8, py + 14, py - 12, py + 18, py - 16, py - 20];
+
+    // Số ở chân cột khi mọi điểm trên đường đều cách chân đủ xa; không thì cả biểu đồ ghi ở đầu cột cho thẳng hàng.
+    const atFoot = [...linePts, ...ratePts].every(([, py]) => py <= base - 23) && rate !== undefined;
 
     rows.forEach((r, i) => {
       if (r.bar <= 0 || (barKeys && !barKeys.has(i))) return;
       const topY = y(r.bar);
-      const candidates = base - topY >= 24 ? [topY - 6, topY + 14] : [topY - 6];
+      const tall = base - topY >= 24;
+      const candidates = [...(atFoot && tall ? [base - 8] : []), topY - 6, ...(tall ? [topY + 14] : [])];
       const placed = placer.tryPlace(x(i), candidates, formatNumber(r.bar), 10.5);
       if (placed) barLabels.push({ ...placed, key: `bar-${i}` });
     });
@@ -381,7 +393,7 @@ export function YearChart({ rows, label, tip, rate, short, showLabels = true }: 
         if (v === null || (rateKeys && !rateKeys.has(i))) return;
         const py = ry(v);
         const text = `${v.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
-        const placed = placer.tryPlace(x(i), [py - 8, py + 14, py - 16], text, 10);
+        const placed = placer.tryPlace(x(i), around(py), text, 10);
         if (placed) rateLabels.push({ ...placed, key: `rate-${i}` });
       });
     }
@@ -389,7 +401,7 @@ export function YearChart({ rows, label, tip, rate, short, showLabels = true }: 
     rows.forEach((r, i) => {
       if (r.line <= 0 || (lineKeys && !lineKeys.has(i))) return;
       const py = y(r.line);
-      const placed = placer.tryPlace(x(i), [py - 8, py + 14, py - 16], formatNumber(r.line), 10);
+      const placed = placer.tryPlace(x(i), around(py), formatNumber(r.line), 10);
       if (placed) lineLabels.push({ ...placed, key: `line-${i}` });
     });
   }
@@ -406,7 +418,7 @@ export function YearChart({ rows, label, tip, rate, short, showLabels = true }: 
       ))}
       {rows.map((r, i) => (
         <g key={r.label}>
-          <rect x={x(i) - barW / 2} y={y(r.bar)} width={barW} height={Math.max(0, base - y(r.bar))} rx={5} fill="var(--color-s-a)">
+          <rect x={x(i) - barW / 2} y={y(r.bar)} width={barW} height={Math.max(0, base - y(r.bar))} rx={5} fill="var(--color-s-c)" stroke="var(--color-s-a)">
             <title>{tip ? tip(r) : `${r.label}: ${formatNumber(r.bar)} ca mới, ${formatNumber(r.line)} tử vong`}</title>
           </rect>
           {(rows.length - 1 - i) % every === 0 ? (
@@ -430,11 +442,11 @@ export function YearChart({ rows, label, tip, rate, short, showLabels = true }: 
             </text>
           ))}
           {ratePts.length > 1 ? (
-            <polyline points={ratePts.join(" ")} fill="none" stroke="var(--color-s-d)" strokeWidth={2} strokeDasharray="5 4" strokeLinejoin="round" />
+            <polyline points={svgPoints(ratePts)} fill="none" stroke="var(--color-s-d)" strokeWidth={2} strokeDasharray="5 4" strokeLinejoin="round" />
           ) : null}
           {rate.map((v, i) =>
             v === null ? null : (
-              <circle key={i} cx={x(i)} cy={ry(v)} r={2.5} fill="var(--color-s-d)">
+              <circle key={i} cx={x(i)} cy={ry(v)} r={3} fill="var(--color-surface)" stroke="var(--color-s-d)" strokeWidth={1.75}>
                 <title>{`${rows[i]?.label ?? ""}: tử vong / ca mới ${v.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`}</title>
               </circle>
             ),
@@ -462,7 +474,7 @@ export function YearChart({ rows, label, tip, rate, short, showLabels = true }: 
           y={l.y}
           textAnchor="middle"
           data-chart-label="rate"
-          className="pointer-events-none fill-ink"
+          className="pointer-events-none fill-ink font-semibold"
           style={{ fontSize: 10 }}
           {...CHART_LABEL_HALO}
         >
