@@ -1,4 +1,4 @@
-// Mục lục ghim của màn Tình hình dịch (UX04, mockup phương án A duyệt 26/12/2026): trang dài khoảng 9.000 px ở cửa sổ
+// Mục lục ghim của màn Tình hình dịch (UX04) và Chất lượng dữ liệu (UX05), mockup duyệt 26/12/2026: trang dài khoảng 9.000 px ở cửa sổ
 // nhỏ nhất, nên hàng này bám mép trên vùng cuộn, tô mục đang xem và nhảy thẳng tới từng phần.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 

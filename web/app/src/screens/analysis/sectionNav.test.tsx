@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-// UX04: mục lục ghim của màn Tình hình dịch.
-import { act } from "react";
+// UX04, UX05: mục lục ghim của màn Tình hình dịch và Chất lượng dữ liệu.
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAIN_ID } from "../../ui/focus";
 import { mockAnalysis } from "../../dev/mockAnalysis";
 import { emptyQuery } from "../../work/analysis";
+import { mockReview } from "../../dev/mockReview";
 import { Epidemic } from "./Epidemic";
+import { Quality } from "./Quality";
 import { activeSection } from "./SectionNav";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -38,43 +40,67 @@ describe("UX04: mục lục ghim", () => {
     expect(activeSection([-900, 70, null], 80, true)).toBe(1);
   });
 
-  it("mỗi mục có đích trên trang, bấm thì nhảy tới, tô mục đó và đưa tiêu điểm vào tiêu đề", async () => {
+  const base = { result: mockAnalysis({}, TIER, DATASET), tier: TIER, query: emptyQuery(), update: () => {}, refresh: () => {} };
+  const bridge = {
+    call: vi.fn(async (method: string) => (method === "analysis.review" ? mockReview("TINH") : null)),
+    on: () => () => {},
+  } as never;
+
+  const show = async (node: ReactNode) => {
     main = document.createElement("main");
     main.id = MAIN_ID;
     document.body.appendChild(main);
     root = createRoot(main);
-    const bridge = { call: vi.fn(async () => null), on: () => () => {} } as never;
-    await act(async () =>
-      root!.render(
-        <Epidemic
-          bridge={bridge}
-          result={mockAnalysis({}, TIER, DATASET)}
-          tier={TIER}
-          query={emptyQuery()}
-          update={() => {}}
-          refresh={() => {}}
-          metric="cumulative"
-          onMetric={() => {}}
-        />,
-      ),
-    );
-    const buttons = [...main.querySelectorAll<HTMLButtonElement>('nav[aria-label="Mục lục trang"] button:not([role="switch"])')];
-    const expected: [string, string][] = [
-      ["Bản đồ", "Bản đồ theo"],
-      ["Diễn biến", "Ca mới phát hiện và tử vong"],
-      ["So sánh", "Tình hình chung"],
-      ["Ca mới", "Ca mới phát hiện ·"],
-      ["Còn sống", "Người nhiễm còn sống"],
-      ["Tử vong", "Tử vong ·"],
-    ];
+    await act(async () => root!.render(node));
+    return main;
+  };
+
+  it.each<[string, ReactNode, [string, string][]]>([
+    [
+      "Tình hình dịch",
+      <Epidemic {...base} bridge={bridge} metric="cumulative" onMetric={() => {}} />,
+      [
+        ["Bản đồ", "Bản đồ theo"],
+        ["Diễn biến", "Ca mới phát hiện và tử vong"],
+        ["So sánh", "Tình hình chung"],
+        ["Ca mới", "Ca mới phát hiện ·"],
+        ["Còn sống", "Người nhiễm còn sống"],
+        ["Tử vong", "Tử vong ·"],
+      ],
+    ],
+    [
+      "Chất lượng dữ liệu",
+      <Quality {...base} bridge={bridge} mapField="issue" onMapField={() => {}} />,
+      [
+        ["Rà soát", "Rà soát theo trách nhiệm"],
+        ["Thiếu, trùng", "Thiếu thông tin trong số còn sống"],
+        ["Lỗi logic", "Cờ lỗi logic"],
+        ["Nhiễm mới", "Xét nghiệm nhiễm mới"],
+        ["Bản đồ", "Theo xã, phường"],
+      ],
+    ],
+  ])("%s: mỗi mục có đích đúng thứ tự, bấm thì tô mục đó và đưa tiêu điểm vào tiêu đề", async (_, node, expected) => {
+    const page = await show(node);
+    const buttons = [...page.querySelectorAll<HTMLButtonElement>('nav[aria-label="Mục lục trang"] button:not([role="switch"])')];
     expect(buttons.map((b) => b.textContent)).toEqual(["Tổng quan", ...expected.map(([label]) => label)]);
+    let before: Element | null = null;
     for (const [label, heading] of expected) {
       const button = buttons.find((b) => b.textContent === label)!;
       await act(async () => button.click());
-      expect(document.activeElement?.tagName).toBe("H2");
-      expect(document.activeElement?.textContent?.startsWith(heading)).toBe(true);
-      expect(main.querySelectorAll('nav [aria-current="true"]')).toHaveLength(1);
+      const at = document.activeElement!;
+      expect(at.tagName).toBe("H2");
+      expect(at.textContent?.startsWith(heading)).toBe(true);
+      if (before) expect(before.compareDocumentPosition(at) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      before = at;
+      expect(page.querySelectorAll('nav [aria-current="true"]')).toHaveLength(1);
       expect(button.getAttribute("aria-current")).toBe("true");
     }
+  });
+
+  it("UX05: Chất lượng dữ liệu đặt tổng quan trước cảnh báo cột ngày và bảng rà soát", async () => {
+    const text = (await show(<Quality {...base} bridge={bridge} mapField="issue" onMapField={() => {}} />)).textContent!;
+    const at = ["Hồ sơ còn sống không có vấn đề", "Cột ngày sai định dạng", "Rà soát theo trách nhiệm"].map((t) => text.indexOf(t));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
 });
