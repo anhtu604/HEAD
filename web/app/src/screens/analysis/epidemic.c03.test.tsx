@@ -112,7 +112,16 @@ describe("C03: Tình hình dịch, Phễu dữ liệu và Thẻ dân số", () =
     const picked: FunnelStepId[] = [];
     const el = await render(<DataFunnelBar steps={steps} fileRowCount={DATASET.rowCount} canOpen onOpen={(id) => picked.push(id)} />);
 
-    const buttons = Array.from(el.querySelectorAll("button"));
+    // Thu gọn: một dòng, đủ số vào, số tính và số đã bỏ.
+    const text = (el.textContent ?? "").replace(/\s+/g, " ");
+    expect(text).toContain("8.590 dòng trong phạm vi → 8.214 ca được tính · bỏ 376");
+    const toggle = el.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    expect(el.querySelectorAll("button")).toHaveLength(1);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+
+    const buttons = Array.from(el.querySelectorAll<HTMLButtonElement>("button:not([aria-expanded])"));
     expect(buttons).toHaveLength(6);
     expect(buttons[0]!.textContent).toContain("Dòng trong phạm vi");
     expect(buttons[0]!.textContent).toContain("trên 9.126 dòng của tệp");
@@ -123,14 +132,25 @@ describe("C03: Tình hình dịch, Phễu dữ liệu và Thẻ dân số", () =
     });
     expect(picked).toEqual(["funnel.dedup"]);
 
-    // Tuyến không được xem định danh: không sinh nút bấm.
+    // Tuyến không được xem định danh: vẫn mở được các bước nhưng bước không bấm được.
     await act(async () => {
       root!.render(<DataFunnelBar steps={steps} fileRowCount={DATASET.rowCount} canOpen={false} onOpen={() => {}} />);
     });
-    expect(el.querySelectorAll("button")).toHaveLength(0);
+    expect(el.querySelectorAll("button:not([aria-expanded])")).toHaveLength(0);
     expect(el.textContent).toContain("Dòng trong phạm vi");
     expect(el.textContent).toContain("trên 9.126 dòng của tệp");
     expect(el.textContent).toContain("Số tính");
+  });
+
+  it("DataFunnelBar giữ công tắc gộp trùng khi thu gọn", async () => {
+    const steps = mockAnalysis({}, TIER, DATASET).epi.funnel;
+    const el = await render(
+      <DataFunnelBar steps={steps} canOpen onOpen={() => {}}>
+        <input type="checkbox" role="switch" aria-label="Gộp trùng bằng HEAD" />
+      </DataFunnelBar>,
+    );
+    expect(el.querySelector('button[aria-expanded="false"]')).not.toBeNull();
+    expect(el.querySelector('[role="switch"]')).not.toBeNull();
   });
 
   it("RecordsPanel hiện tiêu đề Phễu dữ liệu và ẩn nút Xuất Excel cho mục funnel.*", async () => {

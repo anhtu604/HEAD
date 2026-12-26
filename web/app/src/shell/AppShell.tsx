@@ -441,8 +441,9 @@ export function AppShell({ initialReports, bridge, status, host, theme, onTheme,
         ) : null}
       </aside>
       {/* relative: phần tử absolute bên trong (nhãn sr-only, lớp phủ) bám vào vùng cuộn này; không có thì chúng bám vào trang,
-          kéo dài trang và sinh thanh cuộn thứ hai. */}
-      <main id={MAIN_ID} tabIndex={-1} key={waiting ? `${screen}:wait` : screen} className="fade-in relative outline-none flex min-w-0 flex-1 flex-col gap-[22px] overflow-y-auto px-9 pt-[18px] pb-12">
+          kéo dài trang và sinh thanh cuộn thứ hai.
+          scroll-pt (màn Tình hình dịch): chừa chỗ cho mục lục ghim, kể cả khi Tab tới phần tử nằm dưới nó. */}
+      <main id={MAIN_ID} tabIndex={-1} key={waiting ? `${screen}:wait` : screen} className={`fade-in relative outline-none flex min-w-0 flex-1 flex-col gap-[22px] overflow-y-auto px-9 pt-[18px] pb-12 ${screen === "epi" ? "scroll-pt-[60px]" : ""}`}>
         <header className="flex flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-end gap-3.5">
             <h1 className="flex-[1_0_auto] text-title1 font-semibold">{current.name}</h1>

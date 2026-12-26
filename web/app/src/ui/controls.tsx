@@ -177,9 +177,9 @@ export function Segmented<T extends string | number>({ value, options, onChange,
 }
 
 /** Thẻ nội dung (mặt nền trắng, bo 18px, viền rất mảnh). */
-export function Card({ title, aside, children, className = "" }: { title?: string; aside?: ReactNode; children: ReactNode; className?: string }) {
+export function Card({ id, title, aside, children, className = "" }: { id?: string; title?: string; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`flex min-w-0 flex-col gap-3.5 rounded-card bg-surface px-6 py-5 shadow-[inset_0_0_0_1px_var(--color-divider)] ${className}`}>
+    <section id={id} className={`flex min-w-0 flex-col gap-3.5 rounded-card bg-surface px-6 py-5 shadow-[inset_0_0_0_1px_var(--color-divider)] ${className}`}>
       {title ? (
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
           <h2 className="max-w-full flex-[1_0_auto] text-headline font-semibold">{title}</h2>
@@ -193,11 +193,11 @@ export function Card({ title, aside, children, className = "" }: { title?: strin
 
 /**
  * Dải chỉ số: các ô nằm ngang, ngăn bằng vạch mảnh, tự xuống hàng khi hẹp. Vạch là viền trái của từng ô; dải lùi trái 1 px
- * và cắt mép để ô đứng đầu mỗi hàng không có vạch.
+ * và cắt mép để ô đứng đầu mỗi hàng không có vạch. Dải là container: ô co theo bề rộng dải (@max-[…]), không theo cửa sổ.
  */
 export function StatStrip({ children, className = "py-5" }: { children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-card bg-surface px-2 shadow-[inset_0_0_0_1px_var(--color-divider)] ${className}`}>
+    <section className={`@container rounded-card bg-surface px-2 shadow-[inset_0_0_0_1px_var(--color-divider)] ${className}`}>
       <div className="overflow-hidden">
         <div className="-ml-px flex flex-wrap items-stretch gap-y-4 *:border-l *:border-divider">{children}</div>
       </div>

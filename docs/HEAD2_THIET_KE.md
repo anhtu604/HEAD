@@ -882,6 +882,18 @@ Mockup duyệt 26/12/2026, phương án A: một khung, cột nhạt. Dùng chun
 
 Ảnh trước và sau: `docs/ke-hoach/2.1.0/anh/UX03_truoc_sau.png` (dữ liệu giả). Kiểm thử: `ui/yearChart.test.tsx`.
 
+### 12.23. Đầu màn Tình hình dịch và mục lục ghim (UX04, 26/12/2026)
+
+Mockup duyệt 26/12/2026, phương án A. Trang dài khoảng 9.200 px ở cửa sổ nhỏ nhất (1100 × 700), trước đây chỉ có cách cuộn. Số liệu và cách tính không đổi.
+
+- **Mục lục ghim** (`SectionNav`): Tổng quan, Bản đồ, Diễn biến, So sánh, Ca mới, Còn sống, Tử vong. Hàng bám mép trên vùng cuộn, tô mục đang xem (`aria-current`), giữ luôn công tắc Nhãn số liệu. Bấm thì cuộn tới phần đó và đưa tiêu điểm vào tiêu đề; máy đặt giảm chuyển động thì nhảy thẳng. Vùng cuộn có `scroll-pt` để phần tử được Tab tới không nằm dưới hàng này.
+- Vừa bấm mục nào thì tô mục đó tới khi người dùng tự cuộn: ở màn hình lớn, hai phần cuối cùng nằm trong một màn nên vị trí cuộn không phân biệt được.
+- **Phễu dữ liệu** thu còn một dòng: dòng trong phạm vi, số ca được tính, số đã bỏ. "Xem 6 bước" mở từng bước, bấm bước để xem danh sách như trước (tuyến Viện vẫn không mở được danh sách). Công tắc Gộp trùng bằng HEAD của tuyến Trung ương luôn hiện.
+- **Ngày chốt** chuyển lên dòng nguồn dữ liệu cạnh tên màn.
+- **Năm chỉ số một hàng** khi dải hẹp hơn 850 px: bỏ vòng ARV, vì số phần trăm đã có ngay bên cạnh. Ngưỡng tính theo bề rộng dải (container query), không theo cửa sổ.
+
+Ảnh trước và sau: `docs/ke-hoach/2.1.0/anh/UX04_truoc_sau.png` (tuyến Trung ương, 1100 × 700, dữ liệu giả). Kiểm thử: `sectionNav.test.tsx`, `epidemic.c03.test.tsx`.
+
 ## 13. Xuất tệp (Head.Export)
 
 | Tệp | Tên tệp hiện tại | Cách làm trong HEAD 2.0 |
