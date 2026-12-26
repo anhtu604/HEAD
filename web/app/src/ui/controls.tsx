@@ -1,5 +1,6 @@
 // Thành phần dùng chung của HEAD 2.0 (thiết kế 12.2, concept P2). Chỉ tô màu bằng token trong index.css.
-import { useEffect, useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { onRadioKey, radioTabStop, useModalFocus } from "./focus";
 
 type ButtonKind = "primary" | "compact" | "secondary" | "danger" | "link";
 
@@ -135,9 +136,10 @@ export type SegmentOption<T extends string | number> = { value: T; label: string
 
 /** Điều khiển phân đoạn dùng chung (Segmented của PulseCheck). */
 export function Segmented<T extends string | number>({ value, options, onChange, label, disabled }: { value: T; options: SegmentOption<T>[]; onChange: (v: T) => void; label: string; disabled?: boolean }) {
+  const stop = radioTabStop(options, (o) => o.value === value);
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-pill bg-surface-2 p-[3px]">
-      {options.map((o) => {
+    <div role="radiogroup" aria-label={label} onKeyDown={onRadioKey} className="inline-flex rounded-pill bg-surface-2 p-[3px]">
+      {options.map((o, i) => {
         const on = o.value === value;
         return (
           <button
@@ -145,6 +147,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
             type="button"
             role="radio"
             aria-checked={on}
+            tabIndex={i === stop ? 0 : -1}
             disabled={disabled}
             onClick={() => onChange(o.value)}
             className={`press inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-pill px-3.5 text-footnote whitespace-nowrap disabled:cursor-default ${
@@ -165,8 +168,8 @@ export function Card({ title, aside, children, className = "" }: { title?: strin
   return (
     <section className={`flex min-w-0 flex-col gap-3.5 rounded-card bg-surface px-6 py-5 shadow-[inset_0_0_0_1px_var(--color-divider)] ${className}`}>
       {title ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h2 className="min-w-0 flex-1 text-headline font-semibold">{title}</h2>
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+          <h2 className="max-w-full flex-[1_0_auto] text-headline font-semibold">{title}</h2>
           {aside}
         </div>
       ) : null}
@@ -175,9 +178,25 @@ export function Card({ title, aside, children, className = "" }: { title?: strin
   );
 }
 
+/**
+ * Dải chỉ số: các ô nằm ngang, ngăn bằng vạch mảnh, tự xuống hàng khi hẹp. Vạch là viền trái của từng ô; dải lùi trái 1 px
+ * và cắt mép để ô đứng đầu mỗi hàng không có vạch.
+ */
+export function StatStrip({ children, className = "py-5" }: { children: ReactNode; className?: string }) {
+  return (
+    <section className={`rounded-card bg-surface px-2 shadow-[inset_0_0_0_1px_var(--color-divider)] ${className}`}>
+      <div className="overflow-hidden">
+        <div className="-ml-px flex flex-wrap items-stretch gap-y-4 *:border-l *:border-divider">{children}</div>
+      </div>
+    </section>
+  );
+}
+
 /** Hộp thoại giữa màn hình với lớp nền mờ; Esc hoặc bấm nền để đóng khi cho phép. */
 export function Dialog({ title, children, onClose, width = 440 }: { title: string; children: ReactNode; onClose?: (() => void) | undefined; width?: number }) {
   const id = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  useModalFocus(panel);
   useEffect(() => {
     if (!onClose) return;
     const onKey = (e: KeyboardEvent) => {
@@ -193,7 +212,7 @@ export function Dialog({ title, children, onClose, width = 440 }: { title: strin
         if (e.target === e.currentTarget) onClose?.();
       }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby={id} className="flex max-h-full w-full flex-col gap-4 overflow-auto rounded-sheet bg-surface p-7 shadow-card" style={{ maxWidth: width }}>
+      <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={id} className="flex max-h-full w-full flex-col gap-4 overflow-auto rounded-sheet bg-surface p-7 shadow-card outline-none" style={{ maxWidth: width }}>
         <h2 id={id} className="text-title3 font-semibold">
           {title}
         </h2>

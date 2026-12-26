@@ -832,6 +832,29 @@ Kiểm thử: `web/app/src/help/help.d14.test.tsx` kiểm năm điều:
 - nút Góp ý mở được hướng dẫn mà không gọi cầu nối.
 ---
 
+### 12.20. Nâng cấp thao tác bàn phím và cửa sổ nhỏ (UX01, 26/12/2026)
+
+Rà soát 18 màn ở cửa sổ tối thiểu 1100 × 700, sáng và tối, theo bộ quy tắc UX của `ui-ux-pro-max-skill` (ưu tiên 1, 2, 5, 9, 10), axe-core và Chromium. Giữ nguyên concept đã duyệt ở §12.6: không đổi token màu, phông, thang chữ, nhóm điều hướng. Bộ quy tắc đó gợi ý bảng màu và phông khác (Fira Sans); không áp dụng vì trái §12.2. Không đổi C#, cầu nối và cách tính số liệu.
+
+| Vấn đề đo được | Cách sửa | Tệp |
+|---|---|---|
+| Tab thoát ra sau hộp thoại (Đổi mật khẩu: lần thứ 7; Hướng dẫn: lần thứ 1); đóng xong mất tiêu điểm | `useModalFocus`: đưa tiêu điểm vào, Tab đi vòng, đóng thì về nút đã mở. Dùng cho `Dialog`, Hướng dẫn, danh sách hồ sơ, gộp trùng. Hộp thoại không có `autoFocus` thì chính khung nhận tiêu điểm, để Enter không bấm nhầm nút đầu. Đang mở hộp thoại thì F1 không mở Hướng dẫn (trước đây hiện khuất phía sau) | `ui/focus.ts` |
+| 20 lần Tab mới tới nội dung | Nút "Đến nội dung chính", chỉ hiện khi nhận tiêu điểm | `shell/AppShell.tsx` |
+| Nhóm lựa chọn không nhận phím mũi tên | `onRadioKey`: mũi tên, Home, End chuyển tiêu điểm; Enter hoặc phím cách mới chọn, vì nhiều lựa chọn chạy lại phân tích | `ui/focus.ts` |
+| Vòng tiêu điểm 1 px, trùng màu trên thanh điều hướng, mất ở chế độ tương phản cao của Windows | Vòng 2 px, trắng trên nền xanh, có viền cho chế độ tương phản cao | `index.css` |
+| Chữ phụ của thẻ tuyến đang chọn 4,18:1 | Dùng `--color-muted-chosen` có sẵn (từ 4,5:1) | `TierPicker.tsx` |
+| Nhãn biểu đồ rộng co còn 7,5 px | `useFitWidth`: vẽ theo chỗ thật có thay vì co SVG (nay 9,5 px trở lên) | `ui/useFitWidth.ts` |
+| Tiêu đề màn, tiêu đề thẻ bị ép thành 2–3 dòng; tên màn trên thanh tiêu đề bị cắt | Tiêu đề không co, nút xuống hàng; dưới 1240 px ẩn tên nhóm | `AppShell.tsx`, `ui/controls.tsx` |
+| Ô chỉ số xuống hàng dính nhau, thừa vạch bên trái | `StatStrip` dùng chung cho 5 màn | `ui/controls.tsx` |
+| Thanh điều hướng phải cuộn khi cửa sổ cao 700 px | Thu gọn khoảng cách ở cửa sổ thấp (`short:`) | `AppShell.tsx` |
+| Bảng rà soát theo đơn vị mất cột tên khi cuộn ngang; ô đánh dấu 13 px | Ghim cột tên, cột số hẹp lại; ô đánh dấu 16 px | `ReviewCard.tsx`, `index.css` |
+
+Ảnh trước và sau: `docs/ke-hoach/2.0.3/anh/UX01_truoc_sau.png` (dữ liệu giả).
+
+Kiểm thử: `ui/focus.test.tsx` (vào khung, đi vòng, trả tiêu điểm, hộp thoại chồng nhau, nút mở không còn, phím mũi tên không tự chọn), `ui/useFitWidth.test.tsx`.
+
+Chưa làm: nhãn 9,5–10,5 px trong biểu đồ còn nhỏ, tăng cỡ thì phải chỉnh lại cách chống chồng nhãn (C10); chưa thử trên WebView2, WKWebView, WebKitGTK và trình đọc màn hình thật.
+
 ## 13. Xuất tệp (Head.Export)
 
 | Tệp | Tên tệp hiện tại | Cách làm trong HEAD 2.0 |

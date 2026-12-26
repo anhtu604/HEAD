@@ -11,6 +11,7 @@ import { BridgeRequestError, type Bridge } from "../../bridge";
 import type { HostInfo } from "../../host";
 import { initials, type SessionStatus } from "../../session/session";
 import { Avatar, Button } from "../../ui/controls";
+import { onRadioKey } from "../../ui/focus";
 import { NavIcon } from "../../ui/icons";
 import { Logo } from "../../ui/Logo";
 import { Picker } from "../../ui/Picker";
@@ -164,8 +165,8 @@ export function TierPicker({ bridge, status, host, tier, data: stored, onDataCha
 
         <section inert={busy} className="flex flex-col gap-4">
           <h1 className="text-title1 font-semibold">Tuyến công tác</h1>
-          <div role="radiogroup" aria-label="Tuyến công tác" className="grid max-w-[1000px] grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3.5">
-            {TIER_CARDS.map((t) => {
+          <div role="radiogroup" aria-label="Tuyến công tác" onKeyDown={onRadioKey} className="grid max-w-[1000px] grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3.5">
+            {TIER_CARDS.map((t, i) => {
               const on = t.id === draft.id;
               return (
                 <button
@@ -173,6 +174,7 @@ export function TierPicker({ bridge, status, host, tier, data: stored, onDataCha
                   type="button"
                   role="radio"
                   aria-checked={on}
+                  tabIndex={on || (!draft.id && i === 0) ? 0 : -1}
                   aria-label={`${t.name}: ${t.sub}`}
                   onClick={() => pickTier(t.id)}
                   className={`press flex cursor-pointer flex-col gap-3.5 rounded-[16px] px-[18px] pt-[18px] pb-4 text-left transition-[box-shadow,background-color] ${
@@ -186,7 +188,7 @@ export function TierPicker({ bridge, status, host, tier, data: stored, onDataCha
                   </span>
                   <span className="flex flex-col gap-1">
                     <span className="text-headline font-semibold">{t.name}</span>
-                    <span className="text-footnote text-muted">{t.sub}</span>
+                    <span className={`text-footnote ${on ? "text-muted-chosen" : "text-muted"}`}>{t.sub}</span>
                   </span>
                 </button>
               );

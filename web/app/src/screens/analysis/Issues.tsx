@@ -216,7 +216,7 @@ function IssueRow({ issue, result, threshold, onList }: { issue: Issue; result: 
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="press self-start cursor-pointer text-footnote font-semibold text-brand hover:text-accent"
+          className="press min-h-6 self-start cursor-pointer text-footnote font-semibold text-brand hover:text-accent"
         >
           {open ? "Ẩn gợi ý rà soát" : "Gợi ý rà soát"}
         </button>
@@ -232,7 +232,7 @@ function IssueRow({ issue, result, threshold, onList }: { issue: Issue; result: 
       <span className="flex flex-none flex-col items-end gap-1.5">
         <b className="text-headline font-semibold">{issueCount(issue)}</b>
         {onList && issue.list ? (
-          <button type="button" onClick={() => onList(issue.list!)} className="press cursor-pointer text-footnote font-semibold text-brand hover:text-accent">
+          <button type="button" onClick={() => onList(issue.list!)} className="press min-h-6 cursor-pointer text-footnote font-semibold text-brand hover:text-accent">
             Xem hồ sơ ›
           </button>
         ) : null}
@@ -441,7 +441,7 @@ function CommunePhcrSummary({ result, onList }: { result: IssuesResult; onList: 
                           <button
                             type="button"
                             onClick={() => onList(item.list!)}
-                            className="press cursor-pointer text-footnote font-semibold text-brand hover:text-accent"
+                            className="press min-h-6 cursor-pointer text-footnote font-semibold text-brand hover:text-accent"
                           >
                             Xem hồ sơ ›
                           </button>

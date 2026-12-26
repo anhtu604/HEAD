@@ -8,7 +8,7 @@ import { useState, type ReactNode } from "react";
 import type { Bridge } from "../../bridge";
 import { DEDUP_STEPS, stepCriteria, stepLabel, unmergedLabel } from "../../work/dedup";
 import { Meter, Ring } from "../../ui/charts";
-import { Card, Segmented } from "../../ui/controls";
+import { Card, Segmented, StatStrip } from "../../ui/controls";
 import { ChoiceList, PillMenu } from "../../ui/PillMenu";
 import { percent, setFilter, type AnalysisQuery, type AnalysisResult } from "../../work/analysis";
 import type { MapStyle, MapStyleKey, MapStyles } from "../../work/mapStyle";
@@ -141,8 +141,8 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
           ) : null}
         </div>
       ) : null}
-      <section className="flex flex-wrap items-center rounded-card bg-surface px-2 py-[22px] shadow-[inset_0_0_0_1px_var(--color-divider)]">
-        <div className="flex flex-[1_1_300px] items-center gap-5 px-6">
+      <StatStrip className="py-[22px]">
+        <div className="flex flex-[1_1_340px] items-center gap-5 px-6">
           <Ring
             part={clean}
             whole={q.alive}
@@ -160,7 +160,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
               <button
                 type="button"
                 onClick={() => open("aliveAnyIssue")}
-                className="press cursor-pointer self-start text-footnote font-semibold text-brand hover:text-accent"
+                className="press min-h-6 cursor-pointer self-start text-left text-footnote font-semibold text-brand hover:text-accent"
               >
                 Xem {formatNumber(q.aliveIssue)} hồ sơ có vấn đề
               </button>
@@ -175,7 +175,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
           </span>
         </div>
         {stats.map((s) => (
-          <div key={s.k} className="flex flex-[1_1_140px] flex-col gap-1.5 border-l border-divider px-[22px] py-0.5">
+          <div key={s.k} className="flex flex-[1_1_140px] flex-col gap-1.5 px-[22px] py-0.5">
             <span className="text-footnote text-muted">{s.k}</span>
             <ListLink open={open} id={s.id} count={s.v} className="self-start">
               <span className="text-[34px] leading-[1.1] font-light tracking-[-0.01em]">{formatNumber(s.v)}</span>
@@ -183,7 +183,7 @@ export function Quality({ bridge, result, tier, query, update, refresh, mapField
             <span className="text-footnote text-muted">{s.sub}</span>
           </div>
         ))}
-      </section>
+      </StatStrip>
 
       <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
         <MissingCard result={result} open={open} />
