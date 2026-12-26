@@ -293,6 +293,14 @@
   }
 }
 
+/*
+ * WebView2 (nhân Edge) tự thêm nút hình con mắt vào ô mật khẩu khi bắt đầu gõ, đứng cạnh nút Hiện mật khẩu của HEAD.
+ * Bỏ nút của Edge; macOS và Ubuntu không có nút này.
+ */
+input::-ms-reveal {
+  display: none;
+}
+
 html {
   font-family: var(--font-sans);
 }
