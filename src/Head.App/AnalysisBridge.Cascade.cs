@@ -28,15 +28,24 @@ internal sealed partial class AnalysisBridge
         return Cascade.Compute(population, date, new CascadeFilters(), estimate?.Value);
     }
 
+    /// <summary>Số người cần thêm để đạt từng mục tiêu 95%, tính như phần Thông tư 05 (95% mẫu số, làm tròn lên). Thiếu mẫu số thì null.</summary>
+    private static double?[] Lacking(CascadeResult c) =>
+    [
+        new Tt05Goal95(c.AliveHivInfo, c.Estimate).Lacking,
+        new Tt05Goal95(c.Treated, c.AliveHivInfo).Lacking,
+        new Tt05Goal95(c.Suppressed, c.Treated).Lacking,
+    ];
+
     private static ChartSheet CascadeSheet(CascadeResult c, PlhivChoice choice)
     {
         var estimate = choice.Number;
+        var lacking = Lacking(c);
         var rows = new JsonArray
         {
-            new JsonArray("Ước tính", c.Estimate, null),
-            new JsonArray("Biết tình trạng và còn sống", c.AliveHivInfo, c.First95),
-            new JsonArray("Đang ARV", c.Treated, c.Second95),
-            new JsonArray("Ức chế tải lượng virus", c.Suppressed, c.Third95),
+            new JsonArray("Ước tính", c.Estimate, null, null),
+            new JsonArray("Biết tình trạng và còn sống", c.AliveHivInfo, c.First95, lacking[0]),
+            new JsonArray("Đang ARV", c.Treated, c.Second95, lacking[1]),
+            new JsonArray("Ức chế tải lượng virus", c.Suppressed, c.Third95, lacking[2]),
         };
         return new ChartSheet(new JsonObject
         {
@@ -52,7 +61,7 @@ internal sealed partial class AnalysisBridge
             }),
             ["table"] = new JsonObject
             {
-                ["headers"] = new JsonArray("Bậc", "Số người", "Tỷ lệ"), ["rows"] = rows, ["percentages"] = new JsonArray(2),
+                ["headers"] = new JsonArray("Bậc", "Số người", "Tỷ lệ", "Cần thêm để đạt 95%"), ["rows"] = rows, ["percentages"] = new JsonArray(2),
             },
         });
     }

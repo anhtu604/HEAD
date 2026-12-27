@@ -13,6 +13,8 @@ import type {
   KpiAvailability,
   KpiFieldAvailability,
   KvpnInputs,
+  Movement,
+  MovementRow,
 } from "../work/analysis";
 import type { MapData, MapScale, MapShapes } from "../work/communeMap";
 import type { PhcrParams } from "../work/issues";
@@ -35,6 +37,30 @@ function mockXnnm(period: { y1: number; y2: number }, k: number) {
   const last = byYear.at(-1);
   if (last) XNNM_STEPS.forEach(([, v], j) => (last.values[j]! += scale(v, k) - byYear.reduce((a, y) => a + y.values[j]!, 0)));
   return { years: `${period.y1}–${period.y2}`, steps: counts(XNNM_STEPS, k), byYear };
+}
+
+/** Hai năm cuối kỳ theo nhóm (số giả): chia theo tỷ trọng, phần dư dồn vào nhóm đầu để cộng đúng tổng. */
+function mockMovement(years: { year: string; newCases: number }[], full: boolean, tierId?: string): Movement | null {
+  const [a, b] = years.slice(-2);
+  if (!a || !b) return null;
+  const rows = (parts: [string, number, number][]): MovementRow[] => {
+    const out = parts.map(([label, x, y]) => ({ label, before: Math.floor(a.newCases * x), after: Math.floor(b.newCases * y), unknown: /^(Không rõ|Chưa xác định)/.test(label) }));
+    out[0]!.before += a.newCases - out.reduce((n, r) => n + r.before, 0);
+    out[0]!.after += b.newCases - out.reduce((n, r) => n + r.after, 0);
+    return out.sort((p, q) => Number(p.unknown) - Number(q.unknown) || q.after - q.before - (p.after - p.before));
+  };
+  const groups: Movement["groups"] = [
+    { id: "risk", label: "Nhóm đối tượng", rows: rows([["MSM", 0.29, 0.32], ["Khác", 0.2, 0.198], ["Người bán dâm", 0.04, 0.04], ["Bạn tình/vợ chồng NN HIV", 0.237, 0.22], ["NCMT", 0.152, 0.122], ["Không rõ", 0.082, 0.1]]) },
+    { id: "age", label: "Nhóm tuổi", rows: rows([["25–49", 0.66, 0.64], ["20–24", 0.12, 0.15], ["15–19", 0.04, 0.05], ["50+", 0.16, 0.14], ["<15", 0.02, 0.02]]) },
+    { id: "route", label: "Đường lây", rows: rows([["Tình dục", 0.76, 0.79], ["Đường máu", 0.15, 0.12], ["Mẹ truyền sang con", 0.01, 0.01], ["Không rõ", 0.08, 0.08]]) },
+  ];
+  if (tierId !== "XA") {
+    const province = tierId === "TW" || tierId === "VIEN";
+    const names = province ? PROVINCES : COMMUNES;
+    groups.push({ id: "area", label: province ? "Tỉnh, thành phố" : "Xã, phường",
+      rows: rows([...names.map((n, i): [string, number, number] => [n, 0.95 / names.length, (0.95 / names.length) * (1 + ((i * 7) % 5 - 2) / 12)]), ["Chưa xác định địa bàn", 0.02, 0.02]]) });
+  }
+  return { previous: a.year, year: b.year, before: a.newCases, after: b.newCases, comparable: !full, groups: full ? [] : groups };
 }
 
 function mockAvailability(missingCols: Set<string>): KpiAvailability {
@@ -196,10 +222,14 @@ export function mockAnalysis(
         key: popKey, estimate: estimates?.get(popKey) ?? null, alive, treated: scale(5275, k), suppressed: scale(4830, k),
         rates: [estimates?.get(popKey) ? alive / estimates.get(popKey)! : null, alive ? scale(5275, k) / alive : null,
           scale(5275, k) ? scale(4830, k) / scale(5275, k) : null],
+        lacking: [[alive, estimates?.get(popKey) ?? 0], [scale(5275, k), alive], [scale(4830, k), scale(5275, k)]]
+          .map(([part, whole]) => (whole ? Math.max(0, Math.ceil(0.95 * whole) - part!) : null)),
+        tested: scale(5010, k), interpretable: scale(5000, k),
       } } : {}),
       periodNew,
       periodDeaths: availability.periodDeaths.available ? yearRows.reduce((s, y) => s + y.deaths, 0) : 0,
       change: yearRows.length >= 2 && k > 0 ? { year: yearRows.at(-1)!.year, previous: yearRows.at(-2)!.year, percent: (yearRows.at(-1)!.newCases / Math.max(1, yearRows.at(-2)!.newCases) - 1) * 100 } : null,
+      movement: mockMovement(yearRows, period.full, tier?.id),
       years: yearRows,
       communes: xa || k === 0 ? [] : COMMUNES.map((c, i) => ({ key: `${province}|${c}`, name: c, province, total: scale(ALIVE[i]! * 1.36, k), alive: scale(ALIVE[i]!, k), dead: scale(ALIVE[i]! * 0.36, k) })),
       bench: xa ? { label: province, total: 8214, alive: 6035, dead: 2179 } : null,

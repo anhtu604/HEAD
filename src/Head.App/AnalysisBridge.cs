@@ -445,6 +445,8 @@ internal sealed partial class AnalysisBridge
                 ["estimateConflict"] = choice.Reason.Length > 0 ? choice.Reason : null, ["alive"] = c.AliveHivInfo,
                 ["treated"] = c.Treated, ["suppressed"] = c.Suppressed,
                 ["rates"] = new JsonArray(c.First95, c.Second95, c.Third95),
+                ["lacking"] = new JsonArray([.. Lacking(c).Select(n => (JsonNode?)n)]),
+                ["tested"] = c.ViralTested, ["interpretable"] = c.Interpretable,
             };
         }
         epi["charts"] = ScreenChartsJson(EpiCharts.ForReport(charts), tier, charts.Compare);
@@ -870,6 +872,7 @@ internal sealed partial class AnalysisBridge
             ["periodNew"] = a.PeriodNew,
             ["periodDeaths"] = records.PeriodDeaths.Count,
             ["change"] = change,
+            ["movement"] = MovementJson(Movement(tier, a, period, cutoff)),
             ["years"] = Array(yearRows),
             ["communes"] = Array(communes),
             ["provinces"] = Array(provinces),

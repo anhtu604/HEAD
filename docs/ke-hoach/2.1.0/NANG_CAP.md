@@ -42,9 +42,9 @@ Hai mục trong yêu cầu không có gì để thử, vì **2.0.3 không lưu**
 | Bước | Kết quả |
 |---|---|
 | 1. 2.0.3 tạo hồ sơ | Tuyến Tỉnh: 171 ca, 145 còn sống, 94 đang ARV. Trung ương: 1.094 ca, 971 còn sống, 615 đang ARV. HMED: 211 bệnh nhân sau gộp |
-| 2. Bản mới mở bản sao hồ sơ hai số | Không giá trị đã lưu nào mất hoặc đổi. Tuyến Tỉnh: 95 thứ nhất để trống vì hồ sơ có hai số 60.500 và 61.000 cho TP. Hồ Chí Minh. Các số khác giữ nguyên. Kết quả có thêm 3 trường ở mỗi tuyến: năm, nguồn của số ước tính và lý do để trống |
+| 2. Bản mới mở bản sao hồ sơ hai số | Không giá trị đã lưu nào mất hoặc đổi. Tuyến Tỉnh: 95 thứ nhất để trống vì hồ sơ có hai số 60.500 và 61.000 cho TP. Hồ Chí Minh. Các số khác giữ nguyên. Kết quả có thêm 3 trường ở mỗi tuyến: năm, nguồn của số ước tính và lý do để trống. Từ UX06 (27/12/2026) có thêm 4 trường chỉ tính từ số sẵn có, không lưu vào kho: ca mới theo nhóm (`movement`), số cần thêm để đạt 95% (`lacking`), số đã xét nghiệm tải lượng (`tested`), số có kết quả đọc được (`interpretable`) |
 | 2a. Bấm "Giữ số này" ở 61.000 | Chuỗi 95-95-95 và mọi màn trở lại đúng bản chụp 2.0.3. Trong kho, 60.500 được thay bằng 61.000 |
-| 2b. Bản mới mở hồ sơ thông thường | Mọi số giữ nguyên, không ngoại lệ. Chỉ thêm 3 trường mới nói trên |
+| 2b. Bản mới mở hồ sơ thông thường | Mọi số giữ nguyên, không ngoại lệ. Chỉ thêm các trường mới nói trên |
 | 3. Nạp 2 tệp TT05 quý, 1 tệp năm, 2 chỉ tiêu, 2 số người nhiễm có năm, 1 số ước tính nhóm | Đủ |
 | 4. Đóng rồi mở lại bằng bản mới | Không khác bước 3 |
 | 5. Mở lại bằng 2.0.3 | Mở được, xem bảng dưới |

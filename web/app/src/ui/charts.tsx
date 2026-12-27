@@ -304,11 +304,11 @@ export function Donut({
 }
 
 /** Thanh mảnh tỷ lệ (`.pb` của concept). tone "death": màu tử vong của biểu đồ (--color-s-b). */
-export function Meter({ share, className = "", tone = "brand" }: { share: number; className?: string; tone?: "brand" | "warn" | "death" | undefined }) {
+export function Meter({ share, className = "", tone = "brand" }: { share: number; className?: string; tone?: "brand" | "soft" | "warn" | "death" | undefined }) {
   const w = `${Math.max(0, Math.min(1, share)) * 100}%`;
   return (
     <span aria-hidden className={`block h-1 overflow-hidden rounded-[2px] bg-divider ${className}`}>
-      <span className={`block h-full rounded-[2px] ${tone === "warn" ? "bg-warn" : tone === "death" ? "bg-s-b" : "bg-brand"}`} style={{ width: w }} />
+      <span className={`block h-full rounded-[2px] ${tone === "warn" ? "bg-warn" : tone === "death" ? "bg-s-b" : tone === "soft" ? "bg-s-c" : "bg-brand"}`} style={{ width: w }} />
     </span>
   );
 }
@@ -500,7 +500,8 @@ export function YearChart({ rows, label, tip, rate, short, showLabels = true }: 
 }
 
 /** Cột đứng theo nhóm (nhóm tuổi), số trên đầu cột. */
-export function Columns({ rows, label, showLabels = true }: { rows: { label: string; value: number }[]; label: string; showLabels?: boolean }) {
+/** highlight: cột được nêu trong câu kết luận; các cột khác nhạt đi. Không có thì mọi cột cùng màu. */
+export function Columns({ rows, label, showLabels = true, highlight }: { rows: { label: string; value: number }[]; label: string; showLabels?: boolean; highlight?: string | undefined }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
     <div role="img" aria-label={label} className="flex h-[150px] items-end gap-3.5 pt-2">
@@ -511,7 +512,7 @@ export function Columns({ rows, label, showLabels = true }: { rows: { label: str
               {formatNumber(r.value)}
             </span>
           ) : null}
-          <span className="w-full max-w-10 rounded-t-[6px] rounded-b-[2px] bg-s-a" style={{ height: `${(r.value / max) * 100}px` }} />
+          <span className={`w-full max-w-10 rounded-t-[6px] rounded-b-[2px] ${highlight && r.label !== highlight ? "bg-s-c" : "bg-s-a"}`} style={{ height: `${(r.value / max) * 100}px` }} />
           <span className="text-caption text-muted">{r.label}</span>
         </div>
       ))}
@@ -567,7 +568,7 @@ export function StackBar({ rows, label, format, showLabels = true }: {
 }
 
 /** Danh sách thanh ngang: nhãn, số, thanh tỷ lệ so với dòng lớn nhất. */
-export function BarList({ rows, aside, tone }: { rows: { label: string; value: number }[]; aside?: (v: number) => ReactNode; tone?: "brand" | "death" }) {
+export function BarList({ rows, aside, tone, highlight }: { highlight?: string | undefined; rows: { label: string; value: number }[]; aside?: (v: number) => ReactNode; tone?: "brand" | "death" }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
     <div className="flex flex-col gap-3">
@@ -578,7 +579,7 @@ export function BarList({ rows, aside, tone }: { rows: { label: string; value: n
             <b className="font-semibold tabular-nums">{formatNumber(r.value)}</b>
             {aside ? aside(r.value) : null}
           </span>
-          <Meter share={r.value / max} tone={tone} />
+          <Meter share={r.value / max} tone={highlight && r.label !== highlight ? "soft" : tone} />
         </div>
       ))}
     </div>
