@@ -522,6 +522,10 @@ internal sealed partial class AnalysisBridge
             var (_, choice) = PlhivFor(request.Estimates, key, (cutoff ?? today).Year);
             sheets = [CascadeSheet(HivCascade(data, records, cutoff ?? today, choice.Number), choice)];
         }
+        else if (only == EpiCharts.MovementId)
+        {
+            sheets = [MovementSheet(Movement(data.Tier, input.Analysis, period, cutoff), period, cutoff)];
+        }
         else if (only is not null && EpiCharts.PeriodCardIds.Contains(only))
         {
             sheets = [PeriodCardSheet(only, input.Analysis, period, cutoff, meta, filterRows)];

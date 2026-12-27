@@ -65,6 +65,7 @@ export const CHART_EXPORT_IDS = [
   "newSexPeriod",
   "newAgePeriod",
   "newRoutePeriod",
+  "newMovement",
   "aliveAgeSex",
   "aliveEthnicity",
   "aliveRisk",

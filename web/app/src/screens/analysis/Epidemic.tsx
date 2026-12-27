@@ -17,16 +17,19 @@ import {
   signedPercent,
   type AnalysisQuery,
   type AnalysisResult,
+  type Cascade,
   type Count,
   type EpiChart,
   type EpiChartId,
   type KpiFieldAvailability,
   type PlaceRow,
 } from "../../work/analysis";
+import { cascadeNeeds, cascadeText, enoughToCompare, leading, leadingText } from "../../work/conclusion";
 import { formatNumber, type TierSelection } from "../../work/work";
 import type { ChartExportId } from "../../work/reports";
 import { ChartExcelButton, ChartExportToast, useChartExport } from "./ChartExcelButton";
 import { CompareCard } from "./CompareCard";
+import { MovementCard } from "./MovementCard";
 import { EpiMapCard, EpiMapTopCard, type MapDrill } from "./MapCards";
 import { SectionNav, type NavSection } from "./SectionNav";
 import type { MapStyle, MapStyleKey, MapStyles } from "../../work/mapStyle";
@@ -169,6 +172,8 @@ export function Epidemic({
   );
   const chart = (id: EpiChartId): EpiChart | undefined => e.charts[id];
   const xa = tier.id === "XA";
+  // Ít ca thì không so theo nhóm: ẩn thẻ, không để khung gần như trống (thường gặp ở tuyến Xã).
+  const movement = e.movement && av.periodNew.available && enoughToCompare(e.movement) ? e.movement : null;
   const byProvince = tier.id === "VIEN" || tier.id === "TW";
   const stats: { k: string; v: number; sub: string; avail: KpiFieldAvailability }[] = [
     { k: "Lũy tích", v: e.total, sub: e.firstYear ? `từ ${e.firstYear}` : "", avail: av.total },
@@ -376,10 +381,13 @@ export function Epidemic({
             />
           )}
         </ChartCard>
-        <ChartCard spec={chart("riskTrend")} showLabels={labelsOn} title="Xu hướng ca mới theo nhóm đối tượng" excel={excel("riskTrend")} className={xa ? COL12 : COL7}>
+        {movement ? (
+          <MovementCard data={movement} note={result.period.comparisonLabel} excel={excel("newMovement")} className={xa ? COL12 : COL7} />
+        ) : null}
+        <ChartCard spec={chart("riskTrend")} showLabels={labelsOn} title="Xu hướng ca mới theo nhóm đối tượng" excel={excel("riskTrend")} className={xa || movement ? COL12 : COL7}>
           {(c) => (
             <ComboChart
-              width={xa ? 980 : 620}
+              width={xa || movement ? 980 : 620}
               labels={c.labels}
               bars={{ name: "Tổng số ca mới", data: (c.series[0]?.data ?? []).map((v) => v ?? 0) }}
               lines={c.series.slice(1).map((s, i) => ({ name: s.name, data: s.data, color: LINE_COLORS[i % LINE_COLORS.length]! }))}
@@ -421,6 +429,7 @@ export function Epidemic({
         ) : (
           <div className="grid gap-[18px] min-[1180px]:grid-cols-12">
             <Card title="Giới tính" className={COL6} aside={excel("newSexPeriod")}>
+              <Conclusion rows={e.newSex} />
               <Donut
                 rows={e.newSex}
                 total={e.periodNew}
@@ -431,9 +440,11 @@ export function Epidemic({
               />
             </Card>
             <Card title="Nhóm tuổi" className={COL6} aside={excel("newAgePeriod")}>
-              <Columns rows={e.newAge} showLabels={labelsOn} label="Ca mới theo nhóm tuổi" />
+              <Conclusion rows={e.newAge} prefix="Nhóm " />
+              <Columns rows={e.newAge} highlight={leading(e.newAge)?.label} showLabels={labelsOn} label="Ca mới theo nhóm tuổi" />
             </Card>
             <Card title="Đường lây" className={COL6} aside={excel("newRoutePeriod")}>
+              <Conclusion rows={e.newRoute} />
               <Donut
                 rows={e.newRoute}
                 total={e.periodNew}
@@ -448,7 +459,8 @@ export function Epidemic({
               />
             </Card>
             <Card title="Nhóm đối tượng" className={COL6} aside={excel("riskChart")}>
-              <BarList rows={top(e.newRisk, 5)} />
+              <Conclusion rows={e.newRisk} />
+              <BarList rows={top(e.newRisk, 5)} highlight={leading(e.newRisk)?.label} />
             </Card>
           </div>
         )
@@ -522,6 +534,17 @@ export function Epidemic({
 }
 
 const LINE_COLORS = ["var(--color-s-b)", "var(--color-s-a)", "var(--color-s-d)"];
+
+/** Câu kết luận dưới tên thẻ; không đủ cơ sở thì không hiện gì. */
+function Conclusion({ rows, prefix = "" }: { rows: Count[]; prefix?: string }) {
+  const l = leading(rows);
+  if (!l) return null;
+  return (
+    <p data-conclusion className="-mt-2.5 text-body">
+      <b className="font-semibold">{prefix + l.label}</b> {leadingText(l, decimal(l.share * 100) + "%")}
+    </p>
+  );
+}
 
 /** N nhóm lớn nhất, phần còn lại gộp vào "Còn lại". */
 function top(rows: Count[], n: number): Count[] {
@@ -835,24 +858,31 @@ function ScopeInput({ bridge, refresh, meta, estimate = false }: {
 }
 
 function CascadeCard({ data, bridge, refresh, labels }: {
-  data: NonNullable<AnalysisResult["epi"]["cascade"]>; bridge: Bridge; refresh: () => void; labels: boolean;
+  data: Cascade; bridge: Bridge; refresh: () => void; labels: boolean;
 }) {
   const counts = [data.estimate, data.alive, data.treated, data.suppressed];
   const maximum = Math.max(1, ...counts.map(n => n ?? 0));
+  const needs = cascadeNeeds(data);
+  const text = cascadeText(data);
+  const missing = [data.estimate === null ? "cần số ước tính" : "—", "chưa có số ARV", data.treated > 0 ? "chưa có tải lượng" : "—"];
+  const unread = data.interpretable === null || data.tested === null ? 0 : data.tested - data.interpretable;
+  const untested = data.treated - (data.tested ?? 0);
+  const high = data.treated - data.suppressed - untested - unread;
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
+      {text ? <p data-conclusion className="-mt-2.5 text-body">{text.before}<b className="font-semibold">{text.step}</b>{text.after}</p> : null}
       <ScopeInput estimate bridge={bridge} refresh={refresh}
         meta={{ key: data.key, value: data.estimate ?? 0, overridden: data.estimate !== null }} />
       {data.estimateYear != null && <p className="text-footnote text-muted">Đang dùng số ước tính năm {data.estimateYear}{data.estimateSource ? `, nguồn: ${data.estimateSource}` : ""}. Sửa ở đây là sửa số của năm {data.estimateYear}.</p>}
       {data.estimateConflict && <p role="alert" className="text-footnote text-alarm">{data.estimateConflict} Nhập số cần giữ vào ô trên.</p>}
       {data.estimate === null && !data.estimateConflict && <p className="text-footnote text-muted">Chưa có số ước tính cho phạm vi này — nhập để tính</p>}
-      <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+      <div className="grid gap-6 @min-[680px]:grid-cols-2 @min-[900px]:grid-cols-[3fr_2fr]">
         <div className="grid gap-3">
           {["Ước tính", "Biết tình trạng và còn sống", "Đang ARV", "Ức chế tải lượng virus"].map((name, i) => {
             const n = counts[i] ?? null;
             const value = n === null ? "—" : formatNumber(n);
             return (
-              <div key={name} className="grid grid-cols-[minmax(130px,200px)_1fr_72px] items-center gap-2 text-footnote" title={name + ": " + value}>
+              <div key={name} className="grid grid-cols-[130px_1fr_56px] @min-[900px]:grid-cols-[minmax(130px,200px)_1fr_72px] items-center gap-2 text-footnote" title={name + ": " + value}>
                 {name}
                 <div className="h-5 overflow-hidden rounded bg-surface-2">
                   <div className="h-full rounded" style={{ width: (n ?? 0) / maximum * 100 + "%", background: ["var(--color-muted)", "var(--color-s-a)", "var(--color-q4)", "var(--color-ok)"][i] }} />
@@ -862,24 +892,34 @@ function CascadeCard({ data, bridge, refresh, labels }: {
             );
           })}
         </div>
-        <div className="grid gap-2 rounded-xl bg-surface-2 p-4">
-          <div className="text-footnote font-medium">Mục tiêu 95%</div>
+        <div className="grid content-start gap-2 rounded-xl bg-surface-2 p-4">
+          <div className="flex justify-between text-footnote font-medium"><span>Mục tiêu 95%</span><span>Cần thêm</span></div>
           {data.rates.map((rate, i) => {
             const value = rate === null ? "—" : decimal(rate * 100) + "%";
             return (
-              <div key={i} title={value} className="grid grid-cols-[60px_1fr_64px] items-center gap-2 text-footnote">
+              <div key={i} title={value} className="grid grid-cols-[56px_1fr_48px_112px] items-center gap-2 text-footnote">
                 95 thứ {i + 1}
                 <div className="relative h-3 rounded bg-surface">
                   <div className="absolute -top-1 -bottom-1 left-[95%] border-l-2 border-ink" />
                   <div className="h-full rounded bg-brand" style={{ width: Math.min(100, (rate ?? 0) * 100) + "%" }} />
                 </div>
                 <span className="text-right tabular-nums">{labels || rate === null ? value : ""}</span>
+                <span className={`text-right tabular-nums ${needs[i] ? "font-semibold" : "text-muted"}`}>
+                  {needs[i] == null ? missing[i] : needs[i] === 0 ? "đã đạt" : formatNumber(needs[i]) + " người"}
+                </span>
               </div>
             );
           })}
+          {needs[2] ? (
+            <p className="mt-1 border-t border-divider pt-2 text-footnote text-muted">
+              95 thứ 3: còn {formatNumber(data.treated - data.suppressed)} người chưa ghi nhận ức chế, gồm {[
+                [untested, "chưa có tải lượng trong 12 tháng"], [high, "có kết quả nhưng chưa ức chế"], [unread, "có kết quả không đọc được"],
+              ].filter(([n]) => Number(n) > 0).map(([n, t]) => `${formatNumber(Number(n))} ${t}`).join(", ")}.
+            </p>
+          ) : null}
         </div>
       </div>
-      <p className="text-footnote text-muted">Số theo HIV INFO; số đầy đủ hơn (có HMED) ở màn Ghép nối.</p>
+      <p className="text-footnote text-muted">Cần thêm: tính riêng từng bước trên số hiện có, không cộng ba số với nhau. Số theo HIV INFO; số đầy đủ hơn (có HMED) ở màn Ghép nối.</p>
     </div>
   );
 }

@@ -64,6 +64,9 @@ public static partial class EpiCharts
     public static readonly IReadOnlySet<string> ValidExportIds =
         new HashSet<string>(ValidChartIds.Concat([EpiMapId, QualityMapId]), StringComparer.Ordinal);
 
+    /// <summary>Mã xuất riêng của thẻ "Ca mới tăng, giảm ở nhóm nào"; không thuộc bộ biểu đồ chung của HEAD 1.0.</summary>
+    public const string MovementId = "newMovement";
+
     /// <summary>Ba mã xuất riêng cho 3 thẻ "Ca mới phát hiện" ở chế độ "Trong kỳ" (tách riêng khỏi <see cref="ValidExportIds"/>).</summary>
     public static readonly IReadOnlySet<string> PeriodCardIds =
         new HashSet<string>([NewSexPeriodId, NewAgePeriodId, NewRoutePeriodId], StringComparer.Ordinal);

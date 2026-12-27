@@ -283,6 +283,95 @@ public sealed class AnalysisBridgeTests : IDisposable
         Assert.Throws<BridgeException>(() => analysis.BeginExport("analysis.exportCharts", query, work.CurrentTier())());
     }
 
+    /// <summary>UX06: ca mới hai năm cuối kỳ theo nhóm. Mỗi cách chia cộng lại đúng tổng, và cùng số với "Hai năm cuối kỳ".</summary>
+    [Fact]
+    public void UX06_MovementAddsUpInEveryGroupingAndFollowsTheComparisonRule()
+    {
+        var other = AreaCatalog.Default.Provinces.First(p => p.Code != province.Code);
+        string[] risks = ["MSM", "NCMT", "", "Khác"];
+        var lines = new List<string> { "Tỉnh HT,Xã HT,Ngày XNKĐ,Giới tính,Năm sinh,Đối tượng,Đường lây" };
+        void Add(int year, int month, int count, int risk, string commune, string? place = null)
+        {
+            for (var i = 0; i < count; i++) lines.Add($"{place ?? province.Name},{commune},10/{month:00}/{year},Nam,{1970 + i},{risks[risk]},");
+        }
+
+        var (a, b) = (province.Communes[0].Name, province.Communes[1].Name);
+        Add(2025, 2, 10, 0, a); Add(2026, 2, 16, 0, a);
+        Add(2025, 3, 9, 1, b); Add(2026, 3, 4, 1, b);
+        Add(2025, 4, 3, 2, a); Add(2026, 4, 6, 2, "");
+        Add(2025, 11, 5, 3, b); // sau tháng chốt: chỉ tính khi so cả năm
+        Add(2026, 5, 2, 0, other.Communes[0].Name, other.Name);
+        var path = Path.Combine(dir.FullName, "movement.csv");
+        File.WriteAllLines(path, lines, new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+        JsonObject Query(int y1, bool full) => new()
+        {
+            ["cutoff"] = "2026-09-30",
+            ["period"] = new JsonObject { ["y1"] = y1, ["y2"] = 2026, ["m1"] = 1, ["m2"] = full ? 12 : 9, ["full"] = full },
+        };
+        static string Row(JsonNode? r) => $"{r!["label"]} {r["before"]}>{r["after"]}{((bool)r["unknown"]! ? " ?" : "")}";
+
+        var epi = Run(Query(2025, false))["epi"]!;
+        var m = epi["movement"]!;
+        Assert.Equal((22, 26), ((int)m["before"]!, (int)m["after"]!));
+        Assert.Equal([22, 26], epi["charts"]!["periodCompare"]!["series"]!.AsArray().Select(s => (int)(double)s!["data"]![0]!));
+        Assert.Equal(["risk", "age", "route", "area"], m["groups"]!.AsArray().Select(g => (string)g!["id"]!));
+        Assert.All(m["groups"]!.AsArray(), g => Assert.Equal((22, 26),
+            (g!["rows"]!.AsArray().Sum(r => (int)r!["before"]!), g["rows"]!.AsArray().Sum(r => (int)r!["after"]!))));
+        Assert.Equal(["MSM 10>16", "NCMT 9>4", "Không rõ 3>6 ?"], m["groups"]![0]!["rows"]!.AsArray().Select(Row));
+        Assert.Equal([$"{a} 13>16", $"{b} 9>4", "Chưa xác định địa bàn 0>6 ?"], m["groups"]![3]!["rows"]!.AsArray().Select(Row));
+
+        // Cả năm mà năm cuối chưa đủ tháng: không so theo nhóm, cũng không xuất. Một năm thì không có thẻ.
+        var partial = Run(Query(2025, true))["epi"]!["movement"]!;
+        Assert.False((bool)partial["comparable"]!);
+        Assert.Empty(partial["groups"]!.AsArray());
+        Assert.Null(Run(Query(2026, false))["epi"]!["movement"]);
+
+        ExportFile Export(JsonObject query)
+        {
+            query["only"] = "newMovement";
+            return analysis.BeginExport("analysis.exportCharts", query, work.CurrentTier())();
+        }
+
+        Assert.Throws<BridgeException>(() => Export(Query(2025, true)));
+        var file = Export(Query(2025, false));
+        var sheet = Sheet(file, 2);
+        Assert.Contains("Nhóm tuổi", sheet);
+        Assert.Contains(a, sheet);
+        Assert.Contains("Tăng, giảm", sheet);
+        Assert.Contains("barChart", Part(file, "xl/charts/chart1.xml"));
+
+        work.Invoke("tier.set", new JsonObject { ["id"] = "TW" });
+        var places = Run(Query(2025, false))["epi"]!["movement"]!["groups"]![3]!;
+        Assert.Equal("Tỉnh, thành phố", (string)places["label"]!);
+        Assert.Equal(2, places["rows"]!.AsArray().Count);
+        work.Invoke("tier.set", new JsonObject { ["id"] = "XA",
+            ["area"] = new JsonObject { ["provinceCode"] = province.Code, ["communeCode"] = province.Communes[0].Code } });
+        Assert.Equal(["risk", "age", "route"], Run(Query(2025, false))["epi"]!["movement"]!["groups"]!.AsArray().Select(g => (string)g!["id"]!));
+    }
+
+    /// <summary>UX06: số cần thêm lấy 95% mẫu số, làm tròn lên; thiếu số ước tính thì bước thứ nhất để trống.</summary>
+    [Fact]
+    public void UX06_CascadeReportsPeopleStillNeededForEachStep()
+    {
+        var rows = Enumerable.Range(0, 41).Select(i =>
+            $"{province.Name},{province.Communes[0].Name},05/03/2024,{1960 + i},{(i < 30 ? "10/03/2024" : "")},{(i < 20 ? "01/06/2025" : i < 23 ? "01/06/2025" : "")},{(i < 20 ? "20" : i < 22 ? "5000" : i < 23 ? "mẫu hỏng" : "")}");
+        var path = Path.Combine(dir.FullName, "cascade.csv");
+        File.WriteAllLines(path, rows.Prepend("Tỉnh HT,Xã HT,Ngày XNKĐ,Năm sinh,Ngày ARV,Ngày XN TLVR,Tải lượng virus"), new UTF8Encoding(true));
+        work.CommitImport(work.PrepareImport(DatasetKinds.HivInfo, path));
+        SetProvinceTier();
+        var query = new JsonObject { ["cutoff"] = "2025-10-01" };
+        var c = Run(query)["epi"]!["cascade"]!;
+        Assert.Equal((41, 30, 20, 23, 22), ((int)(double)c["alive"]!, (int)(double)c["treated"]!, (int)(double)c["suppressed"]!, (int)(double)c["tested"]!, (int)(double)c["interpretable"]!));
+        double?[] Lacking(JsonNode n) => [.. n["lacking"]!.AsArray().Select(v => (double?)v)];
+        Assert.Equal([null, 9, 9], Lacking(c)); // 95% của 41 là 38,95 -> 39; của 30 là 28,5 -> 29
+        analysis.Begin("analysis.estimateSet", new JsonObject { ["key"] = (string)c["key"]!, ["value"] = 42 }, work.CurrentTier())();
+        Assert.Equal([0, 9, 9], Lacking(Run(query)["epi"]!["cascade"]!)); // 95% của 42 là 39,9 -> 40, đã có 41
+        query["only"] = "cascade";
+        Assert.Contains("Cần thêm để đạt 95%", Sheet(analysis.BeginExport("analysis.exportCharts", query, work.CurrentTier())(), 2));
+    }
+
     /// <summary>Nạp tệp mẫu; adopt: chuyển kết quả nạp sang phần phân tích như khi nhập từ giao diện.</summary>
     private void Adopt(bool adopt)
     {
