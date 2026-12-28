@@ -7,4 +7,5 @@
 - Tình hình dịch: mục lục ghim, câu kết luận, ca mới tăng giảm theo nhóm, số cần thêm để đạt 95%
 - Dễ dùng hơn bằng bàn phím và ở cửa sổ nhỏ
 - Nếu trước đây đã nhập hai số ước tính khác nhau cho một tỉnh, HEAD sẽ hỏi giữ số nào
-- Nên sao lưu trước khi cập nhật. Không mở lại dữ liệu bằng bản 2.0.3 sau khi đã dùng 2.1.0
+- Trước khi cập nhật, đóng HEAD và chép thư mục %LOCALAPPDATA%\HEAD sang nơi khác (Windows). HEAD không tự sao lưu ở lần cập nhật này
+- Không mở lại dữ liệu bằng bản 2.0.3 sau khi đã dùng 2.1.0. Muốn quay về thì dùng bản đã chép
