@@ -15,10 +15,12 @@ type PillProps = {
   shrink?: boolean | undefined;
   /** Chỉ hiện nhãn; giá trị vẫn có trong tên đọc của nút. */
   hideValue?: boolean | undefined;
+  /** Nút chữ thay cho viên, chỉ có nhãn. */
+  plain?: boolean | undefined;
   children: (close: () => void) => ReactNode;
 };
 
-export function PillMenu({ caption, value, title, set, disabled, width = 300, align = "left", shrink, hideValue, children }: PillProps) {
+export function PillMenu({ caption, value, title, set, disabled, width = 300, align = "left", shrink, hideValue, plain, children }: PillProps) {
   const [open, setOpen] = useState(false);
   // Bảng nổi lật sang phía kia khi phía đã chọn không đủ chỗ trong cửa sổ (viên ở mép phải khi cửa sổ hẹp hoặc viên trước đổi bề rộng).
   const [side, setSide] = useState(align);
@@ -76,17 +78,18 @@ export function PillMenu({ caption, value, title, set, disabled, width = 300, al
         title={title ?? (shrink ? value : undefined)}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        aria-label={`${caption}: ${value}`}
+        aria-label={plain ? caption : `${caption}: ${value}`}
         onClick={() => {
           if (!open) updateSide();
           setOpen((v) => !v);
         }}
-        className={`press inline-flex min-h-9 max-w-full cursor-pointer items-center gap-2 rounded-pill bg-surface px-3.5 text-body disabled:cursor-default disabled:opacity-50 ${
+        className={plain ? "press inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-ctl px-1.5 text-body font-semibold text-brand hover:text-accent disabled:cursor-default disabled:opacity-50" : `press inline-flex min-h-9 max-w-full cursor-pointer items-center gap-2 rounded-pill bg-surface px-3.5 text-body disabled:cursor-default disabled:opacity-50 ${
           set ? "text-brand shadow-[inset_0_0_0_1.5px_var(--color-brand)]" : "shadow-[inset_0_0_0_1px_var(--color-edge)] hover:shadow-[inset_0_0_0_1px_var(--color-brand)]"
         }`}
       >
-        <span className={`text-footnote whitespace-nowrap ${set ? "text-brand/80" : "text-muted"}`}>{caption}</span>
-        {hideValue ? null : <b className="max-w-[220px] truncate font-semibold">{value}</b>}
+        {plain ? <>{caption}<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden><path d="m2 3.5 3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg></>
+          : <span className={`text-footnote whitespace-nowrap ${set ? "text-brand/80" : "text-muted"}`}>{caption}</span>}
+        {hideValue || plain ? null : <b className="max-w-[220px] truncate font-semibold">{value}</b>}
       </button>
       {open ? (
         <div

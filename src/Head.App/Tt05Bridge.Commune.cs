@@ -170,7 +170,7 @@ internal sealed partial class Tt05Bridge
             var report = limits.Told(new Tt05Checks(sources).Run(id, compareId: other, rules: limits.Rules));
             var open = all.Choices.Where(c => c.Chosen is null).Select(c => $"{c.Period.Label} · Các tệp khác số, chưa chọn tệp để dùng").ToList();
             scope.EnsureValid(token);
-            return (sources.Single(s => s.Id == id), sources.SingleOrDefault(s => s.Id == other)?.FileName, report with { Notices = [.. report.Notices, .. open] });
+            return (sources.Single(s => s.Id == id), sources.SingleOrDefault(s => s.Id == other)?.FileName, report with { Notices = [.. report.Notices, .. open], Alerts = [.. report.Alerts, .. open] });
         });
     }
 

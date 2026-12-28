@@ -99,8 +99,9 @@ it("Dấu Cần sửa mở tab Kiểm tra đúng tệp, biểu, quý và đơn v
   await s.click(s.button("Cần sửa"));
   expect(s.button("Kiểm tra số liệu").getAttribute("aria-selected")).toBe("true");
   expect(s.call.mock.calls.filter(c => c[0] === "tt05.findings").every(c => (c[1] as { id: number }).id === flag.file)).toBe(true);
-  expect(s.el.textContent).toContain("Đang hiện 1 / 2 dòng");
-  expect(s.el.querySelector("details.finding")!.hasAttribute("open")).toBe(true);
+  const panel = s.el.querySelector("[role=dialog]")!;
+  expect(panel.textContent).toContain(flag.unit);
+  expect(panel.textContent).toContain("1 trong 1");
   await s.done();
 });
 
@@ -109,6 +110,8 @@ it("Báo cáo năm: nêu biểu không đọc được và ô Tổng khác tổn
     differences: [{ table: 1, year: 2025, province: "Hà Tĩnh", cell: "C10", label: "Tổng", written: 9, computed: 7 }] }];
   const s = await screen({ "tt05.view": captured.view, "tt05.annual": annual }, [file(1, "tt05"), file(2, "tt05year")]);
   await s.click(s.button("Kiểm tra số liệu"));
+  expect(s.el.textContent).toContain("Báo cáo năm có 2 chỗ cần xem.");
+  await s.click(s.button("Xem báo cáo năm"));
   expect(s.el.textContent).toContain("Đọc được 1/2 biểu");
   expect(s.el.textContent).toContain("Bảng 4 chưa đọc được");
   expect(s.el.textContent).toContain("1 ô Tổng khác với cộng các cột thành phần");

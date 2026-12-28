@@ -99,13 +99,18 @@ for (const tier of routes) {
     if (tt && tier === "XA") {
       await click(find("Thông tư 05"));
       await click([...el.querySelectorAll("main button")].find(b => b.textContent?.startsWith("Kiểm tra số liệu")));
-      expect(el.textContent).toContain("Bản cho tuyến xã");
+      const item = (text: string) => [...el.querySelectorAll("main button")].find(b => b.textContent === text);
+      await click(item("Thêm"));
       expect(el.textContent).not.toContain("Đối chiếu nguồn");
+      await click(item("Giải thích và tắt quy tắc"));
+      expect(el.textContent).toContain("Bản cho tuyến xã");
     } else if (tt && !hiv && (!hmed || tier === "TW")) {
       await click(find("Thông tư 05"));
       await click([...el.querySelectorAll("main button")].find(b => b.textContent === "Kiểm tra số liệu"));
-      await click([...el.querySelectorAll("main button")].find(b => b.textContent?.startsWith("Đối chiếu nguồn")));
+      await click([...el.querySelectorAll("main button")].find(b => b.textContent === "Thêm"));
       expect(el.textContent).toContain(tier === "TW" ? "Cần HIV INFO" : "Cần HMED hoặc HIV INFO");
+      await click([...el.querySelectorAll("main button")].find(b => b.textContent?.startsWith("Đối chiếu nguồn")));
+      expect(el.querySelector("main")!.textContent).toContain(tier === "TW" ? "Nạp HIV INFO" : "HMED hoặc HIV INFO");
     }
     for (const button of nav.filter(b => b.getAttribute("aria-label")?.includes(" · Cần "))) {
       await click(button);

@@ -39,6 +39,6 @@ public sealed record Tt05Explanation(string Group, string Name, string Checks, s
         if (threshold is not double t) return this;
         string Fill(string text) => text.Replace("{threshold}", Tt05Rule.Percent(t), StringComparison.Ordinal)
             .Replace("{minimum}", minimum.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
-        return this with { Checks = Fill(Checks), MayBeValid = Fill(MayBeValid), Short = Fill(Short), Must = Fill(Must), Unless = Fill(Unless) };
+        return this with { Checks = Fill(Checks), MayBeValid = Fill(MayBeValid), Short = Fill(Short).Replace("{change}", "thay đổi", StringComparison.Ordinal), Must = Fill(Must), Unless = Fill(Unless) };
     }
 }

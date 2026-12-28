@@ -412,7 +412,8 @@ internal sealed partial class Tt05Bridge
             ["counts"] = Counts(findings),
             ["coverage"] = coverage,
             ["missing"] = Strings(report.Coverage.Values.SelectMany(c => c.MissingComparisons).Distinct()),
-            ["notices"] = Strings(report.Notices),
+            ["notices"] = Strings(report.Notices.Except(report.Alerts)),
+            ["alerts"] = Strings(report.Alerts),
             ["comparedRows"] = report.ComparedRows,
             ["sheets"] = new JsonArray(source.Workbook.Sheets.Where(s => !Tt05Communes.Absent(source.Workbook, s)).Select(s => (JsonNode?)new JsonObject
             {
@@ -434,6 +435,7 @@ internal sealed partial class Tt05Bridge
                 ["vs"] = Brief(f),
                 ["name"] = f.Part ?? rules.Rule(f.Code)?.Explanation.Name ?? f.Code,
                 ["sheet"] = f.Shown,
+                ["topic"] = Tt05ColumnNames.Topic(f.Sheet),
                 ["period"] = f.Period,
                 ["unit"] = f.Unit,
                 ["facility"] = f.IsFacility,

@@ -12,7 +12,7 @@ internal sealed partial class Tt05Bridge
     private sealed record Limits(Tt05RuleSet Rules, IReadOnlyList<string> Problems)
     {
         /// <summary>Ngưỡng đã lưu bị hỏng thì nói ngay trong kết quả kiểm tra, trên màn hình và trong tệp Excel.</summary>
-        public Tt05Report Told(Tt05Report report) => Problems.Count == 0 ? report : report with { Notices = [.. Problems, .. report.Notices] };
+        public Tt05Report Told(Tt05Report report) => Problems.Count == 0 ? report : report with { Notices = [.. Problems, .. report.Notices], Alerts = [.. Problems, .. report.Alerts] };
     }
 
     private static Limits ReadLimits(HeadDatabase db)

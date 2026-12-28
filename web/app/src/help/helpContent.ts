@@ -302,9 +302,9 @@ export const HELP_SECTIONS: HelpSection[] = [
         ],
       },
       { tiers: ["TINH", "VIEN", "TW"], p: "Chỗ nào dùng số nhập tay đều ghi Số ước tính nhập tay, ngày nhập và nguồn, cả trong ảnh và tệp Excel." },
-      { tiers: ["TINH", "VIEN", "TW"], p: "Chọn một hoặc nhiều tệp .xlsx loại Xuất theo biểu. Tab Kiểm tra số liệu mỗi lần xem kết quả của một tệp. Để so hai tệp, chọn thêm tệp Đối chiếu C-01. Chỉ các dòng cùng đơn vị, biểu và kỳ mới được so." },
-      { tiers: ["TINH", "VIEN", "TW"], p: "Bấm Cần sửa, Nên xem lại hoặc Chỉ để biết để lọc. Mở một quy tắc để xem số lệch, đơn vị, quý và ô gốc. Chọn Giải thích quy tắc để xem ví dụ hoặc tắt từng mã. Về mặc định bật lại tất cả. HEAD vẫn kiểm cả những mã đã tắt." },
-      { tiers: ["TINH", "VIEN", "TW"], p: "Xuất Excel góp ý ghi mọi dòng của các quy tắc đang bật, kể cả dòng ngoài bộ lọc. Điền Kết luận và Giải thích của đơn vị. Nếu có lỗi, sửa ở hệ thống báo cáo, xuất lại tệp rồi nạp vào HEAD. Khi thử, chỉ gửi lại nhận xét hoặc tệp dùng số liệu giả." },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Chọn một hoặc nhiều tệp .xlsx loại Xuất theo biểu. Tab Kiểm tra số liệu mỗi lần xem kết quả của một tệp. Bấm Đổi tệp để xem tệp khác. Để so hai tệp cùng quý, chọn Thêm › So với tệp khác. Chỉ các dòng cùng đơn vị, bảng và quý mới được so." },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Bấm Cần sửa, Nên xem lại hoặc Chỉ để biết để đổi nhóm. Bấm một dòng để xem hai số lệch nhau, ô nào trong tệp và cách sửa. Trong mục Thêm có đối chiếu nguồn, phép kiểm chưa chạy được, giải thích và tắt quy tắc. HEAD vẫn kiểm cả những quy tắc đã tắt." },
+      { tiers: ["TINH", "VIEN", "TW"], p: "Xuất Excel ghi mọi dòng của các quy tắc đang bật, kể cả dòng đang không hiện trên màn. Điền Kết luận và Giải thích của đơn vị. Nếu có lỗi, sửa ở hệ thống báo cáo, xuất lại tệp rồi nạp vào HEAD. Khi thử, chỉ gửi lại nhận xét hoặc tệp dùng số liệu giả." },
     ],
   },
   {

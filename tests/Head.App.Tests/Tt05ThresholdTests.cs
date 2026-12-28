@@ -88,7 +88,7 @@ public sealed partial class Tt05BridgeTests
         // Kho cài đặt không nhận chuỗi hỏng cú pháp, nhưng hàm đọc vẫn phải chịu được.
         Assert.StartsWith("Không đọc được", Assert.Single(Tt05Thresholds.Read("không phải JSON").Problems), StringComparison.Ordinal);
         // Nói rõ ở màn Kiểm tra và trong tệp Excel.
-        Assert.Contains(problem, Run("tt05.findings", req.DeepClone())["notices"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Contains(problem, Run("tt05.findings", req.DeepClone())["alerts"]!.AsArray().Select(n => n!.GetValue<string>()));
         Assert.Contains(problem, Assert.IsType<string>(SpreadsheetImport.ReadWorkbook(Excel(req)).Sheet("Kết quả kiểm tra")!.Cell(1, 0)), StringComparison.Ordinal);
         Assert.Empty(Run("tt05.setThresholds", new JsonObject { ["reset"] = true })["problems"]!.AsArray());
     }

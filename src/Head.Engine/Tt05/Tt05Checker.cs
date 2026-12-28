@@ -31,7 +31,11 @@ public sealed class Tt05Coverage
 }
 
 public sealed record Tt05Report(IReadOnlyList<Tt05Finding> Findings, Dictionary<string, Tt05Coverage> Coverage,
-    IReadOnlyList<string> Notices, int? ComparedRows);
+    IReadOnlyList<string> Notices, int? ComparedRows)
+{
+    /// <summary>Ghi chú người dùng phải thấy ngay trên đầu màn: ngưỡng đã lưu bị hỏng, quý chưa chọn tệp. Cũng nằm trong <see cref="Notices"/>.</summary>
+    public IReadOnlyList<string> Alerts { get; init; } = [];
+}
 
 /// <summary>Lập chỉ mục một lần cho toàn bộ tệp đang dùng, rồi kiểm từng tệp trên cùng ảnh chụp dữ liệu.</summary>
 public sealed class Tt05Checks(IEnumerable<Tt05Source> sources, Tt05External? external = null)

@@ -1,4 +1,5 @@
 import communeCaptured from "./mockTt05Commune.json";
+import checkCaptured from "./mockTt05Check.json";
 import tt05Captured from "./mockTt05View.json";
 import provinceCaptured from "./mockTt05Province.json";
 import regionCaptured from "./mockTt05Region.json";
@@ -743,24 +744,11 @@ export function mockTransport(): Transport {
     "tt05.findings": p => {
       requireOpen();
       if (inCommune()) return communeCase?.findings[String(p.id)] ?? communeCases.co!.findings["1"];
-      return {
-        sheets: Array.from({ length: 9 }, (_, i) => ({ name: "Bảng " + (i + 1), status: "ok", missingColumns: [] })),
-        notices: [], comparedRows: null,
-        missing: ["Chưa so được với quý trước vì chưa nạp Quý 1/2026", "Chưa so được với hai quý trước vì chưa nạp Quý 4/2025"],
-        coverage: { "B4-08": { ran: 1, skipped: 0, reasons: {} }, "B4-03": { ran: 0, skipped: 3, reasons: { "Thiếu kỳ báo cáo Quý 1 năm 2026": 3 } },
-          "B4-05": { ran: 0, skipped: 3, reasons: { "Thiếu kỳ báo cáo Quý 4 năm 2025": 3 } } },
-        counts: { L: 3, R: 1, T: 1 },
-        findings: [
-          ["B2-01", "Bảng 2", "Tỉnh An Hòa", "C10", "Tổng 120, Nam 65 + Nữ 53 = 118, lệch 2"],
-          ["B2-01", "Bảng 2", "Tỉnh Bình An", "C11", "Tổng 90, Nam 45 + Nữ 43 = 88, lệch 2"],
-          ["B4-08", "Bảng 4", "Tỉnh An Hòa", "CA10", "170 / 200, tỷ lệ 85%, ngưỡng 90%"],
-          ["B5-02", "Bảng 5", "Tỉnh An Hòa", "C10", "Điều trị lao tiềm ẩn 35, mới ARV 30, lệch 5"],
-          ["S-04", "Bảng 2", "", "C9", "Dòng tổng 214, cộng các tỉnh 210, lệch 4"],
-        ].map(([code, sheet, unit, cell, detail]) => ({
-          code, sheet, unit, period: "Quý 2 - Năm 2026", level: mockRules.find(r => r.code === code)!.level,
-          cells: [cell], details: [cell + " · " + detail], sources: [],
-        })),
-      };
+      return checkCaptured;
+    },
+    "tt05.finding": p => {
+      const from = Number(p.from ?? 0), all = (inCommune() ? communeCase!.findings[String(p.id)] as typeof checkCaptured : checkCaptured).pairs[Number(p.index)]!;
+      return { total: all.pairs.length, pairs: all.pairs.slice(from, from + 10) };
     },
     "tt05.exportCheck": () => {
       requireOpen();

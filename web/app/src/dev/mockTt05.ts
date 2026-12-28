@@ -15,6 +15,7 @@ export const mockRules: Rule[] = [...internal, ...external].map(r => {
     .replaceAll("{minimum}", String(minDen));
   return { ...r.explain, code: r.code, level: r.level, visible: true, section, threshold, minDen,
     checks: fill(r.explain.checks), mayBeValid: fill(r.explain.mayBeValid),
+    short: fill(r.explain.short ?? r.explain.name).replace("{change}", "thay đổi"), must: fill(r.explain.must ?? ""), step: r.explain.step ?? "", unless: fill(r.explain.unless ?? ""),
     condition: fill(r.condition ?? r.title), advice: fill(r.advice ?? r.note) };
 });
 

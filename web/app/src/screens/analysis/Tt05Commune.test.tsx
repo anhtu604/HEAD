@@ -105,10 +105,14 @@ it("Kiểm tra số liệu: không có đối chiếu nguồn, chỗ khác nhau 
   await click("Kiểm tra số liệu");
   expect(el.textContent).not.toContain("Đối chiếu nguồn");
   expect(el.textContent).not.toContain("Đối chiếu C-01");
-  await click("Số của xã khác tổng các đơn vị");
+  await click("Số của xã khác cộng các đơn vịQuý 3/2026 · Bảng 2");
   await act(async () => { await new Promise(r => setTimeout(r, 30)); });
   expect(el.textContent).toContain("HEAD dùng số của dòng xã.");
   expect(el.textContent).toMatch(/Xem thêm \d+ ô ghi riêng nam, nữ/);
+  const panel = el.querySelector("[role=dialog]")!;
+  expect(panel.textContent).toContain("Không cần sửa nếu");
+  expect(panel.querySelectorAll("ol li")).toHaveLength(3);
+  expect(panel.textContent).not.toMatch(/XA-0/);
   // Mọi dòng chi tiết C# sinh ra đều tách được thành cột.
   const details = Object.values(cases).filter(c => c.findings).flatMap(c => Object.values(c.findings)).flatMap(f => (f as { findings: { code: string; details: string[] }[] }).findings)
     .filter(f => f.code.startsWith("XA-0")).flatMap(f => f.details);

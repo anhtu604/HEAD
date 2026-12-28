@@ -216,7 +216,7 @@ public sealed class Tt05CommuneBridgeTests : IDisposable
         session.Database.Settings.Set(Tt05Bridge.ThresholdsKey, """{"B2-08":{"percent":0}}""", clock.Now);
         Assert.Equal((review, places), (Review(), Places()));
         const string problem = "Ngưỡng đã lưu của B2-08 không hợp lệ. HEAD đang dùng ngưỡng mặc định cho quy tắc này.";
-        Assert.Contains(problem, Run("tt05.findings", req.DeepClone())["notices"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Contains(problem, Run("tt05.findings", req.DeepClone())["alerts"]!.AsArray().Select(n => n!.GetValue<string>()));
         var excel = tt05.BeginExportScoped("tt05.exportCheck", req.DeepClone(), work.CurrentTier()).Build().Bytes;
         Assert.Contains(problem, Assert.IsType<string>(Head.Import.SpreadsheetImport.ReadWorkbook(excel).Sheet("Kết quả kiểm tra")!.Cell(1, 0)), StringComparison.Ordinal);
     }
@@ -259,7 +259,7 @@ public sealed class Tt05CommuneBridgeTests : IDisposable
         var choice = Assert.Single(Run("tt05.overview")["choices"]!.AsArray())!;
         Assert.Equal(("Quý 2 - Năm 2026", 3), (choice["period"]!.GetValue<string>(), choice["files"]!.AsArray().Count));
         Assert.Null(choice["chosen"]);
-        Assert.Contains(Run("tt05.findings", new JsonObject { ["id"] = third })["notices"]!.AsArray(), n => n!.GetValue<string>().Contains("chưa chọn tệp", StringComparison.Ordinal));
+        Assert.Contains(Run("tt05.findings", new JsonObject { ["id"] = third })["alerts"]!.AsArray(), n => n!.GetValue<string>().Contains("chưa chọn tệp", StringComparison.Ordinal));
 
         Assert.Equal("invalid_params", Refused(() => Run("tt05.chooseFile", new JsonObject { ["period"] = "Quý 4 - Năm 2026", ["id"] = third })));
         Assert.Equal("invalid_params", Refused(() => Run("tt05.chooseFile", new JsonObject { ["period"] = "Quý 2 - Năm 2026", ["id"] = 999 })));

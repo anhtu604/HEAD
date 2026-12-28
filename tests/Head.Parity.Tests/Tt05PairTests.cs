@@ -129,6 +129,7 @@ public sealed class Tt05PairTests
                 Assert.DoesNotContain("{threshold}", rule.Format(t), StringComparison.Ordinal);
                 Assert.DoesNotMatch(@"\b(?:[BSKCX]A?\d?-\d+|oracle|mapping|ratio)\b|[Tt]ổng số cột|\bNULL\b", t);
             });
+            Assert.DoesNotContain('{', e.Short + e.Must + e.Step + e.Unless);
             Assert.InRange(e.Short.Length, 5, 75);
             Assert.False(e.Short.EndsWith('.'), rule.Code);
             Assert.True(e.Step.EndsWith('.') && e.Must.EndsWith('.'), rule.Code);

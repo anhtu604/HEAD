@@ -1472,6 +1472,7 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-48 | Ô Tổng của Bảng 1 được đọc ở một chỗ (`Tt05HarmTotals`) cho cả bốn tuyến. `Tt05Series` dùng cách đọc này, `Tt05Checks` và Excel góp ý dùng ô gốc. Word để trống số cộng dồn và số cuối kỳ khi thiếu quý cuối (QĐ-T84, QĐ-T85). Màn hình giữ số của quý mới nhất (QĐ-T18). Câu nhận xét ghi đúng quý của từng số, số khác quý thì tách câu, số chưa có gom vào một câu "Chưa có số …" |
 | LECH-49 | Thêm báo cáo Word một quý cho tuyến xã: `tt05.exportCommune { period }`, nút "Xuất Word" ở màn Thông tư 05 của xã. `CommuneReport` chỉ trình bày số của `Tt05CommuneView`. Tuyến khác gọi lệnh này bị từ chối |
 | LECH-50 | `tt05.exportProvince` nhận thêm `format`: `word` (mặc định), `excel`, `pptx`. Tuyến xã chỉ nhận `word`. Excel do `ReportWorkbook`, PowerPoint do `ReportDeck` ghi, cùng số với Word. Thiếu quý cuối thì để trống (QĐ-T87). [Cách làm và ảnh](ke-hoach/2.1.0/4B/README.md). Chờ nghiệm thu |
+| LECH-51 | Màn Kiểm tra số liệu của Thông tư 05 làm lại (QĐ-T92): danh sách theo đơn vị, khung chi tiết đọc bằng `tt05.finding { id, compareId?, index, code, from? }`. `tt05.findings` thêm `short`, `topic`, `vs`, `alerts`; ghi chú trong `alerts` không còn nằm trong `notices`. [Kết quả](ke-hoach/2.1.0/KIEM_TRA_SO_LIEU_KET_QUA.md). Chờ nghiệm thu |
 
 ### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp và chuẩn hóa bản ghi
 
