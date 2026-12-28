@@ -70,6 +70,22 @@ internal sealed class Tt05Index
         }
     }
 
+    private Dictionary<double?[], (Tt05Sheet Sheet, Tt05Block Block)>? places;
+
+    /// <summary>Dòng này nằm ở biểu và khối nào của tệp; không thuộc tệp thì null. So theo mảng số của dòng (dòng xã được đổi tên nhưng giữ mảng), không theo nội dung.</summary>
+    internal (Tt05Sheet Sheet, Tt05Block Block)? Place(Tt05Row row)
+    {
+        if (places is null)
+        {
+            places = new(ReferenceEqualityComparer.Instance);
+            foreach (var sheet in Source.Workbook.Sheets.Where(s => s.Status == Tt05SheetStatus.Ok))
+            foreach (var block in sheet.Blocks)
+            foreach (var r in block.Rows) places[r.Numbers] = (sheet, block);
+        }
+
+        return places.TryGetValue(row.Numbers, out var at) ? at : null;
+    }
+
     internal IEnumerable<Tt05UnitKey> Units() => slices.Values.SelectMany(s => s.Rows.Keys).Distinct();
 
     internal bool Has(Tt05Period period) => slices.Keys.Any(k => k.Item2 == period);

@@ -96,17 +96,20 @@ function make({ seed, out, province, order, tools }) {
         const rows = b.rows.filter((u) => u.values[sheet]);
         const at = row + 1;
         row += rows.length + 1;
-        const sum = [], twice = [];
+        const sum = [], twice = [], pairs = [];
         const names = rows.filter((u) => u.name === COMMUNE);
         const parts = rows.filter((u) => u.name !== COMMUNE);
         for (let c = 3; c < rows[0].values[sheet].length; c++) {
           const own = rows[0].values[sheet][c];
           const got = parts.map((u) => u.values[sheet][c]).filter((v) => typeof v === "number");
-          if ((own ?? 0) !== got.reduce((a, v) => a + v, 0)) sum.push(`${col(c)}${at}`);
+          if ((own ?? 0) !== got.reduce((a, v) => a + v, 0)) {
+            sum.push(`${col(c)}${at}`);
+            pairs.push(`${fileSheet(sheet)}!${col(c)}${at} = ${parts.map((u) => `${fileSheet(sheet)}!${col(c)}${at + rows.indexOf(u)}`).sort().join(" ")}`);
+          }
           names.slice(1).forEach((u) => u.values[sheet][c] && twice.push(`${col(c)}${at + rows.indexOf(u)}`));
         }
         const base = { sheet: fileSheet(sheet), period: b.label, unit: COMMUNE };
-        if (sum.length) list.push({ rule: "XA-01", ...base, cells: sum });
+        if (sum.length) list.push({ rule: "XA-01", ...base, cells: sum, pairs });
         if (twice.length) list.push({ rule: "XA-02", ...base, cells: twice });
         if (names.length > 2) list.push({ rule: "S-03", ...base, sheet: "*", cells: [] });
       }

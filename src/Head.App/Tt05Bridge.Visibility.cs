@@ -39,6 +39,7 @@ internal sealed partial class Tt05Bridge
             {
                 ["code"] = code, ["level"] = level, ["section"] = section, ["visible"] = !hidden.Contains(code),
                 ["group"] = e.Group, ["name"] = e.Name, ["checks"] = e.Checks, ["example"] = e.Example,
+                ["short"] = e.Short, ["must"] = e.Must, ["step"] = e.Step, ["unless"] = e.Unless,
                 ["mayBeValid"] = e.MayBeValid, ["action"] = e.Action, ["condition"] = condition, ["advice"] = advice,
                 ["threshold"] = limit, ["minDen"] = min,
             });

@@ -11,7 +11,7 @@
         "checks": "Tệp xã có đủ 8 biểu và tiêu đề cột đúng mẫu không. Tệp xã không có biểu chẩn đoán sớm ở trẻ dưới 18 tháng.",
         "example": "Tệp chỉ có 7 biểu, thiếu biểu truyền thông.",
         "mayBeValid": "Đơn vị chỉ gửi riêng vài biểu.",
-        "action": "Xuất lại tệp \"Xuất theo biểu\" đủ 8 biểu."
+        "action": "Xuất lại tệp \"Xuất theo biểu\" đủ 8 biểu.", "short": "Thiếu bảng hoặc sai mẫu", "must": "Tệp xã phải có đủ 8 bảng, tiêu đề cột đúng mẫu.", "step": "Xuất lại tệp \"Xuất theo biểu\" đủ 8 bảng.", "unless": ""
       }
     },
     {
@@ -24,7 +24,7 @@
         "checks": "Trong cùng một quý, tên đơn vị có bị ghi lặp không. Riêng tên xã có thể có hai dòng trong tệp, nên chỉ báo từ ba dòng.",
         "example": "\"Trạm Y tế\" có hai dòng trong Quý 1.",
         "mayBeValid": "Hai cơ sở khác nhau nhưng trùng tên.",
-        "action": "Xem các dòng có cùng số không. Ghi thừa thì bỏ một dòng ở hệ thống nguồn."
+        "action": "Xem các dòng có cùng số không. Ghi thừa thì bỏ một dòng ở hệ thống nguồn.", "short": "Đơn vị xuất hiện nhiều lần", "must": "Mỗi đơn vị chỉ có một dòng trong một quý. Riêng tên xã có thể có hai dòng.", "step": "Bỏ dòng ghi thừa ở hệ thống báo cáo.", "unless": "đây là hai cơ sở khác nhau nhưng trùng tên."
       }
     },
     {
@@ -37,7 +37,7 @@
         "checks": "Tổng phải bằng cộng 5 nhóm đối tượng.",
         "example": "5 nhóm cộng được 200, Tổng ghi 210.",
         "mayBeValid": "Không có.",
-        "action": "Sửa ô sai."
+        "action": "Sửa ô sai.", "short": "Tổng PrEP khác cộng các nhóm", "must": "Ô Tổng phải bằng 5 nhóm cộng lại.", "step": "Xem nhóm nào ghi thiếu, hoặc ô Tổng ghi sai.", "unless": ""
       }
     },
     {
@@ -50,7 +50,7 @@
         "checks": "Dòng tên xã có bằng tổng bệnh viện và trạm y tế liệt kê bên dưới không. HEAD dùng số của dòng xã.",
         "example": "Xã ghi 12, trạm y tế ghi 9, chênh 3.",
         "mayBeValid": "Xã nhập số chung, trạm y tế chưa nhập riêng. Hoặc còn đơn vị khác không có trong tệp.",
-        "action": "Hỏi trạm y tế và bệnh viện, rồi sửa ở nơi nhập thiếu."
+        "action": "Hỏi trạm y tế và bệnh viện, rồi sửa ở nơi nhập thiếu.", "short": "Số của xã khác cộng các đơn vị", "must": "Dòng xã thường bằng bệnh viện và trạm y tế cộng lại. HEAD dùng số của dòng xã.", "step": "Hỏi trạm y tế và bệnh viện, rồi sửa ở nơi nhập thiếu.", "unless": "xã nhập số chung, trạm y tế chưa nhập riêng, hoặc còn đơn vị khác không có trong tệp."
       }
     },
     {
@@ -63,7 +63,7 @@
         "checks": "Tệp có thể có hai dòng cùng tên xã trong một quý. HEAD dùng dòng đầu tiên. Dòng thứ hai có số thì HEAD báo để xem lại.",
         "example": "Dòng thứ nhất ghi 12, dòng thứ hai ghi 5.",
         "mayBeValid": "Chưa rõ ý nghĩa của dòng này trong HIV INFO.",
-        "action": "Hỏi đơn vị quản lý HIV INFO dòng này là số của nơi nào."
+        "action": "Hỏi đơn vị quản lý HIV INFO dòng này là số của nơi nào.", "short": "Dòng thứ hai trùng tên xã có số", "must": "HEAD chỉ dùng dòng đầu tiên mang tên xã.", "step": "Hỏi đơn vị quản lý HIV INFO dòng này là số của nơi nào.", "unless": "dòng này không phải là số của xã."
       }
     }
   ]

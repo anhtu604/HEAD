@@ -49,6 +49,11 @@ public sealed record Tt05Comparison(
     Tt05Op Op, string Sheet, IReadOnlyList<Tt05Term> Lhs, IReadOnlyList<Tt05Term> Rhs, bool SameYear = false, bool Above = true, int Lag = 0,
     bool ReportRhs = false, string? Name = null)
 {
+    /// <summary>Tên ngắn, điều kiện đúng và câu nói mức lệch riêng của phép so; null thì dùng của quy tắc.</summary>
+    public string? Short { get; init; }
+    public string? Must { get; init; }
+    public string? Say { get; init; }
+
     /// <summary>
     /// Cột ô báo lỗi trên dòng đang xét: mục đầu tiên nằm ở chính dòng này, xét vế trái trước (vế phải trước nếu
     /// <see cref="ReportRhs"/>, khai báo "report": "rhs").
@@ -77,7 +82,7 @@ public sealed record Tt05Rule(
     public string DefaultLimit => Percent(DefaultThreshold);
     internal static string Percent(double? value) => (value * 100)?.ToString("0.####", Vietnamese) + "%";
     private static readonly CultureInfo Vietnamese = new("vi-VN");
-    private string Format(string text) => text.Replace("{threshold}", Limit, StringComparison.Ordinal)
+    public string Format(string text) => text.Replace("{threshold}", Limit, StringComparison.Ordinal)
         .Replace("{minimum}", MinDenominator.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
     /// <summary>Ngưỡng mặc định trong bộ quy tắc, để so khi người dùng đã chỉnh.</summary>
@@ -251,7 +256,12 @@ public sealed class Tt05RuleSet
                 above,
                 lag,
                 reportRhs,
-                check.TryGetProperty("name", out var own) ? own.GetString() : null);
+                check.TryGetProperty("name", out var own) ? own.GetString() : null)
+            {
+                Short = check.TryGetProperty("short", out var brief) ? brief.GetString() : null,
+                Must = check.TryGetProperty("must", out var must) ? must.GetString() : null,
+                Say = check.TryGetProperty("say", out var say) ? say.GetString() : null,
+            };
         }
     }
 

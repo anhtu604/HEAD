@@ -159,13 +159,13 @@ function sumOf(v, cols) {
 function eq(v, lhs, rhs, bad) {
   const a = sumOf(v, lhs);
   const b = sumOf(v, rhs);
-  if (a !== null && b !== null && a !== b) bad(lhs[0]);
+  if (a !== null && b !== null && a !== b) bad(lhs[0], lhs, rhs);
 }
 
 function le(v, small, big, bad) {
   const a = sumOf(v, small);
   const b = sumOf(v, big);
-  if (a !== null && b !== null && a > b) bad(small[0]);
+  if (a !== null && b !== null && a > b) bad(small[0], small, big);
 }
 
 const range = (from, n, step = 1) => Array.from({ length: n }, (_, i) => from + i * step);
@@ -201,7 +201,7 @@ const below = (n, d, [t, min]) => num(n) && num(d) && d > 0 && d >= min && n / d
 const RULES = {
   "Bảng 1": {
     "B1-01": (v, bad) => range(0, 3).forEach((k) => eq(v, [21 + k], range(3 + k, 6, 3), bad)),
-    "B1-02": (v, bad) => [6, 9, 12, 15, 18].forEach((c) => num(v[c]) && v[c] !== 0 && bad(c)),
+    "B1-02": (v, bad) => [6, 9, 12, 15, 18].forEach((c) => num(v[c]) && v[c] !== 0 && bad(c, [c], [])),
   },
   "Bảng 2": {
     "B2-01": (v, bad) => B2_ALL.forEach((b) => range(0, 4).forEach((o) => eq(v, [b + 3 * o], [b + 3 * o + 1, b + 3 * o + 2], bad))),
@@ -213,9 +213,9 @@ const RULES = {
     "B2-05": (v, bad) =>
       B2_ALL.forEach((b) => range(0, 3).forEach((k) => (le(v, [b + 3 + k], [b + k], bad), le(v, [b + 9 + k], [b + 6 + k], bad)))),
     "B2-06": (v, bad) =>
-      [63, 75, 87].forEach((b) => range(0, 4).forEach((o) => num(v[b + 3 * o + 1]) && v[b + 3 * o + 1] !== 0 && bad(b + 3 * o + 1))),
-    "B2-07": (v, bad) => [29, 32, 35, 38].forEach((c) => num(v[c]) && v[c] !== 0 && bad(c)),
-    "B2-08": (v, bad) => [63, 135, 147].forEach((b) => above(v[b + 3], v[b], TH["B2-08"]) && bad(b + 3)),
+      [63, 75, 87].forEach((b) => range(0, 4).forEach((o) => num(v[b + 3 * o + 1]) && v[b + 3 * o + 1] !== 0 && bad(b + 3 * o + 1, [b + 3 * o + 1], []))),
+    "B2-07": (v, bad) => [29, 32, 35, 38].forEach((c) => num(v[c]) && v[c] !== 0 && bad(c, [c], [])),
+    "B2-08": (v, bad) => [63, 135, 147].forEach((b) => above(v[b + 3], v[b], TH["B2-08"]) && bad(b + 3, [b + 3], [b])),
   },
   "Bảng 3": {
     "B3-01": (v, bad) => range(0, 8).forEach((k) => eq(v, [3 + 3 * k], [4 + 3 * k, 5 + 3 * k], bad)),
@@ -223,27 +223,27 @@ const RULES = {
     "B3-03": (v, bad) => range(0, 3).forEach((s) => le(v, [12 + s], [3 + s], bad)),
     "B3-04": (v, bad) => range(0, 3).forEach((s) => eq(v, [3 + s], [15 + s, 18 + s], bad)),
     "B3-05": (v, bad) => range(0, 3).forEach((s) => le(v, [21 + s], [3 + s], bad)),
-    "B3-06": (v, bad) => above(v[24], v[3], TH["B3-06"]) && bad(24),
+    "B3-06": (v, bad) => above(v[24], v[3], TH["B3-06"]) && bad(24, [24], [3]),
   },
   "Bảng 4": {
     "B4-01": (v, bad) => B4_BLOCKS.forEach((b) => block7(v, b, bad)),
     "B4-02": (v, bad) => {
       const s = sumOf(v, [9, 23, 30, 37]);
       const o = sumOf(v, [44, 51, 58]);
-      if (s !== null && o !== null && num(v[65]) && v[65] !== s - o) bad(65);
+      if (s !== null && o !== null && num(v[65]) && v[65] !== s - o) bad(65, [65], [9, 23, 30, 37, -44, -51, -58]);
     },
     "B4-04": (v, bad) => range(0, 7).forEach((i) => (le(v, [73 + i], [66 + i], bad), le(v, [87 + i], [80 + i], bad))),
     "B4-02b": (v, bad) =>
       range(0, 6).forEach((a) => {
         const s = sumOf(v, [3 + a, 17 + a, 24 + a, 31 + a]);
         const o = sumOf(v, [38 + a, 45 + a, 52 + a]);
-        if (s !== null && o !== null && num(v[59 + a]) && v[59 + a] !== s - o) bad(59 + a);
+        if (s !== null && o !== null && num(v[59 + a]) && v[59 + a] !== s - o) bad(59 + a, [59 + a], [3 + a, 17 + a, 24 + a, 31 + a, -38 - a, -45 - a, -52 - a]);
       }),
     "B4-06": (v, bad) => le(v, [86], [9, 23, 30, 37], bad),
     // QĐ-T91: hai mốc là hai phát hiện. Phần sau dấu # chỉ để tách phát hiện, không phải mã.
-    "B4-08": (v, bad) => below(v[79], v[72], TH["B4-08"]) && bad(79),
-    "B4-08#nam": (v, bad) => below(v[93], v[86], TH["B4-08"]) && bad(93),
-    "B4-09": (v, bad) => above(sumOf(v, [51, 58]), v[9], TH["B4-09"]) && bad(51),
+    "B4-08": (v, bad) => below(v[79], v[72], TH["B4-08"]) && bad(79, [79], [72]),
+    "B4-08#nam": (v, bad) => below(v[93], v[86], TH["B4-08"]) && bad(93, [93], [86]),
+    "B4-09": (v, bad) => above(sumOf(v, [51, 58]), v[9], TH["B4-09"]) && bad(51, [51, 58], [9]),
   },
   "Bảng 5": {
     "B5-01": (v, bad) => B5_BLOCKS.forEach((b) => block7(v, b, bad)),
@@ -253,7 +253,7 @@ const RULES = {
   "Bảng 6": {
     "B7-04": (v,bad) => {
       const moms = sumOf(v,[4,5,6]);
-      if (moms >= 20 && num(v[7]) && Math.abs(v[7]-moms) > moms / 10) bad(7);
+      if (moms >= 20 && num(v[7]) && Math.abs(v[7]-moms) > moms / 10) bad(7, [7], [4, 5, 6]);
     },
     "B6-01": (v, bad) => eq(v, [3], [4, 5, 6], bad),
     "B6-02": (v, bad) => le(v, [8], [7], bad),
@@ -266,20 +266,34 @@ const RULES = {
   "Bảng 8": {
     "B8-01": (v, bad) => [3, 9, 15].forEach((b) => eq(v, [b], range(b + 1, 5), bad)),
     "B8-02": (v, bad) => range(0, 6).forEach((g) => (le(v, [3 + g], [9 + g], bad), le(v, [15 + g], [9 + g], bad))),
-    "B8-04": (v, bad) => below(v[15], v[9], TH["B8-04"]) && bad(15),
+    "B8-04": (v, bad) => below(v[15], v[9], TH["B8-04"]) && bad(15, [15], [9]),
   },
   "Bảng 9": {
     "B9-01": (v, bad) => le(v, [3], [4], bad),
   },
 };
 
+// Các ô của hai vế, chỉ ghi khi gọi checkFile(..., { pairs: true }). Mỗi dòng số nhớ nó đọc từ đâu (origin); tỉnh sáp nhập nhớ mọi dòng tỉnh cũ.
+const origin = new WeakMap();
+function remember(wb) {
+  for (const [name, sheet] of Object.entries(wb.sheets)) for (const b of sheet.blocks || []) {
+    origin.set(b.header, [{ wb, name, sheet, row: b.row }]);
+    for (const r of b.rows) origin.set(r.values, [{ wb, name, sheet, row: r.row }]);
+  }
+}
+const cellText = (o, c, sign, home) =>
+  `${sign < 0 ? "-" : ""}${o.wb === home ? "" : require("node:path").basename(o.wb.file) + "|"}${o.name}!${XLSX.utils.encode_cell({ r: o.row - 1, c: o.sheet.fileCol[c] - 1 })}`;
+// ref: [dòng số, cột]; cột âm là trừ.
+const side = (refs, home) => refs.flatMap(([values, c]) => origin.get(values).map((o) => cellText(o, Math.abs(c), c, home))).sort();
+
 const a1 = (sheet, c, row) => XLSX.utils.encode_cell({ r: row - 1, c: sheet.fileCol[c] - 1 });
 
-function collector() {
+function collector(home = null) {
   const map = new Map();
-  const add = (rule, sheet, period, unit, cell) => {
+  const add = (rule, sheet, period, unit, cell, left, right) => {
     const key = `${rule}|${sheet}|${period}|${unit}`;
     if (!map.has(key)) map.set(key, { rule: rule.split("#")[0], ...(rule.includes("#") && { part: rule.split("#")[1] }), sheet, period, unit, cells: [] });
+    if (home && left) (map.get(key).pairs ??= []).push([side(left, home).join(" "), side(right, home).join(" ")].join(" = "));
     if (cell && !map.get(key).cells.includes(cell)) map.get(key).cells.push(cell);
   };
   return { add, list: () => [...map.values()] };
@@ -328,8 +342,9 @@ function table(wb) {
   return index;
 }
 
-function checkFile(wb, kind, history = []) {
-  const out = collector();
+function checkFile(wb, kind, history = [], { pairs = false } = {}) {
+  const out = collector(pairs ? wb : null);
+  if (pairs) [wb, ...history].forEach(remember);
   const tables = [wb,...history.slice().reverse()].map(table);
   for (const spec of LAYOUT.sheets) {
     const sheet = wb.sheets[spec.name];
@@ -347,13 +362,13 @@ function checkFile(wb, kind, history = []) {
           if (v !== null && (!num(v) || v < 0 || !Number.isInteger(v) || v > Number.MAX_SAFE_INTEGER)) out.add("S-06", spec.name, period, u.display, a1(sheet, c, u.row));
         }
         for (const [rule, fn] of Object.entries(RULES[spec.name])) if (quarterly || localLogic.has(rule))
-          fn(u.values, (c) => out.add(rule, spec.name, period, u.display, a1(sheet, c, u.row)));
+          fn(u.values, (c, left, right) => out.add(rule, spec.name, period, u.display, a1(sheet, c, u.row), left.map((x) => [u.values, x]), right.map((x) => [u.values, x])));
       }
       function totals(code,parent,children) {
         for(let c=3;c<=spec.cols;c++) {
           const ns=children.map(u=>u.values[c]).filter(num);
           if(ns.length && num(parent.values[c]) && ns.reduce((x,y)=>x+y,0)!==parent.values[c])
-            out.add(code,spec.name,period,parent.name,a1(sheet,c,parent.row));
+            out.add(code,spec.name,period,parent.name,a1(sheet,c,parent.row),[[parent.values,c]],children.filter(u=>u.values[c]!==null).map(u=>[u.values,c]));
         }
       }
       const top = rows.filter(u=>!u.place);
@@ -398,8 +413,10 @@ function resolve(pool,u,boundary) {
   }
   if(matches.some(group=>group?.length!==1)) return [];
   if(matches.length===1) return matches[0][0].values;
-  return matches[0][0].values.map((_,c)=>matches.every(g=>num(g[0].values[c]))
+  const total = matches[0][0].values.map((_,c)=>matches.every(g=>num(g[0].values[c]))
     ? matches.reduce((s,g)=>s+g[0].values[c],0):null);
+  if (origin.has(matches[0][0].values)) origin.set(total, matches.flatMap(g => origin.get(g[0].values)));
+  return total;
 }
 
 function provinceChecks(wb, out, tables) {
@@ -424,6 +441,7 @@ function provinceChecks(wb, out, tables) {
       const place = group.split("/")[0];
       const parts = [...former].filter(([,p]) => p === place).map(([p]) => p);
       let tests = 0, positive = 0, anchor;
+      const used = [];
       for (const [q, rows] of [...year].sort(([a],[b])=>a-b)) {
         const direct = rows.get(place);
         const items = parts.length <= 1 || direct?.list[0].area === "new" ? [direct] :
@@ -433,13 +451,13 @@ function provinceChecks(wb, out, tables) {
         const sum = c => items.every(x => num(x.list[0].values[c])) ? items.reduce((s,x)=>s+x.list[0].values[c],0) : null;
         if (name === "Bảng 7") {
           anchor = first;
-          if (num(sum(3)) && num(sum(5))) { tests += sum(3); positive += sum(5); }
+          if (num(sum(3)) && num(sum(5))) { tests += sum(3); positive += sum(5); used.push(...items.map(x=>x.list[0].values)); }
         } else if (first.t === tables[0] && population.get(place) >= 20 && sum(4) > 3 * population.get(place)) {
-          out.add("B9-02",name,`Quý ${q%4+1} - Năm ${Math.floor(q/4)}`,unit.display,a1(sheet,4,unit.row));
+          out.add("B9-02",name,`Quý ${q%4+1} - Năm ${Math.floor(q/4)}`,unit.display,a1(sheet,4,unit.row),items.map(x=>[x.list[0].values,4]),[]);
         }
       }
       if (anchor?.t === tables[0] && tests >= 20 && positive * 50 >= tests)
-        out.add("B7-05",name,"Năm " + group.split("/")[1],anchor.list[0].display,a1(sheet,5,anchor.list[0].row));
+        out.add("B7-05",name,"Năm " + group.split("/")[1],anchor.list[0].display,a1(sheet,5,anchor.list[0].row),used.map(v=>[v,5]),used.map(v=>[v,3]));
     }
   }
 }
@@ -460,7 +478,7 @@ function linkedChecks(wb,out,tables) {
           for(let c=3;c<=9;c++) {
             const limit=match[0].values[c+14];
             if(num(limit)&&num(u.values[c])&&u.values[c]>limit)
-              out.add("B5-02",spec.name,block.label,u.display,a1(sheet,c,u.row));
+              out.add("B5-02",spec.name,block.label,u.display,a1(sheet,c,u.row),[[u.values,c]],[[match[0].values,c+14]]);
           }
         }
         continue;
@@ -468,7 +486,7 @@ function linkedChecks(wb,out,tables) {
       for (const u of tagged(block)) {
         const at = (name,k=0) => previousValues(tables,spec.name,q,u,name,k);
         const v = u.values;
-        const bad = (rule, c) => out.add(rule, spec.name, block.label, u.display, a1(sheet, c, u.row));
+        const bad = (rule, c, left, right) => out.add(rule, spec.name, block.label, u.display, a1(sheet, c, u.row), left, right);
         const sum = (cells) => {
           let s = 0;
           for (const x of cells) {
@@ -477,23 +495,25 @@ function linkedChecks(wb,out,tables) {
           }
           return s;
         };
-        const leq = (rule, a, b, c) => {
-          const x = sum(a);
-          const y = sum(b);
-          if (x !== null && y !== null && x > y) bad(rule, c);
+        const read = (refs) => sum(refs.map(([values, col]) => values[col]));
+        // flip: số quý này nằm ở vế lớn (số cộng dồn không được giảm), khi báo thì đặt nó bên trái.
+        const leq = (rule, a, b, c, flip = false) => {
+          const x = read(a);
+          const y = read(b);
+          if (x !== null && y !== null && x > y) bad(rule, c, flip ? b : a, flip ? a : b);
         };
         const change = (rule, c, k, down) => {
           const now = v[c];
-          const before = at(spec.name, k)[c];
+          const past = at(spec.name, k), before = past[c];
           const [t, min] = TH[rule];
           if (!num(now) || !num(before) || before <= 0 || before < min) return;
           const r = (now - before) / before;
-          if (down ? -r > t + EPS : Math.abs(r) > t + EPS) bad(rule, c);
+          if (down ? -r > t + EPS : Math.abs(r) > t + EPS) bad(rule, c, [[v, c]], [[past, c]]);
         };
         const sameYear = Math.floor(q / 4) === Math.floor((q - 1) / 4);
         if (spec.name === "Bảng 1" && sameYear) {
           const p = at("Bảng 1", 1);
-          for (let c = 3; c <= 23; c++) leq("B1-03", [p[c]], [v[c]], c);
+          for (let c = 3; c <= 23; c++) leq("B1-03", [[p, c]], [[v, c]], c, true);
         }
         if (spec.name === "Bảng 2") {
           change("K-01", 171, 1, false);
@@ -511,15 +531,17 @@ function linkedChecks(wb,out,tables) {
             const total = col => year.reduce((sum, row) => sum + row[col], 0);
             if (num(year[0][9]) && year.every(row => [23, 30, 37, 86].every(c => num(row[c])))
               && total(86) > year[0][9] + total(23) + total(30) + total(37))
-              out.add("B4-06b", spec.name, "Năm " + Math.floor(q / 4), u.display, a1(sheet, 86, u.row));
+              out.add("B4-06b", spec.name, "Năm " + Math.floor(q / 4), u.display, a1(sheet, 86, u.row),
+                year.map(row => [row, 86]), [[year[0], 9], ...year.flatMap(row => [[row, 23], [row, 30], [row, 37]])]);
           }
           const p = at("Bảng 4", 1);
           for (let i = 0; i < 7; i++) {
             const x = v[3 + i];
             const y = p[59 + i];
-            if (num(x) && num(y) && x !== y) bad("B4-03", 3 + i);
+            if (num(x) && num(y) && x !== y) bad("B4-03", 3 + i, [[v, 3 + i]], [[p, 59 + i]]);
           }
-          if (above(v[72], at("Bảng 4", 2)[23], TH["B4-05"])) bad("B4-05", 72);
+          const started = at("Bảng 4", 2);
+          if (above(v[72], started[23], TH["B4-05"])) bad("B4-05", 72, [[v, 72]], [[started, 23]]);
           change("K-01", 23, 1, false);
           change("K-02", 23, 4, false);
           change("K-03", 65, 1, true);
@@ -527,23 +549,23 @@ function linkedChecks(wb,out,tables) {
         if (spec.name === "Bảng 5") {
           const b4 = at("Bảng 4");
           for (let i = 0; i < 7; i++) {
-            leq("B5-02", [v[3 + i]], [b4[17 + i]], 3 + i);
-            leq("B5-03", [v[10 + i]], [v[3 + i], at("Bảng 5", 1)[3 + i], at("Bảng 5", 2)[3 + i]], 10 + i);
-            leq("B5-04", [v[17 + i]], [b4[59 + i]], 17 + i);
+            leq("B5-02", [[v, 3 + i]], [[b4, 17 + i]], 3 + i);
+            leq("B5-03", [[v, 10 + i]], [[v, 3 + i], [at("Bảng 5", 1), 3 + i], [at("Bảng 5", 2), 3 + i]], 10 + i);
+            leq("B5-04", [[v, 17 + i]], [[b4, 59 + i]], 17 + i);
           }
-          leq("B5-07", [v[51]], [at("Bảng 2")[108]], 51);
+          leq("B5-07", [[v, 51]], [[at("Bảng 2"), 108]], 51);
         }
         if (spec.name === "Bảng 6") {
-          leq("B6-04", [v[10]], [at("Bảng 7")[5]], 10);
-          const hiv=at("Bảng 2")[72], art=sum([v[5],v[6]]);
-          if (num(hiv) && num(art) && hiv!==art) bad("B6-05",5);
+          leq("B6-04", [[v, 10]], [[at("Bảng 7"), 5]], 10);
+          const tested=at("Bảng 2"), hiv=tested[72], art=sum([v[5],v[6]]);
+          if (num(hiv) && num(art) && hiv!==art) bad("B6-05",5,[[tested,72]],[[v,5],[v,6]]);
         }
-        if (spec.name === "Bảng 7") leq("B7-03", [v[3]], [at("Bảng 6")[7], at("Bảng 6", 1)[7]], 3);
+        if (spec.name === "Bảng 7") leq("B7-03", [[v, 3]], [[at("Bảng 6"), 7], [at("Bảng 6", 1), 7]], 3);
         if (spec.name === "Bảng 8") {
           const p = at("Bảng 8", 1);
-          for (let g = 0; g < 6; g++) leq("B8-03", [p[15 + g], v[3 + g]], [v[9 + g]], 9 + g);
+          for (let g = 0; g < 6; g++) leq("B8-03", [[p, 15 + g], [v, 3 + g]], [[v, 9 + g]], 9 + g, true);
           const base = sum([p[15], v[3]]);
-          if (above(v[9], base, TH["B8-03"])) bad("B8-03", 9);
+          if (above(v[9], base, TH["B8-03"])) bad("B8-03", 9, [[v, 9]], [[p, 15], [v, 3]]);
           change("K-01", 15, 1, false);
           change("K-02", 15, 4, false);
           change("K-03", 15, 1, true);
@@ -571,7 +593,7 @@ function nationalChecks(wb, out) {
       if (num(u.values[44])) outs += u.values[44];
     }
     const big = Math.max(inn, outs);
-    if (big > 0 && big >= min && Math.abs(inn - outs) / big > t + EPS) out.add("B4-10", "Bảng 4", block.label, null, a1(sheet, 37, block.row));
+    if (big > 0 && big >= min && Math.abs(inn - outs) / big > t + EPS) out.add("B4-10", "Bảng 4", block.label, null, a1(sheet, 37, block.row), top.map(u => [u.values, 37]), top.map(u => [u.values, 44]));
   }
 }
 
@@ -610,8 +632,9 @@ function unitChecks(wb,out,tables) {
   }
 }
 
-function crossCheck(a,b) {
-  const out=collector(), first=table(a), second=table(b);
+function crossCheck(a,b,{pairs=false}={}) {
+  if (pairs) [a,b].forEach(remember);
+  const out=collector(pairs ? a : null), first=table(a), second=table(b);
   for(const [k,rows] of first) for(const [id,items] of rows) {
     if(items.length!==1 || !second.has(k)) continue;
     const other=resolve([second.get(k)],items[0],true);
@@ -619,7 +642,7 @@ function crossCheck(a,b) {
     const name=k.split("/")[0], row=items[0];
     const block=a.sheets[name].blocks.find(x=>quarterIndex(x.label)===Number(k.split("/")[1]));
     for(let c=3;c<row.values.length;c++) if(row.values[c]!==other[c])
-      out.add("C-01",name,block.label,row.display,a1(a.sheets[name],c,row.row));
+      out.add("C-01",name,block.label,row.display,a1(a.sheets[name],c,row.row),[[row.values,c]],[[other,c]]);
   }
   return out.list();
 }

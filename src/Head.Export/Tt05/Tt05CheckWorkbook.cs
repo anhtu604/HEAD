@@ -54,7 +54,7 @@ public static class Tt05CheckWorkbook
         {
             new XlsxCell?[] { "Kết quả kiểm tra số liệu TT05: " + fileName },
             Array.Empty<XlsxCell?>(),
-            new XlsxCell?[] { "Mã", "Mức", "Biểu", "Kỳ", "Đơn vị", "Ô", "Tên quy tắc", "Giá trị và chênh lệch", "Tệp đối chiếu", "HEAD kiểm gì", "Nhóm", "Trường hợp vẫn đúng", "Cần làm", "Kết luận", "Giải thích của đơn vị" },
+            new XlsxCell?[] { "Mã", "Mức", "Biểu", "Kỳ", "Đơn vị", "Ô", "Tên quy tắc", "Giá trị và chênh lệch", "Tệp đối chiếu", "HEAD kiểm gì", "Nhóm", "Trường hợp vẫn đúng", "Cần làm", "Kết luận", "Giải thích của đơn vị", "Các ô liên quan" },
         };
         var order = findings
             .OrderBy(f => rules.Rule(f.Code)?.Explanation.Order)
@@ -76,7 +76,7 @@ public static class Tt05CheckWorkbook
                 f.Unit ?? "",
                 string.Join(", ", f.Cells),
                 f.Part ?? e.Name, string.Join(" | ", f.Details), string.Join(", ", f.Sources), e.Checks,
-                e.Label, e.MayBeValid == "Không có." ? "" : e.MayBeValid, e.Action, null, null,
+                e.Label, e.MayBeValid == "Không có." ? "" : e.MayBeValid, e.Action, null, null, Related(f),
             });
         }
 
@@ -110,12 +110,27 @@ public static class Tt05CheckWorkbook
         var summary = $"Cần sửa {counts.GetValueOrDefault("Cần sửa")} · Nên xem lại {counts.GetValueOrDefault("Nên xem lại")} · Chỉ để biết {counts.GetValueOrDefault("Chỉ để biết")}";
         var notes = report is null ? "" : string.Join(" · ", report.Notices);
         rows[1] = [$"Bộ quy tắc {rules.Version}. {summary}. {note} {cross}{notes}".Trim()];
-        return new XlsxSheet(SummarySheet, rows, [16, 9, 16, 22, 32, 30, 72, 85, 38, 65, 24, 75, 72, 24, 54])
+        return new XlsxSheet(SummarySheet, rows, [16, 9, 16, 22, 32, 30, 72, 85, 38, 65, 24, 75, 72, 24, 54, 80])
         {
             Highlights = colors.Keys.ToHashSet(), HighlightLevels = colors,
             ListValidation = findings.Count == 0 ? null : ($"N4:N{lastFinding}", Conclusions),
-            AutoFilter = $"A3:O{lastFinding}", Freeze = (0, 3),
+            AutoFilter = $"A3:P{lastFinding}", Freeze = (0, 3),
         };
+    }
+
+    /// <summary>Các ô của hai vế từng phép so. Một ô Excel chứa tối đa 32.767 ký tự nên phần quá dài dừng ở phép so trọn vẹn cuối cùng.</summary>
+    private static string Related(Tt05Finding finding)
+    {
+        const int most = 30_000;
+        var text = new System.Text.StringBuilder();
+        for (var i = 0; i < finding.Pairs.Count; i++)
+        {
+            var next = finding.Pairs[i].Formula(finding.Shown, finding.Period);
+            if (text.Length + next.Length > most) return text.Append($"{(i == 0 ? "" : " | ")}Còn {finding.Pairs.Count - i} chỗ, xem trong HEAD").ToString();
+            text.Append(i == 0 ? "" : " | ").Append(next);
+        }
+
+        return text.ToString();
     }
 
     private static XlsxSheet Form(Tt05SheetSpec spec, Tt05Sheet sheet, Tt05RuleSet rules, IReadOnlyList<Tt05Finding> findings)

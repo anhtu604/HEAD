@@ -116,6 +116,10 @@ jobs:
       - name: Đối chứng chỉ số TT05
         run: node oracle/tt05-indicators.cjs
 
+      # Các ô hai vế của từng phép so trong Kiểm tra số liệu, tính độc lập bằng JS.
+      - name: Đối chứng ô liên quan của phát hiện TT05
+        run: node oracle/tt05-pairs.cjs
+
       - name: Kiểm thử .NET (bảo mật, SQLite mã hóa, khớp HEAD 1.0)
         run: dotnet test --solution Head.slnx -c Release --no-build
 

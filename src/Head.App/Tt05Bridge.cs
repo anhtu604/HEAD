@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Head.Data;
@@ -21,6 +22,7 @@ internal sealed partial class Tt05Bridge
     private readonly SessionScope scope;
     private readonly TimeProvider time;
     private readonly SessionCache<Model> models;
+    private readonly SessionCache<Checked> lastCheck;
 
     public Tt05Bridge(SessionManager session, TimeProvider? clock = null, AnalysisBridge? analysis = null, HmedBridge? hmed = null)
     {
@@ -28,6 +30,7 @@ internal sealed partial class Tt05Bridge
         this.hmed = hmed ?? new HmedBridge(session, clock);
         scope = SessionScope.For(session);
         models = new SessionCache<Model>(scope);
+        lastCheck = new SessionCache<Checked>(scope);
         time = clock ?? TimeProvider.System;
     }
 
@@ -142,6 +145,13 @@ internal sealed partial class Tt05Bridge
                 });
             }
 
+            case "tt05.finding":
+            {
+                var check = PrepareCheck(token, db, p, tier?.Id == "TW");
+                var wanted = WantedFinding(p);
+                return Guard(() => FindingDetail(check().Report, wanted));
+            }
+
             case "tt05.merges":
             {
                 var infos = Active(db);
@@ -234,14 +244,70 @@ internal sealed partial class Tt05Bridge
         var merges = ReadMerges(db);
         var limits = ReadLimits(db);
         var population = Tt05Outside.PopulationSource(AnalysisBridge.ReadPopulationOverrides(db));
-        return () =>
+        var stamp = new JsonArray(national, id, other, Strings(infos.Select(i => i.Id.ToString(CultureInfo.InvariantCulture))),
+            JsonSerializer.SerializeToNode(merges, Tt05Json.Default.ListTt05FacilityMerge), db.Settings.Get(ThresholdsKey), db.Settings.Get(AnalysisBridge.PopulationSettingKey)).ToJsonString();
+        return Remember(token, stamp, () =>
         {
             var sources = Sources(Stored(token, infos), merges);
             var report = limits.Told(new Tt05Checks(sources, population).Run(id, national, other, limits.Rules));
             scope.EnsureValid(token);
             return (sources.Single(s => s.Id == id), sources.SingleOrDefault(s => s.Id == other)?.FileName, report);
+        });
+    }
+
+    /// <summary>Kết quả kiểm gần nhất, để xem chi tiết từng phát hiện và xuất Excel không phải kiểm lại cả tệp. Khóa hồ sơ thì mất.</summary>
+    private sealed record Checked(string Stamp, (Tt05Source Source, string? Other, Tt05Report Report) Result);
+
+    private Func<(Tt05Source Source, string? Other, Tt05Report Report)> Remember(SessionToken token, string stamp, Func<(Tt05Source, string?, Tt05Report)> run) => () =>
+    {
+        if (lastCheck.TryGet(token, out var found) && found!.Stamp == stamp) return found.Result;
+        var result = run();
+        lastCheck.SetOrThrow(token, new(stamp, result));
+        return result;
+    };
+
+    /// <summary>Số phép so gửi mỗi lần mở chi tiết. Một phát hiện của tệp toàn quốc có thể có hàng trăm phép so, mỗi phép hàng chục ô.</summary>
+    private const int PairsPerPage = 10;
+
+    private static (string Code, int Index, int From) WantedFinding(JsonNode? p)
+    {
+        int Read(string key) => p?[key] is JsonValue v && v.TryGetValue<int>(out var n) && n >= 0 ? n : throw new BridgeException("invalid_params", $"Thiếu tham số {key}.");
+        return (Field(p, "code"), Read("index"), p?["from"] is null ? 0 : Read("from"));
+    }
+
+    /// <summary><c>tt05.finding</c> {id, compareId?, index, code, from?}: các phép so của một phát hiện, theo thứ tự trong <c>tt05.findings</c>.</summary>
+    private static JsonObject FindingDetail(Tt05Report report, (string Code, int Index, int From) wanted)
+    {
+        if (wanted.Index >= report.Findings.Count || report.Findings[wanted.Index] is not { } f || f.Code != wanted.Code)
+            throw new BridgeException("data.missing", "Kết quả kiểm tra đã đổi. Mở lại danh sách.");
+        JsonArray Cells(IReadOnlyList<Tt05Cell> cells) => new(cells.Select(c => (JsonNode?)new JsonObject
+        {
+            ["sheet"] = c.Sheet, ["cell"] = c.Address, ["period"] = c.Period, ["name"] = c.Name, ["unit"] = c.Unit, ["minus"] = c.Sign < 0,
+            ["value"] = c.Value is { } n ? Tt05Pair.Number(n) : c.Text ?? "trống", ["file"] = c.File,
+        }).ToArray());
+        return new JsonObject
+        {
+            ["total"] = f.Pairs.Count,
+            ["pairs"] = new JsonArray(f.Pairs.Skip(wanted.From).Take(PairsPerPage).Select(x => (JsonNode?)new JsonObject
+            {
+                ["op"] = x.Op, ["left"] = x.Shown(true), ["right"] = x.Shown(false), ["leftName"] = x.Title(true), ["rightName"] = x.Title(false),
+                ["percent"] = x.Percent, ["say"] = x.Say, ["must"] = x.Must, ["source"] = x.Source,
+                ["leftCells"] = Cells(x.LeftCells), ["rightCells"] = Cells(x.RightCells),
+            }).ToArray()),
         };
     }
+
+    /// <summary>Tên ngắn của một phát hiện: tên riêng khi mọi phép so cùng một tên, còn lại là tên của quy tắc.</summary>
+    private static string ShortName(Tt05Finding f, Tt05RuleSet rules)
+    {
+        var own = f.Pairs.Select(x => x.Short).Distinct().Take(2).ToArray();
+        return own is [{ } one] ? one : rules.Rule(f.Code)?.Explanation.Short ?? f.Code;
+    }
+
+    /// <summary>Hai số ở cuối dòng danh sách. Không có phép so thì là giá trị lạ của ô (S-06), hoặc null.</summary>
+    private static JsonObject? Brief(Tt05Finding f) => f.Pairs.Count > 0
+        ? new() { ["left"] = f.Pairs[0].Shown(true), ["op"] = f.Pairs[0].Op, ["right"] = f.Pairs[0].Shown(false), ["count"] = f.Pairs.Count }
+        : f.Code == "S-06" ? new() { ["left"] = f.Details[0].Split(" · ", 2)[^1], ["count"] = f.Cells.Count } : null;
 
     private static void EnsureTier(Tier? tier)
     {
@@ -364,6 +430,8 @@ internal sealed partial class Tt05Bridge
                 ["code"] = f.Code,
                 ["level"] = f.Level.ToString(),
                 ["title"] = rules.Rule(f.Code)?.Title ?? "",
+                ["short"] = ShortName(f, rules),
+                ["vs"] = Brief(f),
                 ["name"] = f.Part ?? rules.Rule(f.Code)?.Explanation.Name ?? f.Code,
                 ["sheet"] = f.Shown,
                 ["period"] = f.Period,

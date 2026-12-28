@@ -475,6 +475,12 @@ Bộ kiểm tra JS tính độc lập với C#. Khi đổi định nghĩa, đố
 | `ratio`, `change` | Chia tổng vế trái cho tổng vế phải, hoặc so biến động tương đối với kỳ lùi `lag` quý. `gt` xét vượt, `lt` xét dưới, `down` xét giảm. |
 | `threshold`, `minDen` | Ngưỡng dạng phân số và mẫu số tối thiểu. Bằng ngưỡng không báo. Mẫu số bằng mức tối thiểu vẫn được xét. |
 
+### Các ô hai vế của từng phép so
+
+Sau `node oracle/tt05-indicators.cjs`, chạy `node oracle/tt05-pairs.cjs` để ghi `out/tt05/pairs.json`. Bộ JS khai báo riêng hai vế của từng quy tắc trong `lib/tt05-check.cjs`, không đọc trường `checks` của tệp quy tắc C#. Có đủ tệp lệch cột, ô thuộc tệp quý khác, tỉnh sáp nhập với từng dòng tỉnh cũ. `Tt05PairTests` so mọi ô với kết quả C# và cộng lại các ô để ra đúng hai số đang hiện.
+
+Trong `explain` của tệp quy tắc, bốn trường `short`, `must`, `step`, `unless` là tên ngắn, câu điều kiện đúng, bước cần làm và phần sau "Không cần sửa nếu" của màn Kiểm tra số liệu. Phép so có câu riêng thì ghi `short`, `must`, `say` ngay trong `checks`.
+
 ### TT05 đối chiếu nguồn
 
 Sau `node oracle/make-synth-tt05.cjs`, chạy `node oracle/tt05-boundary.cjs` để thử địa giới và dòng không rõ đơn vị.

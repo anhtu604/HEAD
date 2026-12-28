@@ -103,6 +103,52 @@ public sealed partial class Tt05BridgeTests : IDisposable
     }
 
     [Fact]
+    public void FindingDetailIsLoadedOnDemandAndMatchesTheList()
+    {
+        Import(true, Copy("g06c/new-lech.xlsx"), Copy("g06c/old.xlsx"));
+        var id = session.Database.Datasets.List(DatasetKinds.Tt05).Single(d => d.FileName == "new-lech.xlsx").Id;
+        var list = Run("tt05.findings", new JsonObject { ["id"] = id })["findings"]!.AsArray();
+        var index = Enumerable.Range(0, list.Count).Single(i => list[i]!["code"]!.GetValue<string>() == "B4-03");
+        var row = list[index]!;
+        Assert.Equal(("125", "≠", "120", 1), (Text(row["vs"]!, "left"), Text(row["vs"]!, "op"), Text(row["vs"]!, "right"), row["vs"]!["count"]!.GetValue<int>()));
+        Assert.Null(row["pairs"]);
+        Assert.Equal(Text(Run("tt05.rules").AsArray().Single(r => Text(r!, "code") == "B4-03")!, "short"), Text(row, "short"));
+
+        JsonObject Ask(int at, string code, int from = 0) => new() { ["id"] = id, ["index"] = at, ["code"] = code, ["from"] = from };
+        var detail = Run("tt05.finding", Ask(index, "B4-03"));
+        var pair = Assert.Single(detail["pairs"]!.AsArray())!;
+        Assert.Equal(("Lệch 5.", 3, 1), (Text(pair, "say"), pair["rightCells"]!.AsArray().Count, detail["total"]!.GetValue<int>()));
+        Assert.All(pair["rightCells"]!.AsArray(), c => Assert.Equal("old.xlsx", Text(c!, "file")));
+        Assert.Null(pair["leftCells"]![0]!["file"]);
+        Assert.Empty(Run("tt05.finding", Ask(index, "B4-03", 1))["pairs"]!.AsArray());
+
+        Assert.Equal("data.missing", Assert.Throws<BridgeException>(() => Run("tt05.finding", Ask(index, "B4-02"))).Code);
+        Assert.Equal("data.missing", Assert.Throws<BridgeException>(() => Run("tt05.finding", Ask(list.Count, "B4-03"))).Code);
+        Assert.Equal("invalid_params", Assert.Throws<BridgeException>(() => Run("tt05.finding", Ask(-1, "B4-03"))).Code);
+
+        // Bỏ tệp quý trước thì kết quả nhớ sẵn không còn dùng được.
+        session.Database.Datasets.Retire(session.Database.Datasets.List(DatasetKinds.Tt05).Single(d => d.FileName == "old.xlsx").Id);
+        Assert.DoesNotContain("B4-03", Names(Run("tt05.findings", new JsonObject { ["id"] = id })["findings"], "code"));
+
+        Assert.Equal("data.forbidden", Assert.Throws<BridgeException>(() => tt05.BeginScoped("tt05.finding", Ask(index, "B4-03"), null)).Code);
+        static string Text(JsonNode node, string key) => node[key]!.GetValue<string>();
+    }
+
+    [Fact]
+    public void CheckWorkbookListsTheCellsOfBothSides()
+    {
+        Import(true, Copy("g06c/new-lech.xlsx"), Copy("g06c/old.xlsx"));
+        var id = session.Database.Datasets.List(DatasetKinds.Tt05).Single(d => d.FileName == "new-lech.xlsx").Id;
+        var bytes = tt05.BeginExportScoped("tt05.exportCheck", new JsonObject { ["id"] = id }, work.CurrentTier()).Build().Bytes;
+        var sheet = SpreadsheetImport.ReadWorkbook(bytes).Sheet("Kết quả kiểm tra")!;
+        var (rows, last) = (sheet.Range!.Value.EndRow, sheet.Range.Value.EndCol);
+        var head = Enumerable.Range(0, rows + 1).Single(r => sheet.Cell(r, last) as string == "Các ô liên quan");
+        Assert.Equal((15, "Giải thích của đơn vị"), (last, sheet.Cell(head, last - 1) as string));
+        Assert.Contains(Enumerable.Range(head + 1, rows - head).Select(r => sheet.Cell(r, last) as string),
+            t => t == "I10 = 125 ≠ BM10 (quý 2/2025, old.xlsx) + BM11 (quý 2/2025, old.xlsx) + BM12 (quý 2/2025, old.xlsx) = 120");
+    }
+
+    [Fact]
     public void PopulationChangeRechecksFindings()
     {
         Import(true, Copy("loi/B9-02.xlsx"));

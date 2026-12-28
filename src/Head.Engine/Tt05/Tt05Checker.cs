@@ -15,6 +15,9 @@ public sealed record Tt05Finding(string Code, Tt05Level Level, string Sheet, str
     /// <summary>Tên sheet trong tệp gốc (tệp xã đánh số khác mẫu); mọi biểu thì "*".</summary>
     public string Shown { get; init; } = Sheet;
     public List<string> Details { get; } = [];
+
+    /// <summary>Các phép so không đạt, theo thứ tự của <see cref="Details"/>. Rỗng khi quy tắc không so hai số (thiếu biểu, trùng tên...).</summary>
+    public List<Tt05Pair> Pairs { get; } = [];
     public HashSet<string> Sources { get; } = [];
 }
 
@@ -47,6 +50,24 @@ public static partial class Tt05Checker
 {
     private const double Epsilon = 1e-9;
     private const string Blank = "ô trống", NotQuarter = "không nhận ra quý", Small = "dưới mẫu số tối thiểu";
+    private static string Off(double gap) => $"Lệch {Tt05Pair.Number(Math.Abs(gap))}.";
+    private static string More(double gap) => $"Nhiều hơn {Tt05Pair.Number(gap)}.";
+
+    /// <summary>Ô của một dòng, tìm dòng đó trong tệp đang kiểm trước rồi tới các tệp khác. Cột là cột mẫu, địa chỉ là cột trong tệp gốc.</summary>
+    private static Tt05Cell CellOf(IEnumerable<Tt05Index> others, Tt05Index current, Tt05Row row, int col, int sign = 1)
+    {
+        foreach (var index in others.Prepend(current))
+        {
+            if (index.Place(row) is not { } at) continue;
+            return new(at.Sheet.Shown, at.Sheet.Address(col, row.Row), at.Block.Period?.Label ?? at.Block.Label ?? "", Tt05ColumnNames.Of(at.Sheet.Name, col), row.Name, row.Numbers[col], sign)
+            {
+                File = index == current ? null : index.Source.FileName, Text = row.Text(col),
+            };
+        }
+
+        throw new InvalidOperationException("Dòng không thuộc tệp nào đang kiểm.");
+    }
+
     /// <summary>Số nguyên lớn nhất mà Excel và máy tính còn giữ đúng từng đơn vị.</summary>
     private const double MaxExact = 9007199254740991;
 
@@ -148,9 +169,9 @@ public static partial class Tt05Checker
                     var at = new Position(current, others, sheet, block, key, row, output);
                     foreach (var (rule, cmp) in checks[name]) at.Compare(rule, cmp);
                 }
-                if (block.Commune is null) Totals(sheet, block, output);
-                else Commune(sheet, block, output);
-                if (name == "Bảng 4") National(block, sheet, national, rules, output);
+                if (block.Commune is null) Totals(current, sheet, block, output);
+                else Commune(current, sheet, block, output);
+                if (name == "Bảng 4") National(current, block, sheet, national, rules, output);
                 if (block.Period is null)
                 {
                     output.Skip("S-05", NotQuarter);
@@ -211,6 +232,7 @@ public static partial class Tt05Checker
                 if (Holder(end) != current || year.Quarters.Any(p => p.Quarter > end.Quarter && Holder(p) is not null)) continue;
                 var missing = new List<string>();
                 var sources = new HashSet<string>(StringComparer.Ordinal);
+                var parts = new List<(int Col, Tt05Row Row)>();
                 double tests = 0, limit = 0;
                 foreach (var at in year.Quarters)
                 {
@@ -225,8 +247,12 @@ public static partial class Tt05Checker
                         {
                             if (col == 9 && at.Quarter != 1) continue;
                             if (part.Numbers[col] is not { } n) missing.Add($"{q}: thiếu số cột {col}");
-                            else if (col == 86) tests += n;
-                            else limit += n;
+                            else
+                            {
+                                parts.Add((col, part));
+                                if (col == 86) tests += n;
+                                else limit += n;
+                            }
                         }
                     }
                 }
@@ -234,7 +260,10 @@ public static partial class Tt05Checker
                 output.Ran(code);
                 if (tests > limit)
                     output.Add(code, sheet.Name, $"Năm {end.Year}", key, sheet.Address(86, row.Row),
-                        $"Cả năm có {N(tests)} kết quả, giới hạn {N(limit)} người", sources, end.Year);
+                        $"Cả năm có {N(tests)} kết quả, giới hạn {N(limit)} người", sources, end.Year,
+                        pair: words => new Tt05Pair(">", tests, limit, words.Must, () => (
+                            [.. parts.Where(p => p.Col == 86).Select(p => CellOf(files, current, p.Row, p.Col))],
+                            [.. parts.Where(p => p.Col != 86).Select(p => CellOf(files, current, p.Row, p.Col))])) { Say = More(tests - limit) });
             }
         }
     }
@@ -287,6 +316,23 @@ public static partial class Tt05Checker
             return 0;
         }
 
+        /// <summary>Các dòng mà một mục của vế đã đọc. Chỉ gọi khi phép so đã đọc đủ số.</summary>
+        private IReadOnlyList<Tt05Row> RowsOf(Tt05Term term)
+        {
+            if (term.Local) return [row];
+            var target = term.Sheet ?? sheet.Name;
+            return period is null
+                ? [current.Source.Workbook.Sheets.Where(s => s.Status == Tt05SheetStatus.Ok && s.Name == target).SelectMany(s => s.Blocks)
+                    .Where(b => b.Label == block.Label).SelectMany(Tt05Units.Entries).First(e => e.Key == unit).Row]
+                : cache[(target, term.Lag)].Rows;
+        }
+
+        private Func<IReadOnlyList<Tt05Cell>> Cells(IEnumerable<Tt05Term> terms)
+        {
+            var read = terms.SelectMany(t => RowsOf(t).Select(r => (Term: t, Row: r))).ToArray();
+            return () => [.. read.Select(x => CellOf(others, current, x.Row, x.Term.Col, x.Term.Sign))];
+        }
+
         private double Sum(IReadOnlyList<Tt05Term> terms)
         {
             double sum = 0;
@@ -309,8 +355,17 @@ public static partial class Tt05Checker
             }
             files.Clear();
             reason = null;
-            void Report(int col, string detail) => output.Add(code, sheet.Name, period?.Label ?? block.Label, unit,
-                sheet.Address(col, row.Row), detail, files, part: cmp.Name);
+            void Report(int col, string detail, string op, double left, double right, string say, IReadOnlyList<Tt05Term> lhs, IReadOnlyList<Tt05Term> rhs,
+                bool percent = false, string? leftName = null, string? rightName = null)
+            {
+                var (l, r) = (Cells(lhs), Cells(rhs));
+                output.Add(code, sheet.Name, period?.Label ?? block.Label, unit, sheet.Address(col, row.Row), detail, files, part: cmp.Name,
+                    pair: words => new Tt05Pair(op, left, right, cmp.Must is { } own ? rule.Format(own) : words.Must, () => (l(), r()))
+                    {
+                        Percent = percent, Say = say, LeftName = leftName, RightName = rightName,
+                        Short = cmp.Short is { } brief ? rule.Format(brief).Replace("{change}", left < right ? "giảm" : "tăng", StringComparison.Ordinal) : null,
+                    });
+            }
             if (cmp.Op == Tt05Op.Zero)
             {
                 foreach (var t in cmp.Lhs)
@@ -319,7 +374,7 @@ public static partial class Tt05Checker
                     var n = Value(t);
                     if (reason is not null) { output.Skip(code, reason, period); continue; }
                     output.Ran(code);
-                    if (Math.Abs(n) > Epsilon) Report(t.Col, Diff(n, 0));
+                    if (Math.Abs(n) > Epsilon) Report(t.Col, Diff(n, 0), n > 0 ? ">" : "<", n, 0, "", [t], [], rightName: rule.Explanation.Group == "info" ? "Thường không có" : "Phải bằng 0");
                 }
                 return;
             }
@@ -335,7 +390,18 @@ public static partial class Tt05Checker
                     : cmp.Op == Tt05Op.Change ? -ratio : ratio;
                 var limit = rule.Threshold!.Value;
                 if (cmp.Op == Tt05Op.Ratio && !cmp.Above ? measure < limit - Epsilon : measure > limit + Epsilon)
-                    Report(cmp.ReportCol, $"{Diff(a, b)}, tỷ lệ {N(100 * measure)}%, ngưỡng {rule.Limit}");
+                {
+                    var detail = $"{Diff(a, b)}, tỷ lệ {N(100 * measure)}%, ngưỡng {rule.Limit}";
+                    if (cmp.Op == Tt05Op.Ratio)
+                        Report(cmp.ReportCol, detail, cmp.Above ? ">" : "<", 100 * ratio, Math.Round(100 * limit, 6),
+                            (cmp.Say ?? "{a} " + (a <= b ? "trong" : "so với") + " {b}.").Replace("{a}", Tt05Pair.Number(a), StringComparison.Ordinal).Replace("{b}", Tt05Pair.Number(b), StringComparison.Ordinal),
+                            cmp.Lhs, cmp.Rhs, percent: true, leftName: cmp.Above ? "Tỷ lệ trong tệp" : "Đạt được", rightName: "Mức theo dõi");
+                    else
+                        Report(cmp.ReportCol, detail, a > b ? ">" : "<", a, b, cmp.Op == Tt05Op.Change
+                            ? $"{(a > b ? "Tăng" : "Giảm")} {Tt05Pair.Number(100 * Math.Abs(ratio))}% {(cmp.Lag == 4 ? "so với cùng quý năm trước" : "sau một quý")}."
+                            : $"Lệch {Tt05Pair.Number(Math.Abs(a - b))}, tức {Tt05Pair.Number(100 * Math.Abs(ratio))}%.",
+                            cmp.Lhs, cmp.Op == Tt05Op.Change ? [cmp.Lhs[0] with { Lag = cmp.Lag }] : cmp.Rhs);
+                }
                 return;
             }
             output.Ran(code);
@@ -347,12 +413,16 @@ public static partial class Tt05Checker
                     "B6-05" => $"Dương tính {N(a)} {(a < b ? "ít hơn" : "nhiều hơn")} bắt đầu ARV {N(b)}, lệch {N(a - b)}",
                     _ => Diff(a, b),
                 };
-                Report(cmp.ReportCol, detail);
+                // Phép so có ô đang xét ở vế phải (số cộng dồn không được giảm) thì đặt số quý này bên trái cho dễ đọc.
+                if (cmp.Op == Tt05Op.Le && (cmp.ReportRhs || !cmp.Lhs.Any(t => t.Local)))
+                    Report(cmp.ReportCol, detail, "<", b, a, $"{(cmp.Lhs.Count == 1 ? "Giảm" : "Ít hơn")} {Tt05Pair.Number(a - b)}.", cmp.Rhs, cmp.Lhs);
+                else
+                    Report(cmp.ReportCol, detail, cmp.Op == Tt05Op.Eq ? "≠" : ">", a, b, cmp.Op == Tt05Op.Eq ? Off(a - b) : More(a - b), cmp.Lhs, cmp.Rhs);
             }
         }
     }
 
-    private static void National(Tt05Block block, Tt05Sheet sheet, bool national, Tt05RuleSet rules, Collector output)
+    private static void National(Tt05Index current, Tt05Block block, Tt05Sheet sheet, bool national, Tt05RuleSet rules, Collector output)
     {
         const string code = "B4-10";
         if (!national) { output.Skip(code, "chỉ áp dụng tuyến TW"); return; }
@@ -377,10 +447,15 @@ public static partial class Tt05Checker
         var ratio = Math.Abs(a - b) / den;
         if (ratio > rule.Threshold + Epsilon)
             output.Add(code, sheet.Name, block.Period.Value.Label, null, sheet.Address(37, block.Row),
-                $"{Diff(a, b)}, tỷ lệ {N(100 * ratio)}%, ngưỡng {rule.Limit}");
+                $"{Diff(a, b)}, tỷ lệ {N(100 * ratio)}%, ngưỡng {rule.Limit}",
+                pair: words => new Tt05Pair(a > b ? ">" : "<", a, b, words.Must, () => (
+                    [.. provinces.Select(p => CellOf([], current, p, 37))], [.. provinces.Select(p => CellOf([], current, p, 44))]))
+                {
+                    Say = $"Lệch {Tt05Pair.Number(Math.Abs(a - b))}, tức {Tt05Pair.Number(100 * ratio)}%.", LeftName = "Chuyển đến, cả nước", RightName = "Chuyển đi, cả nước",
+                });
     }
 
-    private static void Totals(Tt05Sheet sheet, Tt05Block block, Collector output)
+    private static void Totals(Tt05Index current, Tt05Sheet sheet, Tt05Block block, Collector output)
     {
         var groups = Tt05Units.Group(block);
         var label = block.Period?.Label ?? block.Label;
@@ -410,8 +485,15 @@ public static partial class Tt05Checker
                 var sum = children.Sum(r => r.Numbers[c] ?? 0);
                 output.Ran(code);
                 if (Math.Abs(total - sum) > Epsilon)
+                {
+                    var col = c;
                     output.Add(code, sheet.Name, label, province is null ? null : new(province.Name, null),
-                        sheet.Address(c, province?.Row ?? block.Row), Diff(total, sum));
+                        sheet.Address(c, province?.Row ?? block.Row), Diff(total, sum),
+                        pair: words => new Tt05Pair("≠", total, sum, words.Must, () => (
+                            [province is null ? new(sheet.Shown, sheet.Address(col, block.Row), label, Tt05ColumnNames.Of(sheet.Name, col), "Dòng tổng", total) : CellOf([], current, province, col)],
+                            [.. children.Where(r => !r.IsBlank(col)).Select(r => CellOf([], current, r, col))]))
+                        { Say = Off(total - sum), RightName = province is null ? "Cộng các tỉnh" : "Cộng các cơ sở" });
+                }
             }
         }
         Compare("S-04", null, groups.Select(g => g.Province).ToList());
@@ -419,7 +501,7 @@ public static partial class Tt05Checker
     }
 
     /// <summary>Riêng tệp xã: dòng xã so với tổng các đơn vị, và các dòng trùng tên xã phía sau dòng đầu tiên.</summary>
-    private static void Commune(Tt05Sheet sheet, Tt05Block block, Collector output)
+    private static void Commune(Tt05Index current, Tt05Sheet sheet, Tt05Block block, Collector output)
     {
         const string sum = "XA-01", second = "XA-02";
         // Bảng 2 của xã lệch thường ra nhiều ô, nên ghi tên cột để đọc được mà không phải mở tệp.
@@ -454,7 +536,14 @@ public static partial class Tt05Checker
             var detail = (own is { } x ? $"Xã {N(x)}" : "Xã chưa có số") +
                 (units is { } y ? $", các đơn vị cộng {N(y)}" : ", đơn vị chưa có số") + $" ({parts})" +
                 (own is { } a && units is { } b ? $", chênh {N(Math.Abs(a - b))}" : "") + ". HEAD dùng số của dòng xã";
-            output.Add(sum, sheet.Name, label, unit, sheet.Address(c, group.Province.Row), $"{Column(c)}: {detail}");
+            output.Add(sum, sheet.Name, label, unit, sheet.Address(c, group.Province.Row), $"{Column(c)}: {detail}",
+                pair: words =>
+                {
+                    var col = c;
+                    return new Tt05Pair("≠", own, units, words.Must, () => (
+                        [CellOf([], current, group.Province, col)], [.. group.Facilities.Select(r => CellOf([], current, r, col))]))
+                    { Say = own is { } p && units is { } q ? Off(p - q) : "", RightName = "Cộng các đơn vị" };
+                });
         }
     }
 
@@ -483,7 +572,15 @@ public static partial class Tt05Checker
                     if (row.Numbers[c] == value && row.Text(c) == other.Text(c)) continue;
                     string Cell(Tt05Row r) => r.Numbers[c] is { } value ? N(value) : r.IsBlank(c) ? "trống" : "chữ";
                     output.Add("C-01", sheet.Name, period.Label, unit, sheet.Address(c, row.Row),
-                        $"Tệp chính {Cell(row)}, tệp đối chiếu {(value is { } n ? N(n) : Cell(other))}", [b.Source.FileName]);
+                        $"Tệp chính {Cell(row)}, tệp đối chiếu {(value is { } n ? N(n) : Cell(other))}", [b.Source.FileName],
+                        pair: words =>
+                        {
+                            var col = c;
+                            return new Tt05Pair("≠", row.Numbers[c], value, words.Must, () => ([CellOf([], a, row, col)], [.. others.Select(r => CellOf([b], a, r, col))]))
+                            {
+                                Say = row.Numbers[c] is { } p && value is { } q ? Off(p - q) : "", LeftName = "Tệp đang kiểm", RightName = "Tệp đối chiếu",
+                            };
+                        });
                 }
             }
         }
@@ -493,6 +590,7 @@ public static partial class Tt05Checker
     private sealed class Collector(Tt05RuleSet rules, Tt05Workbook workbook)
     {
         private readonly Dictionary<(string, string?, string, string?, Tt05UnitKey?), Tt05Finding> map = [];
+        private readonly Dictionary<string, Tt05Explanation> words = rules.Rules.ToDictionary(r => r.Code, r => r.Explanation);
         public Dictionary<string, Tt05Coverage> Coverage { get; } = rules.Rules.Where(r => r.Enabled).ToDictionary(r => r.Code, _ => new Tt05Coverage());
         public void Ran(string code)
         {
@@ -521,7 +619,8 @@ public static partial class Tt05Checker
             }
         }
         public void Add(string code, string sheet, string? period, Tt05UnitKey? unit, string? cell,
-            string detail, IEnumerable<string>? files = null, int? annualYear = null, Tt05Period? sourcePeriod = null, string? part = null)
+            string detail, IEnumerable<string>? files = null, int? annualYear = null, Tt05Period? sourcePeriod = null, string? part = null,
+            Func<Tt05Explanation, Tt05Pair>? pair = null)
         {
             if (!Coverage.ContainsKey(code)) return;
             var k = (code, part, sheet, period, unit);
@@ -529,6 +628,7 @@ public static partial class Tt05Checker
                 map[k] = entry = new(code, rules.Rule(code)!.Level, sheet, period, unit?.Display, new List<string>()) { Part = part, AnnualYear = annualYear, SourcePeriod = sourcePeriod, IsFacility = unit?.Facility is not null, Shown = workbook.Sheet(sheet)?.Shown ?? sheet };
             if (cell is not null && !entry.Cells.Contains(cell)) ((List<string>)entry.Cells).Add(cell);
             entry.Details.Add(cell is null ? detail : cell + " · " + detail);
+            if (pair is not null) entry.Pairs.Add(pair(words[code]));
             if (files is not null) entry.Sources.UnionWith(files);
         }
         public IReadOnlyList<Tt05Finding> List() => map.Values.ToList();

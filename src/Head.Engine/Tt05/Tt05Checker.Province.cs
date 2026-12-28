@@ -27,6 +27,7 @@ public static partial class Tt05Checker
             {
                 var unit = new Tt05UnitKey(TextNormalizer.StripProvincePrefix(province), null);
                 double tested = 0, positive = 0;
+                var used = new List<Tt05Row>();
                 var missing = new List<string>();
                 var sources = new HashSet<string>(StringComparer.Ordinal);
                 (Tt05Period Period, Tt05Row Row, bool Here)? anchor = null;
@@ -57,6 +58,7 @@ public static partial class Tt05Checker
                         }
                         tested += rows.Sum(r => r.Numbers[3]!.Value);
                         positive += rows.Sum(r => r.Numbers[5]!.Value);
+                        used.AddRange(rows);
                         foreach (var row in rows) sources.Add(Owner(row).Source.FileName);
                         continue;
                     }
@@ -72,7 +74,12 @@ public static partial class Tt05Checker
                     if (visits > 3 * people)
                         output.Add(code, name, period.Label, new(first.Name, null), sheet.Address(4, first.Row),
                             $"{N(visits)} lượt, dân số {unit.Province} là {N(people)} người. {population.Note}",
-                            rows.Select(r => Owner(r).Source.FileName));
+                            rows.Select(r => Owner(r).Source.FileName),
+                            pair: words => new Tt05Pair(">", visits, 3 * people, words.Must, () => ([.. rows.Select(r => CellOf(files, current, r, 4))], []))
+                            {
+                                Say = $"Gấp {Tt05Pair.Number(visits / people)} lần dân số.", RightName = "3 lần dân số tỉnh",
+                                Source = $"Dân số {unit.Province}: {Tt05Pair.Number(people)} người. {population.Note}",
+                            });
                 }
 
                 if (code != "B7-05") continue;
@@ -83,7 +90,13 @@ public static partial class Tt05Checker
                 if (positive * 50 >= tested)
                     output.Add(code, name, $"Năm {year}", new(last.Row.Name, null), sheet.Address(5, last.Row.Row),
                         $"{N(positive)}/{N(tested)} trẻ dương tính PCR lần 1." +
-                        (missing.Count == 0 ? "" : " Bỏ qua " + string.Join("; ", missing)), sources, year, last.Period);
+                        (missing.Count == 0 ? "" : " Bỏ qua " + string.Join("; ", missing)), sources, year, last.Period,
+                        pair: words => new Tt05Pair("≥", 100 * positive / tested, 2, words.Must, () => (
+                            [.. used.Select(r => CellOf(files, current, r, 5))], [.. used.Select(r => CellOf(files, current, r, 3))]))
+                        {
+                            Percent = true, Say = $"{Tt05Pair.Number(positive)} trong {Tt05Pair.Number(tested)} trẻ có PCR lần 1 dương tính.",
+                            LeftName = "Tỷ lệ trong tệp", RightName = "Mức theo dõi",
+                        });
             }
         }
     }

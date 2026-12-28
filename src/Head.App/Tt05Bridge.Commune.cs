@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Head.Data;
@@ -16,7 +17,7 @@ internal sealed partial class Tt05Bridge
     internal const string CommuneChoicesKey = "tt05.communeFiles";
 
     private static readonly HashSet<string> CommuneMethods =
-        ["tt05.overview", "tt05.findings", "tt05.rules", "tt05.setVisibility", "tt05.thresholds", "tt05.setThresholds", "tt05.chooseFile", "tt05.commune"];
+        ["tt05.overview", "tt05.findings", "tt05.finding", "tt05.rules", "tt05.setVisibility", "tt05.thresholds", "tt05.setThresholds", "tt05.chooseFile", "tt05.commune"];
 
     /// <param name="Files">Mọi tệp của xã, đúng như đã nạp.</param>
     /// <param name="Used">Các tệp sau khi bỏ quý của tệp không được chọn.</param>
@@ -62,6 +63,13 @@ internal sealed partial class Tt05Bridge
                     var (source, _, report) = check();
                     return Findings(source, report, limits.Rules);
                 });
+            }
+
+            case "tt05.finding":
+            {
+                var check = PrepareCommuneCheck(token, db, p, tier);
+                var wanted = WantedFinding(p);
+                return Guard(() => FindingDetail(check().Report, wanted));
             }
 
             case "tt05.chooseFile":
@@ -153,7 +161,9 @@ internal sealed partial class Tt05Bridge
             throw new BridgeException("data.missing", "Không có tệp TT05 này.");
         var load = LoadCommune(token, db, tier);
         var limits = ReadLimits(db);
-        return () =>
+        var stamp = new JsonArray("XA", WorkBridge.AreaCode(tier.Area), id, other, Strings(infos.Select(i => i.Id.ToString(CultureInfo.InvariantCulture))),
+            db.Settings.Get(CommuneChoicesKey), db.Settings.Get(ThresholdsKey)).ToJsonString();
+        return Remember(token, stamp, () =>
         {
             var all = load();
             var sources = all.Used.Select(s => s.Id == id || s.Id == other ? all.Files.Single(f => f.Id == s.Id) : s).ToList();
@@ -161,7 +171,7 @@ internal sealed partial class Tt05Bridge
             var open = all.Choices.Where(c => c.Chosen is null).Select(c => $"{c.Period.Label} · Các tệp khác số, chưa chọn tệp để dùng").ToList();
             scope.EnsureValid(token);
             return (sources.Single(s => s.Id == id), sources.SingleOrDefault(s => s.Id == other)?.FileName, report with { Notices = [.. report.Notices, .. open] });
-        };
+        });
     }
 
     /// <summary>Tệp đang dùng của đúng xã đang chọn. Tệp nạp khi chọn xã khác vẫn giữ trong hồ sơ, không tham gia.</summary>

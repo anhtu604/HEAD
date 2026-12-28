@@ -716,6 +716,7 @@ function regression(out, all) {
   save("old", [unit(city,{4:{65:50}}), unit("Sóc Trăng",{4:{65:30}}), unit("Hậu Giang",{4:{65:40}})], "Quý 2 - Năm 2025");
   save("partial", [unit(city,{4:{65:50}}), unit("Sóc Trăng",{4:{65:30}})], "Quý 2 - Năm 2025");
   save("new", [unit(city,{4:{9:120}})], "Quý 3 - Năm 2025");
+  save("new-lech", [unit(city,{4:{9:125}})], "Quý 3 - Năm 2025"); // khác tổng ba tỉnh cũ (50 + 30 + 40)
   save("multi", [unit(a,{1:{6:2,9:3},2:{29:3,32:4,72:1},4:{37:70,44:30},6:{4:18,5:2,6:0,7:23}})]);
   save("annual", [unit(a,{1:{6:3},2:{29:4},4:{9:30,51:10,58:3,17:2},5:{3:3}})], "12 tháng năm 2024");
   save("empty",[unit(a)]);
