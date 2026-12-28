@@ -12,6 +12,8 @@ mkdir -p "$out"
 port=8765
 probe="http://127.0.0.1:$port/"
 python_bin="$(command -v python3 || command -v python)"
+# Windows in ra bằng cp1252, không in được tiếng Việt.
+export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 
 # Máy chủ ghi nhận: trả 200 cho mọi yêu cầu và ghi dòng truy cập vào probe-hits.log.
 "$python_bin" -m http.server "$port" --bind 127.0.0.1 --directory "$out" 2> "$out/probe-hits.log" &
