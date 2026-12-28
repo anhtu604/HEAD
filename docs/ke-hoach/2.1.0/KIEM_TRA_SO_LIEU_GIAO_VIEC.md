@@ -1,8 +1,8 @@
 # HEAD 2.1.0 · Làm lại phần Kiểm tra số liệu Thông tư 05
 
-Nhánh `feature/tt05-kiem-tra-so-lieu` từ đầu nhánh `dev/head-2.1.0`. Mockup đã duyệt: `docs/ke-hoach/2.1.0/kiem-tra-so-lieu-mockup/`. Tệp anh Tú gửi kèm: `TT05_CSharp_Claude.zip` của chuyên trách.
+Nhánh `feature/tt05-kiem-tra-so-lieu` từ đầu nhánh `dev/head-2.1.0`. Mockup đã duyệt: `docs/ke-hoach/2.1.0/kiem-tra-so-lieu-mockup/`. 54 ca thử của chuyên trách (dữ liệu giả): `tests/tt05-54-ca/` trên nhánh `claude/gifted-keller-nxv2nh`.
 
-KHÔNG làm theo `prompt.txt` trong gói. HEAD đã có bộ kiểm tra C# chạy ngoại tuyến. Không chép engine.js, không thay bộ quy tắc, không ép số lỗi bằng trang cũ. Quyết định trong KE_HOACH.md có hiệu lực cao hơn tài liệu của trang cũ.
+Bộ ca thử lấy từ trang kiểm tra cũ của chuyên trách. Trang đó chỉ để tham khảo. HEAD đã có bộ kiểm tra C# chạy ngoại tuyến. Không chép engine.js, không thay bộ quy tắc, không ép số lỗi bằng trang cũ. Quyết định trong KE_HOACH.md có hiệu lực cao hơn tài liệu của trang cũ.
 
 ## A. Sửa chỗ HEAD bỏ sót (làm ngay)
 1. Ô lỗi Excel (#DIV/0!, #N/A...) và công thức chưa lưu kết quả đang bị coi là ô trống. Phải báo S-06 đúng ô, không dùng ô đó để tính. Chỗ gây ra: `XlsxReader.cs` trả null cho ô kiểu "e". Bộ đọc chung phải khớp HEAD 1.0, nên không đổi kết quả đọc của HIV INFO, HMED. Chỉ truyền thêm thông tin cho TT05.
@@ -35,7 +35,7 @@ Khung chi tiết dùng `useModalFocus`, đóng bằng Esc, trả tiêu điểm v
 Giữ nguyên toàn bộ mức hiện tại. Không tự đổi theo trang cũ.
 
 ## E. Kiểm thử 54 ca
-- Đưa `cases.json` và 54 tệp vào `tests/`, không đưa thư mục `www`. Dữ liệu trong đó là giả.
+- Lấy `cases.json` và 54 tệp ở nhánh nêu trên vào nhánh làm việc, có thể đổi chỗ cho hợp cấu trúc `tests/`.
 - Tệp gốc không có ô gộp nên HEAD từ chối cả 54. Kiểm thử tự thêm ô gộp theo `tt05-layout.json` và đổi tên đơn vị giả thành tên tỉnh. Không nới bộ đọc.
 - So ô chính của từng phát hiện. Trước khi sửa, HEAD bắt đủ 48/54 ca. Sáu ca còn lại: 04, 53 (mục A sửa), 06 (số vượt 9.007.199.254.740.991, thêm vào S-06), 29 (sau mục A5 báo thêm đúng mốc 6 tháng; mốc hằng năm chỉ có 10 kết quả, dưới mức tối thiểu 20 nên không báo, khác có chủ đích theo QĐ-T55), 43, 45 (khác có chủ đích).
 - Ghi khác biệt có chủ đích thành bảng trong kiểm thử, kèm lý do: 29 mẫu số tối thiểu 20; 43, 45 so theo cột E+F (QĐ-T48); 21 đến 26 mức Nên xem lại (QĐ-T35); 07, 47, 50 khác mức; 37 mức Nên xem lại; 05, 07, 14, 18, 19 HEAD báo thêm. Không sửa `cases.json` để cho đạt.
