@@ -45,6 +45,11 @@ internal sealed class SessionBridge(SessionManager session)
     /// <summary>Gọi khi mở được CSDL (mở khóa, tạo tài khoản): bộ cập nhật xác nhận bản vừa cập nhật chạy đạt.</summary>
     public Action? Opened { get; set; }
 
+    /// <summary>Việc giữ lại bản cũ (QĐ-T93); chưa xong thì mọi lệnh ghi dữ liệu phải chờ. Không có thì coi như xong.</summary>
+    public Task? Preparing { get; init; }
+
+    private bool IsPreparing => Preparing is { IsCompleted: false };
+
     /// <summary>Phiên đang mở khóa (CSDL mở).</summary>
     public bool Unlocked => session.State == SessionState.Unlocked;
 
@@ -53,6 +58,11 @@ internal sealed class SessionBridge(SessionManager session)
 
     public JsonNode? Invoke(string method, JsonNode? p)
     {
+        if (IsPreparing && method != "session.status")
+        {
+            throw new BridgeException("session.preparing", "HEAD đang giữ lại bản cũ. Chờ xong rồi thử lại.");
+        }
+
         try
         {
             return method switch
@@ -61,10 +71,10 @@ internal sealed class SessionBridge(SessionManager session)
                 "session.create" => AfterOpen(Create(p)),
                 "session.unlock" => AfterOpen(Unlock(session.Unlock(Required(p, "password")))),
                 "session.unlockRecovery" => AfterOpen(Unlock(session.UnlockWithRecovery(Required(p, "code")))),
-                "session.setNewPassword" => Done(() => session.SetNewPassword(Required(p, "password"))),
-                "session.changePassword" => Done(() => session.ChangePassword(Required(p, "current"), Required(p, "password"))),
-                "session.regenerateRecovery" => new JsonObject { ["recoveryCode"] = session.RegenerateRecovery() },
-                "session.removeRecovery" => Done(session.RemoveRecovery),
+                "session.setNewPassword" => KeysChanged(() => session.SetNewPassword(Required(p, "password"))),
+                "session.changePassword" => KeysChanged(() => session.ChangePassword(Required(p, "current"), Required(p, "password"))),
+                "session.regenerateRecovery" => new JsonObject { ["recoveryCode"] = session.RegenerateRecovery(), ["archivesFailed"] = session.Archive?.KeysFailed ?? 0 },
+                "session.removeRecovery" => KeysChanged(session.RemoveRecovery),
                 "session.setIdleMinutes" => Done(() => session.SetIdleTimeout(p?["minutes"]?.GetValue<int>() ?? 0)),
                 "session.touch" => Done(session.Touch),
                 "session.lock" => Done(() => session.Lock(LockReason.Manual)),
@@ -97,8 +107,17 @@ internal sealed class SessionBridge(SessionManager session)
         return result;
     }
 
+    /// <summary>Đổi mật khẩu, mã khôi phục: kèm số bản lưu chưa đổi được khóa theo, để giao diện báo rõ.</summary>
+    private JsonObject KeysChanged(Action run)
+    {
+        run();
+        return new JsonObject { ["archivesFailed"] = session.Archive?.KeysFailed ?? 0 };
+    }
+
     private JsonObject Status() => new()
     {
+        ["preparing"] = IsPreparing,
+        ["archiveError"] = !IsPreparing && session.Archive?.Notice is { Error: { } error } ? new JsonObject { ["error"] = error, ["dataDirectory"] = session.Archive.DataDirectory } : null,
         ["state"] = session.State.ToString(),
         ["userName"] = session.UserName,
         ["hasRecovery"] = session.HasRecovery,

@@ -58,6 +58,38 @@ else
   echo "Đóng cửa sổ đã đóng CSDL (không còn head.db-wal)"
 fi
 
+# Giữ lại bản cũ khi cập nhật (QĐ-T93): sửa dấu phiên bản như thể bản 0.0.1 đã dùng dữ liệu, mở lần ba. HEAD thật phải để lại đúng một
+# bản lưu, đủ mô tả và hướng dẫn, với head.db giống từng byte tệp trước khi mở.
+"$python_bin" - "$data_dir" <<'PY' || status=1
+import hashlib, json, pathlib, sys
+data = pathlib.Path(sys.argv[1])
+mark = data / "phien-ban.json"
+value = json.loads(mark.read_text(encoding="utf-8"))
+assert value["open"] is False, "dấu vẫn ghi đang mở sau khi đóng cửa sổ"
+assert not (data / "backup" / "ban-cu").exists(), "cùng phiên bản mà đã lưu bản cũ"
+value["version"] = "0.0.1"
+mark.write_text(json.dumps(value), encoding="utf-8")
+(data.parent / "head-db.sha256").write_text(hashlib.sha256((data / "head.db").read_bytes()).hexdigest())
+PY
+set +e
+$wrap dotnet run --project src/Head.App -c Release --no-build -- \
+  --report "$out/shell-report-3.json" --exit-after-report --exit-after-seconds 90 --escape-probe "$probe" \
+  --data-dir "$data_dir" --session-probe
+echo "Lần 3: mã thoát $?"
+set -e
+"$python_bin" - "$data_dir" <<'PY' || status=1
+import hashlib, json, pathlib, sys
+data = pathlib.Path(sys.argv[1])
+kept = list((data / "backup" / "ban-cu").iterdir())
+assert len(kept) == 1, f"cần đúng một bản lưu, có {len(kept)}"
+manifest = json.loads((kept[0] / "ban-luu.json").read_text(encoding="utf-8"))
+assert manifest["from"] == "0.0.1" and (kept[0] / "HUONG_DAN.txt").exists()
+copied = hashlib.sha256((kept[0] / "du-lieu" / "head.db").read_bytes()).hexdigest()
+assert copied == (data.parent / "head-db.sha256").read_text(), "head.db trong bản lưu khác tệp trước khi mở"
+assert (kept[0] / "du-lieu" / "keystore.json").exists()
+print("Giữ lại bản cũ: đạt")
+PY
+
 # Thư mục tạm của webview còn sót sau khi đóng (lần chạy sau sẽ xóa; ở đây chỉ ghi nhận).
 echo "Thư mục tạm webview còn lại sau lần chạy thứ hai: $(ls "$data_dir/webview-tmp" 2>/dev/null | wc -l | tr -d ' ')"
 

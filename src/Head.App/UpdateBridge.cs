@@ -17,8 +17,11 @@ namespace Head.App;
 /// </list>
 /// Mọi lệnh trừ <c>status</c>, <c>ack</c>, <c>rollback</c> cần phiên đang mở (chỉ có trong Cài đặt).
 /// </summary>
-internal sealed class UpdateBridge(UpdateManager manager, SessionManager session)
+internal sealed class UpdateBridge(UpdateManager manager, SessionManager session, VersionArchive? archive = null)
 {
+    /// <summary>Việc giữ lại bản cũ (QĐ-T93); chưa xong thì không thay tệp chạy.</summary>
+    public Task? Preparing { get; init; }
+
     public static readonly HashSet<string> BackgroundMethods = new(StringComparer.Ordinal) { "update.check", "update.download", "update.openFile" };
 
     public static readonly HashSet<string> RestartMethods = new(StringComparer.Ordinal) { "update.apply", "update.rollback" };
@@ -120,21 +123,34 @@ internal sealed class UpdateBridge(UpdateManager manager, SessionManager session
     /// <c>update.apply</c>: khóa phiên rồi đặt bản đã tải vào chỗ bản đang chạy. <c>update.rollback</c>: đặt lại bản cũ.
     /// Trả về chỗ cần chạy; BridgeHost chạy rồi đóng cửa sổ.
     /// </summary>
-    public AppLocation PrepareRestart(string method)
+    /// <param name="p"><c>discardPrevious</c>: người dùng đồng ý bỏ tệp chạy cũ chưa lưu được.</param>
+    public AppLocation PrepareRestart(string method, JsonNode? p = null)
     {
+        if (Preparing is { IsCompleted: false })
+        {
+            throw new BridgeException("session.preparing", "HEAD đang giữ lại bản cũ. Chờ xong rồi thử lại.");
+        }
+
         Guard(() =>
         {
             if (method == "update.apply")
             {
                 Unlocked(() => (JsonNode?)null);
                 RequireIdle();
+                var discard = p?["discardPrevious"] is JsonValue v && v.TryGetValue<bool>(out var yes) && yes;
+                if (!discard)
+                {
+                    // Hỏi trước khi khóa phiên, để người dùng chọn không cập nhật thì vẫn làm việc tiếp.
+                    manager.Installer.RequirePreviousKept();
+                }
+
                 if (manager.Staged is null)
                 {
                     throw new BridgeException("update.nothing", "Chưa có bản mới đã tải.");
                 }
 
                 session.Lock(LockReason.WindowClosing);
-                manager.Apply();
+                manager.Apply(discard);
             }
             else
             {
@@ -163,6 +179,13 @@ internal sealed class UpdateBridge(UpdateManager manager, SessionManager session
     {
         var download = manager.Download;
         var state = manager.Installer.ReadState();
+        var notice = archive?.Notice;
+        if (state is null && notice is { Reason: VersionArchive.NewVersion })
+        {
+            // Cập nhật bằng install.ps1 hoặc thay tệp bằng tay: bộ cập nhật không biết, bản lưu cho biết vừa đổi phiên bản.
+            state = new UpdateStateDocument(1, "confirmed", notice.From ?? "", notice.To, "", "", "", false);
+        }
+
         return new JsonObject
         {
             ["current"] = manager.CurrentText,
@@ -185,6 +208,15 @@ internal sealed class UpdateBridge(UpdateManager manager, SessionManager session
                     ["to"] = state.To,
                     ["notes"] = new JsonArray((state.Notes ?? []).Select(n => (JsonNode?)JsonValue.Create(n)).ToArray()),
                 },
+            ["archive"] = archive is null || (notice is null && archive.KeysFailed == 0)
+                ? null
+                : new JsonObject
+                {
+                    ["path"] = notice?.Path,
+                    ["error"] = notice?.Error,
+                    ["dataDirectory"] = archive.DataDirectory,
+                    ["keysFailed"] = archive.KeysFailed,
+                },
             ["canRollback"] = manager.Installer.CanRollback(manager.CurrentText),
         };
     }
@@ -198,6 +230,7 @@ internal sealed class UpdateBridge(UpdateManager manager, SessionManager session
     private JsonObject Ack()
     {
         manager.Installer.Acknowledge();
+        archive?.Acknowledge();
         return Status();
     }
 

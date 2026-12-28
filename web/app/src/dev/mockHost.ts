@@ -230,7 +230,7 @@ export function mockTransport(): Transport {
     [...s.toUpperCase()].map((c) => (c === "O" ? "0" : c === "I" || c === "L" ? "1" : c)).filter((c) => ALPHABET.includes(c)).join("");
   const emit = (event: string, payload: unknown) => setTimeout(() => handler(JSON.stringify({ event, payload })), 0);
   const updateMode = params.get("update");
-  const update = createMockUpdate(updateMode, updateMode && ["available", "ready", "outdated", "rolledback"].includes(updateMode) ? "2.0.3" : "2.1.0", emit, (code, message) => new SessionError(code, message));
+  const update = createMockUpdate(updateMode, updateMode && ["available", "ready", "outdated", "rolledback", "previous"].includes(updateMode) ? "2.0.3" : "2.1.0", emit, (code, message) => new SessionError(code, message));
   const lock = (reason: string) => {
     if (!unlocked) return;
     unlocked = false;
@@ -302,6 +302,8 @@ export function mockTransport(): Transport {
       resetPhrase: RESET_PHRASE,
       lastLockReason: lastLock?.reason ?? null,
       lastLockedAt: lastLock?.at ?? null,
+      preparing: update.preparing(),
+      archiveError: update.archiveError(),
     }),
     "session.create": (p) => {
       const name = String(p.userName ?? "");
@@ -941,7 +943,7 @@ export function mockTransport(): Transport {
       }
       const updateAsync = update.async[method];
       if (updateAsync) {
-        updateAsync().then((result) => handler(JSON.stringify({ id, result })), fail);
+        updateAsync(params ?? undefined).then((result) => handler(JSON.stringify({ id, result })), fail);
         return;
       }
       const answer = () => {

@@ -317,6 +317,8 @@ Tệp trong thư mục:
 | `keystore.json` | Một phần (phong bì) | Tên người dùng, tham số Argon2id, muối, các phong bì khóa |
 | `logs/` | Không | Nhật ký kỹ thuật, không có định danh |
 | `backup/` | Có | Bản sao `head.db` trước mỗi lần nâng cấp lược đồ |
+| `backup/ban-cu/` | Có | Dữ liệu và tệp chạy của bản cũ, giữ lại khi cập nhật (QĐ-T93) |
+| `phien-ban.json` | Không | Phiên bản dùng dữ liệu lần gần nhất, kích thước và giờ sửa `head.db` lúc đóng |
 
 ### 10.2. Mã hóa CSDL
 
@@ -1485,6 +1487,7 @@ Các mục dưới đây được ghi ở `legacy/docs/APP_MAP.md`. HEAD 2.0 tá
 | LECH-49 | Thêm báo cáo Word một quý cho tuyến xã: `tt05.exportCommune { period }`, nút "Xuất Word" ở màn Thông tư 05 của xã. `CommuneReport` chỉ trình bày số của `Tt05CommuneView`. Tuyến khác gọi lệnh này bị từ chối |
 | LECH-50 | `tt05.exportProvince` nhận thêm `format`: `word` (mặc định), `excel`, `pptx`. Tuyến xã chỉ nhận `word`. Excel do `ReportWorkbook`, PowerPoint do `ReportDeck` ghi, cùng số với Word. Thiếu quý cuối thì để trống (QĐ-T87). [Cách làm và ảnh](ke-hoach/2.1.0/4B/README.md). Chờ nghiệm thu |
 | LECH-51 | Màn Kiểm tra số liệu của Thông tư 05 làm lại (QĐ-T92): danh sách theo đơn vị, khung chi tiết đọc bằng `tt05.finding { id, compareId?, index, code, from? }`. `tt05.findings` thêm `short`, `topic`, `vs`, `alerts`; ghi chú trong `alerts` không còn nằm trong `notices`. [Kết quả](ke-hoach/2.1.0/KIEM_TRA_SO_LIEU_KET_QUA.md). Chờ nghiệm thu |
+| LECH-52 | Khi cập nhật, HEAD giữ lại bản cũ (QĐ-T93, phần A). `VersionArchive` chạy ngay sau khi lấy `head.lock`; `session.status` thêm `preparing`, `archiveError`; `update.status` thêm `archive`; `update.apply` nhận `discardPrevious`. Đổi mật khẩu, mã khôi phục thì thay `keystore.json` trong các bản lưu. Mục 15.1 bước 6: tệp chạy cũ chỉ bị xóa khi đã nằm trong bản lưu. [Kết quả](ke-hoach/2.1.0/LUU_BAN_CU_KET_QUA.md). Chờ nghiệm thu |
 
 ### B.1. Khác biệt của HEAD 2.0 ở lớp đọc tệp và chuẩn hóa bản ghi
 

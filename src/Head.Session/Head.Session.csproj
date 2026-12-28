@@ -4,4 +4,8 @@
     <ProjectReference Include="..\Head.Data\Head.Data.csproj" />
     <ProjectReference Include="..\Head.Security\Head.Security.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Head.Session.Tests" />
+    <InternalsVisibleTo Include="Head.App.Tests" />
+  </ItemGroup>
 </Project>

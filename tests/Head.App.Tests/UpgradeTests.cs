@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Head.App;
 using Head.Data;
+using Head.Session;
 
 namespace Head.App.Tests;
 
@@ -12,6 +13,8 @@ public sealed partial class UpgradeManual
     static partial void AddTt05(UpgradeProfile profile) => UpgradeTests.AddTt05(profile);
 
     static partial void KeepOne(UpgradeProfile profile) => UpgradeTests.KeepOne(profile);
+
+    static partial void Archive(string directory, string version, string password) => UpgradeTests.Archive(directory, version, password);
 }
 
 /// <summary>
@@ -99,6 +102,45 @@ public sealed class UpgradeTests : IDisposable
         Assert.Equal((2, 1), (quarters["accepted"]!.AsArray().Count, years["accepted"]!.AsArray().Count));
         profile.SetTier("TINH");
         SaveGoals(profile, ("target", 2026, "1", "4321", ""), ("target", 2025, "11", "300", ""), ("plhiv", 2026, "", "65000", "Quyết định giả"), ("plhiv", 2025, "", "64000", ""), ("group", 2026, "TG", "50", "Khảo sát giả"));
+    }
+
+    /// <summary>Bản mới mở hồ sơ cũ lần đầu: giữ lại bản cũ, nhập thêm TT05, đổi mật khẩu.</summary>
+    internal static void Archive(string directory, string version, string password)
+    {
+        var archive = new VersionArchive(directory, version);
+        archive.Run(null);
+        using var profile = UpgradeProfile.Open(directory, version, UpgradeProfile.Password, new SessionManager(directory, version) { Archive = archive });
+        AddTt05(profile);
+        profile.Session.ChangePassword(UpgradeProfile.Password, password);
+        Assert.Equal(0, archive.KeysFailed);
+    }
+
+    private static string Sha(string path) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+
+    /// <summary>
+    /// QĐ-T93: mở hồ sơ 2.0.3 bằng bản mới, nhập thêm, đổi mật khẩu, rồi chép bản lưu về. Tệp dữ liệu giống từng byte tệp 2.0.3 để lại và
+    /// mọi số như lúc 2.0.3 tạo. Mở bằng chính mã 2.0.3: tools/upgrade/thu-nang-cap.sh, bước 14 đến 17.
+    /// </summary>
+    [Fact]
+    public void Restoring_the_kept_copy_gives_back_the_203_data()
+    {
+        const string changed = "mat-khau-da-doi-2";
+        var expected = Load("head-2.0.3-mot-so");
+        var original = Sha(Path.Combine(dir.FullName, "head.db"));
+        Archive(dir.FullName, Version, changed);
+        Assert.NotEqual(original, Sha(Path.Combine(dir.FullName, "head.db")));
+
+        var kept = Path.Combine(Assert.Single(Directory.GetDirectories(Path.Combine(dir.FullName, "backup", "ban-cu"))), "du-lieu");
+        Assert.Equal(original, Sha(Path.Combine(kept, "head.db")));
+        var restored = dir.CreateSubdirectory("chep-ve").FullName;
+        foreach (var file in Directory.GetFiles(kept)) File.Copy(file, Path.Combine(restored, Path.GetFileName(file)));
+        using (var refused = new SessionManager(restored, Version))
+        {
+            Assert.Equal(UnlockOutcome.WrongSecret, refused.Unlock(UpgradeProfile.Password).Outcome);
+        }
+
+        using var profile = UpgradeProfile.Open(restored, Version, changed);
+        AssertOnly([.. Added("$.TINH", "null", "\"\""), .. Added("$.TW", "null", "\"\"")], Changes(expected, profile.Snapshot(), "$"));
     }
 
     private static JsonNode Goals(UpgradeProfile profile, string method, JsonObject? p = null) =>

@@ -14,6 +14,9 @@ public sealed partial class UpgradeManual
 
     static partial void KeepOne(UpgradeProfile profile);
 
+    /// <summary>Bước "archive": mở lần đầu bằng bản mới (giữ lại bản cũ), nhập thêm, rồi đổi mật khẩu thành HEAD_UPGRADE_PASSWORD.</summary>
+    static partial void Archive(string directory, string version, string password);
+
     private static string? Env(string name) => Environment.GetEnvironmentVariable("HEAD_UPGRADE_" + name);
 
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -23,7 +26,17 @@ public sealed partial class UpgradeManual
     {
         if (Env("DIR") is not { Length: > 0 } dir) return;
         var version = Env("VERSION")!;
-        using var profile = Env("STEP") is "create" or "create-one" ? UpgradeProfile.Create(dir, Env("SOURCES")!, version, Env("STEP") == "create") : UpgradeProfile.Open(dir, version);
+        if (Env("STEP") == "refuse")
+        {
+            // Mật khẩu cũ không mở được nữa.
+            using var session = new Head.Session.SessionManager(dir, version);
+            Assert.Equal(Head.Session.UnlockOutcome.WrongSecret, session.Unlock(UpgradeProfile.Password).Outcome);
+            return;
+        }
+
+        var password = Env("PASSWORD") is { Length: > 0 } other ? other : UpgradeProfile.Password;
+        if (Env("STEP") == "archive") Archive(dir, version, password);
+        using var profile = Env("STEP") is "create" or "create-one" ? UpgradeProfile.Create(dir, Env("SOURCES")!, version, Env("STEP") == "create") : UpgradeProfile.Open(dir, version, password);
         if (Env("STEP") == "tt05") AddTt05(profile);
         if (Env("STEP") == "keep") KeepOne(profile);
         if (Env("STEP") == "hmed") Assert.True(profile.ReloadHmed(Env("SOURCES")!) > 0, "Tệp HMED giả không có ngày điều trị lao nên không thử được gì.");

@@ -55,6 +55,12 @@ public sealed class UpdateInstaller(string dataDirectory, AppLocation location, 
 {
     private readonly TimeProvider clock = clock ?? TimeProvider.System;
 
+    /// <summary>
+    /// Tệp chạy cũ đã nằm trong bản lưu chưa (QĐ-T93). Chưa có thì <see cref="Confirm"/>, <see cref="Cleanup"/> giữ lại và
+    /// <see cref="Install"/> dừng để hỏi. Không đặt thì xóa như trước.
+    /// </summary>
+    public Func<string, bool>? PreviousKept { get; init; }
+
     public string UpdatesDirectory { get; } = System.IO.Path.Combine(dataDirectory, "updates");
 
     public AppLocation Location => location;
@@ -130,9 +136,15 @@ public sealed class UpdateInstaller(string dataDirectory, AppLocation location, 
     /// Đặt gói đã kiểm tra (<paramref name="package"/>) vào chỗ bản đang chạy và ghi trạng thái <c>applied</c>. Trả về đường
     /// dẫn cần chạy (tệp chạy hoặc gói .app). Lỗi giữa chừng thì trả bản cũ về chỗ.
     /// </summary>
-    public string Install(string package, string fromVersion, string toVersion, string[]? notes = null)
+    /// <param name="discardPrevious">Người dùng đồng ý bỏ tệp chạy cũ chưa lưu được.</param>
+    public string Install(string package, string fromVersion, string toVersion, string[]? notes = null, bool discardPrevious = false)
     {
         RequireWritable();
+        if (!discardPrevious)
+        {
+            RequirePreviousKept();
+        }
+
         var previous = PreviousPath;
         DeletePath(previous);
         var incoming = location.IsBundle ? ExtractBundle(package, toVersion) : CopyExecutable(package, toVersion);
@@ -160,6 +172,17 @@ public sealed class UpdateInstaller(string dataDirectory, AppLocation location, 
         return location.Path;
     }
 
+    /// <summary>Tệp chạy của bản trước chưa lưu được thì ném <c>update.previousKept</c>; đặt bản mới sẽ xóa tệp này.</summary>
+    public void RequirePreviousKept()
+    {
+        if (Exists(PreviousPath) && !MayDelete(PreviousPath))
+        {
+            throw new UpdateException("update.previousKept", $"Chưa lưu được tệp chạy của bản HEAD cũ ({PreviousPath}). Cập nhật tiếp thì tệp này bị thay.");
+        }
+    }
+
+    private bool MayDelete(string path) => PreviousKept is null || !Exists(path) || PreviousKept(path);
+
     /// <summary>
     /// Bản mới mở được CSDL: xóa bản cũ, gói đã tải, chuyển trạng thái sang <c>confirmed</c> (còn hiện thông báo "Đã cập
     /// nhật"). Không có cập nhật đang chờ thì không làm gì.
@@ -172,7 +195,11 @@ public sealed class UpdateInstaller(string dataDirectory, AppLocation location, 
             return;
         }
 
-        DeletePath(state.PreviousPath);
+        if (MayDelete(state.PreviousPath))
+        {
+            DeletePath(state.PreviousPath);
+        }
+
         DeletePath(System.IO.Path.Combine(UpdatesDirectory, "staged"));
         WriteState(state with { Status = "confirmed" });
     }
@@ -229,9 +256,12 @@ public sealed class UpdateInstaller(string dataDirectory, AppLocation location, 
         {
         }
 
-        if (ReadState() is { Status: "confirmed" } state)
+        // Không còn trạng thái mà vẫn còn tệp cũ: lần trước chưa lưu được nên giữ lại, nay đã nằm trong bản lưu thì xóa.
+        var state = ReadState();
+        var leftover = state is { Status: "confirmed" } ? state.PreviousPath : state is null && PreviousKept is not null ? PreviousPath : null;
+        if (leftover is not null && MayDelete(leftover))
         {
-            DeletePath(state.PreviousPath);
+            DeletePath(leftover);
         }
     }
 

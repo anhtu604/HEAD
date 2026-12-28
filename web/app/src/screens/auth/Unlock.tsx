@@ -17,6 +17,7 @@ import {
 } from "../../session/session";
 import { Field } from "../../ui/controls";
 import { NavIcon, type IconName } from "../../ui/icons";
+import { archiveErrorText } from "../../work/update";
 import { MigrationFailed } from "../../shell/UpdateCard";
 import { AuthAccount, AuthAlert, AuthButton, AuthHeading, AuthLayout, AuthLink, AuthWait } from "./AuthLayout";
 
@@ -35,6 +36,11 @@ export function Unlock({ bridge, status, onUnlocked }: { bridge: Bridge; status:
           <>
             <AuthHeading title="Mở khóa" sub={lockedLine(status) ?? "Nhập mật khẩu để mở dữ liệu trên máy này."} />
             <AuthAccount name={status.userName} />
+            {status.archiveError ? (
+              <p role="alert" className="rounded-[10px] bg-warn-wash px-3.5 py-3 text-footnote leading-relaxed [overflow-wrap:anywhere]">
+                {archiveErrorText(status.archiveError)} Nên chép trước khi mở khóa.
+              </p>
+            ) : null}
             <PasswordForm bridge={bridge} remaining={remaining} onWait={setWaitUntil} onUnlocked={onUnlocked} onForgot={() => setMode("forgot")} />
           </>
         ) : mode === "forgot" ? (

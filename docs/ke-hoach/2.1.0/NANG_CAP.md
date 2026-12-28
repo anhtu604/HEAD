@@ -8,6 +8,7 @@ Mọi số trong tài liệu này là số giả. Bản 2.0.3 dựng từ commit
 - **Một chỗ hiện khác sau khi nâng cấp:** nếu 2.0.3 đã lưu hai số ước tính khác nhau dưới hai tên của cùng một tỉnh, bản mới để trống 95 thứ nhất và ghi lý do. Trước khi chọn, cả hai số vẫn còn trong máy. Sau khi chọn, số kia bị thay và chỉ còn trong bản sao lưu. 2.0.3 lấy một trong hai số mà không báo. Cách xử lý ở mục "Việc cần làm sau khi cài".
 - **Quay về 2.0.3 tuyệt đối phải dùng bản sao lưu.** Không mở dữ liệu đã dùng với bản mới bằng 2.0.3. 2.0.3 vẫn mở được dữ liệu đã dùng với bản mới và không báo lỗi, nhưng không hiện tệp TT05 năm, chỉ tiêu, số ước tính có năm, và gỡ được tệp TT05 quý.
 - **Chọn đúng bản sao lưu:** mỗi lần cài tạo một bản sao lưu riêng. Chỉ chạy `quay-ve.ps1` nằm trong bản sao lưu của lần cài muốn quay lại. Nếu đã cài thử nhiều lần, muốn về 2.0.3 thì dùng bản sao lưu của **lần cài đầu tiên**, không phải bản mới nhất. Các bản sau giữ dữ liệu và tệp HEAD của bản thử trước đó.
+- **HEAD tự giữ lại bản cũ (QĐ-T93):** từ 2.1.0, lần đầu một phiên bản mới mở dữ liệu, HEAD chép dữ liệu của bản cũ vào `backup/ban-cu/` trong thư mục dữ liệu trước khi ghi gì ([kết quả](LUU_BAN_CU_KET_QUA.md)). Bản này nằm cùng ổ đĩa với dữ liệu nên không thay cho bản sao lưu để ở nơi khác.
 - **Nếu có người mở nhầm bằng 2.0.3:** sửa hoặc xóa một số ước tính không còn làm mất các số có năm. Bản mới lưu số có năm ở khóa riêng `plhiv.estimatesByYear`, 2.0.3 không ghi vào đó ([quy tắc](3B/SO_UOC_TINH.md)). Đây là lớp bảo vệ, không thay cho bản sao lưu.
 
 ## Việc cần làm sau khi cài

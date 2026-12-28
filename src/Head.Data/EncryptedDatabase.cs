@@ -99,6 +99,35 @@ public static class EncryptedDatabase
         }
     }
 
+    /// <summary>
+    /// Khóa có mở được tệp này không, không ghi gì vào tệp hay cạnh tệp (chế độ <c>immutable</c>: không tạo <c>-wal</c>, <c>-shm</c>, không
+    /// dồn WAL). Dùng cho bản lưu đã có SHA-256.
+    /// </summary>
+    public static bool OpensWith(string path, ReadOnlySpan<byte> key)
+    {
+        if (key.Length != KeySize || !File.Exists(path) || new FileInfo(path).Length == 0)
+        {
+            return false;
+        }
+
+        EnsureInitialized();
+        var source = new Uri(Path.GetFullPath(path)).AbsoluteUri + "?immutable=1";
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = source, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+        connection.Open();
+        Execute(connection, "PRAGMA cipher = 'sqlcipher';");
+        Execute(connection, "PRAGMA legacy = 4;");
+        Execute(connection, $"PRAGMA key = \"x'{Convert.ToHexString(key)}'\";");
+        try
+        {
+            VerifyReadable(connection);
+            return true;
+        }
+        catch (WrongKeyException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Mở CSDL không mã hóa. Chỉ dùng cho đo so sánh tốc độ.</summary>
     public static SqliteConnection OpenUnencrypted(string path)
     {

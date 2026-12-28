@@ -93,6 +93,9 @@ public sealed class SessionManager : IDisposable
     /// <summary>Phiên vừa bị khóa (kể cả khi tự khóa). Gọi ngoài khóa nội bộ, sau khi đã đóng CSDL.</summary>
     public event Action<LockReason>? Locked;
 
+    /// <summary>Bản lưu khi cập nhật (QĐ-T93): ghi dấu lúc mở, đóng CSDL và đổi khóa của bản lưu theo mật khẩu.</summary>
+    public VersionArchive? Archive { get; init; }
+
     public string KeystorePath => Path.Combine(directory, KeystoreFile.FileName);
 
     public SessionState State
@@ -328,6 +331,13 @@ public sealed class SessionManager : IDisposable
                     kind == EnvelopeKinds.Recovery ? AuditKinds.RecoveryLogin : AuditKinds.Login,
                     Detail(("failedBefore", failedBefore)),
                     now);
+                if (Archive?.TakeLog() is { } archived)
+                {
+                    database.Audit.Append(AuditKinds.VersionArchived, archived, now);
+                }
+
+                // Lần thay khóa của bản lưu trước đó bị ngắt thì làm nốt.
+                Archive?.UpdateKeys(document, key);
                 dataKey = key;
                 PasswordChangeRequired = kind == EnvelopeKinds.Recovery;
                 LoadIdleTimeout();
@@ -388,6 +398,7 @@ public sealed class SessionManager : IDisposable
         }
 
         KeystoreFile.Save(KeystorePath, KeyVault.ChangePassword(document, dataKey!, newPassword, kdf) with { Lockout = LockoutState.None });
+        UpdateArchiveKeys();
         database!.Audit.Append(AuditKinds.PasswordChanged, null, clock.GetUtcNow());
     }
 
@@ -399,6 +410,7 @@ public sealed class SessionManager : IDisposable
             RequireUnlocked();
             var code = RecoveryCode.Generate();
             KeystoreFile.Save(KeystorePath, KeyVault.SetRecovery(KeystoreFile.TryLoad(KeystorePath)!, dataKey!, code, kdf));
+            UpdateArchiveKeys();
             database!.Audit.Append(AuditKinds.RecoveryChanged, Detail(("recovery", true)), clock.GetUtcNow());
             return code;
         }
@@ -411,6 +423,7 @@ public sealed class SessionManager : IDisposable
         {
             RequireUnlocked();
             KeystoreFile.Save(KeystorePath, KeyVault.RemoveRecovery(KeystoreFile.TryLoad(KeystorePath)!));
+            UpdateArchiveKeys();
             database!.Audit.Append(AuditKinds.RecoveryChanged, Detail(("recovery", false)), clock.GetUtcNow());
         }
     }
@@ -505,6 +518,7 @@ public sealed class SessionManager : IDisposable
             }
 
             File.Delete(KeystorePath);
+            Archive?.Forget();
             PasswordChangeRequired = false;
         }
     }
@@ -538,17 +552,34 @@ public sealed class SessionManager : IDisposable
 
     private void OpenDatabase(SecretKey key, DateTimeOffset now)
     {
-        database = HeadDatabase.Open(directory, key.Span, appVersion, now);
+        Archive?.MarkOpen();
+        try
+        {
+            database = HeadDatabase.Open(directory, key.Span, appVersion, now);
+        }
+        catch
+        {
+            Archive?.MarkClosed();
+            throw;
+        }
+
         dedupKey = SubkeyDerivation.Derive(key, SubkeyDerivation.DedupGroupKey);
     }
+
+    private void UpdateArchiveKeys() => Archive?.UpdateKeys(KeystoreFile.TryLoad(KeystorePath)!, dataKey!);
 
     private void CloseInternal()
     {
         idleTimer?.Dispose();
         idleTimer = null;
         workspace = null;
-        database?.Dispose();
-        database = null;
+        if (database is not null)
+        {
+            database.Dispose();
+            database = null;
+            Archive?.MarkClosed();
+        }
+
         dedupKey?.Dispose();
         dedupKey = null;
         dataKey?.Dispose();

@@ -26,10 +26,10 @@ internal sealed class UpgradeProfile : IDisposable
     private readonly HmedBridge hmed;
     private readonly LinkBridge link;
 
-    private UpgradeProfile(string directory, string version)
+    private UpgradeProfile(string directory, string version, SessionManager? session = null)
     {
         var clock = new FixedClock(Now);
-        Session = new SessionManager(directory, version);
+        Session = session ?? new SessionManager(directory, version);
         Work = new WorkBridge(Session, directory, clock);
         analysis = new AnalysisBridge(Session, clock);
         hmed = new HmedBridge(Session, clock);
@@ -52,10 +52,10 @@ internal sealed class UpgradeProfile : IDisposable
     }
 
     /// <summary>Mở thư mục đã có bằng mật khẩu, như người dùng đăng nhập.</summary>
-    public static UpgradeProfile Open(string directory, string version)
+    public static UpgradeProfile Open(string directory, string version, string password = Password, SessionManager? session = null)
     {
-        var profile = new UpgradeProfile(directory, version);
-        var result = profile.Session.Unlock(Password);
+        var profile = new UpgradeProfile(directory, version, session);
+        var result = profile.Session.Unlock(password);
         return result.Outcome == UnlockOutcome.Success ? profile : throw new InvalidOperationException($"Không mở được: {result.Outcome}");
     }
 

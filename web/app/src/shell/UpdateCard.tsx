@@ -6,6 +6,8 @@ import type { HostInfo } from "../host";
 import { Button, Card, Dialog } from "../ui/controls";
 import { NavIcon } from "../ui/icons";
 import {
+  archiveErrorText,
+  archiveKeysText,
   downloadLine,
   formatCheckTime,
   formatReleaseDate,
@@ -14,6 +16,7 @@ import {
   updateBlocker,
   updateErrorText,
   updateView,
+  type UpdateArchive,
   type UpdateRelease,
   type UpdateStatus,
 } from "../work/update";
@@ -85,6 +88,7 @@ export function UpdateCard({ bridge, host }: { bridge: Bridge; host: HostInfo | 
   const [fileStaged, setFileStaged] = useState<UpdateRelease | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
+  const [askDiscard, setAskDiscard] = useState(false);
 
   useEffect(() => bridge.on("update.progress", (p) => setProgress(p as { received: number; total: number })), [bridge]);
 
@@ -152,15 +156,21 @@ export function UpdateCard({ bridge, host }: { bridge: Bridge; host: HostInfo | 
     }
   }
 
-  async function apply() {
+  async function apply(discardPrevious = false) {
     setRestarting(true);
     setError(null);
+    setAskDiscard(false);
     try {
-      await bridge.call("update.apply");
+      await bridge.call("update.apply", discardPrevious ? { discardPrevious } : undefined);
     } catch (e) {
       setRestarting(false);
       setFileStaged(null);
-      setError(errorOf(e));
+      const err = errorOf(e);
+      if (err.code === "update.previousKept") {
+        setAskDiscard(true);
+        return;
+      }
+      setError(err);
       void refresh();
     }
   }
@@ -257,6 +267,20 @@ export function UpdateCard({ bridge, host }: { bridge: Bridge; host: HostInfo | 
           onInstall={() => void apply()}
         />
       ) : null}
+      {askDiscard ? (
+        <Dialog title="Bỏ tệp chạy của bản cũ?" onClose={() => setAskDiscard(false)}>
+          <p className="text-body">
+            HEAD chưa lưu được tệp chạy của bản dùng trước bản này. Cập nhật tiếp thì tệp đó bị thay, muốn quay về bản đó phải tải lại. Dữ liệu trên
+            máy không đổi.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button onClick={() => setAskDiscard(false)}>Để sau</Button>
+            <Button kind="compact" onClick={() => void apply(true)}>
+              Vẫn cập nhật
+            </Button>
+          </div>
+        </Dialog>
+      ) : null}
       {fileError ? (
         <Dialog title="Không cài được tệp cập nhật" onClose={() => setFileError(null)}>
           <p className="text-body">{fileError}</p>
@@ -314,6 +338,7 @@ function FileConfirm({ release, current, busy, onCancel, onInstall }: { release:
  */
 export function UpdateNotices({ bridge }: { bridge: Bridge }) {
   const [last, setLast] = useState<UpdateStatus["last"]>(null);
+  const [archive, setArchive] = useState<UpdateArchive | null>(null);
   const [notes, setNotes] = useState(false);
 
   useEffect(() => {
@@ -321,7 +346,9 @@ export function UpdateNotices({ bridge }: { bridge: Bridge }) {
     bridge
       .call<UpdateStatus>("update.status")
       .then((s) => {
-        if (live && (s.last?.status === "confirmed" || s.last?.status === "rolledBack")) setLast(s.last);
+        if (!live) return;
+        if (s.last?.status === "confirmed" || s.last?.status === "rolledBack") setLast(s.last);
+        setArchive(s.archive ?? null);
       })
       .catch(() => {});
     return () => {
@@ -331,18 +358,23 @@ export function UpdateNotices({ bridge }: { bridge: Bridge }) {
 
   const done = useCallback(() => {
     setLast(null);
+    setArchive(null);
     setNotes(false);
     void bridge.call("update.ack").catch(() => {});
   }, [bridge]);
 
-  useEffect(() => {
-    if (last?.status !== "confirmed" || notes) return;
-    const t = setTimeout(done, 8000);
-    return () => clearTimeout(t);
-  }, [last, notes, done]);
+  const problem = archive ? [archive.error ? archiveErrorText({ ...archive, error: archive.error }) : "", archiveKeysText(archive.keysFailed)].filter(Boolean).join(" ") : "";
+  const kept = archive?.path ? `${last?.from ? `Bản ${last.from}` : "Bản cũ"} được giữ trong ${archive.path}.` : "";
 
-  if (!last) return null;
-  if (last.status === "rolledBack") {
+  // Có đường dẫn thì để lâu hơn cho kịp đọc; có lỗi thì chờ người dùng đóng.
+  useEffect(() => {
+    if (last?.status !== "confirmed" || notes || problem) return;
+    const t = setTimeout(done, kept ? 15_000 : 8000);
+    return () => clearTimeout(t);
+  }, [last, notes, problem, kept, done]);
+
+  if (!last && !problem) return null;
+  if (last?.status === "rolledBack") {
     return (
       <Dialog title="Chưa cập nhật được" onClose={done}>
         <p className="text-body">
@@ -360,21 +392,27 @@ export function UpdateNotices({ bridge }: { bridge: Bridge }) {
 
   return (
     <>
-      <div role="status" className="fade-in fixed right-6 bottom-6 z-40 flex items-center gap-3 rounded-[14px] bg-surface px-4 py-3 text-body shadow-card">
-        <span className="text-ok">
-          <NavIcon name="tick" />
+      <div role={problem ? "alert" : "status"} className="fade-in fixed right-6 bottom-6 z-40 flex max-w-[min(560px,calc(100vw-48px))] items-center gap-3 rounded-[14px] bg-surface px-4 py-3 text-body shadow-card">
+        <span className={problem ? "text-warn" : "text-ok"}>
+          <NavIcon name={problem ? "warn" : "tick"} />
         </span>
-        <span className="font-semibold">Đã cập nhật lên HEAD {last.to}</span>
-        {last.notes.length > 0 ? (
-          <Button kind="link" onClick={() => setNotes(true)}>
-            Xem thay đổi
+        <span className="flex min-w-0 flex-col gap-0.5 [overflow-wrap:anywhere]">
+          {last ? <span className="font-semibold">Đã cập nhật lên HEAD {last.to}</span> : null}
+          {last && kept ? <span className="select-text text-footnote text-muted">{kept}</span> : null}
+          {problem ? <span className="select-text text-footnote">{problem}</span> : null}
+        </span>
+        <span className="flex flex-none items-center gap-3 whitespace-nowrap">
+          {last && last.notes.length > 0 ? (
+            <Button kind="link" onClick={() => setNotes(true)}>
+              Xem thay đổi
+            </Button>
+          ) : null}
+          <Button kind="link" onClick={done}>
+            Đóng
           </Button>
-        ) : null}
-        <Button kind="link" onClick={done}>
-          Đóng
-        </Button>
+        </span>
       </div>
-      {notes ? (
+      {notes && last ? (
         <Dialog title={`Thay đổi trong HEAD ${last.to}`} onClose={done}>
           <Notes notes={last.notes} />
           <div className="flex justify-end">

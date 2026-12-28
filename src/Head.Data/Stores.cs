@@ -86,6 +86,7 @@ public static class AuditKinds
     public const string Export = "export";
     public const string IdentifiedExport = "export.identified";
     public const string NetworkBlocked = "network.blocked";
+    public const string VersionArchived = "version.archived";
 }
 
 /// <summary>Bảng <c>audit_log</c>: chỉ ghi được khi phiên đang mở (CSDL mã hóa).</summary>

@@ -48,6 +48,53 @@ public sealed class InstallTests
         Assert.Empty(Directory.GetFileSystemEntries(Path.GetDirectoryName(app.Path)!, ".head-update-*"));
     }
 
+    /// <summary>QĐ-T93: tệp chạy cũ chỉ bị xóa khi đã nằm trong bản lưu.</summary>
+    [Fact]
+    public void Previous_program_is_deleted_only_after_it_has_been_kept()
+    {
+        using var key = new TestKey();
+        using var temp = new TempDir();
+        var app = TestRelease.InstalledApp(temp.Sub("app"), "2.0.0", "win-x64");
+        var data = temp.Sub("data");
+        var kept = false;
+        UpdateManager At(string version) => new(data, version, app, new TrustedKeyList(1, [key.Trusted]), TestRelease.NoSources, null, "win-x64", previousKept: _ => kept);
+        void Stage(UpdateManager manager, string version) =>
+            manager.StageFile(TestRelease.Offline(TestRelease.Build(temp.Sub("release-" + version), version, key, ["win-x64"]).Directory, version, "win-x64"));
+
+        var manager = At("2.0.0");
+        Stage(manager, "2.0.1");
+        manager.Apply();
+
+        var updated = At("2.0.1");
+        var previous = updated.Installer.PreviousPath;
+        updated.Installer.Cleanup();
+        updated.Installer.Confirm("2.0.1");
+        updated.Installer.Cleanup();
+        Assert.Equal("confirmed", updated.Installer.ReadState()!.Status);
+        updated.Installer.Acknowledge();
+        updated.Installer.Cleanup();
+        Assert.Contains("2.0.0", File.ReadAllText(previous), StringComparison.Ordinal);
+
+        // Cập nhật tiếp: dừng để hỏi, chưa đổi gì; đồng ý thì làm.
+        Stage(updated, "2.0.2");
+        Assert.Equal("update.previousKept", Code(() => updated.Apply()));
+        Assert.StartsWith("HEAD 2.0.1", Executable(app));
+        Assert.Contains("2.0.0", File.ReadAllText(previous), StringComparison.Ordinal);
+        Assert.Equal("2.0.2", updated.Staged?.Release.Manifest.Version);
+        updated.Apply(discardPrevious: true);
+        Assert.StartsWith("HEAD 2.0.2", Executable(app));
+        Assert.Contains("2.0.1", File.ReadAllText(previous), StringComparison.Ordinal);
+
+        // Lưu được ở lần mở sau thì dọn, kể cả khi thông báo đã đóng.
+        var next = At("2.0.2");
+        next.Installer.Confirm("2.0.2");
+        next.Installer.Acknowledge();
+        Assert.True(File.Exists(previous));
+        kept = true;
+        next.Installer.Cleanup();
+        Assert.False(File.Exists(previous));
+    }
+
     [Fact]
     public void Failed_migration_rolls_back_to_previous_version()
     {

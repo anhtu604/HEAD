@@ -52,6 +52,19 @@ public static class Program
             return 0;
         }
 
+        // Assembly.Location rỗng đúng khi chạy trong gói một tệp: đó là điều cần biết ở đây (IL3000 cảnh báo chính việc này).
+#pragma warning disable IL3000
+        var singleFile = string.IsNullOrEmpty(typeof(Program).Assembly.Location);
+#pragma warning restore IL3000
+        var location = AppLocation.Detect(Environment.ProcessPath, singleFile, OperatingSystem.IsMacOS());
+
+        // Giữ lại bản cũ (QĐ-T93) ngay sau khi có khóa thư mục dữ liệu, trước mọi lần ghi. Chạy nền để cửa sổ hiện được dòng đang lưu;
+        // SessionBridge không nhận lệnh nào khác cho đến khi xong.
+        var updateVersion = UpdateVersion(BridgeHost.AppVersion);
+        var archive = new VersionArchive(dataDirectory, updateVersion);
+        var previous = PreviousProgram(new UpdateInstaller(dataDirectory, location), updateVersion);
+        var preparing = Task.Run(() => archive.Run(previous));
+
         var webviewRoot = Path.Combine(dataDirectory, "webview-tmp");
         RemoveStaleWebviewFolders(webviewRoot);
         var webviewTemp = Path.Combine(webviewRoot, Guid.NewGuid().ToString("N"));
@@ -96,7 +109,12 @@ public static class Program
                 : OfflineFlags.Chromium);
         }
 
-        var session = new SessionManager(dataDirectory, BridgeHost.AppVersion);
+        var session = new SessionManager(dataDirectory, BridgeHost.AppVersion) { Archive = archive };
+        if (options.SessionProbe)
+        {
+            preparing.Wait();
+        }
+
         if (options.SessionProbe && session.State == SessionState.NoAccount)
         {
             // Mật khẩu ngẫu nhiên, không lưu ở đâu: tài khoản thử chỉ dùng để có một CSDL đang mở khi đóng cửa sổ.
@@ -120,17 +138,14 @@ public static class Program
         }));
 
         // Bộ cập nhật (thiết kế 15.1): chỉ bản phát hành một tệp mới cập nhật tại chỗ được. Dọn tệp tạm của lần cập nhật trước.
-        // Assembly.Location rỗng đúng khi chạy trong gói một tệp: đó là điều cần biết ở đây (IL3000 cảnh báo chính việc này).
-#pragma warning disable IL3000
-        var singleFile = string.IsNullOrEmpty(typeof(Program).Assembly.Location);
-#pragma warning restore IL3000
-        var location = AppLocation.Detect(Environment.ProcessPath, singleFile, OperatingSystem.IsMacOS());
         var updates = new UpdateManager(
-            dataDirectory, UpdateVersion(BridgeHost.AppVersion), location, TrustedKeyList.Embedded, SourceList.Embedded,
-            new UpdateClient(UpdateClient.CreateHttpClient(BridgeHost.AppVersion)));
-        updates.Installer.Cleanup();
-        var updateBridge = new UpdateBridge(updates, session);
-        var sessionBridge = new SessionBridge(session) { Opened = updateBridge.SessionOpened };
+            dataDirectory, updateVersion, location, TrustedKeyList.Embedded, SourceList.Embedded,
+            new UpdateClient(UpdateClient.CreateHttpClient(BridgeHost.AppVersion)),
+            previousKept: archive.HasProgram);
+        // Dọn sau khi lưu xong: tệp chạy cũ chỉ được xóa khi đã nằm trong bản lưu.
+        _ = preparing.ContinueWith(_ => updates.Installer.Cleanup(), TaskScheduler.Default);
+        var updateBridge = new UpdateBridge(updates, session, archive) { Preparing = preparing };
+        var sessionBridge = new SessionBridge(session) { Opened = updateBridge.SessionOpened, Preparing = preparing };
 
         var analysisBridge = new AnalysisBridge(session);
         var hmedBridge = new HmedBridge(session);
@@ -226,6 +241,17 @@ public static class Program
         {
             return null;
         }
+    }
+
+    /// <summary>Tệp chạy của bản trước còn cạnh bản này; kèm phiên bản khi trạng thái của bộ cập nhật khớp bản đang chạy.</summary>
+    internal static PreviousProgram? PreviousProgram(UpdateInstaller installer, string version)
+    {
+        if (installer.ReadState() is { Status: "applied" or "confirmed" } state && state.To == version)
+        {
+            return new PreviousProgram(state.PreviousPath, state.From);
+        }
+
+        return File.Exists(installer.PreviousPath) || Directory.Exists(installer.PreviousPath) ? new PreviousProgram(installer.PreviousPath, null) : null;
     }
 
     /// <summary>Phiên bản dạng SemVer cho bộ cập nhật (bỏ phần +commit); không đọc được thì coi như 0.0.0.</summary>
@@ -491,7 +517,7 @@ internal sealed class BridgeHost(
 
         if (UpdateBridge.RestartMethods.Contains(method))
         {
-            UpdateRestart(id, method);
+            UpdateRestart(id, method, p);
             return;
         }
 
@@ -695,12 +721,12 @@ internal sealed class BridgeHost(
     /// <c>update.apply</c>, <c>update.rollback</c>: đặt bản mới (hoặc bản cũ), chạy nó với cùng tham số dòng lệnh, rồi đóng
     /// cửa sổ. Bản vừa chạy tự xác nhận khi mở được CSDL.
     /// </summary>
-    private void UpdateRestart(int id, string method)
+    private void UpdateRestart(int id, string method, JsonNode? p)
     {
         AppLocation location;
         try
         {
-            location = update.PrepareRestart(method);
+            location = update.PrepareRestart(method, p);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

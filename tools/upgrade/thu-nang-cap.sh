@@ -22,7 +22,7 @@ done
 # step <mã nguồn> <bước> <thư mục dữ liệu> <bản chụp>
 step() {
   (cd "$1" && HEAD_UPGRADE_STEP=$2 HEAD_UPGRADE_DIR="$out/$3" HEAD_UPGRADE_OUT="$out/$4.json" \
-    HEAD_UPGRADE_SOURCES="$root/oracle/out/linkage" HEAD_UPGRADE_VERSION=$([ "$1" = "$old" ] && echo 2.0.3 || echo 2.1.0-test) \
+    HEAD_UPGRADE_SOURCES="$root/oracle/out/linkage" HEAD_UPGRADE_PASSWORD="${password:-}" HEAD_UPGRADE_VERSION=$([ "$1" = "$old" ] && echo 2.0.3 || echo 2.1.0-test) \
     dotnet "$tests/bin/Debug/net10.0/Head.App.Tests.dll" -class Head.App.Tests.UpgradeManual > "$out/$4.log" 2>&1) \
     && echo "đạt: $4" || { echo "LỖI: $4"; cat "$out/$4.log"; exit 1; }
 }
@@ -67,18 +67,34 @@ step "$old" create-one goc-mot-so 12-tao-ho-so-thuong-bang-203
 fixture goc-mot-so 12-tao-ho-so-thuong-bang-203 head-2.0.3-mot-so
 step "$root" open goc-mot-so 13-mo-ho-so-thuong-bang-ban-moi
 
+# Giữ lại bản cũ (QĐ-T93): bản mới mở lần đầu, nhập thêm, đổi mật khẩu; 2.0.3 mở bản lưu bằng mật khẩu mới, không mở được bằng mật khẩu cũ.
+cp -r "$out/goc" "$out/ban-sao-luu"
+password=mat-khau-da-doi-2
+step "$root" archive ban-sao-luu 14-giu-lai-ban-cu
+cp -r "$out"/ban-sao-luu/backup/ban-cu/*/du-lieu "$out/ban-luu-203"
+cp -r "$out/ban-luu-203" "$out/ban-luu-tu-choi"
+step "$old" open ban-luu-203 15-mo-ban-luu-bang-203
+step "$old" refuse ban-luu-tu-choi 16-mat-khau-cu-khong-mo-duoc-ban-luu
+step "$old" refuse ban-sao-luu 17-mat-khau-cu-khong-mo-duoc-du-lieu
+password=
+
 # Mọi chỗ được phép khác, ghi đích danh. Ba trường mới của thẻ 95-95-95 là phần bản mới thêm, không đổi trường nào của 2.0.3.
+# Bốn trường UX06 (ca mới theo nhóm, số cần thêm, đã xét nghiệm, đọc được) cũng chỉ là phần thêm vào.
 failed=0
 c=analysis.run/epi/cascade
-tw=("thêm /TW/$c/estimateYear: null -> null" "thêm /TW/$c/estimateSource: null -> \"\"" "thêm /TW/$c/estimateConflict: null -> null")
-tinh=("thêm /TINH/$c/estimateYear: null -> null" "thêm /TINH/$c/estimateSource: null -> \"\"" "thêm /TINH/$c/estimateConflict: null -> null")
-compare "2.0.3 so với bản mới mở lần đầu: hai số ước tính khác nhau" 1-tao-bang-203 2-mo-bang-ban-moi "${tw[@]}" \
+tw=("thêm /TW/$c/estimateYear: null -> null" "thêm /TW/$c/estimateSource: null -> \"\"" "thêm /TW/$c/estimateConflict: null -> null"
+  "thêm /TW/$c/lacking: null -> [236529, 308, 491]" "thêm /TW/$c/tested: null -> 163" "thêm /TW/$c/interpretable: null -> 141" "thêm /TW/analysis.run/epi/movement")
+them=("thêm /TINH/$c/tested: null -> 28" "thêm /TINH/$c/interpretable: null -> 27" "thêm /TINH/analysis.run/epi/movement")
+tinh=("${them[@]}" "thêm /TINH/$c/lacking: null -> [57805, 44, 73]"
+  "thêm /TINH/$c/estimateYear: null -> null" "thêm /TINH/$c/estimateSource: null -> \"\"" "thêm /TINH/$c/estimateConflict: null -> null")
+compare "2.0.3 so với bản mới mở lần đầu: hai số ước tính khác nhau" 1-tao-bang-203 2-mo-bang-ban-moi "${tw[@]}" "${them[@]}" "thêm /TINH/$c/lacking: null -> [null, 44, 73]" \
   "đổi /TINH/$c/estimate: 61000 -> null" "đổi /TINH/$c/rates/0: 0.002377049180327869 -> null" \
   "thêm /TINH/$c/estimateYear: null -> null" "thêm /TINH/$c/estimateSource: null -> null" \
   "thêm /TINH/$c/estimateConflict: null -> \"Số người nhiễm ước tính chưa ghi năm có hai số khác nhau (60.500 và 61.000), cần giữ lại một số.\""
 compare "2.0.3 so với bản mới sau khi giữ lại 61.000" 1-tao-bang-203 11-giu-mot-so "${tw[@]}" "${tinh[@]}" \
   "đổi /settings/plhiv.estimates/Thành phố Hồ Chí Minh: 60500 -> 61000"
 compare "Hồ sơ thông thường: 2.0.3 so với bản mới" 12-tao-ho-so-thuong-bang-203 13-mo-ho-so-thuong-bang-ban-moi "${tw[@]}" "${tinh[@]}"
+compare "2.0.3 lúc đầu so với 2.0.3 mở bản lưu" 1-tao-bang-203 15-mo-ban-luu-bang-203
 compare "Bản mới: trước và sau khi đóng, mở lại" 3-them-tt05 4-mo-lai-bang-ban-moi
 compare "2.0.3 lúc đầu so với 2.0.3 mở hồ sơ đã qua bản mới" 1-tao-bang-203 5-quay-ve-203 \
   "đổi /data/datasets" "đổi /sourceRows" \

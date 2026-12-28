@@ -10,6 +10,7 @@ import { COPYRIGHT_NOTICE, displayVersion, FULL_NAME } from "../ui/brand";
 import { NavIcon } from "../ui/icons";
 import { identifiedExportLabel, type IdentifiedExportLog } from "../work/records";
 import { formatNumber, formatStamp, type TierSelection } from "../work/work";
+import { archiveKeysText } from "../work/update";
 import { ThresholdsCard } from "./ThresholdsCard";
 import { UpdateCard } from "./UpdateCard";
 
@@ -260,6 +261,11 @@ function IdentifiedExportsCard({ bridge }: { bridge: Bridge }) {
 
 type DialogProps = { bridge: Bridge; onClose: (message?: string) => void };
 
+type KeysReply = { archivesFailed?: number } | null;
+
+/** Bản lưu cũ chưa đổi khóa theo thì nói rõ ngay cạnh lời báo đã đổi. */
+const withArchives = (text: string, r: KeysReply) => [text, archiveKeysText(r?.archivesFailed ?? 0)].filter(Boolean).join(" ");
+
 function ChangePassword({ bridge, userName, onClose }: DialogProps & { userName: string }) {
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
@@ -273,8 +279,8 @@ function ChangePassword({ bridge, userName, onClose }: DialogProps & { userName:
     if (!ready) return;
     setBusy(true);
     try {
-      await bridge.call("session.changePassword", { current, password });
-      onClose("Đã đổi mật khẩu.");
+      const r = await bridge.call<KeysReply>("session.changePassword", { current, password });
+      onClose(withArchives("Đã đổi mật khẩu.", r));
     } catch (err) {
       const code = err instanceof BridgeRequestError ? err.code : "";
       setError({ field: code === "password.wrong" ? "current" : "password", text: errorText(err) });
@@ -300,12 +306,15 @@ function ChangePassword({ bridge, userName, onClose }: DialogProps & { userName:
 
 function NewRecovery({ bridge, onClose }: DialogProps) {
   const [code, setCode] = useState<string | null>(null);
+  const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function create() {
     setBusy(true);
     try {
-      setCode((await bridge.call<{ recoveryCode: string }>("session.regenerateRecovery")).recoveryCode);
+      const r = await bridge.call<{ recoveryCode: string } & KeysReply>("session.regenerateRecovery");
+      setDone(withArchives("Đã tạo mã khôi phục mới.", r));
+      setCode(r.recoveryCode);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -324,7 +333,7 @@ function NewRecovery({ bridge, onClose }: DialogProps) {
           ))}
         </div>
         <div className="flex justify-end">
-          <Button kind="primary" className="min-h-9 px-5 text-body" onClick={() => onClose("Đã tạo mã khôi phục mới.")}>
+          <Button kind="primary" className="min-h-9 px-5 text-body" onClick={() => onClose(done)}>
             Đã ghi lại
           </Button>
         </div>
@@ -358,7 +367,7 @@ function RemoveRecovery({ bridge, onClose }: DialogProps) {
           busy={busy}
           onClick={() => {
             setBusy(true);
-            bridge.call("session.removeRecovery").then(() => onClose("Đã bỏ mã khôi phục."), () => setBusy(false));
+            bridge.call<KeysReply>("session.removeRecovery").then((r) => onClose(withArchives("Đã bỏ mã khôi phục.", r)), () => setBusy(false));
           }}
         >
           Bỏ mã

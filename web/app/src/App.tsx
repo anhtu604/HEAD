@@ -11,6 +11,7 @@ import { useWorkspace } from "./work/useWork";
 import type { Bridge } from "./bridge";
 import { connectHost, type HostInfo } from "./host";
 import { NewPassword, Unlock } from "./screens/auth/Unlock";
+import { Preparing } from "./screens/auth/Preparing";
 import { Setup } from "./screens/auth/Setup";
 import { SelfCheck } from "./selfcheck/SelfCheck";
 import { useSession, useTheme } from "./session/useSession";
@@ -65,6 +66,8 @@ function Product({ bridge, host }: { bridge: Bridge; host: HostInfo | null }) {
       ) : null,
     );
   }
+
+  if (status.preparing) return overlay(<Preparing />, "auth");
 
   const done = () => void refresh();
   switch (status.state) {

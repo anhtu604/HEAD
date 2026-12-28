@@ -28,7 +28,7 @@ public sealed class UpdateManager
 
     public UpdateManager(
         string dataDirectory, string appVersion, AppLocation location, TrustedKeyList keys, SourceList sources, UpdateClient? client,
-        string? rid = null, TimeProvider? clock = null)
+        string? rid = null, TimeProvider? clock = null, Func<string, bool>? previousKept = null)
     {
         CurrentText = appVersion.Split('+')[0];
         Current = SemVersion.Parse(CurrentText);
@@ -37,7 +37,7 @@ public sealed class UpdateManager
         this.client = client;
         this.rid = rid ?? UpdatePlatform.CurrentRid;
         this.clock = clock ?? TimeProvider.System;
-        Installer = new UpdateInstaller(dataDirectory, location, this.clock);
+        Installer = new UpdateInstaller(dataDirectory, location, this.clock) { PreviousKept = previousKept };
         LastCheck = ReadCheck();
         Staged = LoadStaged();
     }
@@ -199,14 +199,15 @@ public sealed class UpdateManager
     /// Cài bản đã tải: kiểm tra lại chữ ký và gói (tệp có thể bị sửa trong lúc chờ), đặt vào chỗ bản đang chạy. Trả về đường
     /// dẫn cần chạy; người gọi khóa phiên trước, chạy bản mới rồi đóng cửa sổ.
     /// </summary>
-    public string Apply()
+    /// <param name="discardPrevious">Người dùng đồng ý bỏ tệp chạy cũ chưa lưu được (<see cref="UpdateInstaller.RequirePreviousKept"/>).</param>
+    public string Apply(bool discardPrevious = false)
     {
         var staged = Staged ?? throw new UpdateException("update.nothing", "Chưa có bản mới đã tải.");
         var manifest = File.ReadAllBytes(Path.Combine(StagedDirectory, OfflinePackage.ManifestName));
         var signature = File.ReadAllBytes(Path.Combine(StagedDirectory, OfflinePackage.SignatureName));
         var info = Accept(manifest, signature, staged.Release.Source, requireNewer: true, filePackages: null);
         PackageFile.Verify(staged.PackagePath, info.Package);
-        var path = Installer.Install(staged.PackagePath, CurrentText, info.Manifest.Version, info.Manifest.Notes);
+        var path = Installer.Install(staged.PackagePath, CurrentText, info.Manifest.Version, info.Manifest.Notes, discardPrevious);
         lock (gate)
         {
             Staged = null;

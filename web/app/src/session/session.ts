@@ -14,6 +14,10 @@ export type SessionStatus = {
   resetPhrase: string;
   lastLockReason: LockReason | null;
   lastLockedAt: string | null;
+  /** Đang giữ lại bản cũ sau khi cập nhật (QĐ-T93): chưa nhận lệnh nào khác. */
+  preparing?: boolean;
+  /** Chưa giữ được bản cũ: hiện ở màn mở khóa, trước khi bản mới ghi vào dữ liệu. */
+  archiveError?: { error: string; dataDirectory: string } | null;
 };
 
 export type UnlockReply = { outcome: UnlockOutcome; retryAfterSeconds: number; failedCount: number };

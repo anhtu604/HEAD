@@ -29,7 +29,36 @@ export type UpdateStatus = {
   /** Lần cập nhật vừa rồi (đã cài, đã chạy đạt, hoặc đã quay về bản cũ); hiện một lần rồi update.ack. */
   last: { status: "applied" | "confirmed" | "rolledBack"; from: string; to: string; notes: string[] } | null;
   canRollback: boolean;
+  /** Việc giữ lại bản cũ (QĐ-T93); null khi không có gì cần báo. */
+  archive?: UpdateArchive | null;
 };
+
+export type UpdateArchive = {
+  /** Thư mục bản lưu vừa tạo. */
+  path: string | null;
+  /** disk, access, verify, io; null là đã lưu được. */
+  error: string | null;
+  dataDirectory: string;
+  /** Số bản lưu chưa đổi được khóa theo mật khẩu, mã khôi phục mới. */
+  keysFailed: number;
+};
+
+const ARCHIVE_REASON: Record<string, string> = {
+  disk: "ổ đĩa không đủ chỗ trống",
+  access: "không có quyền ghi",
+  verify: "bản chép không giống bản gốc",
+  io: "không chép được tệp",
+};
+
+/** Chưa giữ được bản cũ: lý do và thư mục cần chép bằng tay. */
+export function archiveErrorText(a: { error: string; dataDirectory: string }): string {
+  return `Chưa giữ được bản cũ: ${ARCHIVE_REASON[a.error] ?? ARCHIVE_REASON.io}. HEAD sẽ thử lại ở lần mở sau. Muốn giữ ngay thì đóng HEAD và chép thư mục ${a.dataDirectory} sang nơi khác.`;
+}
+
+/** Mật khẩu, mã cũ còn mở được bản lưu; rỗng khi mọi bản đã đổi theo. */
+export function archiveKeysText(failed: number): string {
+  return failed > 0 ? `Còn ${failed} bản lưu cũ chưa đổi khóa theo nên mật khẩu, mã cũ vẫn mở được. HEAD sẽ thử lại ở lần mở khóa sau.` : "";
+}
 
 export type UpdateView = "idle" | "available" | "downloading" | "ready";
 

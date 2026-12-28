@@ -2,12 +2,16 @@
 //   available  có bản mới trên nguồn         outdated  có bản mới, bản đang dùng cũ hơn bản tối thiểu
 //   offline    kiểm tra lỗi mạng             ready     đã tải bản mới
 //   done       vừa cập nhật xong (thông báo)  rolledback  đã quay về bản cũ (hộp thoại)
+//   keepfail   vừa cập nhật xong nhưng chưa giữ được bản cũ     preparing  đang giữ lại bản cũ (3 giây)
+//   previous   đã tải bản mới, tệp chạy của bản trước chưa lưu được
 //   migration  mở khóa lần đầu báo db.migration, còn bản cũ để quay về
 //   badfile    chọn tệp .headupdate sai chữ ký   dev   bản dựng phát triển, không cập nhật được
 // Mặc định: nguồn không có bản mới; chọn tệp trả về bản 2.1.0 hợp lệ.
-import type { UpdateRelease, UpdateStatus } from "../work/update";
+import type { UpdateArchive, UpdateRelease, UpdateStatus } from "../work/update";
 
 type Fail = (code: string, message: string) => Error;
+
+const DATA = "C:\\Users\\may-thu\\AppData\\Local\\HEAD";
 
 const NEXT: UpdateRelease = {
   version: "2.1.0",
@@ -23,16 +27,22 @@ export function createMockUpdate(mode: string | null, current: string, emit: (ev
   const state = {
     lastCheck: mode === "available" || mode === "ready" || mode === "outdated" ? new Date(Date.now() - 3_600_000).toISOString() : null as string | null,
     latest: mode === "available" || mode === "outdated" ? NEXT : (null as UpdateRelease | null),
-    staged: mode === "ready" ? { ...NEXT, origin: "network" as const, fileName: null } : (null as UpdateRelease | null),
+    staged: mode === "ready" || mode === "previous" ? { ...NEXT, origin: "network" as const, fileName: null } : (null as UpdateRelease | null),
     download: null as { received: number; total: number } | null,
     last:
-      mode === "done"
+      mode === "done" || mode === "keepfail" || mode === "preparing"
         ? { status: "confirmed" as const, from: "2.0.3", to: current, notes: NEXT.notes }
         : mode === "rolledback"
           ? { status: "rolledBack" as const, from: current, to: "2.1.0", notes: NEXT.notes }
           : mode === "migration"
             ? { status: "applied" as const, from: "2.0.3", to: current, notes: NEXT.notes }
             : null,
+    archive:
+      mode === "done" || mode === "preparing"
+        ? { path: `${DATA}\\backup\\ban-cu\\2.0.3-20261228T094500Z`, error: null, dataDirectory: DATA, keysFailed: 0 }
+        : mode === "keepfail"
+          ? { path: null, error: "disk", dataDirectory: DATA, keysFailed: 0 }
+          : (null as UpdateArchive | null),
     migrationPending: mode === "migration",
     cancel: null as (() => void) | null,
   };
@@ -50,6 +60,7 @@ export function createMockUpdate(mode: string | null, current: string, emit: (ev
     download: state.download,
     minimumRequired: mode === "outdated" && state.latest ? "2.1.0" : null,
     last: state.last,
+    archive: state.archive,
     canRollback: state.last?.status === "applied" && state.migrationPending,
   });
 
@@ -84,11 +95,12 @@ export function createMockUpdate(mode: string | null, current: string, emit: (ev
     },
     "update.ack": () => {
       state.last = null;
+      state.archive = null;
       return status();
     },
   };
 
-  const async: Record<string, () => Promise<unknown>> = {
+  const async: Record<string, (p?: Record<string, unknown>) => Promise<unknown>> = {
     "update.check": () =>
       later(1200, () => {
         if (mode === "offline") throw fail("update.network", "");
@@ -127,8 +139,9 @@ export function createMockUpdate(mode: string | null, current: string, emit: (ev
         return { ...status(), fileName: "HEAD_2.1.0_windows_x64.headupdate" };
       }),
     // Ứng dụng thật đóng cửa sổ và chạy bản mới; ở đây chỉ nạp lại trang với ?update=done.
-    "update.apply": () =>
+    "update.apply": (p) =>
       later(900, () => {
+        if (mode === "previous" && !p?.discardPrevious) throw fail("update.previousKept", "");
         if (!state.staged) throw fail("update.nothing", "Chưa có bản mới đã tải.");
         setTimeout(() => restart("done"), 300);
         return { restarting: true };
@@ -144,5 +157,9 @@ export function createMockUpdate(mode: string | null, current: string, emit: (ev
   /** Lần mở khóa đầu ở tình huống migration: CSDL không nâng được. */
   const takeMigrationFailure = () => mode === "migration" && state.last?.status === "applied";
 
-  return { sync, async, takeMigrationFailure };
+  const opened = Date.now();
+  const preparing = () => mode === "preparing" && Date.now() - opened < 3000;
+  const archiveError = () => (state.archive?.error ? { error: state.archive.error, dataDirectory: DATA } : null);
+
+  return { sync, async, takeMigrationFailure, preparing, archiveError };
 }

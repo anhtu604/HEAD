@@ -29,6 +29,14 @@ export function useSession(bridge: Bridge) {
     });
   }, [bridge, refresh]);
 
+  // Đang giữ lại bản cũ: hỏi lại đến khi xong.
+  const preparing = !!status?.preparing;
+  useEffect(() => {
+    if (!preparing) return;
+    const t = setInterval(() => void refresh(), 300);
+    return () => clearInterval(t);
+  }, [preparing, refresh]);
+
   const unlocked = status?.state === "Unlocked";
   const lastTouch = useRef(0);
   useEffect(() => {
