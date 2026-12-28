@@ -83,6 +83,15 @@ internal sealed class XSheet
     /// </summary>
     public Dictionary<int, object?[]>? Raw;
 
+    /// <summary>Ô lỗi và công thức chưa lưu kết quả ở chế độ giá trị thô, không đổi giá trị trong <see cref="Raw"/>.</summary>
+    public readonly Dictionary<(int, int), string> Faults = [];
+
+    public void Fault(string address, string text)
+    {
+        var (r, c) = Address.DecodeCell(address);
+        if (r is >= 0 and < GridRows && c is >= 0 and < GridCols) Faults[((int)r, (int)c)] = text;
+    }
+
     /// <summary>Các vùng gộp ô (<c>!merges</c>), chỉ đọc ở chế độ giá trị thô.</summary>
     public readonly List<CellRange> Merges = [];
 
@@ -564,7 +573,7 @@ internal sealed class XlsxReader
             range = ToRange(Address.DecodeRange(refText));
         }
 
-        return new Head.Domain.Tables.RawSheet(range, [.. sheet.Merges.Select(ToRange)], sheet.Raw!);
+        return new Head.Domain.Tables.RawSheet(range, [.. sheet.Merges.Select(ToRange)], sheet.Raw!, sheet.Faults);
     }
 
     private static Head.Domain.Tables.SheetRange ToRange(CellRange r) =>
@@ -1555,6 +1564,11 @@ internal sealed class XlsxReader
             case "n":
                 if (cell.V is null or 0.0 or "")
                 {
+                    if (raw && hasFormula)
+                    {
+                        sheet.Fault(address, Head.Domain.Tables.RawSheet.NoResult);
+                    }
+
                     return;
                 }
 
@@ -1602,6 +1616,11 @@ internal sealed class XlsxReader
             case "e":
                 cell.W = cell.V as string;
                 cell.V = cell.W is not null && ErrorCodes.TryGetValue(cell.W, out var code) ? code : null;
+                if (raw)
+                {
+                    sheet.Fault(address, string.IsNullOrWhiteSpace(cell.W) ? "#lỗi" : cell.W);
+                }
+
                 break;
         }
 

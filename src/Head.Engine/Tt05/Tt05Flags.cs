@@ -29,7 +29,7 @@ public sealed class Tt05Flags
     public Tt05Flags(IReadOnlyList<Tt05Source> sources, Tt05Series series, IEnumerable<(long File, IReadOnlyList<Tt05Finding> Findings)> reports)
     {
         var groups = Tt05RuleSet.Default.Rules.Where(r => r.Explanation.Group is "fix" or "review").ToDictionary(r => r.Code, r => r.Explanation, StringComparer.Ordinal);
-        var seen = new HashSet<(string, string, Tt05Period, Tt05UnitKey)>();
+        var seen = new HashSet<(string, string?, string, Tt05Period, Tt05UnitKey)>();
         foreach (var (id, findings) in reports)
         {
             var source = sources.Single(s => s.Id == id);
@@ -45,9 +45,9 @@ public sealed class Tt05Flags
                 var period = f.SourcePeriod ?? range.End;
                 var sheet = source.Workbook.Sheet(f.Sheet);
                 if (sheet is not null && series.Holder(f.Sheet, period, unit) != id) continue;
-                var (fix, name) = (groups[f.Code].Group == "fix", groups[f.Code].Name);
+                var (fix, name) = (groups[f.Code].Group == "fix", f.Part ?? groups[f.Code].Name);
                 // Phát hiện chung cho mọi biểu có thể lặp ở hai tệp cùng quý: đếm một lần.
-                if (seen.Add((f.Code, f.Sheet, period, unit)))
+                if (seen.Add((f.Code, f.Part, f.Sheet, period, unit)))
                 {
                     if (!issues.TryGetValue(unit.Province, out var own)) issues[unit.Province] = own = [];
                     own.Add((unit, new(f.Code, fix, name, f.Sheet, range, unit.Facility, f.Details.FirstOrDefault() ?? "", Math.Max(1, f.Cells.Count))));

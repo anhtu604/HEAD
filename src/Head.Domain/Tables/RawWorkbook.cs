@@ -23,8 +23,18 @@ public readonly record struct SheetRange(int StartRow, int StartCol, int EndRow,
 /// từng ô (<see cref="string"/>, <see cref="double"/>, <see cref="bool"/>, <see cref="JsNull"/> hoặc <see cref="BadCell"/>),
 /// vùng <c>!ref</c> và các vùng gộp ô <c>!merges</c>.
 /// </summary>
-public sealed class RawSheet(SheetRange? range, IReadOnlyList<SheetRange> merges, IReadOnlyDictionary<int, object?[]> rows)
+public sealed class RawSheet(SheetRange? range, IReadOnlyList<SheetRange> merges, IReadOnlyDictionary<int, object?[]> rows,
+    IReadOnlyDictionary<(int Row, int Col), string>? faults = null)
 {
+    /// <summary>Chữ thay cho kết quả của công thức mà tệp chưa lưu kết quả.</summary>
+    public const string NoResult = "Công thức chưa lưu kết quả";
+
+    /// <summary>
+    /// Ô lỗi Excel (mã lỗi, ví dụ "#DIV/0!") hoặc công thức chưa lưu kết quả (<see cref="NoResult"/>); ô thường thì null. <see cref="Cell"/>
+    /// vẫn trả như SheetJS, nên nơi nào không hỏi hàm này thì đọc như cũ.
+    /// </summary>
+    public string? Fault(int row, int col) => faults?.GetValueOrDefault((row, col));
+
     /// <summary>Vùng <c>!ref</c>; null khi sheet không có ô nào.</summary>
     public SheetRange? Range { get; } = range;
 

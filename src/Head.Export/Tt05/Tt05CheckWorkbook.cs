@@ -75,7 +75,7 @@ public static class Tt05CheckWorkbook
                 f.Period ?? "",
                 f.Unit ?? "",
                 string.Join(", ", f.Cells),
-                e.Name, string.Join(" | ", f.Details), string.Join(", ", f.Sources), e.Checks,
+                f.Part ?? e.Name, string.Join(" | ", f.Details), string.Join(", ", f.Sources), e.Checks,
                 e.Label, e.MayBeValid == "Không có." ? "" : e.MayBeValid, e.Action, null, null,
             });
         }

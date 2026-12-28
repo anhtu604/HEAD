@@ -9,6 +9,9 @@ public sealed record Tt05Finding(string Code, Tt05Level Level, string Sheet, str
     public int? AnnualYear { get; init; }
     public bool IsFacility { get; init; }
 
+    /// <summary>Tên riêng khi một quy tắc tách thành nhiều phép xét (B4-08 xét riêng hai mốc, QĐ-T91); thường là null.</summary>
+    public string? Part { get; init; }
+
     /// <summary>Tên sheet trong tệp gốc (tệp xã đánh số khác mẫu); mọi biểu thì "*".</summary>
     public string Shown { get; init; } = Sheet;
     public List<string> Details { get; } = [];
@@ -44,6 +47,18 @@ public static partial class Tt05Checker
 {
     private const double Epsilon = 1e-9;
     private const string Blank = "ô trống", NotQuarter = "không nhận ra quý", Small = "dưới mẫu số tối thiểu";
+    /// <summary>Số nguyên lớn nhất mà Excel và máy tính còn giữ đúng từng đơn vị.</summary>
+    private const double MaxExact = 9007199254740991;
+
+    /// <summary>Lời báo cho ô không phải số: ô lỗi Excel, công thức chưa có kết quả, số gõ dạng chữ, hoặc chữ.</summary>
+    private static string Strange(string text) =>
+        text == Head.Domain.Tables.RawSheet.NoResult ? text
+        : text.StartsWith('#') ? "Ô lỗi Excel " + text
+        : NumberText().IsMatch(text) ? "Số đang lưu dạng chữ" : "Ô chứa chữ";
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[+-]?\d[\d.,\s]*(?:e[+-]?\d+)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex NumberText();
+
     private static string N(double n) => n.ToString("0.####", CultureInfo.InvariantCulture);
     private static string Diff(double a, double b) => $"{N(a)} so với {N(b)}, lệch {N(a - b)}";
 
@@ -86,6 +101,11 @@ public static partial class Tt05Checker
             var cells = sheet.Blocks.SelectMany(b => b.Rows).SelectMany(r => r.Numbers).OfType<double>().ToArray();
             if (cells.Length == 0) notices.Add(sheet.Shown + " · Không có số liệu");
             else if (cells.All(n => n == 0)) notices.Add($"{sheet.Shown} · {cells.Length} ô có số, tất cả bằng 0");
+            foreach (var row in sheet.Loose ?? [])
+            {
+                output.Ran("S-02");
+                output.Add("S-02", name, null, null, $"B{row.Row}", "Dòng nằm trước nhãn quý đầu tiên nên HEAD chưa dùng số ở dòng này");
+            }
             foreach (var block in sheet.Blocks)
             {
                 var label = block.Period?.Label ?? block.Label;
@@ -121,9 +141,9 @@ public static partial class Tt05Checker
                     {
                         if (row.IsBlank(c)) { output.Skip("S-06", Blank); continue; }
                         output.Ran("S-06");
-                        if (row.Text(c) is not null || row.Numbers[c] is { } n && (n < 0 || Math.Abs(n - Math.Round(n)) > Epsilon))
+                        if (row.Text(c) is not null || row.Numbers[c] is { } n && (n < 0 || Math.Abs(n - Math.Round(n)) > Epsilon || n > MaxExact))
                             output.Add("S-06", name, label, key, sheet.Address(c, row.Row),
-                                row.Numbers[c] is { } number ? N(number) : "Ô chứa chữ");
+                                row.Numbers[c] is { } number ? (number > MaxExact ? number.ToString("F0", CultureInfo.InvariantCulture) + ", quá lớn nên không còn chính xác" : N(number)) : Strange(row.Text(c)!));
                     }
                     var at = new Position(current, others, sheet, block, key, row, output);
                     foreach (var (rule, cmp) in checks[name]) at.Compare(rule, cmp);
@@ -290,7 +310,7 @@ public static partial class Tt05Checker
             files.Clear();
             reason = null;
             void Report(int col, string detail) => output.Add(code, sheet.Name, period?.Label ?? block.Label, unit,
-                sheet.Address(col, row.Row), detail, files);
+                sheet.Address(col, row.Row), detail, files, part: cmp.Name);
             if (cmp.Op == Tt05Op.Zero)
             {
                 foreach (var t in cmp.Lhs)
@@ -472,7 +492,7 @@ public static partial class Tt05Checker
 
     private sealed class Collector(Tt05RuleSet rules, Tt05Workbook workbook)
     {
-        private readonly Dictionary<(string, string, string?, Tt05UnitKey?), Tt05Finding> map = [];
+        private readonly Dictionary<(string, string?, string, string?, Tt05UnitKey?), Tt05Finding> map = [];
         public Dictionary<string, Tt05Coverage> Coverage { get; } = rules.Rules.Where(r => r.Enabled).ToDictionary(r => r.Code, _ => new Tt05Coverage());
         public void Ran(string code)
         {
@@ -501,12 +521,12 @@ public static partial class Tt05Checker
             }
         }
         public void Add(string code, string sheet, string? period, Tt05UnitKey? unit, string? cell,
-            string detail, IEnumerable<string>? files = null, int? annualYear = null, Tt05Period? sourcePeriod = null)
+            string detail, IEnumerable<string>? files = null, int? annualYear = null, Tt05Period? sourcePeriod = null, string? part = null)
         {
             if (!Coverage.ContainsKey(code)) return;
-            var k = (code, sheet, period, unit);
+            var k = (code, part, sheet, period, unit);
             if (!map.TryGetValue(k, out var entry))
-                map[k] = entry = new(code, rules.Rule(code)!.Level, sheet, period, unit?.Display, new List<string>()) { AnnualYear = annualYear, SourcePeriod = sourcePeriod, IsFacility = unit?.Facility is not null, Shown = workbook.Sheet(sheet)?.Shown ?? sheet };
+                map[k] = entry = new(code, rules.Rule(code)!.Level, sheet, period, unit?.Display, new List<string>()) { Part = part, AnnualYear = annualYear, SourcePeriod = sourcePeriod, IsFacility = unit?.Facility is not null, Shown = workbook.Sheet(sheet)?.Shown ?? sheet };
             if (cell is not null && !entry.Cells.Contains(cell)) ((List<string>)entry.Cells).Add(cell);
             entry.Details.Add(cell is null ? detail : cell + " · " + detail);
             if (files is not null) entry.Sources.UnionWith(files);

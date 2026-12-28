@@ -247,7 +247,7 @@ Có 30 quy tắc mức L, 29 mức R và 6 mức T. Trang “Kết quả kiểm 
 | B2-08 | Tối thiểu 20 lượt xét nghiệm theo QĐ-T55, thay cho 100 ở bản 0.1 |
 | B4-10 | Ở tuyến TW có đủ 34 tỉnh mới hoặc 63 tỉnh cũ, chênh lệch tuyệt đối chia số lớn hơn giữa tổng chuyển đến và tổng chuyển đi. Báo khi vượt 10% và số lớn hơn ≥ 30 |
 | K-03 | Chỉ xét giảm khi số quý trước ≥ 30 |
-| B4-08 | Cộng cả hai mốc 6 tháng và hằng năm ở tử số và mẫu số trước khi chia theo QĐ-T33 |
+| B4-08 | Xét riêng mốc 6 tháng (CA chia BT) và lần hằng năm (CO chia CH), mỗi mốc một phát hiện, mỗi mốc cần từ 20 kết quả, theo QĐ-T91. Trước đó cộng hai mốc theo QĐ-T33 |
 | B8-03 | Cận trên của tổng là 110% × (số đang điều trị kỳ trước + số mới), áp dụng khi tổng làm mẫu số ≥ 20. Cận dưới kiểm cả tổng và các nhóm |
 
 ### Đợt 2: số liệu cũ

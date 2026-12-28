@@ -121,13 +121,15 @@ public static partial class Tt05Parser
 
         var blocks = new List<Tt05Block>();
         List<Tt05Row>? rows = null;
+        List<Tt05LooseRow>? loose = null;
         (string Label, int Row, double?[] Header)? open = null;
         for (var r = firstData - 1; r <= range.EndRow; r++)
         {
             var a = raw.Cell(r, 0);
             var b = raw.Cell(r, 1);
             var aBlank = IsBlank(a);
-            if (aBlank && IsBlank(b) && !HasNumber(raw, r, range.EndCol))
+            // Dòng tổng không nhãn đầu tiên có thể chỉ gồm công thức lỗi hoặc chưa lưu kết quả; vẫn là đầu của khối.
+            if (aBlank && IsBlank(b) && !HasNumber(raw, r, range.EndCol) && !(rows is null && HasFault(raw, r, range.EndCol)))
             {
                 continue;
             }
@@ -148,13 +150,22 @@ public static partial class Tt05Parser
 
             if (rows is null)
             {
-                continue; // dòng đơn vị trước dòng nhãn kỳ đầu tiên: không thuộc kỳ nào
+                // Dòng đơn vị trước nhãn kỳ đầu tiên: không thuộc kỳ nào. Dòng mẫu chỉ có số thứ tự thì không phải là báo cáo.
+                if (!IsBlank(b) || Enumerable.Range(Tt05Catalog.FirstValueCol - 1, range.EndCol - 1).Any(c => !IsBlank(raw.Cell(r, c)) || raw.Fault(r, c) is not null))
+                    (loose ??= []).Add(new(TextOf(b) ?? "", r + 1));
+                continue;
             }
 
             var numbers = new double?[spec.Cols + 1];
             Dictionary<int, string>? texts = null;
             for (var c = Tt05Catalog.FirstValueCol; c <= spec.Cols; c++)
             {
+                if (raw.Fault(r, fileCol[c] - 1) is { } fault)
+                {
+                    (texts ??= [])[c] = fault;
+                    continue;
+                }
+
                 switch (raw.Cell(r, fileCol[c] - 1))
                 {
                     case double d:
@@ -180,7 +191,7 @@ public static partial class Tt05Parser
             blocks = blocks.Select(x => x.Label.Length == 0 ? x with { Label = fallbackLabel, LabelFromFileName = true } : x).ToList();
         }
 
-        return new Tt05Sheet(spec.Name, Tt05SheetStatus.Ok, [], fileCol, blocks);
+        return new Tt05Sheet(spec.Name, Tt05SheetStatus.Ok, [], fileCol, blocks) { Loose = loose };
 
         void Close()
         {
@@ -219,6 +230,9 @@ public static partial class Tt05Parser
 
         return false;
     }
+
+    private static bool HasFault(RawSheet raw, int r, int endCol) =>
+        Enumerable.Range(Tt05Catalog.FirstValueCol - 1, endCol - 1).Any(c => raw.Fault(r, c) is not null);
 
     private static bool IsBlank(object? v) => v is null || (v is string s && s.Trim().Length == 0);
 

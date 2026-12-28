@@ -364,6 +364,7 @@ internal sealed partial class Tt05Bridge
                 ["code"] = f.Code,
                 ["level"] = f.Level.ToString(),
                 ["title"] = rules.Rule(f.Code)?.Title ?? "",
+                ["name"] = f.Part ?? rules.Rule(f.Code)?.Explanation.Name ?? f.Code,
                 ["sheet"] = f.Shown,
                 ["period"] = f.Period,
                 ["unit"] = f.Unit,

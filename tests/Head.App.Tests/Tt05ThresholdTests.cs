@@ -19,10 +19,10 @@ public sealed partial class Tt05BridgeTests
 
     private byte[] Excel(JsonObject req) => tt05.BeginExportScoped("tt05.exportCheck", req.DeepClone(), work.CurrentTier()).Build().Bytes;
 
-    /// <summary>Đếm thẳng trên tệp, không qua bộ quy tắc: dòng có tỷ lệ dưới 1.000 thấp hơn mức này, từ 20 kết quả.</summary>
+    /// <summary>Đếm thẳng trên tệp, không qua bộ quy tắc: mỗi mốc 6 tháng hoặc hằng năm có tỷ lệ dưới 1.000 thấp hơn mức này, từ 20 kết quả (QĐ-T91).</summary>
     private static int LowViral(string file, double limit) => Tt05Parser.Parse(SpreadsheetImport.ReadWorkbook(File.ReadAllBytes(file)), "x")
-        .Sheet("Bảng 4")!.Blocks.SelectMany(b => b.Rows).Count(r => r.Numbers[79] is { } a && r.Numbers[93] is { } b && r.Numbers[72] is { } c && r.Numbers[86] is { } d
-            && c + d >= 20 && (a + b) / (c + d) < limit);
+        .Sheet("Bảng 4")!.Blocks.SelectMany(b => b.Rows).SelectMany(r => new[] { (Low: r.Numbers[79], All: r.Numbers[72]), (Low: r.Numbers[93], All: r.Numbers[86]) })
+            .Count(x => x.Low is { } low && x.All is >= 20 and var all && low / all < limit);
 
     private int Findings(JsonObject req, string code) => Names(Run("tt05.findings", req.DeepClone())["findings"], "code").Count(c => c == code);
 

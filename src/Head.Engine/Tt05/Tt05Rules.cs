@@ -43,11 +43,11 @@ public readonly record struct Tt05Term(int Col, int Sign, string? Sheet = null, 
 /// <summary>
 /// Một phép so đã khai triển vòng lặp, chạy trên từng dòng đơn vị của <see cref="Sheet"/>. <see cref="SameYear"/>: bỏ qua khi một
 /// mục lùi sang năm trước. Với <see cref="Tt05Op.Ratio"/>: Lhs là tử số, Rhs là mẫu số, Above là "lớn hơn ngưỡng" (sai thì "nhỏ
-/// hơn ngưỡng"). Với <see cref="Tt05Op.Change"/>: Lhs là một cột, Lag là số quý so lùi, Above false là chỉ xét giảm.
+/// hơn ngưỡng"). <see cref="Name"/>: tên riêng khi phép so này thành một phát hiện riêng. Với <see cref="Tt05Op.Change"/>: Lhs là một cột, Lag là số quý so lùi, Above false là chỉ xét giảm.
 /// </summary>
 public sealed record Tt05Comparison(
     Tt05Op Op, string Sheet, IReadOnlyList<Tt05Term> Lhs, IReadOnlyList<Tt05Term> Rhs, bool SameYear = false, bool Above = true, int Lag = 0,
-    bool ReportRhs = false)
+    bool ReportRhs = false, string? Name = null)
 {
     /// <summary>
     /// Cột ô báo lỗi trên dòng đang xét: mục đầu tiên nằm ở chính dòng này, xét vế trái trước (vế phải trước nếu
@@ -250,7 +250,8 @@ public sealed class Tt05RuleSet
                 sameYear,
                 above,
                 lag,
-                reportRhs);
+                reportRhs,
+                check.TryGetProperty("name", out var own) ? own.GetString() : null);
         }
     }
 

@@ -1,4 +1,6 @@
 using System.Text.Json;
+using Head.Domain.Tables;
+using Head.Engine.Geo;
 using Head.Engine.Tt05;
 using Head.Export.Tt05;
 using Head.Import;
@@ -132,6 +134,71 @@ public sealed class Tt05CheckTests
             }
         }
     }
+
+    /// <summary>QĐ-T91: hai mốc ức chế là hai phát hiện có tên riêng, ở kết quả kiểm tra, Excel góp ý và phần gửi sang Word, PowerPoint.</summary>
+    [Fact]
+    public void ViralSuppressionMilestonesAreSeparateFindings()
+    {
+        string[] names = ["Tỷ lệ ức chế tải lượng thấp ở mốc 6 tháng", "Tỷ lệ ức chế tải lượng thấp ở lần xét nghiệm hằng năm"];
+        var wb = Tt05Fixture.Read("loi/B4-08-6.xlsx");
+        var found = Tt05Checker.Check(wb);
+        Assert.Equal(names, found.Select(f => f.Part));
+        Assert.Equal(["CA10", "CO10"], found.Select(f => Assert.Single(f.Cells)));
+        Assert.Equal(["CA10 · 17 so với 20, lệch -3, tỷ lệ 85%, ngưỡng 90%", "CO10 · 20 so với 40, lệch -20, tỷ lệ 50%, ngưỡng 90%"], found.Select(f => Assert.Single(f.Details)));
+
+        var sheet = SpreadsheetImport.ReadWorkbook(Tt05CheckWorkbook.Build(wb, found, "x.xlsx", Tt05Catalog.Default, Tt05RuleSet.Default)).Sheet("Kết quả kiểm tra")!;
+        Assert.Equal(names, Enumerable.Range(0, sheet.Range!.Value.EndRow + 1).SelectMany(r => Enumerable.Range(0, 15).Select(c => sheet.Cell(r, c) as string)).Where(names.Contains));
+
+        var file = new Tt05Source(1, "x.xlsx", wb);
+        var flags = new Tt05Flags([file], new Tt05Series([file]), [(1, found)]);
+        var issues = flags.Issues(AreaCatalog.Default.Provinces.Select(p => p.Name).Single(p => p.EndsWith("Hà Nội", StringComparison.Ordinal)), facilities: false, [new(2026, 2)], new HashSet<string>());
+        Assert.Equal(names, issues.Select(i => i.Name));
+    }
+
+    /// <summary>Ô lỗi, công thức chưa lưu kết quả: báo S-06 đúng ô, không coi là trống, không đem đi so. Chuỗi rỗng do công thức vẫn là ô trống.</summary>
+    [Fact]
+    public void ErrorCellsAndUnsavedFormulasAreReportedAndNeverUsed()
+    {
+        var wb = Tt05Fixture.Read("loi/S-06-3.xlsx");
+        var row = wb.Sheet("Bảng 9")!.Blocks[0].Rows[0];
+        Assert.Equal((null, null, "#DIV/0!", "Công thức chưa lưu kết quả"), (row.Numbers[3], row.Numbers[4], row.Text(3), row.Text(4)));
+        var empty = wb.Sheet("Bảng 8")!.Blocks[0].Rows[0];
+        Assert.Equal((null, null), (empty.Numbers[3], empty.Text(3)));
+        Assert.Equal(
+            ["F10 · 9007199254740992, quá lớn nên không còn chính xác", "G10 · Số đang lưu dạng chữ", "C10 · Ô lỗi Excel #DIV/0!", "D10 · Công thức chưa lưu kết quả"],
+            Tt05Checker.Check(wb).Where(f => f.Code == "S-06").SelectMany(f => f.Details));
+        // Bộ đọc chung vẫn trả null cho hai ô đó, nên HIV INFO và HMED đọc như cũ.
+        var raw = SpreadsheetImport.ReadWorkbook(Tt05Fixture.Bytes("loi/S-06-3.xlsx")).Sheet("Bảng 9")!;
+        Assert.Equal((null, null), (raw.Cell(9, 2), raw.Cell(9, 3)));
+        Assert.Equal(("#DIV/0!", RawSheet.NoResult, null), (raw.Fault(9, 2), raw.Fault(9, 3), raw.Fault(9, 1)));
+    }
+
+    /// <summary>Dòng trước nhãn quý đầu tiên: báo S-02 đúng biểu và ô cột B, còn sau khi lưu và đọc lại hồ sơ.</summary>
+    [Fact]
+    public void RowsBeforeTheFirstQuarterLabelAreReported()
+    {
+        var wb = Tt05Fixture.Read("loi/S-02-3.xlsx");
+        Assert.Equal([new Tt05LooseRow("Trạm Y tế Giả 09", 9)], wb.Sheet("Bảng 9")!.Loose!);
+        var stored = JsonSerializer.Deserialize<Tt05Sheet>(JsonSerializer.Serialize(wb.Sheet("Bảng 9")))!;
+        Assert.Equal(wb.Sheet("Bảng 9")!.Loose!, stored.Loose!);
+        Assert.DoesNotContain("Loose", JsonSerializer.Serialize(wb.Sheet("Bảng 8")), StringComparison.Ordinal);
+        var f = Assert.Single(Tt05Checker.Check(wb));
+        Assert.Equal(("S-02", "Bảng 9", "B9"), (f.Code, f.Sheet, Assert.Single(f.Cells)));
+    }
+
+    [Theory]
+    [InlineData("Quý 3/2026")]
+    [InlineData("quý 3 / 2026")]
+    [InlineData("Quý 3 năm 2026")]
+    [InlineData("Quý 3 - Năm 2026")]
+    public void QuarterLabelsAreAccepted(string label) => Assert.Equal(new Tt05Period(2026, 3), Tt05Period.Parse(label));
+
+    [Theory]
+    [InlineData("Quý 5/2026")]
+    [InlineData("Quý 3/26")]
+    [InlineData("Quý 3 2026")]
+    [InlineData("Quý 32026")]
+    public void OtherLabelsAreRejected(string label) => Assert.Null(Tt05Period.Parse(label));
 
     [Theory]
     [InlineData("B4-08")]

@@ -25,7 +25,7 @@ public readonly partial record struct Tt05Period(int Year, int Quarter) : ICompa
 
     public int CompareTo(Tt05Period other) => Year != other.Year ? Year.CompareTo(other.Year) : Quarter.CompareTo(other.Quarter);
 
-    /// <summary>Đọc nhãn kỳ "Quý x - Năm yyyy" (x từ 1 đến 4); sai mẫu thì null (quy tắc S-02).</summary>
+    /// <summary>Đọc nhãn kỳ "Quý x - Năm yyyy", "Quý x năm yyyy" hoặc "Quý x/yyyy" (x từ 1 đến 4); sai mẫu thì null (quy tắc S-02).</summary>
     public static Tt05Period? Parse(string? label)
     {
         var m = label is null ? null : LabelPattern().Match(label.Trim());
@@ -58,7 +58,7 @@ public readonly partial record struct Tt05Period(int Year, int Quarter) : ICompa
         return new Tt05Period(year < 100 ? 2000 + year : year, q);
     }
 
-    [GeneratedRegex(@"^Quý\s+([1-4])\s*-?\s*Năm\s+(\d{4})$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^Quý\s+([1-4])\s*(?:-?\s*Năm\s+|/\s*)(\d{4})$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex LabelPattern();
 
     [GeneratedRegex(@"(?:quý|quy|q)[\s._-]*(iv|i{1,3}|[1-4])(?![a-z0-9])[\s._-]*(?:năm|nam)?[\s._-]*(\d{4}|\d{2})(?!\d)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
@@ -111,6 +111,9 @@ public enum Tt05SheetStatus
     Mismatch,
 }
 
+/// <summary>Dòng đơn vị không thuộc khối quý nào (dòng tệp tính từ 1).</summary>
+public sealed record Tt05LooseRow(string Name, int Row);
+
 /// <summary>Kết quả đọc một biểu. <see cref="FileColumns"/>: cột trong tệp của từng cột mẫu (chỉ số = cột mẫu).</summary>
 public sealed record Tt05Sheet(
     string Name, Tt05SheetStatus Status, IReadOnlyList<string> MissingColumns, int[] FileColumns, IReadOnlyList<Tt05Block> Blocks)
@@ -120,6 +123,10 @@ public sealed record Tt05Sheet(
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FileName { get; init; }
+
+    /// <summary>Dòng đơn vị nằm trước nhãn quý đầu tiên: không biết thuộc quý nào nên không dùng số, chỉ báo S-02. Không có thì null.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Tt05LooseRow>? Loose { get; init; }
 
     /// <summary>Tên sheet để chỉ cho người dùng, luôn là tên trong tệp gốc.</summary>
     [JsonIgnore]

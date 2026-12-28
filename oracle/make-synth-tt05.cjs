@@ -365,6 +365,7 @@ function buildWorkbook(blocks, opts = {}) {
     ws["!cols"] = [{ wch: 6 }, { wch: 30 }];
     XLSX.utils.book_append_sheet(wb, ws, opts.rename?.[spec.name] ?? spec.name);
   }
+  opts.edit?.(wb.Sheets);
   if (opts.swapSheets) {
     const [a, b] = opts.swapSheets.map((n) => wb.SheetNames.indexOf(n));
     [wb.SheetNames[a], wb.SheetNames[b]] = [wb.SheetNames[b], wb.SheetNames[a]];
@@ -412,6 +413,37 @@ function defects(p, order, all) {
     v["Bảng 9"][4] = 12.5;
   }, [{ sheet: "Bảng 9", cells: ["C10"] }, { sheet: "Bảng 9", cells: ["D10"] }]);
   add("S-06", "Chữ trong ô số (Bảng 6)", (v) => (v["Bảng 6"][7] = "12a"), [{ sheet: "Bảng 6", cells: ["G10"] }]);
+
+  add("S-06", "Ô lỗi, công thức chưa lưu kết quả, số dạng chữ và số quá lớn", () => {}, [
+    { sheet: "Bảng 9", cells: ["C10", "D10"] }, { sheet: "Bảng 6", cells: ["G10"] }, { sheet: "Bảng 1", cells: ["F10"] },
+    // Số quá lớn vẫn đọc được nên các phép so dùng nó cũng lệch theo.
+    { rule: "B1-01", sheet: "Bảng 1", cells: ["U10"] }, { rule: "B1-02", sheet: "Bảng 1", cells: ["F10"] },
+    { rule: "B1-03", sheet: "Bảng 1", period: label(3), cells: ["F14"] }, { rule: "S-04", sheet: "Bảng 1", unit: null, cells: ["F9"] },
+  ], { edit: (s) => {
+    s["Bảng 9"].C10 = { t: "e", v: 7, w: "#DIV/0!" };
+    s["Bảng 9"].D10 = { t: "n", v: "", f: "1+2" };
+    s["Bảng 6"].G10 = { t: "s", v: "1.200" };
+    s["Bảng 1"].F10 = { t: "n", v: 9007199254740992 };
+    // Chuỗi rỗng của công thức vẫn là ô trống. Ô lỗi ở dòng tổng HEAD không dùng nên không báo.
+    s["Bảng 8"].C10 = { t: "str", v: "", f: '""' };
+    s["Bảng 9"].C9 = { t: "e", v: 15, w: "#VALUE!" };
+  } });
+  add("S-02", "Đơn vị nằm trước nhãn quý đầu tiên", (v, blocks) => blocks.splice(1), [{ sheet: "Bảng 9", period: null, unit: null, cells: ["B9"] }], {
+    edit: (s) => {
+      // Đẩy khối quý 2 xuống một dòng, đặt một đơn vị vào chỗ dòng nhãn cũ.
+      const ws = s["Bảng 9"];
+      for (const c of ["A", "B", "C", "D"]) {
+        ws[c + 11] = ws[c + 10];
+        ws[c + 10] = ws[c + 9];
+      }
+      ws.A9 = { t: "n", v: 1 };
+      ws.B9 = { t: "s", v: "Trạm Y tế Giả 09" };
+      ws.C9 = { t: "n", v: 2 };
+      ws.D9 = { t: "n", v: 5 };
+      delete ws.A10;
+      ws["!ref"] = "A1:D11";
+    },
+  });
 
   add("B1-01", "Cột Tổng BCS lệch +1", (v) => bump(v["Bảng 1"], [22], 1), [{ sheet: "Bảng 1", cells: ["V10"] }]);
 
@@ -540,15 +572,19 @@ function defects(p, order, all) {
     adult(b, 73, delta);
   }, [{ sheet: "Bảng 4", period: label(3), cells: ["BT14"] }]);
 
-  // Cả hai mốc góp vào tỷ lệ. Mốc 6 tháng riêng luôn dưới ngưỡng.
-  const suppression = (total, suppressed) => v => {
+  // QĐ-T91: mỗi mốc xét riêng, có mẫu số riêng.
+  const suppression = (total, suppressed, yearly = 30, low = 30) => v => {
     const b = v["Bảng 4"];
-    for (const [base, n] of [[66, 10], [73, suppressed - total + 10], [80, total - 10], [87, total - 10]])
-      put7(b, base, [0, 0, n, 0]);
+    for (const [base, n] of [[66, total], [73, suppressed], [80, yearly], [87, low]]) put7(b, base, [0, 0, n, 0]);
   };
   add("B4-08", "17/20 dưới 90%", suppression(20, 17), expected(4, 79));
   add("B4-08", "18/20 đúng 90%", suppression(20, 18), []);
   add("B4-08", "16/19 dưới mẫu số tối thiểu", suppression(19, 16), []);
+  add("B4-08", "Cộng hai mốc dưới 90% nhưng mỗi mốc dưới 20 kết quả", suppression(19, 10, 19, 10), []);
+  add("B4-08", "Mốc 6 tháng đạt, hằng năm 17/20", suppression(30, 30, 20, 17), [{ sheet: "Bảng 4", part: "nam", cells: ["CO10"] }]);
+  add("B4-08", "Hai mốc đều dưới 90%: hai phát hiện", suppression(20, 17, 40, 20), [
+    { sheet: "Bảng 4", part: "", cells: ["CA10"] }, { sheet: "Bảng 4", part: "nam", cells: ["CO10"] },
+  ]);
   add("B4-09", "Bỏ trị và tử vong vượt 3%", v => {
     const b = v["Bảng 4"];
     const delta = Math.floor(0.03 * b[9]) + 1 - b[51] - b[58];
@@ -850,7 +886,7 @@ function main() {
       entry.expect = found;
       continue;
     }
-    const key = (f) => `${f.rule}|${f.sheet}|${f.period}|${f.unit}`;
+    const key = (f) => `${f.rule}|${f.part || ""}|${f.sheet}|${f.period}|${f.unit}`;
     const want = new Set(entry.expect.map(key));
     const got = new Set(found.map(key));
     for (const k of want) if (!got.has(k)) (console.error(`${entry.file}: không thấy ${k}`), failed++);
@@ -899,7 +935,7 @@ function main() {
 function mergeExpect(list) {
   const map = new Map();
   for (const e of list) {
-    const key = `${e.rule}|${e.sheet}|${e.period}|${e.unit}`;
+    const key = `${e.rule}|${e.part || ""}|${e.sheet}|${e.period}|${e.unit}`;
     if (!map.has(key)) map.set(key, { ...e, cells: [...(e.cells || [])] });
     else for (const c of e.cells || []) if (!map.get(key).cells.includes(c)) map.get(key).cells.push(c);
   }

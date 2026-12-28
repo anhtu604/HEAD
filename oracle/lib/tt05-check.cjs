@@ -9,7 +9,8 @@ const fs = require("node:fs");
 const { XLSX } = require("./read-table.cjs");
 const LAYOUT = require("./tt05-layout.json");
 
-const PERIOD = /^Quý\s+([1-4])\s*-?\s*Năm\s+(\d{4})$/i;
+const PERIOD = /^Quý\s+([1-4])\s*(?:-?\s*Năm\s+|\/\s*)(\d{4})$/i;
+const NO_RESULT = "Công thức chưa lưu kết quả";
 const FIRST_HEADER_ROW = 3;
 const LAST_HEADER_ROW = 8;
 const FIRST_DATA_ROW = 9;
@@ -61,7 +62,11 @@ const LAYOUT_PATHS = Object.fromEntries(
 );
 
 function cellValue(cell) {
-  if (!cell || cell.v === undefined || cell.v === null) return null;
+  if (!cell) return null;
+  if (cell.t === "e") return cell.w || "#lỗi";
+  // Ô có công thức mà tệp chưa lưu kết quả: báo ở S-06, không coi là ô trống. Công thức ra chuỗi rỗng vẫn là ô trống.
+  if (cell.f && cell.t === "z") return NO_RESULT;
+  if (cell.v === undefined || cell.v === null) return null;
   if (typeof cell.v === "number") return cell.v;
   const s = String(cell.v).trim();
   return s === "" ? null : s;
@@ -70,7 +75,7 @@ function cellValue(cell) {
 // Trả về { sheets: { tên: { missing?, mismatch?, blocks: [{ label, row, header, rows: [{ name, row, values }] }] } } }.
 // values và header đánh theo cột của mẫu (layout); fileCol[c] là cột tương ứng trong tệp.
 function readWorkbook(file) {
-  const wb = XLSX.read(new Uint8Array(fs.readFileSync(file)), { type: "array", cellFormula: false });
+  const wb = XLSX.read(new Uint8Array(fs.readFileSync(file)), { type: "array", cellFormula: true, sheetStubs: true });
   const out = { file, sheets: {} };
   for (const spec of LAYOUT.sheets) {
     const ws = wb.Sheets[spec.name];
@@ -112,22 +117,26 @@ function readWorkbook(file) {
       continue;
     }
     const blocks = [];
+    const loose = [];
+    const fault = (v) => typeof v === "string" && (v === NO_RESULT || v.startsWith("#"));
     for (let r = firstData; r <= range.e.r + 1; r++) {
       const a = cellValue(ws[`A${r}`]);
       const b = cellValue(ws[`B${r}`]);
       // Dòng nhãn kỳ của tệp không có nhãn (NT-05): cột A, B trống nhưng có số tổng.
-      if (a === null && b === null && !hasNumber(r)) continue;
       const values = [];
       for (let c = 3; c <= spec.cols; c++) values[c] = cellValue(ws[XLSX.utils.encode_cell({ r: r - 1, c: fileCol[c] - 1 })]);
-      if (a === null) blocks.push({ label: b === null ? "" : String(b), row: r, header: values, rows: [] });
+      if (a === null && b === null && !hasNumber(r) && !(blocks.length === 0 && values.some(fault))) continue;
+      if (a === null) blocks.push({ label: b === null ? "" : String(b), row: r, header: values.map((v) => (fault(v) ? null : v)), rows: [] });
       else if (blocks.length) blocks[blocks.length - 1].rows.push({ name: String(b ?? "").trim(), row: r, values });
+      // Đơn vị trước nhãn quý đầu tiên không thuộc quý nào.
+      else if (b !== null || values.some((v) => v !== null)) loose.push(r);
     }
     // Chỉ lấy kỳ từ tên tệp khi biểu có đúng một khối không nhãn.
     const fallback = periodFromFileName(file);
     if (fallback && blocks.filter((x) => x.label === "").length === 1) {
       for (const x of blocks) if (x.label === "") Object.assign(x, { label: fallback, fromFileName: true });
     }
-    out.sheets[spec.name] = { blocks, fileCol };
+    out.sheets[spec.name] = { blocks, fileCol, ...(loose.length && { loose }) };
   }
   return out;
 }
@@ -231,7 +240,9 @@ const RULES = {
         if (s !== null && o !== null && num(v[59 + a]) && v[59 + a] !== s - o) bad(59 + a);
       }),
     "B4-06": (v, bad) => le(v, [86], [9, 23, 30, 37], bad),
-    "B4-08": (v, bad) => below(sumOf(v, [79, 93]), sumOf(v, [72, 86]), TH["B4-08"]) && bad(79),
+    // QĐ-T91: hai mốc là hai phát hiện. Phần sau dấu # chỉ để tách phát hiện, không phải mã.
+    "B4-08": (v, bad) => below(v[79], v[72], TH["B4-08"]) && bad(79),
+    "B4-08#nam": (v, bad) => below(v[93], v[86], TH["B4-08"]) && bad(93),
     "B4-09": (v, bad) => above(sumOf(v, [51, 58]), v[9], TH["B4-09"]) && bad(51),
   },
   "Bảng 5": {
@@ -268,7 +279,7 @@ function collector() {
   const map = new Map();
   const add = (rule, sheet, period, unit, cell) => {
     const key = `${rule}|${sheet}|${period}|${unit}`;
-    if (!map.has(key)) map.set(key, { rule, sheet, period, unit, cells: [] });
+    if (!map.has(key)) map.set(key, { rule: rule.split("#")[0], ...(rule.includes("#") && { part: rule.split("#")[1] }), sheet, period, unit, cells: [] });
     if (cell && !map.get(key).cells.includes(cell)) map.get(key).cells.push(cell);
   };
   return { add, list: () => [...map.values()] };
@@ -323,6 +334,7 @@ function checkFile(wb, kind, history = []) {
   for (const spec of LAYOUT.sheets) {
     const sheet = wb.sheets[spec.name];
     if (!sheet.blocks) { out.add("S-01", spec.name, null, null); continue; }
+    for (const r of sheet.loose || []) out.add("S-02", spec.name, null, null, "B" + r);
     for (const block of sheet.blocks) {
       const period = block.label, quarterly = PERIOD.test(period);
       if (!quarterly) out.add("S-02","*",period,null);
@@ -332,7 +344,7 @@ function checkFile(wb, kind, history = []) {
       for (const u of rows) {
         for (let c = 3; c <= spec.cols; c++) {
           const v = u.values[c];
-          if (v !== null && (!num(v) || v < 0 || !Number.isInteger(v))) out.add("S-06", spec.name, period, u.display, a1(sheet, c, u.row));
+          if (v !== null && (!num(v) || v < 0 || !Number.isInteger(v) || v > Number.MAX_SAFE_INTEGER)) out.add("S-06", spec.name, period, u.display, a1(sheet, c, u.row));
         }
         for (const [rule, fn] of Object.entries(RULES[spec.name])) if (quarterly || localLogic.has(rule))
           fn(u.values, (c) => out.add(rule, spec.name, period, u.display, a1(sheet, c, u.row)));
