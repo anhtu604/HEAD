@@ -32,6 +32,9 @@ run(g("q4"), "tw", [g("q1"), g("q2"), g("q3")]);
 run(g("new"), "tw", [g("old")], g("override"));
 run(g("new-lech"), "tw", [g("old")], g("override"));
 run(g("tw8"), "tw", [g("twPast")]);
+// Tệp lệch cột: là tệp đang kiểm, rồi là tệp đối chiếu.
+run("doi-cot.xlsx", "tinh", [], "tinh-01-lietke.xlsx");
+run("tinh-01-lietke.xlsx", "tinh", [], "doi-cot.xlsx");
 run("boundary/b.xlsx", "tw", ["boundary/old.xlsx", "boundary/a.xlsx"]);
 run("indicators/sap-nhap-2.xlsx", "tw", ["indicators/sap-nhap-1.xlsx"]);
 run("indicators/sap-nhap-3.xlsx", "tw", ["indicators/sap-nhap-1.xlsx", "indicators/sap-nhap-2.xlsx"]);
@@ -45,6 +48,9 @@ const all = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "src", "Head.E
 assert.deepEqual(all.filter((c) => !none.test(c) && !covered.has(c)), []);
 const pairs = cases.flatMap((c) => c.findings.flatMap((f) => f.pairs));
 assert.ok(pairs.some((p) => p.includes("|")));
+const column = (cell) => cell.match(/!([A-Z]+)\d+$/)?.[1];
+const moved = (p) => { const [l, r] = p.split(" = ").map(column); return l && r && l !== r; };
+for (const key of ["file", "compare"]) assert.ok(cases.some((c) => c[key] === "doi-cot.xlsx" && c.findings.some((f) => f.rule === "C-01" && f.pairs.some(moved))));
 assert.ok(cases.some((c) => c.findings.some((f) => /^(B4-03|C-01|K-)/.test(f.rule) && f.pairs.some((p) => p.split(" = ")[1].split(".xlsx|").length > 2))));
 fs.writeFileSync(path.join(OUT, "pairs.json"), JSON.stringify(cases) + "\n");
 console.log(`Đạt ${cases.length} tình huống, ${pairs.length} phép so.`);

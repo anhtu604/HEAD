@@ -1,0 +1,1689 @@
+[
+  {
+    "name": "Trắng hoàn toàn",
+    "data": {
+      "9": {
+        "A10": 1,
+        "B10": "Cơ sở A"
+      }
+    },
+    "omit": [],
+    "expected": []
+  },
+  {
+    "name": "Khoảng trắng và công thức chuỗi rỗng",
+    "data": {
+      "9": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": "  ",
+        "D10": {
+          "t": "str",
+          "f": "\"\"",
+          "v": ""
+        }
+      }
+    },
+    "omit": [],
+    "expected": []
+  },
+  {
+    "name": "Số âm và số lẻ",
+    "data": {
+      "9": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": -1,
+        "D10": 1.5
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 9,
+        "sheet": "Bảng 9",
+        "rule": "numeric",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "C10"
+        ],
+        "refs": [],
+        "message": "Số đếm âm, có phần thập phân hoặc vượt giới hạn chính xác.",
+        "expression": "Số nguyên không âm"
+      },
+      {
+        "tableId": 9,
+        "sheet": "Bảng 9",
+        "rule": "numeric",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "D10"
+        ],
+        "refs": [],
+        "message": "Số đếm âm, có phần thập phân hoặc vượt giới hạn chính xác.",
+        "expression": "Số nguyên không âm"
+      }
+    ]
+  },
+  {
+    "name": "Lỗi Excel và công thức chưa lưu kết quả",
+    "data": {
+      "9": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": {
+          "v": "#DIV/0!",
+          "t": "e"
+        },
+        "D10": {
+          "v": "",
+          "f": "1+2",
+          "t": "n"
+        }
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 9,
+        "sheet": "Bảng 9",
+        "rule": "numeric",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "C10"
+        ],
+        "refs": [],
+        "message": "Ô số liệu chứa giá trị không phải số.",
+        "expression": "Nhập số đếm; tính và lưu lại workbook nếu là công thức."
+      },
+      {
+        "tableId": 9,
+        "sheet": "Bảng 9",
+        "rule": "numeric",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "D10"
+        ],
+        "refs": [],
+        "message": "Công thức lỗi hoặc chưa có kết quả tính được lưu trong Excel.",
+        "expression": "Nhập số đếm; tính và lưu lại workbook nếu là công thức."
+      }
+    ]
+  },
+  {
+    "name": "Số dạng chuỗi và công thức có kết quả",
+    "data": {
+      "9": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": " 1e2 ",
+        "D10": {
+          "v": 3,
+          "f": "1+2",
+          "t": "n"
+        }
+      }
+    },
+    "omit": [],
+    "expected": []
+  },
+  {
+    "name": "Vượt giới hạn và chuỗi có dấu phẩy",
+    "data": {
+      "9": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 9007199254740992,
+        "D10": "1,000"
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 9,
+        "sheet": "Bảng 9",
+        "rule": "numeric",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "C10"
+        ],
+        "refs": [],
+        "message": "Số đếm âm, có phần thập phân hoặc vượt giới hạn chính xác.",
+        "expression": "Số nguyên không âm"
+      },
+      {
+        "tableId": 9,
+        "sheet": "Bảng 9",
+        "rule": "numeric",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "D10"
+        ],
+        "refs": [],
+        "message": "Ô số liệu chứa giá trị không phải số.",
+        "expression": "Nhập số đếm; tính và lưu lại workbook nếu là công thức."
+      }
+    ]
+  },
+  {
+    "name": "Tổng khác thành phần",
+    "data": {
+      "1": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 1,
+        "F10": 2,
+        "I10": 0,
+        "L10": 0,
+        "O10": 0,
+        "R10": 1,
+        "U10": 3
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 1,
+        "sheet": "Bảng 1",
+        "rule": "totals",
+        "level": "Cần rà soát",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "U10",
+          "C10",
+          "F10",
+          "I10",
+          "L10",
+          "O10",
+          "R10"
+        ],
+        "refs": [],
+        "message": "Tổng số chưa khớp với các thành phần.",
+        "expression": "U10 = C10 + F10 + I10 + L10 + O10 + R10"
+      }
+    ]
+  },
+  {
+    "name": "Đảo quý, đổi tên có dấu và đổi hàng",
+    "data": {
+      "1": {
+        "B9": "Quý 2/2026",
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "U10": 0,
+        "B13": "Quý 1/2026",
+        "A16": 1,
+        "B16": "CO SO A",
+        "U16": 1
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 1,
+        "sheet": "Bảng 1",
+        "rule": "trend",
+        "level": "Cần rà soát",
+        "periodKey": "2026-Q2",
+        "unit": "Cơ sở A",
+        "cells": [
+          "U10"
+        ],
+        "refs": [
+          {
+            "sheet": "Bảng 1",
+            "cell": "U16",
+            "value": 1
+          }
+        ],
+        "message": "Số liệu quý hiện tại thấp hơn quý liền trước. Đối chiếu số liệu cùng chỉ số và cùng đơn vị.",
+        "expression": "U10 so với U16 (Quý 1/2026: 1)"
+      }
+    ]
+  },
+  {
+    "name": "Lượt nhỏ hơn người",
+    "data": {
+      "2": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 0,
+        "I10": 1
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 2,
+        "sheet": "Bảng 2",
+        "rule": "testing",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "C10",
+          "I10"
+        ],
+        "refs": [],
+        "message": "Số lượt xét nghiệm nhỏ hơn số người được xét nghiệm.",
+        "expression": "C10 ≥ I10"
+      }
+    ]
+  },
+  {
+    "name": "Nam dương tính nhiều hơn lượt",
+    "data": {
+      "2": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "P10": 0,
+        "S10": 1
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 2,
+        "sheet": "Bảng 2",
+        "rule": "testing",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "P10",
+          "S10"
+        ],
+        "refs": [],
+        "message": "Số lượt dương tính vượt số lượt xét nghiệm.",
+        "expression": "P10 ≥ S10"
+      }
+    ]
+  },
+  {
+    "name": "Lượt dương tính ít hơn người dương tính",
+    "data": {
+      "2": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "F10": 2,
+        "L10": 3
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 2,
+        "sheet": "Bảng 2",
+        "rule": "testing",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "F10",
+          "L10"
+        ],
+        "refs": [],
+        "message": "Số lượt dương tính nhỏ hơn số người dương tính.",
+        "expression": "F10 ≥ L10"
+      }
+    ]
+  },
+  {
+    "name": "Người dương tính vượt số người",
+    "data": {
+      "2": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "I10": 0,
+        "L10": 1
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 2,
+        "sheet": "Bảng 2",
+        "rule": "testing",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "I10",
+          "L10"
+        ],
+        "refs": [],
+        "message": "Số người dương tính vượt số người được xét nghiệm.",
+        "expression": "I10 ≥ L10"
+      }
+    ]
+  },
+  {
+    "name": "Tổng phân tổ cuối bảng",
+    "data": {
+      "2": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "FX10": 2,
+        "FY10": 1,
+        "FZ10": 0
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 2,
+        "sheet": "Bảng 2",
+        "rule": "totals",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "FX10",
+          "FY10",
+          "FZ10"
+        ],
+        "refs": [],
+        "message": "Tổng số chưa khớp với các thành phần.",
+        "expression": "FX10 = FY10 + FZ10"
+      }
+    ]
+  },
+  {
+    "name": "Tắt testing",
+    "data": {
+      "2": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 0,
+        "I10": 1
+      }
+    },
+    "enabled": [
+      "numeric",
+      "totals"
+    ],
+    "omit": [],
+    "expected": []
+  },
+  {
+    "name": "Thiếu thành phần vẫn kiểm tra cặp khác",
+    "data": {
+      "2": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 4,
+        "D10": 3,
+        "I10": 5
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 2,
+        "sheet": "Bảng 2",
+        "rule": "testing",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "C10",
+          "I10"
+        ],
+        "refs": [],
+        "message": "Số lượt xét nghiệm nhỏ hơn số người được xét nghiệm.",
+        "expression": "C10 ≥ I10"
+      }
+    ]
+  },
+  {
+    "name": "Methadone 12 tháng vượt 6 tháng",
+    "data": {
+      "3": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "H10": 1,
+        "K10": 2
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 3,
+        "sheet": "Bảng 3",
+        "rule": "methadone",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "H10",
+          "K10"
+        ],
+        "refs": [],
+        "message": "Số điều trị trên 12 tháng vượt số trên 6 tháng.",
+        "expression": "H10 ≥ K10"
+      }
+    ]
+  },
+  {
+    "name": "Methadone nhóm con vượt tổng, bỏ trị không so",
+    "data": {
+      "3": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 3,
+        "U10": 4,
+        "X10": 6
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 3,
+        "sheet": "Bảng 3",
+        "rule": "methadone",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "C10",
+          "U10"
+        ],
+        "refs": [],
+        "message": "Nhóm đang điều trị vượt tổng số bệnh nhân đang điều trị.",
+        "expression": "C10 ≥ U10"
+      }
+    ]
+  },
+  {
+    "name": "ARV không cộng cột P, chỉ một quý",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "I10": 100,
+        "P10": 777,
+        "W10": 10,
+        "AD10": 3,
+        "AK10": 2,
+        "AR10": 4,
+        "AY10": 5,
+        "BF10": 1,
+        "BM10": 105
+      }
+    },
+    "omit": [],
+    "expected": []
+  },
+  {
+    "name": "ARV sai cân đối tổng",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "I10": 100,
+        "P10": 777,
+        "W10": 10,
+        "AD10": 3,
+        "AK10": 2,
+        "AR10": 4,
+        "AY10": 5,
+        "BF10": 1,
+        "BM10": 106
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "arv",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "BM10",
+          "I10",
+          "W10",
+          "AD10",
+          "AK10",
+          "AR10",
+          "AY10",
+          "BF10"
+        ],
+        "refs": [],
+        "message": "Số bệnh nhân ARV cuối kỳ không khớp với đầu kỳ cộng số tăng và trừ số giảm.",
+        "expression": "BM = I + W + AD + AK − AR − AY − BF"
+      }
+    ]
+  },
+  {
+    "name": "ARV thiếu một toán hạng",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "I10": 100,
+        "P10": 777,
+        "W10": 10,
+        "AD10": 3,
+        "AK10": 2,
+        "AR10": 4,
+        "AY10": null,
+        "BF10": 1,
+        "BM10": 106
+      }
+    },
+    "omit": [],
+    "expected": []
+  },
+  {
+    "name": "ARV sai cân đối vị trí 0",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 1,
+        "Q10": 1,
+        "X10": 1,
+        "AE10": 1,
+        "AL10": 1,
+        "AS10": 1,
+        "AZ10": 1,
+        "BG10": 3
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "arv",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "BG10",
+          "C10",
+          "Q10",
+          "X10",
+          "AE10",
+          "AL10",
+          "AS10",
+          "AZ10"
+        ],
+        "refs": [],
+        "message": "Số bệnh nhân ARV cuối kỳ không khớp với đầu kỳ cộng số tăng và trừ số giảm.",
+        "expression": "BG = C + Q + X + AE − AL − AS − AZ"
+      }
+    ]
+  },
+  {
+    "name": "ARV sai cân đối vị trí 1",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "D10": 1,
+        "R10": 1,
+        "Y10": 1,
+        "AF10": 1,
+        "AM10": 1,
+        "AT10": 1,
+        "BA10": 1,
+        "BH10": 3
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "arv",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "BH10",
+          "D10",
+          "R10",
+          "Y10",
+          "AF10",
+          "AM10",
+          "AT10",
+          "BA10"
+        ],
+        "refs": [],
+        "message": "Số bệnh nhân ARV cuối kỳ không khớp với đầu kỳ cộng số tăng và trừ số giảm.",
+        "expression": "BH = D + R + Y + AF − AM − AT − BA"
+      }
+    ]
+  },
+  {
+    "name": "ARV sai cân đối vị trí 2",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "E10": 1,
+        "S10": 1,
+        "Z10": 1,
+        "AG10": 1,
+        "AN10": 1,
+        "AU10": 1,
+        "BB10": 1,
+        "BI10": 3
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "arv",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "BI10",
+          "E10",
+          "S10",
+          "Z10",
+          "AG10",
+          "AN10",
+          "AU10",
+          "BB10"
+        ],
+        "refs": [],
+        "message": "Số bệnh nhân ARV cuối kỳ không khớp với đầu kỳ cộng số tăng và trừ số giảm.",
+        "expression": "BI = E + S + Z + AG − AN − AU − BB"
+      }
+    ]
+  },
+  {
+    "name": "ARV sai cân đối vị trí 3",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "F10": 1,
+        "T10": 1,
+        "AA10": 1,
+        "AH10": 1,
+        "AO10": 1,
+        "AV10": 1,
+        "BC10": 1,
+        "BJ10": 3
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "arv",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "BJ10",
+          "F10",
+          "T10",
+          "AA10",
+          "AH10",
+          "AO10",
+          "AV10",
+          "BC10"
+        ],
+        "refs": [],
+        "message": "Số bệnh nhân ARV cuối kỳ không khớp với đầu kỳ cộng số tăng và trừ số giảm.",
+        "expression": "BJ = F + T + AA + AH − AO − AV − BC"
+      }
+    ]
+  },
+  {
+    "name": "ARV sai cân đối vị trí 4",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "G10": 1,
+        "U10": 1,
+        "AB10": 1,
+        "AI10": 1,
+        "AP10": 1,
+        "AW10": 1,
+        "BD10": 1,
+        "BK10": 3
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "arv",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "BK10",
+          "G10",
+          "U10",
+          "AB10",
+          "AI10",
+          "AP10",
+          "AW10",
+          "BD10"
+        ],
+        "refs": [],
+        "message": "Số bệnh nhân ARV cuối kỳ không khớp với đầu kỳ cộng số tăng và trừ số giảm.",
+        "expression": "BK = G + U + AB + AI − AP − AW − BD"
+      }
+    ]
+  },
+  {
+    "name": "ARV sai cân đối vị trí 5",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "H10": 1,
+        "V10": 1,
+        "AC10": 1,
+        "AJ10": 1,
+        "AQ10": 1,
+        "AX10": 1,
+        "BE10": 1,
+        "BL10": 3
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "arv",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "BL10",
+          "H10",
+          "V10",
+          "AC10",
+          "AJ10",
+          "AQ10",
+          "AX10",
+          "BE10"
+        ],
+        "refs": [],
+        "message": "Số bệnh nhân ARV cuối kỳ không khớp với đầu kỳ cộng số tăng và trừ số giảm.",
+        "expression": "BL = H + V + AC + AJ − AQ − AX − BE"
+      }
+    ]
+  },
+  {
+    "name": "ARV sai cân đối vị trí 6",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "I10": 1,
+        "W10": 1,
+        "AD10": 1,
+        "AK10": 1,
+        "AR10": 1,
+        "AY10": 1,
+        "BF10": 1,
+        "BM10": 3
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "arv",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "BM10",
+          "I10",
+          "W10",
+          "AD10",
+          "AK10",
+          "AR10",
+          "AY10",
+          "BF10"
+        ],
+        "refs": [],
+        "message": "Số bệnh nhân ARV cuối kỳ không khớp với đầu kỳ cộng số tăng và trừ số giảm.",
+        "expression": "BM = I + W + AD + AK − AR − AY − BF"
+      }
+    ]
+  },
+  {
+    "name": "ARV đúng 90% cả hai mốc",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "BT10": 100,
+        "CA10": 90,
+        "CH10": 10,
+        "CO10": 9
+      }
+    },
+    "omit": [],
+    "expected": []
+  },
+  {
+    "name": "ARV dưới 90% cả hai mốc",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "BT10": 100000,
+        "CA10": 89999,
+        "CH10": 10,
+        "CO10": 0
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "arv",
+        "level": "Cần rà soát",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "CA10",
+          "BT10"
+        ],
+        "refs": [],
+        "message": "Tỷ lệ bệnh nhân có tải lượng HIV dưới 1.000 cp/ml ở mốc 6 tháng dưới 90% (89999/100000).",
+        "expression": "CA10 / BT10 = 89,999%. Ngưỡng cảnh báo: dưới 90%."
+      },
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "arv",
+        "level": "Cần rà soát",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "CO10",
+          "CH10"
+        ],
+        "refs": [],
+        "message": "Tỷ lệ bệnh nhân có tải lượng HIV dưới 1.000 cp/ml ở mốc hàng năm dưới 90% (0/10).",
+        "expression": "CO10 / CH10 = 0%. Ngưỡng cảnh báo: dưới 90%."
+      }
+    ]
+  },
+  {
+    "name": "ARV mẫu 0",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "BT10": 0,
+        "CA10": 0,
+        "CH10": 0,
+        "CO10": 1
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "arv",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "CH10",
+          "CO10"
+        ],
+        "refs": [],
+        "message": "Số ức chế vi rút vượt số có kết quả tải lượng định kỳ hàng năm.",
+        "expression": "CH10 ≥ CO10"
+      }
+    ]
+  },
+  {
+    "name": "ARV chỉ rà ngưỡng trên tổng",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "BN10": 10,
+        "BU10": 1
+      }
+    },
+    "omit": [],
+    "expected": []
+  },
+  {
+    "name": "ARV số ức chế vượt số xét nghiệm theo giới",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "BO10": 1,
+        "BV10": 2
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "arv",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "BO10",
+          "BV10"
+        ],
+        "refs": [],
+        "message": "Số ức chế vi rút vượt số có kết quả tải lượng ở mốc 6 tháng.",
+        "expression": "BO10 ≥ BV10"
+      }
+    ]
+  },
+  {
+    "name": "ARV sai tổng tuổi",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 4,
+        "F10": 5,
+        "I10": 8
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "totals",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "I10",
+          "C10",
+          "F10"
+        ],
+        "refs": [],
+        "message": "Tổng số chưa khớp với các thành phần.",
+        "expression": "I10 = C10 + F10"
+      }
+    ]
+  },
+  {
+    "name": "Qua năm",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "I10": 4,
+        "B15": "Quý 4/2025",
+        "A17": 1,
+        "B17": "Cơ sở A",
+        "BM17": 5
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "arv",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "I10"
+        ],
+        "refs": [
+          {
+            "sheet": "Bảng 4",
+            "cell": "BM17",
+            "value": 5
+          }
+        ],
+        "message": "ARV đầu quý này không bằng cuối quý liền trước.",
+        "expression": "I10 = BM17 (Quý 4/2025: 5)"
+      }
+    ]
+  },
+  {
+    "name": "Đứt quý",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "I10": 4,
+        "B15": "Quý 3/2025",
+        "A17": 1,
+        "B17": "Cơ sở A",
+        "BM17": 5
+      }
+    },
+    "omit": [],
+    "expected": []
+  },
+  {
+    "name": "Khác đơn vị",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "I10": 4,
+        "B15": "Quý 4/2025",
+        "A17": 1,
+        "B17": "Cơ sở B",
+        "BM17": 5
+      }
+    },
+    "omit": [],
+    "expected": []
+  },
+  {
+    "name": "Trùng tên, loại khỏi ghép quý",
+    "data": {
+      "4": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "BM10": 5,
+        "A11": 1,
+        "B11": "CO SO A",
+        "BM11": 6,
+        "B12": "Quý 2/2026",
+        "A13": 1,
+        "B13": "Cơ sở A",
+        "I13": 4
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 4,
+        "sheet": "Bảng 4",
+        "rule": "structure",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "CO SO A",
+        "cells": [
+          "B11"
+        ],
+        "refs": [],
+        "message": "Đơn vị xuất hiện nhiều hơn một lần trong cùng quý.",
+        "expression": "Mỗi đơn vị chỉ có một dòng cho từng biểu và quý."
+      }
+    ]
+  },
+  {
+    "name": "Lao 3 giảm được, 2 có thể vượt 1",
+    "data": {
+      "5": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 2,
+        "J10": 4,
+        "W10": 10,
+        "B12": "Quý 2/2026",
+        "A13": 1,
+        "B13": "Cơ sở A",
+        "W13": 5
+      }
+    },
+    "omit": [],
+    "expected": []
+  },
+  {
+    "name": "Lao 3 vượt ARV ở tổng và nam dưới 15",
+    "data": {
+      "4": {
+        "A14": 1,
+        "B14": "Cơ sở A",
+        "BM14": 9,
+        "BH14": 2
+      },
+      "5": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "W10": 10,
+        "R10": 3
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 5,
+        "sheet": "Bảng 5",
+        "rule": "tpt",
+        "level": "Cần rà soát",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "R10"
+        ],
+        "refs": [
+          {
+            "sheet": "Bảng 4",
+            "cell": "BH14",
+            "value": 2
+          }
+        ],
+        "message": "Nam dưới 15 tuổi · Chỉ số 3 có 3 bệnh nhân lũy tích điều trị lao tiềm ẩn, vượt số đang điều trị ARV cuối quý (2).",
+        "expression": "Bảng 5!R10 ≤ Bảng 4!BH14. Kiểm tra danh sách bệnh nhân còn quản lý tại cơ sở."
+      },
+      {
+        "tableId": 5,
+        "sheet": "Bảng 5",
+        "rule": "tpt",
+        "level": "Cần rà soát",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "W10"
+        ],
+        "refs": [
+          {
+            "sheet": "Bảng 4",
+            "cell": "BM14",
+            "value": 9
+          }
+        ],
+        "message": "Tổng số · Chỉ số 3 có 10 bệnh nhân lũy tích điều trị lao tiềm ẩn, vượt số đang điều trị ARV cuối quý (9).",
+        "expression": "Bảng 5!W10 ≤ Bảng 4!BM14. Kiểm tra danh sách bệnh nhân còn quản lý tại cơ sở."
+      }
+    ]
+  },
+  {
+    "name": "Không ghép Lao khác quý",
+    "data": {
+      "4": {
+        "B9": "Quý 2/2026",
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "BM10": 2
+      },
+      "5": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "W10": 5
+      }
+    },
+    "omit": [],
+    "expected": []
+  },
+  {
+    "name": "Lao sai tổng nhóm cuối",
+    "data": {
+      "5": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "AS10": 3,
+        "AT10": 2,
+        "AU10": 0
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 5,
+        "sheet": "Bảng 5",
+        "rule": "totals",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "AS10",
+          "AT10",
+          "AU10"
+        ],
+        "refs": [],
+        "message": "Tổng số chưa khớp với các thành phần.",
+        "expression": "AS10 = AT10 + AU10"
+      }
+    ]
+  },
+  {
+    "name": "Mẹ con sai tổng và trẻ dự phòng vượt trẻ sinh sống",
+    "data": {
+      "6": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 3,
+        "D10": 1,
+        "E10": 1,
+        "F10": 0,
+        "G10": 0,
+        "H10": 1
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 6,
+        "sheet": "Bảng 6",
+        "rule": "pmtct",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "C10",
+          "D10",
+          "E10",
+          "F10"
+        ],
+        "refs": [],
+        "message": "Tổng số chưa khớp với các thành phần.",
+        "expression": "C10 = D10 + E10 + F10"
+      },
+      {
+        "tableId": 6,
+        "sheet": "Bảng 6",
+        "rule": "pmtct",
+        "level": "Cần rà soát",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "G10",
+          "H10"
+        ],
+        "refs": [],
+        "message": "Số trẻ dự phòng ARV vượt số trẻ sinh sống trong kỳ. Xác nhận nhóm theo dõi.",
+        "expression": "G10 ≥ H10"
+      }
+    ]
+  },
+  {
+    "name": "Mẹ con so BT với C=0",
+    "data": {
+      "2": {
+        "A18": 1,
+        "B18": "Cơ sở A",
+        "BT18": 1
+      },
+      "6": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 0
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 6,
+        "sheet": "Bảng 6",
+        "rule": "pmtct",
+        "level": "Cần rà soát",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "C10"
+        ],
+        "refs": [
+          {
+            "sheet": "Bảng 2",
+            "cell": "BT18",
+            "value": 1
+          }
+        ],
+        "message": "Số phụ nữ mang thai điều trị ARV khác số phụ nữ mang thai có kết quả HIV dương tính. Hai số có thể khác nhóm theo dõi; không yêu cầu bằng nhau.",
+        "expression": "Đối chiếu với Bảng 2!BT18: 1"
+      }
+    ]
+  },
+  {
+    "name": "Mẹ con so BT với C=1",
+    "data": {
+      "2": {
+        "A18": 1,
+        "B18": "Cơ sở A",
+        "BT18": 1
+      },
+      "6": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 1
+      }
+    },
+    "omit": [],
+    "expected": []
+  },
+  {
+    "name": "Mẹ con so BT với C=2",
+    "data": {
+      "2": {
+        "A18": 1,
+        "B18": "Cơ sở A",
+        "BT18": 1
+      },
+      "6": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 2
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 6,
+        "sheet": "Bảng 6",
+        "rule": "pmtct",
+        "level": "Cần rà soát",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "C10"
+        ],
+        "refs": [
+          {
+            "sheet": "Bảng 2",
+            "cell": "BT18",
+            "value": 1
+          }
+        ],
+        "message": "Số phụ nữ mang thai điều trị ARV khác số phụ nữ mang thai có kết quả HIV dương tính. Hai số có thể khác nhóm theo dõi; không yêu cầu bằng nhau.",
+        "expression": "Đối chiếu với Bảng 2!BT18: 1"
+      }
+    ]
+  },
+  {
+    "name": "PCR sai theo tuổi",
+    "data": {
+      "7": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 3,
+        "G10": 1,
+        "K10": 1
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 7,
+        "sheet": "Bảng 7",
+        "rule": "pcr",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "C10",
+          "G10",
+          "K10"
+        ],
+        "refs": [],
+        "message": "Tổng số chưa khớp với các thành phần.",
+        "expression": "C10 = G10 + K10"
+      }
+    ]
+  },
+  {
+    "name": "PCR sai nhóm kết quả",
+    "data": {
+      "7": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "G10": 3,
+        "H10": 1,
+        "I10": 1,
+        "J10": 0
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 7,
+        "sheet": "Bảng 7",
+        "rule": "pcr",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "G10",
+          "H10",
+          "I10",
+          "J10"
+        ],
+        "refs": [],
+        "message": "Tổng số chưa khớp với các thành phần.",
+        "expression": "G10 = H10 + I10 + J10"
+      }
+    ]
+  },
+  {
+    "name": "PCR phân tổ cuối",
+    "data": {
+      "7": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "F10": 0,
+        "J10": 1,
+        "N10": 0
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 7,
+        "sheet": "Bảng 7",
+        "rule": "pcr",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "F10",
+          "J10",
+          "N10"
+        ],
+        "refs": [],
+        "message": "Tổng số chưa khớp với các thành phần.",
+        "expression": "F10 = J10 + N10"
+      }
+    ]
+  },
+  {
+    "name": "PrEP sai hai quan hệ cùng phân tổ",
+    "data": {
+      "8": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "H10": 3,
+        "N10": 1,
+        "T10": 2
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 8,
+        "sheet": "Bảng 8",
+        "rule": "prep",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "N10",
+          "T10"
+        ],
+        "refs": [],
+        "message": "Số khách hàng PrEP cuối kỳ vượt số điều trị ít nhất 1 lần trong kỳ.",
+        "expression": "N10 ≥ T10"
+      },
+      {
+        "tableId": 8,
+        "sheet": "Bảng 8",
+        "rule": "prep",
+        "level": "Lỗi logic",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "N10",
+          "H10"
+        ],
+        "refs": [],
+        "message": "Số điều trị lần đầu vượt số điều trị ít nhất 1 lần trong kỳ.",
+        "expression": "N10 ≥ H10"
+      }
+    ]
+  },
+  {
+    "name": "PrEP tổng lệch",
+    "data": {
+      "8": {
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "O10": 1,
+        "P10": 1,
+        "Q10": 1,
+        "R10": 0,
+        "S10": 0,
+        "T10": 0
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 8,
+        "sheet": "Bảng 8",
+        "rule": "totals",
+        "level": "Cần rà soát",
+        "periodKey": "2026-Q1",
+        "unit": "Cơ sở A",
+        "cells": [
+          "O10",
+          "P10",
+          "Q10",
+          "R10",
+          "S10",
+          "T10"
+        ],
+        "refs": [],
+        "message": "Tổng số chưa khớp với các thành phần.",
+        "expression": "O10 = P10 + Q10 + R10 + S10 + T10"
+      }
+    ]
+  },
+  {
+    "name": "Thiếu sheet",
+    "data": {},
+    "omit": [
+      3
+    ],
+    "expected": [
+      {
+        "tableId": 3,
+        "sheet": "Bảng 3",
+        "rule": "structure",
+        "level": "Chưa kiểm tra",
+        "periodKey": "",
+        "unit": "—",
+        "cells": [],
+        "refs": [],
+        "message": "Không có biểu này trong file. Không kết luận biểu không có lỗi.",
+        "expression": ""
+      }
+    ]
+  },
+  {
+    "name": "Sai tiêu đề, bỏ qua nghiệp vụ",
+    "data": {
+      "2": {
+        "C5": "Khác",
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 0,
+        "I10": 1
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 2,
+        "sheet": "Bảng 2",
+        "rule": "structure",
+        "level": "Chưa kiểm tra",
+        "periodKey": "",
+        "unit": "—",
+        "cells": [
+          "C5"
+        ],
+        "refs": [],
+        "message": "Cấu trúc tiêu đề khác mẫu tại C5. Chưa chạy quy tắc chuyên môn cho biểu này.",
+        "expression": ""
+      }
+    ]
+  },
+  {
+    "name": "Chưa có nhãn quý",
+    "data": {
+      "9": {
+        "B9": null,
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 1
+      }
+    },
+    "omit": [],
+    "expected": [
+      {
+        "tableId": 9,
+        "sheet": "Bảng 9",
+        "rule": "structure",
+        "level": "Chưa kiểm tra",
+        "periodKey": "",
+        "unit": "Cơ sở A",
+        "cells": [
+          "B10"
+        ],
+        "refs": [],
+        "message": "Không xác định được quý của dòng này.",
+        "expression": ""
+      }
+    ]
+  },
+  {
+    "name": "Bỏ dòng tổng tự động",
+    "data": {
+      "3": {
+        "C9": {
+          "t": "n",
+          "v": 30,
+          "f": "SUM(C10:C12)"
+        },
+        "A10": 1,
+        "B10": "Cơ sở A",
+        "C10": 30
+      }
+    },
+    "omit": [],
+    "expected": []
+  }
+]
