@@ -23,6 +23,17 @@ Nền: đầu nhánh `claude/gifted-keller-nxv2nh` (mã của bản ứng viên 
 9. Ghi nhật ký kỹ thuật: phiên bản, kích thước, đạt hay không. Không ghi tên người, đơn vị hay số liệu.
 10. Giao diện chỉ thêm một câu vào thông báo "Đã cập nhật" sẵn có: đã giữ bản cũ ở đâu, hoặc chưa giữ được. Sửa hai dòng cuối của `PHAT_HANH_NOTES.txt` cho khớp.
 
+### Bổ sung sau khi nhánh phụ đọc mã (28/12/2026)
+
+Các điểm này thay phần tương ứng ở trên.
+
+- **Mật khẩu.** Đổi mật khẩu chỉ gói lại khóa dữ liệu, không đổi khóa. `keystore.json` cũ trong bản lưu cùng mật khẩu cũ sẽ mở được cả `head.db` hiện tại. Vì vậy mỗi lần đổi mật khẩu, tạo, đổi hoặc bỏ mã khôi phục, HEAD thay `keystore.json` trong mọi bản lưu bằng bản mới, sau khi kiểm khóa dữ liệu mở được `head.db` của bản lưu đó. Cập nhật SHA-256 kèm theo. Không thay được thì báo rõ, và lần mở khóa sau làm lại. Không cần hỏi người dùng.
+- **Thông báo.** Hiện cùng khung "Đã cập nhật" cho mọi cách cập nhật, gồm `install.ps1` và thay tệp bằng tay.
+- **Quay về 2.0.3 rồi lên lại.** Khi đóng, ghi kích thước, giờ sửa của `head.db` và cờ "đang mở". Lần sau lệch mà cờ đã tắt thì lưu lại. Chép thư mục sang máy khác cũng làm lệch giờ sửa, nên khi xóa bớt luôn giữ bản lưu gần nhất do một phiên bản khác để lại, dù đã có hai bản mới hơn.
+- **`HEAD.previous`.** Lúc khởi động chỉ chép. Khi chưa lưu đạt thì chặn cả ba chỗ xóa: `Confirm`, `Cleanup`, `Install`. Riêng `Install` không được kẹt mãi: báo rõ rồi cho cập nhật tiếp khi người dùng đồng ý.
+- **Lúc lưu.** Ngay sau khi lấy `head.lock`, trước màn mở khóa. Chép kèm `-wal`. Đo thời gian; quá 2 giây thì phải có dòng cho biết đang lưu bản cũ.
+- Không chép `backup/` vào bản lưu.
+
 ## Phần B: chưa làm
 
 Nút "Quay về bản trước" trong Cài đặt. Cần mockup được duyệt.
@@ -31,7 +42,7 @@ Nút "Quay về bản trước" trong Cài đặt. Cần mockup được duyệt
 
 - Hồ sơ mẫu 2.0.3 có sẵn (dữ liệu giả): mở bằng 2.1.0, nhập thêm số, rồi khôi phục bản lưu. Mọi giá trị giống hệt trước khi cập nhật, và **mở được bằng mã 2.0.3** (`2bd15d6`).
 - Còn tệp WAL chưa dồn; ngắt giữa lúc chép; hết chỗ; không có quyền ghi; mở lần hai không lưu lại; cập nhật ba lần còn đúng hai bản; thư mục lạ trong `backup/` không bị đụng.
-- Đổi mật khẩu sau khi cập nhật: bản lưu mở bằng mật khẩu **cũ**. Ghi rõ điều này trong `HUONG_DAN.txt`.
+- Đổi mật khẩu, đổi hoặc bỏ mã khôi phục sau khi cập nhật: mật khẩu và mã cũ không mở được bản lưu lẫn dữ liệu hiện tại; mật khẩu mới mở được bản lưu bằng cả 2.1.0 và 2.0.3. Thử cả khi bị ngắt giữa chừng.
 - Xóa dữ liệu máy không để sót bản lưu.
 - Đo thời gian mở lần đầu với CSDL giả lớn (khoảng 250.000 ca).
 - Thử đột biến: bỏ bước kiểm SHA-256, chép sau khi ghi, xóa nhầm thư mục lạ đều phải bị bắt.
