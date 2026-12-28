@@ -35,7 +35,10 @@ Theo [bản giao việc](LUU_BAN_CU_GIAO_VIEC.md), gồm mục bổ sung. Trạn
 | Đổi khóa bị ngắt giữa chừng | Đạt, lần mở khóa sau làm nốt |
 | Xóa dữ liệu máy | Đạt, thư mục dữ liệu trống |
 | Thời gian với 250.000 ca giả | 3,1 đến 3,5 giây (CSDL 1.115 MB, tệp chạy 60 MB, máy ảo Linux 4 nhân). Mở lại cùng phiên bản: dưới 1 mili giây |
-| Đột biến | 22 phép làm sai đều bị bắt, gồm bỏ kiểm SHA-256, chép sau khi ghi, đụng thư mục lạ |
+| Tắt HEAD giữa lúc nạp tệp lớn | Đạt, `head.db-journal` được chép kèm |
+| Tên thư mục có `%41`, `#`, khoảng trắng, dấu tiếng Việt | Đạt, vẫn kiểm được khóa của bản lưu |
+| Lệnh cài và lệnh quay về khi đã có `phien-ban.json`, `backup/ban-cu/` | Có trong `tools/ci/thu-cai-dat.ps1`, chạy ở CI Windows |
+| Đột biến | 25 phép làm sai đều bị bắt, gồm bỏ kiểm SHA-256, chép sau khi ghi, đụng thư mục lạ |
 
 `tools/ci/shell-smoke.sh` thêm lần mở thứ ba: HEAD thật, cửa sổ thật, phải để lại đúng một bản lưu. Chạy trong CI ở cả ba hệ điều hành.
 

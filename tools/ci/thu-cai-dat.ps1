@@ -67,6 +67,10 @@ function New-Canh([switch] $ChuaCai, [switch] $CuNoiKhac) {
         # Chỉ webview-tmp ở gốc bị bỏ qua; thư mục cùng tên nằm sâu hơn vẫn phải được sao lưu.
         [IO.Directory]::CreateDirectory((Join-Path $c.duLieu "backup/webview-tmp")) | Out-Null
         [IO.File]::WriteAllText((Join-Path $c.duLieu "backup/webview-tmp/giữ.txt"), "phải sao lưu")
+        # Dấu phiên bản và bản cũ do HEAD tự giữ lại (QĐ-T93) cũng phải được sao lưu và trả về nguyên vẹn.
+        [IO.File]::WriteAllText((Join-Path $c.duLieu "phien-ban.json"), "dấu phiên bản giả")
+        [IO.Directory]::CreateDirectory((Join-Path $c.duLieu "backup/ban-cu/2.0.3-20261228T094500Z/du-lieu")) | Out-Null
+        [IO.File]::WriteAllText((Join-Path $c.duLieu "backup/ban-cu/2.0.3-20261228T094500Z/du-lieu/head.db"), "bản lưu giả")
         [IO.File]::WriteAllText((Join-Path $c.loiTat "HEAD.lnk"), "lối tắt cũ giả")
         $c.cu = Join-Path $c.cai "HEAD.exe"
         if ($CuNoiKhac) { $c.cu = Join-Path $r "Tải về/HEAD_2.0.3.exe" }
@@ -196,7 +200,7 @@ function Test-Ngat {
     if ($k.ma -ne 0) { Write-Ca "Ngắt lệnh quay về: cài trước" @("mã thoát $($k.ma)") $k; return }
     $quay = Join-Path (Get-BanSao $c) "quay-ve.ps1"
     # Mọi tệp đều khác bản cũ để biết chắc tệp nào của bản nào.
-    foreach ($t in @("head.db", "keystore.json", "rỗng.txt", "backup/Bản cũ [1].db", "backup/webview-tmp/giữ.txt")) { [IO.File]::AppendAllText((Join-Path $c.duLieu $t), "bản mới đã ghi") }
+    foreach ($t in @("head.db", "keystore.json", "rỗng.txt", "phien-ban.json", "backup/ban-cu/2.0.3-20261228T094500Z/du-lieu/head.db", "backup/Bản cũ [1].db", "backup/webview-tmp/giữ.txt")) { [IO.File]::AppendAllText((Join-Path $c.duLieu $t), "bản mới đã ghi") }
     [IO.File]::WriteAllText((Join-Path $c.duLieu "tệp của bản mới.txt"), "x")
     $moi = Get-Bang $c.duLieu
     $luuCanh = "$($c.goc) gốc"

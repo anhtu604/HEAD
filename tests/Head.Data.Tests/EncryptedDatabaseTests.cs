@@ -17,6 +17,40 @@ public sealed class EncryptedDatabaseTests : IDisposable
         _dir.Delete(recursive: true);
     }
 
+    /// <summary>Kiểm khóa của bản lưu (QĐ-T93) đi qua đường dẫn dạng <c>file:</c>: ký tự nào của tên thư mục cũng phải tới đúng tệp.</summary>
+    [Theory]
+    [InlineData("%41")]
+    [InlineData("100% dữ liệu")]
+    [InlineData("Dữ liệu của tôi")]
+    [InlineData("a#b;c&d=e+f")]
+    public void OpensWith_finds_the_file_whatever_the_folder_name(string folder)
+    {
+        var root = Directory.CreateTempSubdirectory("head-khoa-");
+        try
+        {
+            var directory = root.CreateSubdirectory(folder).FullName;
+            var path = Path.Combine(directory, "head.db");
+            var key = Enumerable.Range(1, EncryptedDatabase.KeySize).Select(i => (byte)i).ToArray();
+            using (var connection = EncryptedDatabase.Open(path, key))
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "CREATE TABLE t (x INTEGER);";
+                command.ExecuteNonQuery();
+            }
+
+            var before = File.ReadAllBytes(path);
+            Assert.True(EncryptedDatabase.OpensWith(path, key));
+            key[0]++;
+            Assert.False(EncryptedDatabase.OpensWith(path, key));
+            Assert.Equal(before, File.ReadAllBytes(path));
+            Assert.Equal([path], Directory.GetFiles(directory));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void Encrypted_file_has_no_plaintext_header_and_reopens_with_same_key()
     {

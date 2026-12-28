@@ -542,6 +542,36 @@ public sealed class VersionArchiveTests : IDisposable
     }
 
     [Fact]
+    public void Rollback_journal_left_during_a_large_import_is_kept()
+    {
+        OldData();
+        File.WriteAllText(Db + "-journal", "nhật ký giả");
+        var archive = Archive("2.1.0");
+        archive.Run(null);
+        var kept = Assert.Single(archive.List());
+        Assert.Contains(kept.Manifest.Files, f => f.Name == "du-lieu/head.db-journal");
+        Assert.Equal("nhật ký giả", File.ReadAllText(Path.Combine(kept.Path, "du-lieu", "head.db-journal")));
+    }
+
+    [Fact]
+    public void Program_damaged_inside_the_copy_does_not_count_as_kept()
+    {
+        OldData();
+        var program = Path.Combine(root.FullName, "HEAD.previous.exe");
+        File.WriteAllText(program, "HEAD 2.0.3");
+        Archive("2.1.0").Run(new PreviousProgram(program, "2.0.3"));
+        var archive = Archive("2.1.0");
+        Assert.True(archive.HasProgram(program));
+
+        // Cùng cỡ, khác nội dung: mô tả vẫn ghi đúng mã băm nhưng tệp trong bản lưu đã hỏng.
+        var copy = Path.Combine(Assert.Single(archive.List()).Path, "HEAD-cu.exe");
+        File.WriteAllText(copy, "HEAD 2.0.9");
+        Assert.False(archive.HasProgram(program));
+        File.Delete(copy);
+        Assert.False(archive.HasProgram(program));
+    }
+
+    [Fact]
     public void Mac_bundle_is_kept_whole()
     {
         OldData();

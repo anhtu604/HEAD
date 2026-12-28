@@ -111,7 +111,7 @@ public static class EncryptedDatabase
         }
 
         EnsureInitialized();
-        var source = new Uri(Path.GetFullPath(path)).AbsoluteUri + "?immutable=1";
+        var source = FileUri(Path.GetFullPath(path)) + "?immutable=1";
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = source, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         connection.Open();
         Execute(connection, "PRAGMA cipher = 'sqlcipher';");
@@ -126,6 +126,17 @@ public static class EncryptedDatabase
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Đường dẫn dạng <c>file:</c> của SQLite. Tự mã hóa từng phần vì <see cref="Uri"/> giải mã sẵn chuỗi như <c>%41</c> có thật trong tên
+    /// thư mục, và để tên máy của ổ mạng ở phần SQLite không nhận.
+    /// </summary>
+    private static string FileUri(string path)
+    {
+        var parts = (OperatingSystem.IsWindows() ? path.Replace('\\', '/') : path).Split('/').Select(Uri.EscapeDataString);
+        var encoded = string.Join('/', parts).Replace("%3A", ":", StringComparison.Ordinal);
+        return "file://" + (encoded.StartsWith('/') ? "" : "/") + encoded;
     }
 
     /// <summary>Mở CSDL không mã hóa. Chỉ dùng cho đo so sánh tốc độ.</summary>
