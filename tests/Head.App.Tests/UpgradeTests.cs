@@ -67,8 +67,19 @@ public sealed class UpgradeTests : IDisposable
         _ => Text(old) == Text(now) ? [] : [$"{path}: {Text(old)} -> {Text(now)}"],
     };
 
-    private static void AssertOnly(IEnumerable<string> allowed, IEnumerable<string> changes) =>
-        Assert.Equal(allowed.Order(StringComparer.Ordinal), changes.Order(StringComparer.Ordinal));
+    /// <summary>Bốn trường tính thêm từ số sẵn có (UX06): ca mới theo nhóm, số cần thêm để đạt 95%, số đã xét nghiệm, số đọc được.</summary>
+    private static readonly System.Text.RegularExpressions.Regex Computed =
+        new(@"^(\$\.)?(TINH|TW)\.analysis\.run\.epi\.(movement|cascade\.(lacking|tested|interpretable)): chưa có -> ");
+
+    private static void AssertOnly(IEnumerable<string> allowed, IEnumerable<string> changes)
+    {
+        // Chỉ được là trường thêm vào, đủ bốn trường ở mỗi tuyến có trong phép so; đổi giá trị của bất kỳ trường cũ nào vẫn đỏ.
+        var all = changes.ToList();
+        var computed = all.Where(c => Computed.IsMatch(c)).ToList();
+        Assert.All(computed.GroupBy(c => Computed.Match(c).Groups[2].Value), tier => Assert.Equal(4, tier.Count()));
+        Assert.NotEmpty(computed);
+        Assert.Equal(allowed.Order(StringComparer.Ordinal), all.Except(computed).Order(StringComparer.Ordinal));
+    }
 
     private const string Cascade = ".analysis.run.epi.cascade";
 

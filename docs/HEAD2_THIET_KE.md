@@ -905,6 +905,18 @@ Mockup duyệt 26/12/2026: bản đồ phương án B, có mục lục. Số li�
 
 Ảnh trước và sau: `docs/ke-hoach/2.1.0/anh/UX05_truoc_sau.png` (dữ liệu giả). Kiểm thử: `sectionNav.test.tsx`, `mapHeader.test.tsx`.
 
+### 12.25. Câu kết luận, tăng giảm theo nhóm, số cần thêm (UX06, 27/12/2026)
+
+Mockup duyệt 27/12/2026: 1A, 2B và thẻ 95-95-95. Ba phần đều ở màn Tình hình dịch. Không số cũ nào đổi; báo cáo Word, trình chiếu và Excel 19 bảng giữ nguyên.
+
+- **Câu kết luận** dưới tên bốn thẻ Ca mới "Trong kỳ" (`work/conclusion.ts`), kèm cột hoặc thanh được nêu tô đậm. Quá nửa thì "chiếm", không thì "cao nhất". Không có câu khi: dưới 20 ca, "Không rõ" từ 20% trở lên, đồng hạng, hoặc nhóm lớn nhất là "Khác". Ngưỡng 20 ca như cảnh báo kết nối ARV (`IssueFinder`); ngưỡng 20% **chưa có căn cứ chuyên môn, chờ người phụ trách chốt**.
+- **Thẻ "Ca mới tăng, giảm ở nhóm nào"** (`MovementCard.tsx`, `NewCaseMovement.cs`), cạnh "Hai năm cuối kỳ": theo đối tượng, tuổi, đường lây, địa bàn (Tỉnh theo xã, Viện và Trung ương theo tỉnh, Xã không có). Cùng số và cùng quy tắc cùng kỳ hoặc cả năm với "Hai năm cuối kỳ"; mỗi cách chia cộng lại đúng tổng. Thanh hai phía từ 0, không dùng thác nước vì phải cắt trục. Quá 7 nhóm thì hiện 3 tăng, 3 giảm nhiều nhất và gộp phần còn lại; Excel (`newMovement`) có đủ. Nhóm chênh dưới 5 ca thì chỉ báo tổng. Ẩn thẻ khi một trong hai năm dưới 20 ca; năm cuối chưa đủ 12 tháng mà so cả năm thì nói lý do.
+- **Chuỗi 95-95-95** thêm cột "Cần thêm": 95% mẫu số, làm tròn lên, dùng lại `Tt05Goal95.Lacking`. Tính riêng từng bước, không cộng. Tệp không có số ARV hoặc tải lượng thì ghi "chưa có", không báo thiếu. Phần chưa ức chế tách ba loại: chưa có tải lượng trong 12 tháng, có kết quả nhưng chưa ức chế, kết quả không đọc được. Bảng Excel của thẻ có thêm cột này. Bố cục theo bề rộng thẻ, không theo cửa sổ.
+
+Màu tăng, giảm là xanh đậm, xanh nhạt, không dùng xanh lá và đỏ: ca mới tăng có thể do xét nghiệm nhiều hơn.
+
+Ảnh trước và sau: `docs/ke-hoach/2.1.0/anh/UX06_truoc_sau.png` (dữ liệu giả). Kiểm thử: `conclusion.test.ts`, `movement.test.tsx`, `AnalysisBridgeTests` (UX06), `UpgradeTests`.
+
 ## 13. Xuất tệp (Head.Export)
 
 | Tệp | Tên tệp hiện tại | Cách làm trong HEAD 2.0 |

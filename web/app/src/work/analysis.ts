@@ -106,6 +106,21 @@ export function cleanPopulationInput(raw: string): number | null {
   return Number.isFinite(n) && n >= 1 ? n : null;
 }
 
+/** Chuỗi 95-95-95. lacking: số người cần thêm để đạt 95% ở từng bước (C#); tested, interpretable: đã xét nghiệm tải lượng, có kết quả đọc được. */
+export type Cascade = {
+  key: string; estimate: number | null; estimateYear?: number | null; estimateSource?: string; estimateConflict?: string | null;
+  alive: number; treated: number; suppressed: number; rates: (number | null)[];
+  lacking: (number | null)[]; tested: number | null; interpretable: number | null;
+};
+
+export type MovementRow = { label: string; before: number; after: number; unknown: boolean };
+export type MovementGroupId = "risk" | "age" | "route" | "area";
+/** Ca mới hai năm cuối kỳ theo nhóm. comparable false: so cả năm mà năm cuối chưa đủ tháng. */
+export type Movement = {
+  previous: string; year: string; before: number; after: number; comparable: boolean;
+  groups: { id: MovementGroupId; label: string; rows: MovementRow[] }[];
+};
+
 export type EpiResult = {
   total: number;
   alive: number;
@@ -120,11 +135,13 @@ export type EpiResult = {
   notes: string;
   firstYear: number | null;
   population: { value: number; perHundredK: number; key?: string; default?: number; overridden?: boolean; missing?: string[] } | null;
-  cascade?: { key: string; estimate: number | null; estimateYear?: number | null; estimateSource?: string; estimateConflict?: string | null; alive: number; treated: number; suppressed: number; rates: (number | null)[] };
+  cascade?: Cascade;
   populationInfo?: PopulationInfo;
   periodNew: number;
   periodDeaths: number;
   change: { year: string; previous: string; percent: number } | null;
+  /** Null khi kỳ chỉ có một năm. */
+  movement: Movement | null;
   years: { year: string; label: string; newCases: number; deaths: number }[];
   communes: PlaceRow[];
   /** Tuyến Viện, trung ương: xếp hạng theo tỉnh; các tuyến khác rỗng. */

@@ -1,4 +1,4 @@
-# HEAD 2.1.0 · bản dùng thử, chưa phát hành
+# HEAD 2.1.0 · ghi chú
 
 Không đưa dữ liệu thật lên GitHub, ảnh chụp hay tin nhắn. Thử trên dữ liệu của đơn vị thì phải có bản sao lưu do tập lệnh cài tạo. Đóng HEAD trước khi cài. Giữ bản sao lưu và lệnh quay về do tập lệnh cài in ra. Khi quay về, dữ liệu trở lại thời điểm sao lưu. Xem [hướng dẫn nâng cấp](NANG_CAP.md).
 

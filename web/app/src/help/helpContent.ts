@@ -380,7 +380,7 @@ export const HELP_SECTIONS: HelpSection[] = [
     title: "Phiên bản",
     blocks: [
       {
-        p: "HEAD 2.1.0 là bản dùng thử, chưa phát hành. Có báo cáo Thông tư 05 cho bốn tuyến.",
+        p: "HEAD 2.1.0: màn Thông tư 05 cho bốn tuyến, gồm kiểm tra số liệu, đối chiếu nguồn và báo cáo; chỉ tiêu và số ước tính nhập tay; mục lục ghim, câu kết luận và ca mới tăng giảm theo nhóm ở Tình hình dịch; vào HEAD khi chỉ có một nguồn dữ liệu.",
       },
       {
         p: "HEAD 2.0.3: bản đồ theo tầng ở tuyến Trung ương và Viện, tự chỉnh màu và thang đo bản đồ, chép ảnh bản đồ, chuỗi 95-95-95 ở Tình hình dịch, biểu đồ theo tháng khi kỳ nằm trong một năm, ghép nối HMED ở tuyến Trung ương, đọc dữ liệu ở luồng nền, và hướng dẫn này. Bản đầy đủ ghi ở mục Giới thiệu của Cài đặt.",

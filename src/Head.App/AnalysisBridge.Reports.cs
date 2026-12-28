@@ -216,7 +216,7 @@ internal sealed partial class AnalysisBridge
         if (method == "analysis.exportCharts" && p?["only"] is { } onlyNode)
         {
             onlyChart = onlyNode is JsonValue ov && ov.TryGetValue<string>(out var onlyId)
-                && (EpiCharts.ValidExportIds.Contains(onlyId) || EpiCharts.PeriodCardIds.Contains(onlyId)
+                && (EpiCharts.ValidExportIds.Contains(onlyId) || EpiCharts.PeriodCardIds.Contains(onlyId) || onlyId == EpiCharts.MovementId
                     || (onlyId == "cascade" && ShowsHivCascade(tier)))
                 ? onlyId
                 : throw new BridgeException("invalid_params", "Mã biểu đồ không hợp lệ.");

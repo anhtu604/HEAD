@@ -1,6 +1,6 @@
 # HEAD 2.1.0: kế hoạch module Thông tư 05
 
-**2.1.0 là bản dùng thử, chưa phát hành.** Đã nghiệm thu và gộp 4b tại `60b6e86` ([CI 4/4](https://github.com/anhtu604/HEAD/actions/runs/51544447474)). Xem [ghi chú dùng thử](GHI_CHU.md) và mục 4a trước khi phát hành.
+**2.1.0 đang chuẩn bị phát hành** (28/12/2026). [Nội dung thông báo cập nhật](PHAT_HANH_NOTES.txt). Đã nghiệm thu và gộp 4b tại `60b6e86` ([CI 4/4](https://github.com/anhtu604/HEAD/actions/runs/51544447474)). Xem [ghi chú dùng thử](GHI_CHU.md) và mục 4a trước khi phát hành.
 
 Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mới**, không còn chép nguyên trạng từ HEAD 1.0. HEAD 1.0 và bộ rà soát EPIC chỉ là tài liệu tham khảo. Đã nhận ý kiến chuyên môn về Bộ quy tắc 0.1. Đợt 1 dùng các điểm đã rõ để soạn bản 0.2. Mục 1 ghi các quyết định của chủ dự án sau khi nhận phản hồi về [bản hỏi lại số 01](HOI_LAI_CHUYEN_TRACH_01.md).
 

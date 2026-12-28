@@ -1,0 +1,10 @@
+- Thêm màn Thông tư 05 cho cả bốn tuyến: nạp tệp theo quý và báo cáo năm, xem số liệu
+- Kiểm tra số liệu Thông tư 05: chỉ rõ đơn vị, biểu, ô cần xem lại và cách sửa
+- Đối chiếu số Thông tư 05 với HMED và HIV INFO
+- Xuất báo cáo Thông tư 05: Word, Excel, PowerPoint cho tỉnh, Viện, Trung ương; Word cho xã
+- Nhập tay chỉ tiêu và số ước tính, chỉnh ngưỡng kiểm tra trong Cài đặt
+- Dùng được HEAD khi chỉ có một nguồn dữ liệu, không bắt buộc có HIV INFO
+- Tình hình dịch: mục lục ghim, câu kết luận, ca mới tăng giảm theo nhóm, số cần thêm để đạt 95%
+- Dễ dùng hơn bằng bàn phím và ở cửa sổ nhỏ
+- Nếu trước đây đã nhập hai số ước tính khác nhau cho một tỉnh, HEAD sẽ hỏi giữ số nào
+- Nên sao lưu trước khi cập nhật. Không mở lại dữ liệu bằng bản 2.0.3 sau khi đã dùng 2.1.0

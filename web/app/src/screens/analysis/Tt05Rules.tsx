@@ -64,7 +64,7 @@ export function RuleGuide({ rules, target, update, saving, commune }: Pick<Actio
       </div>
     </Card>
     <Card title="Giải thích quy tắc" aside={<>
-      <span className="text-footnote text-muted">Bộ quy tắc 0.2 · {commune ? "Bản cho tuyến xã" : "Bản thử"} · Đang bật {all.filter(r => r.visible).length} / {rules.size}</span>
+      <span className="text-footnote text-muted">Bộ quy tắc 0.2 · {commune ? "Bản cho tuyến xã · " : ""}Đang bật {all.filter(r => r.visible).length} / {rules.size}</span>
       <Button kind="secondary" disabled={saving} onClick={() => update({ reset: true })}>Về mặc định</Button>
     </>}>
       <div className="flex flex-wrap items-center gap-3">

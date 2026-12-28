@@ -4,7 +4,7 @@
 
 <h1 align="center">HEAD</h1>
 
-**HEAD 2.1.0 là bản dùng thử, chưa phát hành.** Xem [ghi chú 2.1.0](docs/ke-hoach/2.1.0/GHI_CHU.md).
+Phiên bản 2.1.0: xem [ghi chú 2.1.0](docs/ke-hoach/2.1.0/GHI_CHU.md).
 
 <p align="center">
   <strong>Phân tích dữ liệu ca nhiễm HIV ngoại tuyến, trên máy tính của từng cán bộ, cho bốn tuyến từ xã đến Trung ương.</strong>
