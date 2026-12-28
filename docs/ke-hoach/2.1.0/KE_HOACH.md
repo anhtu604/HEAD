@@ -100,6 +100,7 @@ Khác với dự thảo 1: logic TT05 của HEAD 2.0 được **xây dựng mớ
 | QĐ-T90 | B9-02, Nên xem lại. Từng quý, chỉ dòng tỉnh, không áp dụng tuyến xã. Cột 4 Bảng 9 trên ba lần dân số từ 20 người. Dùng khóa population, ưu tiên dân số đơn vị nhập rồi đến dân số trung bình năm 2025. Ghi số dân và nguồn. Tỉnh sáp nhập chỉ kiểm số đúng địa giới hiện nay, kể cả cộng đủ tỉnh cũ. Thiếu dân số hoặc không đủ địa bàn thì ghi lý do bỏ qua. | Điều phối, 24/12/2026 |
 | QĐ-T91 | B4-08 xét riêng mốc 6 tháng và mốc hằng năm, là hai chỉ số riêng. Mỗi mốc giữ mức 90% và mẫu số tối thiểu 20. CS-06 vẫn cộng hai mốc vì mục tiêu 95 thứ ba cần số gộp. Thay phần B4-08 của QĐ-T33 | Chủ dự án, 28/12/2026 |
 | QĐ-T92 | Màn Kiểm tra số liệu làm lại theo [mockup bản gọn](kiem-tra-so-lieu-mockup/kiem-tra-so-lieu.html). Quy tắc khác và mức cảnh báo giữ nguyên | Chủ dự án, 28/12/2026 |
+| QĐ-T93 | Khi cập nhật, HEAD giữ lại bản cũ gồm dữ liệu và tệp chạy, tối đa hai bản mới nhất, làm trước khi phát hành 2.1.0 ([giao việc](LUU_BAN_CU_GIAO_VIEC.md)) | Chủ dự án nêu yêu cầu; cách làm và số bản giữ do điều phối đề xuất, 28/12/2026 |
 
 Hệ quả với thiết kế chung: nguyên tắc NT1 ("kết quả số không đổi so với HEAD 1.0") **không áp dụng** cho logic TT05, đã ghi thành QĐ-11 trong `HEAD2_THIET_KE.md`.
 
