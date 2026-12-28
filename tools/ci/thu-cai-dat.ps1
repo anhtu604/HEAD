@@ -398,7 +398,7 @@ try {
         $loiW = @(); $giu = Open-Giu $w.giu ([IO.FileShare]::None)
         try {
             $k = Invoke-Cai $c
-            $loi = @(Test-Ma $k 0 "Đã sao lưu 5 tệp")
+            $loi = @(Test-Ma $k 0 "Đã sao lưu 7 tệp")
             if ($w.dai -le 260) { $loi += "đường dẫn thử chỉ dài $($w.dai)" }
             if ((Get-FileHash -LiteralPath $c.cu).Hash -ne $c.sha) { $loi += "bản mới không đúng" }
             $luu = Get-BanSao $c
